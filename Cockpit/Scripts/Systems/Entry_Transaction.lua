@@ -1,5 +1,5 @@
 -- GPL-3.0-or-later. One bounded mailbox per numeric-entry owner.
-local M = { command = 11800, maximum_sequence = 16777215 }
+local M = { command = 11800, guidance_command = 11801, maximum_sequence = 16777215 }
 local fields = { 'REQUEST', 'ACTIVE', 'COMMAND', 'VALUE', 'ACK_REQUEST', 'RESULT', 'ACK_VALUE' }
 local function finite(value)
     return type(value) == 'number' and value == value and math.abs(value) < 1e9
@@ -7,7 +7,9 @@ end
 function M.channel(lane, get, put)
     local prefix = 'F22_ENTRY_' .. lane .. '_'
     for _, field in ipairs(fields) do get(prefix .. field) end
-    local channel = {}
+    -- 11800 also reaches the EFM's AFCS-target handler. Guidance must first
+    -- reach its Lua owner, which forwards only native AFCS target entries.
+    local channel = {command = lane=='GUIDANCE' and M.guidance_command or M.command}
     function channel.take(_self, sequence)
         if not finite(sequence) or sequence % 1 ~= 0 or sequence < 1
             or sequence > M.maximum_sequence or get(prefix .. 'ACTIVE') ~= 1
@@ -45,7 +47,7 @@ function M.channel(lane, get, put)
                 return 'OWNER REJECTED'
             end
         end
-        send(owner, M.command, sequence)
+        send(owner, channel.command, sequence)
         return pending
     end
     return channel

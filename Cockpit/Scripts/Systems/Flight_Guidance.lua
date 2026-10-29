@@ -138,11 +138,12 @@ local function apply_command(command,value)
  elseif command==10948 then set('F22_NAV_OBS',1-get('F22_NAV_OBS'))
  end
 end
-local transaction=dofile(LockOn_Options.script_path..'Systems/Entry_Transaction.lua').channel('GUIDANCE',get,set)
-dev:listen_command(11800)
+local Entry=dofile(LockOn_Options.script_path..'Systems/Entry_Transaction.lua')
+local transaction=Entry.channel('GUIDANCE',get,set)
+dev:listen_command(transaction.command)
 function SetCommand(command,value)
  status_dirty=true
- if command~=11800 then apply_command(command,value);return end
+ if command~=transaction.command then apply_command(command,value);return end
  local requested,wanted=transaction:take(value)
  if not requested then return end
  if get('MAIN_POWER')<.5 then transaction:finish(value,false);return end
@@ -151,7 +152,7 @@ function SetCommand(command,value)
   transaction:finish(value,accepted,wanted);return
  end
  if requested>=11010 and requested<=11015 then
-  dispatch_action(nil,11800,value)
+  dispatch_action(nil,Entry.command,value)
   return
  end
  if requested==10949 and course_reference()==nil then transaction:finish(value,false);return end

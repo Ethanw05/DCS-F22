@@ -1,0 +1,24 @@
+{
+  "source_base": "ad67bc7574fe2a5d3e9936ddb1fa1e0cad200277",
+  "source_hashes": {
+    "Cockpit/Scripts/Systems/Entry_Transaction.lua": "db88aa93cd58d80411662dea85b087d8a09c4b3deea19be40a8a3f8ef540862c",
+    "Cockpit/Scripts/Systems/Flight_Guidance.lua": "6f250fcc85f54b004c6ae55e886c28b9286ac391f21904831fbeff12a323e16f"
+  },
+  "sequence": [
+    "NAV",
+    "TACAN option",
+    "5",
+    "5",
+    "TACAN option again"
+  ],
+  "before_installed_native_first": "TCN 001 ! OWNER REJECTED / 55_",
+  "after_source_both_orders": "TCN 055 / ENTERED",
+  "focused_cases_passed": 4,
+  "lint_new_findings": 0,
+  "lint_retained_findings": 8,
+  "raw_replay": "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\chat2-ufc-entry-20261029\\SOURCE-FIX-INSTALLED-BEFORE.json",
+  "replay_port": "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\chat2-ufc-entry-20261029\\replay.py",
+  "native_handler_source": "EFM/source/RAPTOR.cpp:commitGuidanceEntry",
+  "DCS_executed": false,
+  "actual_DCS_callback_order_verified": false
+}
