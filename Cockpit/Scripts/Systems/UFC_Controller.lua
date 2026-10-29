@@ -357,7 +357,7 @@ function M.new(get,put,send,_sensors)
   self:ap_off_update()
   put('F22_UFC_VISIBLE',self.page~=''and 1 or 0);put('F22_UFC_SELECTED',self.entry and self.entry.option or 0)
   put('F22_UFC_PAGE',self.page)
-  local title=self.page=='AP'and'AP: RMB ALL OFF'or self.page=='NAV'and'NAV 1/2'
+  local title=self.page=='AP'and'AP'or self.page=='NAV'and'NAV 1/2'
    or self.page=='NAV SETUP'and'NAV SETUP 2/2'or self.page=='TIME'and'UTC MANUAL'or self.page
   local rows=self:rows()
   put('F22_UFC_SCRATCH',self.entry and(self.entry.buffer~=''and self.entry.buffer..'_'or'_')or(self.status~=''and self.status or title))
