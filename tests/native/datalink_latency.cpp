@@ -70,9 +70,27 @@ bool dropout() {
     retire_reports(150.01,true);
     return reports.empty();
 }
+bool pressure() {
+    using namespace NativeDatalink;
+    reports.clear();participants.clear();capacity_dropped=capacity_evicted=0;
+    for(unsigned index=0;index<64;++index) {
+        Report row;row.source=1000+index;row.reporter=200;row.time=10;
+        if(index==0){row.ppli=true;row.reporter=row.source;}
+        accept(row,10);
+    }
+    Report fresh;fresh.source=2000;fresh.reporter=200;fresh.time=12;
+    accept(fresh,12);
+    if(capacity_dropped!=1||reports.contains(report_key(fresh)))return false;
+    fresh.time=24;accept(fresh,24);
+    if(reports.size()!=64||capacity_evicted!=1||!reports.contains(report_key(fresh)))return false;
+    if(!reports.contains({2,1000,1000,true})||participants.at(1000).time!=10)return false;
+    Report newer=fresh;newer.source=2001;newer.time=37;
+    accept(newer,37); // Expired rows must be cleared before accepting this arrival.
+    return reports.size()==2&&reports.contains(report_key(newer))&&capacity_dropped==1;
+}
 }
 int main() {
     EDPARAM port;WeaponParameterPort::bind(port);
-    if(!scheduling(port) || !membership(port) || !capacity() || !dropout())return 1;
+    if(!scheduling(port) || !membership(port) || !capacity() || !dropout() || !pressure())return 1;
     std::cout<<"Datalink: bounded 5 Hz scheduling, independent PPLI clocks, receipt ages and capacity pass\n";
 }

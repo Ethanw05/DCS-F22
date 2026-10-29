@@ -19,7 +19,7 @@ CASES = (
     'test_store_profile', 'test_irst', 'test_mws_reaction', 'test_radar_interleave',
     'test_radar_fusion_packet', 'test_received_navigation', 'test_altitude_owners',
     'test_fusion_association_upgrade', 'test_fusion_presentation', 'test_fusion_lifecycle',
-    'test_datalink_motion',
+    'test_datalink_motion', 'test_fusion_stress_regressions',
 )
 
 

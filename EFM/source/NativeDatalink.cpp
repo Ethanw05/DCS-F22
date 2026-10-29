@@ -193,6 +193,7 @@ alignas(16) std::array<std::byte,40> status_storage{};
 void *radio{},*owner{},*registered_interface{};unsigned own_id{};bool constructed{},registered{};
 double previous=-1,last_send=-1,last_transmitted=-1;
 unsigned long long sequence{},epoch{1},received{},sent{},rejected{},raw_received{};
+unsigned long long capacity_dropped{},capacity_evicted{},accepted_reports{};
 constexpr double transmit_interval_s=.2; // Bounded 5 Hz mod peer exchange, not an F-22 RF specification.
 constexpr std::size_t maximum_payload_bytes=16384;
 unsigned last_sender{};int last_kind{-1};
@@ -214,14 +215,30 @@ void participant_identity(Report& q,double now) {
     q.affiliation=1;
   }
 }
+void retire_reports(double now,bool ifdl);
+bool storage_available(const Report& q,double now) {
+  if(reports.contains(report_key(q))||reports.size()<64)return true;
+  // Drain can deliver a new contact before the regular end-of-update expiry.
+  retire_reports(now,true);
+  if(reports.size()<64)return true;
+  auto victim=reports.end();
+  for(auto i=reports.begin();i!=reports.end();++i) {
+    const auto& old=i->second;
+    if(old.ppli||now-old.time<=13.||old.time>=q.time)continue;
+    if(victim==reports.end()||old.time<victim->second.time)victim=i;
+  }
+  if(victim==reports.end()){++capacity_dropped;return false;}
+  reports.erase(victim);++capacity_evicted;return true;
+}
 void accept(Report q,double now) {
   if(!report_identity(q)||!report_clock(q,now)||!report_kinematics(q))return;
   auto i=reports.find(report_key(q));
   if(i!=reports.end()&&i->second.time>q.time)return;
-  if(i==reports.end()&&reports.size()>=64)return;
+  if(!storage_available(q,now))return;
   q.received=now;
   participant_identity(q,now);
   reports[report_key(q)]=q;
+  ++accepted_reports;
 }
 bool unpack_fighter_track(void *decoded) {
   // Native packFighterToFighterAirTrack uses free text (kind 91),
@@ -414,6 +431,7 @@ void reset() {
   constructed=registered=false;radio=owner=registered_interface=nullptr;own_id=0;
   reports.clear();participants.clear();previous=last_send=last_transmitted=-1;received=sent=rejected=0;++epoch;
   published_rx=published_tx=-1;raw_received=0;last_sender=0;last_kind=-1;
+  capacity_dropped=capacity_evicted=accepted_reports=0;
 }
 void update(EDPARAM &p) {
   api.resolve();put(p,"F22_DATALINK_NATIVE_READY",api.ready?1:0);put(p,"F22_DATALINK_NATIVE_REASON",api.reason);
@@ -455,6 +473,9 @@ void update(EDPARAM &p) {
   put(p,"F22_DL_RX_EPOCH",double(epoch));put(p,"F22_DL_RX_SEQUENCE",double(++sequence));
   put(p,"F22_DATALINK_RX_MESSAGES",double(received));put(p,"F22_IFDL_TX_MESSAGES",double(sent));
   put(p,"F22_DATALINK_REJECTED",double(rejected));
+  put(p,"F22_DATALINK_CAPACITY_DROPPED",double(capacity_dropped));
+  put(p,"F22_DATALINK_CAPACITY_EVICTED",double(capacity_evicted));
+  put(p,"F22_DATALINK_ACCEPTED_REPORTS",double(accepted_reports));
   put(p,"F22_DATALINK_RAW_MESSAGES",double(raw_received));
   put(p,"F22_DATALINK_LAST_SENDER",last_sender);put(p,"F22_DATALINK_LAST_KIND",last_kind);
   publish_latency(p,now);

@@ -73,3 +73,62 @@ findings. Three fusion files were installed with DCS closed; the installed DLL,
 controls, audio, HUD and concurrent radar button changes were preserved.
 See [DELAYED-DONOR-INSTALLATION.json](DELAYED-DONOR-INSTALLATION.json).
 Flight confirmation remains pending.
+
+## Crowded stress flight, 29 October 2026
+
+Read the new log before editing: 690 seconds of model time, 346 diagnostic
+snapshots, 2,179 decoded DL messages, 14,510 DL observations, 3,636 radar
+observations and 5,520 RF observations. The 26-second expiry held. There were
+1,775 coasting DL samples, 139 split groups among 4,607 groups reported by
+multiple donors, and 190 snapshots where different cooperative participant IDs
+shared one fused ID. These are repeated sample counts, not unique aircraft or
+unique incidents. The receiver held its maximum 64 reports in 15 snapshots.
+Exact evidence, source hash and examples are in
+[FUSION-STRESS-FLIGHT.json](FUSION-STRESS-FLIGHT.json).
+
+Changes from that evidence:
+
+- Distinct qualified PPLI participant IDs veto a merge, including conflicts
+  with qualified RF object IDs. Nearby wingmen cannot collapse into one object.
+- Continuity now records directly qualified source pairs. An unchanged donor
+  can follow its proven radar track through a turn before the coast threshold;
+  sharing an inherited picture ID alone is insufficient. New unranged RF/IR
+  bearings cannot carry an old donor range onto another aircraft.
+- The newest associated DL report supplies geometry. Older PPLI membership and
+  identity evidence remain independently retained with their original clocks.
+- TSD and DEF prioritize fresh contacts when display slots are full, preserving
+  selected contacts and defensive warning priority. Stale contacts remain
+  available when there is room instead of crowding out live reports.
+- At receiver capacity, expired reports are cleared before admission. A newer
+  report can replace the oldest non-PPLI report already coasting past 13 seconds;
+  live reports and existing PPLI are protected. Capacity refusals, replacements
+  and accepted reports now have separate counters. No capacity-loss count can
+  be reconstructed from the old flight's generic rejection counter.
+- Diagnostics now include velocity, radar uncertainty, RF reception geometry,
+  individual identity fields and receiver-capacity counters. The old log lacked
+  these fields, so a complete exact replay of this flight is not claimed.
+
+Four new failure cases were reproduced before the fixes; all pass afterward.
+A fifth checks fresh geometry with retained older PPLI identity. Native owner
+tests cover full live storage, stale replacement, PPLI preservation and expiry
+before arrival. All 373 domain and 12 common cases, 30 native checks, and 113
+checks using 161 actual installed Lua dependencies pass. A final display-only
+refactor also passed its 23 focused source cases before installation. Zero new
+Lua findings; six retained findings. The 37 native warning signatures match the
+baseline. New helpers stay below complexity 15; modified legacy owner maxima
+are unchanged (DEF109, TSD79, native decoder53). Geometry's score remains at15.
+
+Association memory remains bounded by176 entries: direct-peer maps have at most
+175 keys per entry, with current and retained buffers reused. The existing pair
+and union-check budgets remain in force. Receiver admission scans at most64
+reports and64 participants when full, within the existing100-message drain cap.
+The two-second diagnostics and176-observation/64-fused-row output caps remain.
+
+Six fusion Lua assets plus the rebuilt matched DLL were installed into the normal
+mod with DCS closed, then hash-verified and exercised from the installed paths.
+Saved controls, recorded audio, the approved HUD/radar changes and unrelated
+mission content were preserved. See
+[FUSION-STRESS-INSTALLATION.json](FUSION-STRESS-INSTALLATION.json). The external
+receipt records the six pre-existing source/install mission differences instead
+of silently deploying them. This is a focused update to the installed package.
+AI transmission cadence is unchanged; another flight must confirm behavior in DCS.

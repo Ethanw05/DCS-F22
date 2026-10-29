@@ -47,6 +47,15 @@ local function coast_state(track, now, coast)
     if donor then return Datalink.coasting(donor, now) end
     return coast
 end
+local function warning_score(source, selected, ir, signal)
+    return (source == selected and 100 or 0) + (ir and 20 or 0) + signal * 3
+end
+local function display_priority(a, b)
+    if a.priority ~= b.priority then return a.priority > b.priority end
+    if a.coast ~= b.coast then return not a.coast end
+    if a.age ~= b.age then return a.age < b.age end
+    return a.source < b.source
+end
 function M.new(get,put,sensors)
  local s={}
  get("F22_DEF_OV_CURRENT") -- MFD-owned independent freshness gate; declare read binding only.
@@ -88,15 +97,17 @@ function M.new(get,put,sensors)
      local forward=w[1]*math.cos(heading)+w[3]*math.sin(heading)
      local horizontal=math.sqrt(right*right+forward*forward)
      if horizontal>=1e-6 then
-      projected[t]={right,forward,horizontal,geo,dl_range};visible[#visible+1]=t
+      local ir,signal,coast=warning(t)
+      projected[t]={right,forward,horizontal,geo,dl_range,
+       priority=warning_score(t.source,selected,ir,signal),
+       coast=coast_state(t,now,coast),age=t.age,source=t.source}
+      visible[#visible+1]=t
      end
     end
    end
   end
   table.sort(visible,function(a,b)
-   local function score(t)local ir,signal=warning(t);return (t.source==selected and 100 or 0)+(ir and 20 or 0)+signal*3 end
-   if score(a)~=score(b)then return score(a)>score(b)end
-   return a.source<b.source
+   return display_priority(projected[a],projected[b])
   end)
   local proximity_count,position_count=0,0
   for i=1,16 do

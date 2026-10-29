@@ -93,23 +93,44 @@ local function bearing_score(a, b, now)
     if angular_score(a.observation, b.observation, math.rad(3)) then return 0, false end
 end
 
-local function coasting_report(a, b, now)
-    if a.sensor ~= 'datalink' or current(a, now) or not a.unchanged then return false end
-    return b.unchanged or current(b, now)
+local function unchanged_report(a, b, now)
+    if a.sensor ~= 'datalink' or not a.unchanged then return false end
+    -- Radar may carry an established pair through a turn between donor updates.
+    -- A new unranged RF/IR bearing cannot carry an old range to another object.
+    if b.sensor == 'radar' then return current(b, now) end
+    return b.unchanged
+end
+
+local function participant(entry)
+    local o = entry.observation
+    if entry.sensor == 'datalink' and (o.ppli == true or o.ppli == 1)
+        and o.friendly and o.source == o.reporter then return o.source end
+end
+
+local function identity_conflict(a, b)
+    local id = participant(a)
+    if not id then return false end
+    local other = participant(b)
+    if b.sensor == 'rf' then other = b.observation.source end
+    return other ~= nil and id ~= other
 end
 
 function M.continuity(a, b, now)
-    -- A slow unchanged report must not create a second aircraft as soon as
-    -- prediction expires. Keep its established association, not its freshness.
+    -- A slow unchanged report must not create a second aircraft between
+    -- updates. Keep its directly established association, not its freshness.
     -- Source keys include epoch; changed/reused reports cannot inherit this.
     if a.identity ~= b.identity or not a.previous or not b.previous then return end
+    -- A shared fused ID is not pair evidence: a third sensor may have moved
+    -- between components. Only a directly qualified pair can retain continuity.
+    if not a.previous.links[b.key] or not b.previous.links[a.key] then return end
     if object_class(a) ~= object_class(b) then return end
     -- A fresh geometrically qualified competing report always outranks coast.
-    if coasting_report(a, b, now) or coasting_report(b, a, now) then return 4, true end
+    if unchanged_report(a, b, now) or unchanged_report(b, a, now) then return 4, true end
 end
 
 function M.score(a, b, now)
     if object_class(a) ~= object_class(b) then return end
+    if identity_conflict(a, b) or identity_conflict(b, a) then return nil, nil, true end
     -- An established unchanged donor already belongs to this object. Its old
     -- straight-line estimate must not split the object when radar sees a turn.
     local coast = M.continuity(a, b, now)

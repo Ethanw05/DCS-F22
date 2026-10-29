@@ -91,6 +91,7 @@ local function prepare_entry(entry, o, sensor, id, index, now)
     clear(entry.groups)
     clear(entry.members)
     clear(entry.conflicts)
+    clear(entry.links)
     entry.members[1] = index
     entry.groups[entry.group] = true
     entry.position = Geometry.position(sensor, o, now)
@@ -111,10 +112,6 @@ local function match_pairs(entries, count, now)
             if left.group ~= right.group then
                 local score, ranked, veto, confirm = Geometry.score(left, right, now)
                 if veto then left.conflicts[b] = true; right.conflicts[a] = true end
-                if not score then
-                    score, ranked = Geometry.continuity(left, right, now)
-                    confirm = false
-                end
                 if score then
                     candidate(left, right, b, score, ranked, confirm)
                     candidate(right, left, a, score, ranked, confirm)
@@ -134,6 +131,9 @@ local function join_pairs(entries, count, work, stale)
             if back and back.index == a and decisive(choice) and decisive(back) then
                 if not choice.confirm or stale:accept(left, right) then
                     merge(entries, a, choice.index, work)
+                    if root(entries, a) == root(entries, choice.index) then
+                        left.links[right.key], right.links[left.key] = true, true
+                    end
                 end
             end
         end
@@ -176,7 +176,8 @@ function M.new()
                     local id = self.identities[key(sensor, o)] or self:allocate()
                     local entry = self.entries[count]
                     if not entry then
-                        entry = {candidates = {}, candidate_pool = {}, groups = {}, members = {}, conflicts = {}}
+                        entry = {candidates = {}, candidate_pool = {}, groups = {},
+                            members = {}, conflicts = {}, links = {}}
                         self.entries[count] = entry
                     end
                     prepare_entry(entry, o, sensor, id, count, now)
@@ -204,7 +205,9 @@ function M.new()
             local id = self.entries[root(self.entries, index)].identity
             entry.observation.picture_source = id
             self.scratch[entry.key] = id
-            local evidence = entry.previous or {}
+            local evidence = entry.previous or {links = {}}
+            clear(evidence.links)
+            for peer in pairs(entry.links) do evidence.links[peer] = true end
             for _, field in ipairs(evidence_fields) do evidence[field] = entry.observation[field] end
             self.next_evidence[entry.key] = evidence
         end

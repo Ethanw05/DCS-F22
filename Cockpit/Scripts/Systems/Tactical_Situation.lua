@@ -32,6 +32,13 @@ local offboard_names = {'X','Y','SOURCE','AGE','LINK','REPORTER','AFFILIATION','
 local function flag(value)
 	return value and 1 or 0
 end
+local function offboard_priority(a, b)
+    if a.selected ~= b.selected then return a.selected end
+    if a.coast ~= b.coast then return not a.coast end
+    if a.offscale ~= b.offscale then return not a.offscale end
+    if a.age ~= b.age then return a.age < b.age end
+    return a.source < b.source
+end
 local function publish_offboard(put, prefix, record, selected)
 	local row = record or empty_offboard
 	for index=1,#offboard_fields do
@@ -158,12 +165,14 @@ function M.new(get, put, sensors)
 					if dy>0 and y>.88 then scale=math.min(scale,(.88-Layout.origin_y)/dy)
 					elseif dy<0 and y<-.86 then scale=math.min(scale,(-.86-Layout.origin_y)/dy)end
 					offboard[#offboard+1] = {x=dx*scale,y=Layout.origin_y+dy*scale,source=t.source,age=q.age,coast=q.coast,
+						selected=t.source==get('F22_DONOR_SOURCE'),
 						offscale=scale<1,rot=-math.atan2(dx,dy),
 						link=t.datalink.link,reporter=t.datalink.reporter,affiliation=Identity.normalize(t.affiliation),
 						sensors=sources(t,now),conflict=t.identity_conflict}
 				end
 			end
 		end
+		table.sort(offboard,offboard_priority)
 		for i=1,24 do
 			local q=offboard[i];local p=string.format('F22_TSD_DL_%02d_',i)
 			if q then offboard_shown[q.source]=true end

@@ -8,8 +8,10 @@ local rank = {radar=5, irst=4, mws=3, rf=2, datalink=1}
 local fresh = {radar=1, irst=.5, mws=.5, rf=6, datalink=13}
 local function preferred(o, old)
     if not old then return true end
-    if o.ppli ~= old.ppli then return o.ppli == true end
     if o.time ~= old.time then return o.time > old.time end
+    -- PPLI membership remains independent evidence; an older PPLI must not
+    -- overwrite the position of a newer associated surveillance report.
+    if o.ppli ~= old.ppli then return o.ppli == true end
     if o.link ~= old.link then return (o.link or 0) < (old.link or 0) end
     return (o.reporter or 0) < (old.reporter or 0)
 end
