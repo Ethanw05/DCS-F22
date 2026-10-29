@@ -16,41 +16,41 @@
     along with this program.  If not, see https://www.gnu.org/licenses.
 --]]
 
-dofile(LockOn_Options.script_path.."devices.lua")
-dofile(LockOn_Options.script_path.."command_defs.lua")
+dofile(LockOn_Options.script_path .. "devices.lua")
+dofile(LockOn_Options.script_path .. "command_defs.lua")
 
 local dev = GetSelf()
 local sensor_data = get_base_data()
 
 local update_time_step = 0.01
 make_default_activity(update_time_step)
-local service = dofile(LockOn_Options.script_path.."Systems/Vehicle_Service_Adapter.lua").new()
-local decode = dofile(LockOn_Options.script_path.."Systems/Input_Value.lua")
+local service = dofile(LockOn_Options.script_path .. "Systems/Vehicle_Service_Adapter.lua").new()
+local decode = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
 
 -- Parameters
 local parameters = {
-    APU_POWER        = get_param_handle("APU_POWER"),
-    APU_RPM_STATE    = get_param_handle("APU_RPM_STATE"),
-    BATTERY_POWER    = get_param_handle("BATTERY_POWER"),
-    MAIN_POWER       = get_param_handle("MAIN_POWER"),
-    WoW              = get_param_handle("WoW"),
-    AAR              = get_param_handle("AAR"),
-    N_GEAR_LIGHT     = get_param_handle("N_GEAR_LIGHT"),
-    R_GEAR_LIGHT     = get_param_handle("R_GEAR_LIGHT"),
-    L_GEAR_LIGHT     = get_param_handle("L_GEAR_LIGHT"),
-    TAXI_SWITCH      = get_param_handle("TAXI_SWITCH"),
+    APU_POWER = get_param_handle("APU_POWER"),
+    APU_RPM_STATE = get_param_handle("APU_RPM_STATE"),
+    BATTERY_POWER = get_param_handle("BATTERY_POWER"),
+    MAIN_POWER = get_param_handle("MAIN_POWER"),
+    WoW = get_param_handle("WoW"),
+    AAR = get_param_handle("AAR"),
+    N_GEAR_LIGHT = get_param_handle("N_GEAR_LIGHT"),
+    R_GEAR_LIGHT = get_param_handle("R_GEAR_LIGHT"),
+    L_GEAR_LIGHT = get_param_handle("L_GEAR_LIGHT"),
+    TAXI_SWITCH = get_param_handle("TAXI_SWITCH"),
     NAV_LIGHT_SWITCH = get_param_handle("NAV_LIGHT_SWITCH"),
-    FORM_KNOB        = get_param_handle("FORM_KNOB"),
-    AAR_KNOB         = get_param_handle("AAR_KNOB"),
-    AAR_READY        = get_param_handle("AAR_READY"),
+    FORM_KNOB = get_param_handle("FORM_KNOB"),
+    AAR_KNOB = get_param_handle("AAR_KNOB"),
+    AAR_READY = get_param_handle("AAR_READY"),
 }
 
 local PlaneAirRefuel = Keys.PlaneAirRefuel
-local AAR_SWITCH     = device_commands.Button_1
-local AAR_LIGHT      = device_commands.Button_2
-local NAV_SWITCH     = device_commands.Button_3
-local TAXI_LIGHT     = device_commands.Button_4
-local FORM_LIGHT     = device_commands.Button_7
+local AAR_SWITCH = device_commands.Button_1
+local AAR_LIGHT = device_commands.Button_2
+local NAV_SWITCH = device_commands.Button_3
+local TAXI_LIGHT = device_commands.Button_4
+local FORM_LIGHT = device_commands.Button_7
 
 dev:listen_command(PlaneAirRefuel)
 dev:listen_command(AAR_SWITCH)
@@ -58,8 +58,8 @@ dev:listen_command(AAR_LIGHT)
 dev:listen_command(NAV_SWITCH)
 dev:listen_command(TAXI_LIGHT)
 dev:listen_command(FORM_LIGHT)
-dev:listen_command(74)  -- Brakes on
-dev:listen_command(75)  -- Brakes off
+dev:listen_command(74) -- Brakes on
+dev:listen_command(75) -- Brakes off
 dev:listen_command(10015)
 dev:listen_command(10016)
 dev:listen_command(10151)
@@ -67,11 +67,11 @@ dev:listen_command(10152)
 dev:listen_command(10153)
 dev:listen_command(10154)
 
-local aar_state         = 0
-local light_state       = 0  
-local form_knob         = 0  
-local aar_knob          = 0  
-local aar_syncing       = false
+local aar_state = 0
+local light_state = 0
+local form_knob = 0
+local aar_knob = 0
+local aar_syncing = false
 
 local function sync_aar_switch()
     aar_syncing = true
@@ -79,32 +79,36 @@ local function sync_aar_switch()
     aar_syncing = false
 end
 
-------------------------------------------------------------------FUNCTION-POST-INIT---------------------------------------------------------------------------------------------------
 function post_initialize()
     service:select(0)
-    aar_state        = 0
-    light_state      = 0
-    form_knob        = 0.5
-    aar_knob         = 0.5
+    aar_state = 0
+    light_state = 0
+    form_knob = 0.5
+    aar_knob = 0.5
     parameters.AAR:set(aar_state)
     parameters.TAXI_SWITCH:set(light_state)
     parameters.FORM_KNOB:set(form_knob)
     parameters.AAR_KNOB:set(aar_knob)
     parameters.AAR_READY:set(0)
     sync_aar_switch()
-    dev:performClickableAction(AAR_LIGHT, aar_knob, false)  
-    dev:performClickableAction(FORM_LIGHT, form_knob, false)  
+    dev:performClickableAction(AAR_LIGHT, aar_knob, false)
+    dev:performClickableAction(FORM_LIGHT, form_knob, false)
 end
 
-------------------------------------------------------------------FUNCTION-SETCOMMAND---------------------------------------------------------------------------------------------------
 function SetCommand(command, value)
-    if type(value) ~= "number" or value ~= value or math.abs(value) == math.huge then return end
-    if command == AAR_SWITCH and aar_syncing then return end
+    if type(value) ~= "number" or value ~= value or math.abs(value) == math.huge then
+        return
+    end
+    if command == AAR_SWITCH and aar_syncing then
+        return
+    end
     -- AAR Switch
     if command == AAR_SWITCH or command == 10015 or command == 10016 then
         if command == AAR_SWITCH then
             local selected = decode(value, devices.ELECTRICAL_SYSTEM)
-            if selected ~= 0 and selected ~= 1 then return end
+            if selected ~= 0 and selected ~= 1 then
+                return
+            end
             service:select(selected)
         elseif command == 10015 then
             service:momentary(value)
@@ -164,7 +168,6 @@ function SetCommand(command, value)
     end
 end
 
-------------------------------------------------------------------FUNCTION-UPDATE---------------------------------------------------------------------------------------------------
 function update()
     service:update()
     if aar_state ~= service.selected then
