@@ -1,0 +1,145 @@
+{
+  "date": "2026-10-29",
+  "scope": "Bounded first public-source discovery sweep; not exhaustive internet or forum scraping.",
+  "google_ui_queries": [
+    "F-22 avionics cockpit radar forum technical paper"
+  ],
+  "web_search_batches": [
+    {
+      "batch": 1,
+      "queries": [
+        "F-22 cockpit avionics Greeley Schwartz Bailey display design paper",
+        "site.f-16.net/forum F-22 radar symbology avionics",
+        "site.forum.dcs.world F-22 avionics sources radar flight controls",
+        "site.secretprojects.co.uk F-22 avionics APG-77"
+      ]
+    },
+    {
+      "batch": 2,
+      "queries": [
+        "\"F-22\" \"avionics\" site:secretprojects.co.uk",
+        "\"F-22\" \"ALR-94\" site:f-16.net/forum",
+        "\"F-22\" \"flight controls\" site:forum.dcs.world",
+        "\"F-22\" \"technical\" site:forum.keypublishing.com"
+      ]
+    },
+    {
+      "batch": 3,
+      "queries": [
+        "\"F-22\" \"radar development\" \"Malas\"",
+        "\"F-22\" \"communications navigation identification\" paper",
+        "\"F-22\" \"cockpit display system\" \"Bailey\""
+      ]
+    },
+    {
+      "batch": 4,
+      "queries": [
+        "\"F-22 radar development\" \"622690\"",
+        "\"F-22\" \"CNI\" \"TRW\" paper",
+        "\"F-22\" \"integrated avionics\" \"sensor fusion\" paper",
+        "\"F-22\" \"flight control\" \"Harris\" \"Black\""
+      ]
+    },
+    {
+      "batch": 5,
+      "queries": [
+        "\"F-22\" \"inertial\" \"navigation\" GPS paper",
+        "\"F-22\" \"electrical power\" \"270\" SAE",
+        "\"F-22\" \"fuel system\" \"hydraulic\" SAE",
+        "\"F-22\" \"AAR-56\" \"ALE-52\""
+      ]
+    },
+    {
+      "batch": 6,
+      "queries": [
+        "\"F-22 radar development\" IEEE Malas 622737 622690",
+        "\"F-22\" \"fuel system\" SAE design",
+        "\"F-22\" \"integrated vehicle\" \"control\" paper",
+        "\"F-22\" \"power\" site:saemobilus.sae.org"
+      ]
+    },
+    {
+      "batch": 7,
+      "queries": [
+        "\"F-22\" avionics site:mycity-military.com",
+        "\"F-22\" cockpit site:simhq.com/forum",
+        "\"F-22\" avionics site:forum.dcs.world/topic/",
+        "\"F-22\" \"radar\" site:secretprojects.co.uk/threads/"
+      ]
+    },
+    {
+      "batch": 8,
+      "queries": [
+        "\"F-22\" \"Link 16\" transmit site:af.mil",
+        "\"F-22\" \"IRST\" site:rtx.com",
+        "\"F-22\" \"Infrared Defensive System\" site:lockheedmartin.com",
+        "\"F-22\" \"radar\" \"2026\" site:dote.osd.mil"
+      ]
+    },
+    {
+      "batch": 9,
+      "queries": [
+        "F-22 Raytheon IRST TacIRST IRDS 2025 2026 official",
+        "F-22 Small Diameter Bomb eight targets designation Increment 3.1 official",
+        "F-22 auto GCAS fielded Update 5 automatic ground collision avoidance",
+        "F-22 radar symbology manual site:reddit.com/r/hoggit"
+      ]
+    },
+    {
+      "batch": 10,
+      "queries": [
+        "\"F-22\" \"two\" \"SDB\" site:dote.osd.mil",
+        "\"F-22\" \"preset altitude\" GCAS",
+        "\"F-22\" \"Infrared\" site:rtx.com/news",
+        "\"F-22\" \"2026\" \"Sensor Enhancement\" budget"
+      ]
+    },
+    {
+      "batch": 11,
+      "queries": [
+        "site:gao.gov \"2026\" \"F-22\" \"May\"",
+        "site:dote.osd.mil \"F-22A\" \"two targets\"",
+        "\"F-22\" \"line in the sky\" \"altitude\"",
+        "\"F-22\" \"622690\""
+      ]
+    },
+    {
+      "batch": 12,
+      "queries": [
+        "\"FIGHTER EW\" \"Sweetman\" \"2000\"",
+        "\"F-22\" \"identification\" \"Mode 5\" site:af.mil",
+        "\"F-22\" \"navigation\" \"TACAN\" paper",
+        "\"F-22\" \"cockpit\" \"Bailey\" \"Greeley\""
+      ]
+    }
+  ],
+  "total_queries": 48,
+  "notes": [
+    "First batch contains literal malformed site.f-16.net/site.forum.dcs.world/site.secretprojects.co.uk queries; subsequent batches corrected these to site: syntax.",
+    "Search-engine crawl/publication ages were not treated as document publication dates.",
+    "No private groups joined, forum messages sent, access challenges solved, or protected documents bypassed.",
+    "NASA PDF downloaded into memory and selected text read after web tool size limit. No full copyrighted paper archived."
+  ],
+  "access_limits": [
+    {
+      "site": "Secret Projects",
+      "result": "Indexed content available; direct 403 and browser verification challenge; not bypassed."
+    },
+    {
+      "site": "Key Publishing",
+      "result": "Robots block; no substantive thread review."
+    },
+    {
+      "site": "NASA NTRS PDF",
+      "result": "Web size limit; direct in-memory download succeeded; selected pages read."
+    },
+    {
+      "site": "GAO-26-108457 PDF",
+      "result": "Web size limit; direct HTTP403; indexed F-22 SeE passage only."
+    },
+    {
+      "site": "FY26 Aircraft Procurement Vol II",
+      "result": "Web timeout; direct TLS error; indexed excerpts only."
+    }
+  ]
+}
