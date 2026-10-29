@@ -72,6 +72,9 @@ end
 
 -- Retained program readback stays visible while the UFC owns numeric entry.
 text('PROFILE %.0f',0,-.43,'F22_SMS_PROFILE','green',.0035,home)
+text('LOAD %.0f',-.30,-.54,'F22_SMS_AVAILABLE','white',.0033,home)
+text('RACKS %.0f',.30,-.54,'F22_SMS_RACK_COUNT','white',.0033,
+ D.group('F22_SMS_RACK_CAPACITY',1.1,4.1,home))
 text('EDIT PROFILE %.0f',0,-.40,'F22_SMS_PROFILE','blue',.0035,program)
 text('QTY %.0f',-.35,-.52,'F22_SMS_QUANTITY','white',.0036,program)
 text('MULT %.0f',.35,-.52,'F22_SMS_PAIR','white',.0036,program)
@@ -87,11 +90,20 @@ end
 local noentry=D.choice('F22_SMS_ENTRY_FIELD',0,normal)
 text('STN %.0f',-.48,-.35,'F22_SMS_TARGET_STATION_DISPLAY','blue',.0032,coordinates)
 text('PP %.0f',.48,-.35,'F22_SMS_MISSION_SLOT','blue',.0028,coordinates)
-text('LOCAL WORLD  NEU  METRES',0,-.43,nil,'blue',.0032,coordinates)
-text('N %.0f M',0,-.51,'F22_SMS_TARGET_N','white',.0032,coordinates)
-text('E %.0f M',0,-.59,'F22_SMS_TARGET_E','white',.0032,coordinates)
-text('ELEV %.0f M',0,-.67,'F22_SMS_TARGET_U','white',.0032,coordinates)
-choice('NO TARGET',0,-.76,'F22_SMS_TARGET_VALID',0,'yellow',.0030,coordinates)
+local target_geo = D.choice('F22_SMS_TARGET_GEO_VALID',1,coordinates)
+text('%s',0,-.45,'F22_SMS_TARGET_LAT_TEXT','white',.0032,target_geo)
+text('%s',0,-.53,'F22_SMS_TARGET_LON_TEXT','white',.0032,target_geo)
+text('ELEV %.0f FT',0,-.61,'F22_SMS_TARGET_ELEV_FT','white',.0032,
+ D.choice('F22_SMS_TARGET_VALID',1,coordinates))
+text('RACK LOAD %.0f / 4',0,-.70,'F22_SMS_STATION_LOAD','blue',.0030,
+ D.choice('F22_SMS_RACK_CAPACITY',4,coordinates))
+choice('NO TARGET',0,-.79,'F22_SMS_TARGET_VALID',0,'yellow',.0030,coordinates)
+text('GEO UNAVAILABLE',0,-.45,nil,'yellow',.0030,
+ D.choice('F22_SMS_TARGET_GEO_VALID',0,D.choice('F22_SMS_TARGET_VALID',1,coordinates)))
+for code,label in ipairs({'HUD POINT','RADAR POINT','WAYPOINT'})do
+ choice(label,0,-.79,'F22_SMS_TARGET_ORIGIN',code,'blue',.0030,
+  D.choice('F22_SMS_TARGET_VALID',1,coordinates))
+end
 
 -- Employment cues remain on Attack/HUD. Stores shows only actionable status.
 for code,label in pairs({[1]='RELEASING',[3]='CHECK PROGRAM',[4]='MODE UNAVAILABLE',[6]='RELEASE PENDING',[7]='RELEASE UNCONFIRMED',[8]='WPN UNAVAIL',[9]='CHECK PROGRAM'})do

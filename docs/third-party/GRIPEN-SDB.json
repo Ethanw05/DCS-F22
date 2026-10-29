@@ -1,0 +1,71 @@
+{
+  "repository": "https://github.com/whisky-actual/Community-JAS-39-C",
+  "revision": "662166e106e82a0434445c41b7835ddbe092ca3d",
+  "redistribution_permission_verified": false,
+  "files": [
+    {
+      "source": "https://raw.githubusercontent.com/whisky-actual/Community-JAS-39-C/662166e106e82a0434445c41b7835ddbe092ca3d/Mods/aircraft/JAS39/ImagesGUI/jas39_gbu39.png",
+      "path": "ImagesGUI/jas39_gbu39.png",
+      "sha256": "440c4af86a134405627f8435df30cdd45d795691b6cb00cedcc69b293d035a09",
+      "size": 19973
+    },
+    {
+      "source": "https://raw.githubusercontent.com/whisky-actual/Community-JAS-39-C/662166e106e82a0434445c41b7835ddbe092ca3d/Mods/aircraft/JAS39/Shapes/Weapons/jas39_bru_61.edm",
+      "path": "Shapes/jas39_bru_61.edm",
+      "sha256": "a0cc81676b2fac078629026934cd285c3bcded9a70e3f7bca17fc461fde2d2b0",
+      "size": 107063
+    },
+    {
+      "source": "https://raw.githubusercontent.com/whisky-actual/Community-JAS-39-C/662166e106e82a0434445c41b7835ddbe092ca3d/Mods/aircraft/JAS39/Shapes/Weapons/jas39_gbu-39.edm",
+      "path": "Shapes/jas39_gbu-39.edm",
+      "sha256": "9ec39164d499bc82557ccc3d69b7413b1607fd7946e5599913e64a12b726257e",
+      "size": 351698
+    },
+    {
+      "source": "https://raw.githubusercontent.com/whisky-actual/Community-JAS-39-C/662166e106e82a0434445c41b7835ddbe092ca3d/Mods/aircraft/JAS39/Textures/JAS39_AG_Weapons/BRU_61_Diff.dds",
+      "path": "Textures/F22_SDB/BRU_61_Diff.dds",
+      "sha256": "647876e0cc231ac37e177f2abb6523670a8f944aacd6aa51cd7857df11cb72b5",
+      "size": 22369796
+    },
+    {
+      "source": "https://raw.githubusercontent.com/whisky-actual/Community-JAS-39-C/662166e106e82a0434445c41b7835ddbe092ca3d/Mods/aircraft/JAS39/Textures/JAS39_AG_Weapons/BRU_61_Diff_Roughmet.dds",
+      "path": "Textures/F22_SDB/BRU_61_Diff_Roughmet.dds",
+      "sha256": "b9369c450274f2db2dbbdac5d18b129aa3fd97f8bd87de7b6634069178521220",
+      "size": 22369796
+    },
+    {
+      "source": "https://raw.githubusercontent.com/whisky-actual/Community-JAS-39-C/662166e106e82a0434445c41b7835ddbe092ca3d/Mods/aircraft/JAS39/Textures/JAS39_AG_Weapons/BRU_61_Nm.dds",
+      "path": "Textures/F22_SDB/BRU_61_Nm.dds",
+      "sha256": "743bb1f1a163d4802f9a11cf76d75f8d03eaefac42b42ba63c7de5094e608b42",
+      "size": 22369796
+    },
+    {
+      "source": "https://raw.githubusercontent.com/whisky-actual/Community-JAS-39-C/662166e106e82a0434445c41b7835ddbe092ca3d/Mods/aircraft/JAS39/Textures/JAS39_AG_Weapons/JAS39_GBU-39_Diff.dds",
+      "path": "Textures/F22_SDB/JAS39_GBU-39_Diff.dds",
+      "sha256": "b68f9e303f5566783e8c7c7accc655f048086065b184173798248a47c6758639",
+      "size": 22369796
+    },
+    {
+      "source": "https://raw.githubusercontent.com/whisky-actual/Community-JAS-39-C/662166e106e82a0434445c41b7835ddbe092ca3d/Mods/aircraft/JAS39/Textures/JAS39_AG_Weapons/JAS39_GBU-39_Diff_Roughmet.dds",
+      "path": "Textures/F22_SDB/JAS39_GBU-39_Diff_Roughmet.dds",
+      "sha256": "ab799dab6b77a3891c4b240d508078746b458b72d919acd9d8513c706b6f0da1",
+      "size": 22369796
+    },
+    {
+      "source": "https://raw.githubusercontent.com/whisky-actual/Community-JAS-39-C/662166e106e82a0434445c41b7835ddbe092ca3d/Mods/aircraft/JAS39/Textures/JAS39_AG_Weapons/JAS39_GBU-39_Nm.dds",
+      "path": "Textures/F22_SDB/JAS39_GBU-39_Nm.dds",
+      "sha256": "3ebc6445dd44140d816017ab2f303ed6a25330492720574d7f4ea2e4dcfa02a6",
+      "size": 22369796
+    },
+    {
+      "source": "https://raw.githubusercontent.com/whisky-actual/Community-JAS-39-C/662166e106e82a0434445c41b7835ddbe092ca3d/Mods/aircraft/JAS39/Weapons/Loadouts/jas39_sdb.lua",
+      "path": "upstream research: jas39_sdb.lua",
+      "sha256": "357b9e364022d3c83c2928d2b444546c0e831138809125e7259b071b4970d49d",
+      "size": 2842
+    }
+  ],
+  "adaptation": {
+    "path": "Weapons/GBU_39.lua",
+    "sha256": "7a83a347c48e0d37003a4b5ceeca85f3eb00307dede3b4492f04b2f78913232c"
+  }
+}

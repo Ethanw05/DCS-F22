@@ -5,6 +5,7 @@ make_default_activity(dt)
 local geom = dofile(LockOn_Options.script_path .. "Systems/NavGeometry.lua")
 local target_snapshot=dofile(LockOn_Options.script_path..'Systems/AG_Target_Snapshot.lua')
 local delivery = dofile(LockOn_Options.script_path .. "Systems/AG_Delivery.lua")
+local sdb_delivery = dofile(LockOn_Options.script_path .. "Systems/SDB_Delivery.lua")
 local handles = {}
 local function h(n)
 	if not handles[n] then
@@ -296,7 +297,12 @@ function update()
         local guided=get('F22_AG_GUIDED_SELECTED')>.5 or get('F22_AG_WEAPON_TYPE3')==36
         local solution
         if guided then
+            if get('F22_AG_GUIDANCE_PROFILE') == 2 then
+                solution = sdb_delivery.guided({n=n,u=u,e=e}, target,
+                    get('EFM_HUD_VN'), get('EFM_HUD_VU'), get('EFM_HUD_VE'))
+            else
             solution=delivery.guided({n=n,u=u,e=e},point,target,get('EFM_HUD_VN'),get('EFM_HUD_VU'),get('EFM_HUD_VE'),fall)
+            end
             put('F22_AG_LAR_ESTIMATED',1)
             if solution then
                 put('F22_AG_LAR_MIN_M',solution.minimum);put('F22_AG_LAR_MAX_M',solution.maximum);put('F22_AG_LAR_RANGE_M',solution.range)

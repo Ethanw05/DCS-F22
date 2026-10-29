@@ -276,7 +276,9 @@ for _,n in ipairs({'F22_SMS_WEAPON_TEXT','F22_SMS_MODE_TEXT','F22_SMS_FUZE_TEXT'
  'F22_SMS_AVAILABLE','F22_SMS_QUANTITY','F22_SMS_INTERVAL_MS','F22_SMS_REMAINING'})do get_param_handle(n)end
 for i=1,5 do for _,suffix in ipairs({'LABEL','COUNT','SELECTED'})do get_param_handle('F22_SMS_STORE_'..i..'_'..suffix)end end
 for _,n in ipairs({'F22_SMS_LABEL','F22_SMS_TYPE4','F22_SMS_STATUS'})do get_param_handle(n)end
-for _,name in ipairs({'MISSION_SLOT','MISSION_MODE','SERVICE_ACTIVE','SERVICE_SEQUENCE',
+get_param_handle('F22_AG_GUIDANCE_PROFILE'):set(0)
+for _,name in ipairs({'RACK_CAPACITY','RACK_COUNT','STATION_LOAD',
+ 'MISSION_SLOT','MISSION_MODE','SERVICE_ACTIVE','SERVICE_SEQUENCE',
  'TARGET_N','TARGET_U','TARGET_E'})do
  get_param_handle('F22_SMS_'..name)
 end
@@ -295,6 +297,7 @@ local function target_station()
 end
 local empty_ground_target={n=0,u=0,e=0,source=0,sequence=0}
 local function ground_output(name,value)get_param_handle(name):set(value)end
+local target_display = dofile(LockOn_Options.script_path .. 'Systems/Store_Target_Display.lua').new(ground_output)
 local function delivery_output(name,value)ground_output('F22_AG_DELIVERY_TARGET_'..name,value)end
 local function stored_delivery(station,program)
  local stored=program and program.targets[station]or ag_stores:target(station)
@@ -339,6 +342,7 @@ local function write_delivery(point,route,now)
  delivery_output('PACKET_SEQUENCE',delivery_sequence)
 end
 local function publish_target_status(station,point,assigned)
+ target_display:publish(point)
  local p=point or empty_ground_target
  local source=0;if point then source=assigned and 2 or 1 end
  ground_output('F22_SMS_TARGET_STATION',station)
@@ -375,6 +379,11 @@ local function publish_stores()
   text[7]='LATE RELEASE CONFIRMED'
  end
  put('STATUS',status);put('STATUS_TEXT',text[status]);put('AVAILABLE',g and g.count or 0)
+ local station_info = station_infos[target_station()]
+ put('RACK_CAPACITY', g and g.rack_capacity or 0)
+ put('RACK_COUNT', g and g.rack_capacity and #g.stations or 0)
+ put('STATION_LOAD', station_info and station_info.count or 0)
+
  put('READY_COUNT',ag_stores:ready_count());put('FUZE_PROGRAMMABLE',0);put('SELECTED_INDEX',g and g.index or 0);put('QUANTITY',p.quantity)
  put('INTERVAL_MS',p.interval*1000);put('INTERVAL_MODE',p.interval_mode);put('SPACING_FT',p.spacing_ft)
  put('PROFILE',ag_stores:profile_index());put('PULSES',p.quantity/p.pair);put('PAIR',p.pair)
@@ -492,6 +501,7 @@ local function choose_station(native,step)
     local bomb=mode_state==7 and selected_station>=0 and w.level2==5
     get_param_handle('F22_AG_BOMB_SELECTED'):set(bomb and 1 or 0)
     get_param_handle('F22_AG_GUIDED_SELECTED'):set(bomb and w.level3==36 and 1 or 0)
+    get_param_handle('F22_AG_GUIDANCE_PROFILE'):set(bomb and (selected.guidance_profile or 1) or 0)
     get_param_handle('F22_AG_WEAPON_TYPE3'):set(bomb and w.level3 or 0)
     get_param_handle('F22_AG_WEAPON_TYPE4'):set(bomb and w.level4 or 0)
     if bomb and ag_first_selection then ag_submode=ag_stores:profile().mode;ag_first_selection=false end
@@ -764,6 +774,10 @@ local function handle_command(command,value)
         if weapon_release_state==0 then native_command(351);native_pickle_active=false end
         return
     elseif command==10804 then
+        -- The MFD forwards both DOWN and UP. UP must not step back to the
+        -- previous rack or cancel a program begun after the selection.
+        local down = dofile(LockOn_Options.script_path .. 'Systems/Input_Value.lua')(value, devices.WEAPON_SYSTEM)
+        if down <= .5 then return end
         if mode_state==1 then
             local g=ag_stores:group();local current=target_station()
             for i,station in ipairs(g and g.stations or {})do if station==current then ag_program_station=g.stations[i%#g.stations+1];break end end

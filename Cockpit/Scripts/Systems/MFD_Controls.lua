@@ -29,6 +29,8 @@ function M.for_page(page,view,get)
    if get('WoW')>.5 then c[10]=row('GND OVR','ground_override')end
   elseif view==3 then
    c[12]=row('RTN','view',0)
+   c[6]={label='LAT/LON',device='ICP_SYSTEM',command=3004}
+   c[7]={label='WPT DESG',device='NAV_SYSTEM',command=10841}
    c[14]={label='PP SLOT',device='WEAPON_SYSTEM',command=11121}
    c[15]={label='STN STEP',device='WEAPON_SYSTEM',command=10804}
    c[16]={label='TGT SET',device='WEAPON_SYSTEM',command=10987}

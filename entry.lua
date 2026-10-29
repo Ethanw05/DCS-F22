@@ -47,6 +47,7 @@ mount_vfs_texture_path(current_mod_path .. "/Textures/F-22A_Cockpit.zip")
 mount_vfs_texture_path(current_mod_path .. "/Textures/Clipboards")
 mount_vfs_texture_path(current_mod_path .. "/Textures/Cockpit Photo")
 mount_vfs_texture_path(current_mod_path .. "/Textures/Weapons.zip")
+mount_vfs_texture_path(current_mod_path .. "/Textures/F22_SDB")
 
 -------------------
 

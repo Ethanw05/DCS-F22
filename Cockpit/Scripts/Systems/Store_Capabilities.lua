@@ -3,15 +3,22 @@ local M={}
 local equipment=dofile(LockOn_Options.script_path..'Systems/Equipment_Profile.lua')
 M.labels = {
  'UNAVAILABLE', 'GBU-32 JDAM', 'GBU-32 LEGACY', 'BOMB', 'AIM-9M', 'AIM-9X',
- 'AIM-120', 'AIM-120D', 'AIM-260', 'UNAVAILABLE', 'MAKO A/G', 'FUEL', 'IRST', 'OTHER', 'CATM-9M'
+ 'AIM-120', 'AIM-120D', 'AIM-260', 'UNAVAILABLE', 'MAKO A/G', 'FUEL', 'IRST', 'OTHER', 'CATM-9M', 'GBU-39/B SDB'
 }
-M.short_labels={'N/A','GB32','GB32','BOMB','9M','9X','120','120D','260','N/A','MAKO','TANK','IRST','OTHER','CATM'}
+M.short_labels = {
+ 'N/A', 'GB32', 'GB32', 'BOMB', '9M', '9X', '120', '120D',
+ '260', 'N/A', 'MAKO', 'TANK', 'IRST', 'OTHER', 'CATM', 'GB39'
+}
 -- Retired display slots 1 and 10 remain reserved so other label IDs stay stable.
 local definitions={}
 local function add(ids,label,kind,delivery,supported,guided)
  for _,id in ipairs(ids)do definitions[id]={label=label,name=M.labels[label],kind=kind,delivery=delivery,supported=supported,guided=guided or false,bomb=delivery=='bomb'}end
 end
 add({'{GBU_32_V_2B}'},2,7,'bomb',true,true)
+add({'{F22_BRU61_4X_GBU39}'},16,7,'bomb',true,true)
+definitions['{F22_BRU61_4X_GBU39}'].rack_capacity = 4
+definitions['{F22_BRU61_4X_GBU39}'].guidance_profile = 2
+definitions['{F22_BRU61_4X_GBU39}'].auto_only = true
 -- Preserve the saved mission alias. Its native definition is an A/A missile;
 -- it cannot claim a supported guided-bomb effect or receive release consent.
 add({'{GBU32_JDAM}'},3,7,'unsupported',false,true)
@@ -87,6 +94,10 @@ function M.describe(info)
  elseif w.level1==4 and w.level2==4 and w.level3==7 and (w.level4==22 or w.level4==136)then
   cap.label=w.level4==136 and 6 or 5;cap.name=w.level4==136 and 'AIM-9X' or 'AIM-9M';cap.kind=3;cap.delivery='ir';cap.supported=true
  else cap.label=14;cap.name=info.displayName or info.name or 'OTHER';cap.supported=false end
+ if cap.rack_capacity and (info.count > cap.rack_capacity or w.level1 ~= 4
+  or w.level2 ~= 5 or w.level3 ~= 36 or not w.level4 or w.level4 <= 0) then
+  cap.supported = false
+ end
  if cap.optional_equipment and not equipment.supports(cap.optional_equipment)then
   cap.supported=false
  end
@@ -106,6 +117,7 @@ function M.selected(infos,station,mode,gun)
  cap.count=count;cap.category_count=category;return cap
 end
 function M.mode_available(cap,mode)
- return cap and cap.supported and cap.bomb and (mode==3 or mode==2) or false
+ return cap and cap.supported and cap.bomb
+  and (mode==3 or mode==2 and not cap.auto_only) or false
 end
 return M
