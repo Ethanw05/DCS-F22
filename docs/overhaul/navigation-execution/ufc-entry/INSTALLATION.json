@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "installed_at_utc": "2026-10-29T11:05:08.575611+00:00",
+  "source_commit": "510c443c4c76c5fb0bcbcd18b3f10ad072c380fd",
+  "installed_root": "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Mods\\aircraft\\F-22A",
+  "files": [
+    {
+      "path": "Cockpit/Scripts/Systems/Entry_Transaction.lua",
+      "source_sha256": "db88aa93cd58d80411662dea85b087d8a09c4b3deea19be40a8a3f8ef540862c",
+      "installed_before_sha256": "71ddf8c87a28b61ea5401b3b828ce7f56a8ea4eb1f0667edfc957aeab8dfc341"
+    },
+    {
+      "path": "Cockpit/Scripts/Systems/Flight_Guidance.lua",
+      "source_sha256": "6f250fcc85f54b004c6ae55e886c28b9286ac391f21904831fbeff12a323e16f",
+      "installed_before_sha256": "1be6da11d33ed172b83b826bc1ade9674b8fcc501aa2f9869c75bddb25b0239f"
+    }
+  ],
+  "protected_files_verified": 430,
+  "protected_manifest": "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\chat2-ufc-entry-20261029\\INSTALL-PLAN.json",
+  "installed_exact_replay": {
+    "sequence": "NAV -> TACAN option -> 5 -> 5 -> same option",
+    "last_frame": {
+      "step": "Wait for acknowledgement/timeout",
+      "page": "NAV",
+      "scratch": "ENTERED",
+      "TACAN_row": "TCN 055",
+      "channel": 55,
+      "request": 1,
+      "result": 1,
+      "acknowledgement": 1
+    },
+    "raw": "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\chat2-ufc-entry-20261029\\INSTALLED-EXACT-REPLAY.json",
+    "DCS_executed": false,
+    "native_delivery": "controlled native-first scheduling port"
+  },
+  "DLL_fonts_audio_controls_hooks_changed": false,
+  "simulator_operated": false,
+  "actual_DCS_validation": "pending"
+}
