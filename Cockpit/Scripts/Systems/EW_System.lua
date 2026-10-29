@@ -1,11 +1,11 @@
 -- GPL-3.0-or-later. Sole CM execution owner and optional host ECM adapter.
 local dev = GetSelf()
-dofile(LockOn_Options.script_path .. 'devices.lua')
-local decode = dofile(LockOn_Options.script_path .. 'Systems/Input_Value.lua')
-local library = dofile(LockOn_Options.script_path .. 'Systems/EW_Programs.lua')
-local dispenser = dofile(LockOn_Options.script_path .. 'Systems/EW_Dispenser.lua')
-local ecm_status = dofile(LockOn_Options.script_path .. 'Systems/ECM_Status.lua')
-local dispenser_methods = {'drop_flare','drop_chaff','get_flare_count','get_chaff_count'}
+dofile(LockOn_Options.script_path .. "devices.lua")
+local decode = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
+local library = dofile(LockOn_Options.script_path .. "Systems/EW_Programs.lua")
+local dispenser = dofile(LockOn_Options.script_path .. "Systems/EW_Dispenser.lua")
+local ecm_status = dofile(LockOn_Options.script_path .. "Systems/ECM_Status.lua")
+local dispenser_methods = { "drop_flare", "drop_chaff", "get_flare_count", "get_chaff_count" }
 local handles, held = {}, {}
 local programs = library.new()
 local runner = dispenser.new(programs)
@@ -21,63 +21,101 @@ local direct_flare, direct_chaff, ecm_toggle = 11114, 11115, 11116
 local update_clock
 local system, ready = 2, false -- OFF/STBY/ON; hot-start ON.
 local inventory_valid = false
-local status_outputs = {'F22_EW_BACKEND_READY', 'F22_CM_INVENTORY_VALID', 'F22_CHAFF_COUNT',
-    'F22_FLARE_COUNT', 'CHAFF_LIGHT', 'FLARE_LIGHT', 'F22_CM_LOW', 'F22_CM_FAILURE', 'ECM_ARG',
-    'F22_ECM_REQUESTED', 'F22_ECM_ACTIVE', 'F22_ECM_HOST_VALID', 'F22_ECM_TRANSMITTING_VALID',
-    'F22_ECM_TRANSMITTING', 'F22_ECM_FAILED', 'F22_ECM_PENDING', 'F22_ECM_CONTROL_READY',
-    'F22_ECM_DISPLAY_STATE', 'F22_ECM_EFFECT_TIME'}
+local status_outputs = {
+    "F22_EW_BACKEND_READY",
+    "F22_CM_INVENTORY_VALID",
+    "F22_CHAFF_COUNT",
+    "F22_FLARE_COUNT",
+    "CHAFF_LIGHT",
+    "FLARE_LIGHT",
+    "F22_CM_LOW",
+    "F22_CM_FAILURE",
+    "ECM_ARG",
+    "F22_ECM_REQUESTED",
+    "F22_ECM_ACTIVE",
+    "F22_ECM_HOST_VALID",
+    "F22_ECM_TRANSMITTING_VALID",
+    "F22_ECM_TRANSMITTING",
+    "F22_ECM_FAILED",
+    "F22_ECM_PENDING",
+    "F22_ECM_CONTROL_READY",
+    "F22_ECM_DISPLAY_STATE",
+    "F22_ECM_EFFECT_TIME",
+}
 local function read(name)
-    if not handles[name] then handles[name] = get_param_handle(name) end
+    if not handles[name] then
+        handles[name] = get_param_handle(name)
+    end
     return handles[name]:get()
 end
+
 local function publish(name, value)
-    if not handles[name] then handles[name] = get_param_handle(name) end
+    if not handles[name] then
+        handles[name] = get_param_handle(name)
+    end
     handles[name]:set(value)
 end
-local supply = dofile(LockOn_Options.script_path..'Systems/EW_Power.lua').new(read)
+local supply = dofile(LockOn_Options.script_path .. "Systems/EW_Power.lua").new(read)
 local function native()
     local ok, device = pcall(GetDevice, devices.WEAPON_NATIVE)
-    if not ok or not device then return nil end
+    if not ok or not device then
+        return nil
+    end
     return device
 end
+
 local function cm_backend(device)
-    if not device then return false end
+    if not device then
+        return false
+    end
     for _, method in ipairs(dispenser_methods) do
-        if type(device[method]) ~= 'function' then return false end
+        if type(device[method]) ~= "function" then
+            return false
+        end
     end
     return true
 end
+
 local function quantity(value)
-    return type(value) == 'number' and value >= 0 and value < 1e6 and value % 1 == 0
+    return type(value) == "number" and value >= 0 and value < 1e6 and value % 1 == 0
 end
+
 local function inventory(device)
-    if not cm_backend(device) then return false, 0, 0 end
+    if not cm_backend(device) then
+        return false, 0, 0
+    end
     local chaff_ok, chaff = pcall(device.get_chaff_count, device)
     local flare_ok, flare = pcall(device.get_flare_count, device)
-    if not chaff_ok or not flare_ok or not quantity(chaff) or not quantity(flare) then return false, 0, 0 end
+    if not chaff_ok or not flare_ok or not quantity(chaff) or not quantity(flare) then
+        return false, 0, 0
+    end
     return true, chaff, flare
 end
+
 local function publish_control()
     programs:publish(publish)
     runner:publish(publish)
-    publish('F22_CM_SYSTEM', system)
-    publish('F22_CM_READY', ready and 1 or 0)
-    publish('F22_CM_SELF_TEST', test_until and 1 or 0)
-    publish('F22_CM_CLOCK_VALID', clock_valid and 1 or 0)
-    publish('F22_CM_EVENT_SOURCE_READY', event_source_ready and 1 or 0)
-    publish('F22_CM_SEMI_AVAILABLE', ready and event_source_ready and 1 or 0)
-    publish('F22_CM_AUTO_AVAILABLE', ready and event_source_ready and 1 or 0)
-    publish('F22_CM_BYPASS_INDEPENDENT', 0) -- Direct singles share MAIN_POWER.
-    publish('F22_EW_SUPPLY_OWNER', supply.snapshot.owned and 1 or 0)
-    publish('F22_EW_SUPPLY_VALID', supply.valid and 1 or 0)
-    publish('F22_EW_ELECTRICAL_AVAILABLE', supply.electrical and 1 or 0)
-    publish('F22_ECM_POWER_AVAILABLE', supply.mission and 1 or 0)
+    publish("F22_CM_SYSTEM", system)
+    publish("F22_CM_READY", ready and 1 or 0)
+    publish("F22_CM_SELF_TEST", test_until and 1 or 0)
+    publish("F22_CM_CLOCK_VALID", clock_valid and 1 or 0)
+    publish("F22_CM_EVENT_SOURCE_READY", event_source_ready and 1 or 0)
+    publish("F22_CM_SEMI_AVAILABLE", ready and event_source_ready and 1 or 0)
+    publish("F22_CM_AUTO_AVAILABLE", ready and event_source_ready and 1 or 0)
+    publish("F22_CM_BYPASS_INDEPENDENT", 0) -- Direct singles share MAIN_POWER.
+    publish("F22_EW_SUPPLY_OWNER", supply.snapshot.owned and 1 or 0)
+    publish("F22_EW_SUPPLY_VALID", supply.valid and 1 or 0)
+    publish("F22_EW_ELECTRICAL_AVAILABLE", supply.electrical and 1 or 0)
+    publish("F22_ECM_POWER_AVAILABLE", supply.mission and 1 or 0)
 end
+
 local function refresh_supply()
     local generation = supply.snapshot.generation
     supply:update()
     if supply.snapshot.owned and supply.snapshot.valid and generation ~= supply.snapshot.generation then
-        if runner.active or runner.awaiting or runner.consent then runner:revoke() end
+        if runner.active or runner.awaiting or runner.consent then
+            runner:revoke()
+        end
         requested, applied, set_failed = false, nil, false
         inventory_valid, test_until, next_retry = false, nil, 0
     end
@@ -85,57 +123,84 @@ local function refresh_supply()
         runner:revoke(dispenser.status.power)
         test_until = nil
     end
-    if not supply.mission then requested = false end
+    if not supply.mission then
+        requested = false
+    end
     ready = supply.electrical and clock_valid and system == 2 and inventory_valid and not test_until
 end
+
 function post_initialize()
     requested, applied, set_failed = false, nil, false
     held, clock, next_retry, test_until = {}, 0, 0, nil
-    local cold = LockOn_Options.init_conditions.birth_place == 'GROUND_COLD'
+    local cold = LockOn_Options.init_conditions.birth_place == "GROUND_COLD"
     system, ready = cold and 0 or 2, false
     programs = library.new()
     runner = dispenser.new(programs)
     inventory_valid = false
     update_clock()
     refresh_supply()
-    for _, name in ipairs(status_outputs) do publish(name, 0) end
+    for _, name in ipairs(status_outputs) do
+        publish(name, 0)
+    end
     publish_control()
 end
+
 local function cm_command(command)
-    if command == 11100 then runner:request(programs.normal, ready)
-    elseif command == 11101 then runner:request(programs.direct, ready)
-    elseif command == 11102 then runner:request(3, ready) -- Preserved CMS-push direct bank.
-    elseif command >= 11103 and command <= 11106 then programs:command(command)
-    elseif command == 11107 then runner:set_mode(runner.mode % 3 + 1)
+    if command == 11100 then
+        runner:request(programs.normal, ready)
+    elseif command == 11101 then
+        runner:request(programs.direct, ready)
+    elseif command == 11102 then
+        runner:request(3, ready) -- Preserved CMS-push direct bank.
+    elseif command >= 11103 and command <= 11106 then
+        programs:command(command)
+    elseif command == 11107 then
+        runner:set_mode(runner.mode % 3 + 1)
     elseif command == 11108 then
         system = (system + 1) % 3
         ready = false
         runner:revoke()
     elseif command == 11109 then
-        runner:revoke(); ready = false
-        if clock_valid then test_until = clock + 1 end -- Game test estimate, seconds.
-    elseif command == 11110 then runner:event(ready and event_source_ready)
-    elseif command == 11111 then runner:authorize(ready and event_source_ready)
-    elseif command == 11112 then runner:revoke()
-    elseif command == 11113 then runner:stop()
+        runner:revoke()
+        ready = false
+        if clock_valid then
+            test_until = clock + 1
+        end -- Game test estimate, seconds.
+    elseif command == 11110 then
+        runner:event(ready and event_source_ready)
+    elseif command == 11111 then
+        runner:authorize(ready and event_source_ready)
+    elseif command == 11112 then
+        runner:revoke()
+    elseif command == 11113 then
+        runner:stop()
     end
     publish_control()
 end
+
 local function single(command)
     local device = native()
-    if not device then runner:stop(dispenser.status.fault); return end
+    if not device then
+        runner:stop(dispenser.status.fault)
+        return
+    end
     -- Direct singles cancel programmed work so their count changes cannot ACK it.
     runner:stop()
     local valid, chaff, flare = inventory(device)
-    local method = command == 0 and 'drop_flare' or 'drop_chaff'
+    local method = command == 0 and "drop_flare" or "drop_chaff"
     local count = command == 0 and flare or chaff
-    if not valid then runner:stop(dispenser.status.fault)
-    elseif count == 0 then runner:stop(dispenser.status.empty)
+    if not valid then
+        runner:stop(dispenser.status.fault)
+    elseif count == 0 then
+        runner:stop(dispenser.status.empty)
     else
         local ok, result = pcall(device[method], device, 1)
-        if not ok or result == false then runner:stop(dispenser.status.fault) end
+        if not ok or result == false then
+            runner:stop(dispenser.status.fault)
+        end
     end
 end
+
 function SetCommand(command, value)
     update_clock()
     refresh_supply()
@@ -143,83 +208,122 @@ function SetCommand(command, value)
         local down = decode(value, devices.EW_SYSTEM) > 0.5
         local previous = held[command]
         held[command] = down
-        if not down or previous then return end
-    elseif command ~= 357 and command ~= 358 and command ~= 136 then return
-    elseif value ~= nil and value <= 0 then return end
-    if not supply.electrical or not clock_valid then publish_control(); return end
+        if not down or previous then
+            return
+        end
+    elseif command ~= 357 and command ~= 358 and command ~= 136 then
+        return
+    elseif value ~= nil and value <= 0 then
+        return
+    end
+    if not supply.electrical or not clock_valid then
+        publish_control()
+        return
+    end
     if command >= 10910 and command <= 10914 then
-        programs:command(command); publish_control()
-    elseif command >= 11100 and command <= 11113 then cm_command(command)
+        programs:command(command)
+        publish_control()
+    elseif command >= 11100 and command <= 11113 then
+        cm_command(command)
     elseif command == ecm_toggle or command == 136 then
-        if supply.mission then requested = not requested end
-    else single((command == 357 or command == direct_flare) and 0 or 1) end
+        if supply.mission then
+            requested = not requested
+        end
+    else
+        single((command == 357 or command == direct_flare) and 0 or 1)
+    end
     publish_control()
 end
 update_clock = function()
     local previous = clock
-    if type(get_model_time) == 'function' then
+    if type(get_model_time) == "function" then
         local ok, now = pcall(get_model_time)
-        clock_valid = ok and type(now) == 'number' and now >= 0 and now < 1e9
-        if clock_valid then clock = now end
+        clock_valid = ok and type(now) == "number" and now >= 0 and now < 1e9
+        if clock_valid then
+            clock = now
+        end
     else
         clock_valid = false
     end
-    if not clock_valid then runner:revoke(dispenser.status.fault); test_until = nil end
+    if not clock_valid then
+        runner:revoke(dispenser.status.fault)
+        test_until = nil
+    end
     if clock < previous then
         requested, applied, set_failed = false, nil, false
         next_retry, test_until = 0, nil
         runner:revoke()
     end
 end
+
 local function update_cm(device, valid, chaff, flare)
     local powered = supply.electrical
     inventory_valid = valid
-    if not powered or not valid then test_until = nil end
-    if test_until and clock >= test_until then test_until = nil end
+    if not powered or not valid then
+        test_until = nil
+    end
+    if test_until and clock >= test_until then
+        test_until = nil
+    end
     ready = powered and clock_valid and system == 2 and valid and not test_until
     runner:update(device, chaff, flare, clock, ready, powered)
-    publish('F22_EW_BACKEND_READY', valid and 1 or 0)
-    publish('F22_CM_INVENTORY_VALID', valid and 1 or 0)
-    publish('F22_CHAFF_COUNT', chaff)
-    publish('F22_FLARE_COUNT', flare)
-    publish('CHAFF_LIGHT', valid and powered and chaff == 0 and 1 or 0)
-    publish('FLARE_LIGHT', valid and powered and flare == 0 and 1 or 0)
-    publish('F22_CM_LOW', valid and (chaff <= 10 or flare <= 10) and 1 or 0)
-    publish('F22_CM_FAILURE', powered and system == 2 and (not valid or not clock_valid) and 1 or 0)
+    publish("F22_EW_BACKEND_READY", valid and 1 or 0)
+    publish("F22_CM_INVENTORY_VALID", valid and 1 or 0)
+    publish("F22_CHAFF_COUNT", chaff)
+    publish("F22_FLARE_COUNT", flare)
+    publish("CHAFF_LIGHT", valid and powered and chaff == 0 and 1 or 0)
+    publish("FLARE_LIGHT", valid and powered and flare == 0 and 1 or 0)
+    publish("F22_CM_LOW", valid and (chaff <= 10 or flare <= 10) and 1 or 0)
+    publish("F22_CM_FAILURE", powered and system == 2 and (not valid or not clock_valid) and 1 or 0)
     publish_control()
 end
+
 local function ecm_read(device)
-    if not device or type(device.get_ECM_status) ~= 'function' then return false, false end
+    if not device or type(device.get_ECM_status) ~= "function" then
+        return false, false
+    end
     local ok, value = pcall(device.get_ECM_status, device)
-    if value == 0 then value = false elseif value == 1 then value = true end
-    return ok and type(value) == 'boolean', value
+    if value == 0 then
+        value = false
+    elseif value == 1 then
+        value = true
+    end
+    return ok and type(value) == "boolean", value
 end
+
 local function update_ecm(device)
-    if not supply.mission then requested = false end
+    if not supply.mission then
+        requested = false
+    end
     local valid, actual = ecm_read(device)
-    local control = device and type(device.set_ECM_status) == 'function'
+    local control = device and type(device.set_ECM_status) == "function"
     if valid and control and (applied ~= requested or actual ~= requested and clock >= next_retry) then
         local ok, result = pcall(device.set_ECM_status, device, requested)
         applied, next_retry, set_failed = requested, clock + 0.5, not ok or result == false
         valid, actual = ecm_read(device)
     end
-    if not valid then applied = nil end
-    if valid and actual == requested then set_failed = false end
-    publish('F22_ECM_REQUESTED', requested and 1 or 0)
-    publish('F22_ECM_ACTIVE', valid and actual and 1 or 0) -- Host enabled, not radiation proof.
-    publish('F22_ECM_HOST_VALID', valid and 1 or 0)
-    local effect_valid,transmitting,stamp=ecm_status.effect(read,clock_valid and clock or nil)
+    if not valid then
+        applied = nil
+    end
+    if valid and actual == requested then
+        set_failed = false
+    end
+    publish("F22_ECM_REQUESTED", requested and 1 or 0)
+    publish("F22_ECM_ACTIVE", valid and actual and 1 or 0) -- Host enabled, not radiation proof.
+    publish("F22_ECM_HOST_VALID", valid and 1 or 0)
+    local effect_valid, transmitting, stamp = ecm_status.effect(read, clock_valid and clock or nil)
     -- This is the qualified common simulator effect, not RF watts or a
     -- claim that another aircraft's receiver has been affected.
-    publish('F22_ECM_TRANSMITTING_VALID', effect_valid and 1 or 0)
-    publish('F22_ECM_TRANSMITTING', transmitting and 1 or 0)
-    publish('F22_ECM_EFFECT_TIME',stamp)
-    publish('F22_ECM_DISPLAY_STATE',ecm_status.state(requested,valid,actual,set_failed,effect_valid,transmitting))
-    publish('F22_ECM_FAILED', set_failed and 1 or 0)
-    publish('F22_ECM_PENDING', (not valid and requested or valid and actual ~= requested) and 1 or 0)
-    publish('F22_ECM_CONTROL_READY', supply.mission and valid and control and not set_failed and 1 or 0)
-    publish('ECM_ARG', valid and actual and 1 or 0)
+    publish("F22_ECM_TRANSMITTING_VALID", effect_valid and 1 or 0)
+    publish("F22_ECM_TRANSMITTING", transmitting and 1 or 0)
+    publish("F22_ECM_EFFECT_TIME", stamp)
+    publish("F22_ECM_DISPLAY_STATE", ecm_status.state(requested, valid, actual, set_failed, effect_valid, transmitting))
+    publish("F22_ECM_FAILED", set_failed and 1 or 0)
+    publish("F22_ECM_PENDING", (not valid and requested or valid and actual ~= requested) and 1 or 0)
+    publish("F22_ECM_CONTROL_READY", supply.mission and valid and control and not set_failed and 1 or 0)
+    publish("ECM_ARG", valid and actual and 1 or 0)
 end
+
 function update()
     update_clock()
     refresh_supply()
@@ -232,8 +336,23 @@ for _, name in ipairs(status_outputs) do
     publish(name, 0)
 end
 publish_control() -- Producer handles must exist before native indicator binding.
-for _, command in ipairs({357, 358, 136, direct_flare, direct_chaff, ecm_toggle,
-    10910, 10911, 10912, 10913, 10914}) do dev:listen_command(command) end
-for command = 11100, 11113 do dev:listen_command(command) end
+for _, command in ipairs({
+    357,
+    358,
+    136,
+    direct_flare,
+    direct_chaff,
+    ecm_toggle,
+    10910,
+    10911,
+    10912,
+    10913,
+    10914,
+}) do
+    dev:listen_command(command)
+end
+for command = 11100, 11113 do
+    dev:listen_command(command)
+end
 make_default_activity(0.05)
 need_to_be_closed = false
