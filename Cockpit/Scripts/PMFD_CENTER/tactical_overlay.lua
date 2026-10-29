@@ -29,11 +29,9 @@ return function(api, _layout, gain, root)
 			group(colored,{p..'AFFILIATION'},{{'parameter_in_range',0,style[1]-.1,style[1]+.1}},name)
 			line(-.022,.022,.022,.022,style[2],colored);line(.022,.022,.022,-.022,style[2],colored)
 			line(.022,-.022,-.022,-.022,style[2],colored);line(-.022,-.022,-.022,.022,style[2],colored)
-			for link,label in ipairs({'IFDL','L16'})do
-				local kind=colored..'_LINK_'..link
-				group(kind,{p..'LINK'},{{'parameter_in_range',0,link-.1,link+.1}},colored)
-				text(label,.065,.025,nil,style[2],kind,.0029)
-			end
+            local kind=colored..'_LINK'
+            group(kind,{p..'LINK'},{{'parameter_in_range',0,1.9,2.1}},colored)
+            text('L16',.065,.025,nil,style[2],kind,.0029)
 		end
 		group(name..'_COAST',{p..'COAST'},{{'parameter_in_range',0,.9,1.1}},name)
 		text('C',.03,-.027,nil,'yellow',name..'_COAST',.0028)
@@ -76,6 +74,12 @@ return function(api, _layout, gain, root)
 		end
 	end
 	text("TSD", -0.72, 0.78, nil, "blue", parent, 0.0042)
+    for index,label in ipairs({'L16 OFF','L16 N/A','L16 RX','L16 ON'})do
+        local name='F22_LINK16_STATE_'..index
+        local state=index-1
+        group(name,{'F22_LINK16_DISPLAY_STATE'},{{'parameter_in_range',0,state-.1,state+.1}},parent)
+        text(label,.53,.78,nil,state==1 and 'yellow' or 'white',name,.0033)
+    end
     group('F22_DONOR_DETAIL',{'F22_DONOR_VALID'},{{'parameter_in_range',0,.9,1.1}},parent)
     text('SA %.0f',-.70,.70,'F22_DONOR_SOURCE','white','F22_DONOR_DETAIL',.0028)
     text('RX %.1fS',-.70,.64,'F22_DONOR_RECEIVE_AGE','white','F22_DONOR_DETAIL',.0028)

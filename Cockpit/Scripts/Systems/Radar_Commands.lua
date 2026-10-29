@@ -52,4 +52,6 @@ return {
     agr = 10651,
     declutter = 10652,
     previous_track = 10653,
+    sam = 10654,
+    vsr = 10655,
 }

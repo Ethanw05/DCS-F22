@@ -596,4 +596,36 @@ G_TXT.element_params 	        = {"MFD_OPACITY",page_parameter}
 G_TXT.controllers		        = {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}
 Add(G_TXT)
 
+-- Static labels avoid native numeric-string formatting ambiguity. The Lua
+-- adapter checks both physical coherence and independent World-clock age.
+local function law_label(name, value, y, field, selection, valid, validity)
+    local element = CreateElement "ceStringSLine"
+    element.name = 'F22_FCS_' .. name .. '_' .. page_parameter
+    local caution = name:find('LIMIT') or selection == 3 and name:find('MODE')
+    element.material = caution and 'F22_LCD_FONT_YELLOW' or 'F22_LCD_FONT_GREEN'
+    element.value = value
+    element.stringdefs = {0.0050, 0.0030, 0.0004, 0.001}
+    element.alignment = 'CenterCenter'
+    element.h_clip_relation = h_clip_relations.COMPARE
+    element.level = 2
+    element.init_pos = {0.65, y, 0}
+    element.element_params = {'MFD_OPACITY', page_parameter, validity or 'F22_FCS_DISPLAY_VALID', field}
+    element.controllers = {{'opacity_using_parameter', 0},
+        {'parameter_in_range', 1, 0.9, 1.1},
+        {'parameter_in_range', 2, valid - 0.1, valid + 0.1},
+        {'parameter_in_range', 3, selection - 0.1, selection + 0.1}}
+    Add(element)
+end
+for index, label in ipairs({'FBW UA', 'FBW TO', 'FBW PA', 'FBW EM'}) do
+    law_label('MODE_' .. index, label, 0.2, 'F22_FCS_MODE_VALUE', index - 1, 1)
+end
+for index, label in ipairs({'ALPHA LIMIT', 'G LIMIT', 'ALPHA/G LIMIT', 'DIRECT LAW', 'NO CONTROL'}) do
+    law_label('LIMIT_' .. index, label, 0.1, 'F22_FCS_STATUS_VALUE', index, 1)
+end
+law_label('UNAVAILABLE', 'FBW ---', 0.2, 'F22_FCS_DISPLAY_VALID', 0, 0)
+for index, label in ipairs({'GCAS OFF', 'GCAS N/A', 'GCAS ARMED', 'GCAS ROLL', 'GCAS PULL', 'GCAS RESET'}) do
+    law_label('GCAS_' .. index, label, -.05, 'F22_GCAS_STATE_VALUE', index - 1, 1, 'F22_GCAS_DISPLAY_VALID')
+end
+law_label('GCAS_UNAVAILABLE', 'GCAS ---', -.05, 'F22_GCAS_DISPLAY_VALID', 0, 0, 'F22_GCAS_DISPLAY_VALID')
+
 end

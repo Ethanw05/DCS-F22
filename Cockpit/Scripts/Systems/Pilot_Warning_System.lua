@@ -5,6 +5,7 @@ local policy = dofile(LockOn_Options.script_path .. "Systems/Pilot_Warnings.lua"
 local recovery_cue = dofile(LockOn_Options.script_path .. "Systems/Terrain_Recovery_Cue.lua")
 local recovery_context = dofile(LockOn_Options.script_path .. 'Systems/Recovery_Context.lua')
 local receiver = policy.new()
+local gcas_terrain = dofile(LockOn_Options.script_path .. 'Systems/GCAS_Terrain.lua').new(get_param_handle)
 local ap_annunciation = dofile(LockOn_Options.script_path..'Systems/AP_Annunciation.lua')
 local fault_definitions = dofile(LockOn_Options.script_path .. 'Systems/Fault_Registry.lua').definitions
 local conditions = {}
@@ -93,7 +94,8 @@ local Envelope=dofile(LockOn_Options.script_path..'Systems/Physical_Snapshot.lua
 local physical=Envelope.new(get,{'MAIN_POWER','EFM_HUD_VALID','EFM_GROUND_VALID','EFM_WEIGHT_ON_WHEELS',
  'EFM_GEAR_DOWN_LOCKED','EFM_GEAR_UP_LOCKED','EFM_GEAR_UNSAFE','EFM_AIRDATA_VALID',
  'EFM_AIRDATA_STAMP','EFM_AIRDATA_CAS_MPS','EFM_AIRDATA_HEALTH',
- 'EFM_HUD_VN','EFM_HUD_VE','EFM_HUD_VU','EFM_HUD_WN','EFM_HUD_WE','EFM_HUD_WU'})
+ 'EFM_HUD_VN','EFM_HUD_VE','EFM_HUD_VU','EFM_HUD_WN','EFM_HUD_WE','EFM_HUD_WU',
+ 'EFM_PHYSICAL_WORLD_CLOCK_KIND','EFM_PHYSICAL_WORLD_STAMP'})
 local Altitude=dofile(LockOn_Options.script_path..'Systems/Altitude_Snapshot.lua')
 local altitude_frame=Altitude.new(get)
 local clock = 0
@@ -132,6 +134,7 @@ local function stop()
     put("F22_PILOT_AUDIO_INFERRED",0)
 end
 local function reset(preserve)
+    gcas_terrain:invalidate()
 	local faults = preserve and receiver.faults
 	local altitude = preserve and receiver.altitude
 	stop()
@@ -175,6 +178,7 @@ for c = 11000, 11007 do
 end
 local warning_entry=dofile(LockOn_Options.script_path..'Systems/Entry_Transaction.lua').channel('WARN',get,put)
 dev:listen_command(11800)
+dev:listen_command(11760)
 local function disable_low()
     physical:update()
     altitude_frame:update(physical.generation,physical.valid,Altitude.clock())
@@ -197,6 +201,13 @@ function SetCommand(c, v)
 	local old = held[c]
 	held[c] = down
     physical:update()
+    if c == 11760 then
+        if down and not old then
+            -- Toggle at the native owner; stale display state cannot reverse OFF.
+            dispatch_action(nil, 11760, 1)
+        end
+        return
+    end
     altitude_frame:update(physical.generation,physical.valid,Altitude.clock())
 	if not down or old or not physical.valid or physical.values.MAIN_POWER~=1 then
 		return
@@ -411,6 +422,7 @@ end
 function update()
 	local now = type(get_model_time) == "function" and get_model_time() or clock + 0.05
 	if type(now) ~= "number" or now ~= now then
+		gcas_terrain:invalidate()
 		return
 	end
 	if now < clock then
@@ -422,6 +434,7 @@ function update()
     altitude_frame:update(physical.generation,physical.valid,Altitude.clock())
     local powered=physical.valid and physical.values.MAIN_POWER==1
 	if not powered then
+        gcas_terrain:invalidate()
 		if was_powered then reset(true) end
         equipment_snapshot()
         receiver.faults:update(now, conditions)
@@ -474,6 +487,7 @@ function update()
 		audio_busy = playing ~= nil or muted or volume <= 0.01 or not audio_ok or not host,
 	}
     qualify_flight(state)
+    state.generation = physical.generation
     state.ap_event = state.valid and state.airborne
         and ap_annunciation.read(get,now,physical.generation) or nil
 	put('F22_TAWS_IAS_MPS',state.cas or 0)
@@ -481,6 +495,7 @@ function update()
 	local height = terrain and terrain.GetHeight
 	local visible = terrain and terrain.isVisible
 	local result = receiver:update(state, height, visible)
+    gcas_terrain:update(state, result.terrain, physical)
     put('F22_ALT_ALERT_SOURCE',result.altitude_label or '')
     put('F22_ALT_LOW_DISABLED',receiver.altitude.low.disabled and 1 or 0)
     publish_faults(result.priority)

@@ -45,10 +45,14 @@
 #include "NativeAGWeapons.h"
 #include "NativeAltimetry.h"
 #include "NativeDatalink.h"
+#include "NativeIFF.h"
+#include "NativeRadios.h"
 #include "NativeContactIdentity.h"
 #include "Inputs.h"
 #include "VehicleSystems.h"
 #include "TrimControl.h"
+#include "FlightControl.h"
+#include "GcasTerrainPacket.h"
 #include "RAPTOR.h"
 #include "VehicleContext.h"
 #include "ThrustDeck.h"
@@ -75,6 +79,49 @@ struct TrimTelemetry {
 };
 static TrimTelemetry trim_telemetry;
 static RaptorTrim::Controller trim_control;
+static RaptorFCS::Controller flight_controls;
+static RaptorGCAS::Controller gcas;
+static Vec3 gcas_world_position;
+static bool gcas_airframe_eligible() {
+    return hydraulics.left() > .8 && hydraulics.right() > .8 && vehicle.power.essential &&
+        !RAPTOR::is_destroyed && RAPTOR::left_wing_integrity > .99 &&
+        RAPTOR::right_wing_integrity > .99 && RAPTOR::tail_integrity > .99;
+}
+static bool gcas_flight_eligible() {
+    return vehicle_force_valid() && !vehicle.air_data_reversion &&
+        !RAPTOR::on_ground && RAPTOR::gear_pos < .01 && !RAPTOR::gear_switch &&
+        vehicle.control_air.cas_mps >= 100.0 && vehicle.control_air.cas_mps <= 400.0 &&
+        std::abs(RAPTOR::roll) <= 1.40 && std::abs(RAPTOR::pitch) <= 1.05;
+}
+static void update_gcas(double dt) {
+    double now = 0.0;
+    const bool clock_valid = NativeAltimetry::model_time(now);
+    auto read = [](unsigned index) {
+        return vehicle_bus.read(static_cast<RaptorVehicle::Signal>(
+            static_cast<unsigned>(RaptorVehicle::Signal::GcasSequence) + index));
+    };
+    const auto threat = clock_valid ? RaptorGCAS::read_terrain(read,
+        static_cast<double>(vehicle.generation), now, gcas_world_position.x,
+        gcas_world_position.y, gcas_world_position.z) : RaptorGCAS::Threat{};
+    RaptorGCAS::Frame frame;
+    frame.eligible = clock_valid && gcas_airframe_eligible() && gcas_flight_eligible();
+    const double pilot_pitch = RAPTOR::pitch_analog ? RAPTOR::pitch_input : RAPTOR::pitch_discrete;
+    const double pilot_roll = RAPTOR::roll_analog ? RAPTOR::roll_input : RAPTOR::roll_discrete;
+    const double pilot_yaw = RAPTOR::yaw_analog ? RAPTOR::yaw_input : RAPTOR::yaw_discrete;
+    frame.pilot_override = std::abs(pilot_pitch) > .18 || std::abs(pilot_roll) > .18 ||
+        std::abs(pilot_yaw) > .18 || autopilot.override_held || RAPTOR::manual_trim_applied;
+    frame.bank = RAPTOR::roll;
+    frame.roll_rate = RAPTOR::roll_rate;
+    frame.pitch_rate = RAPTOR::pitch_rate;
+    frame.gamma = std::atan2(RAPTOR::velocity_world.y,
+        std::hypot(RAPTOR::velocity_world.x, RAPTOR::velocity_world.z));
+    gcas.update(frame, threat, dt);
+    if (gcas.output.active) {
+        autopilot.disconnect();
+        autopilot.end_throttle(0, RAPTOR::fm_clock);
+        ap_output = {};
+    }
+}
 static RaptorAP::Frame ap_frame() {
     RaptorAP::Frame f;
     f.pitch=RAPTOR::pitch;f.roll=RAPTOR::roll;f.heading=-RAPTOR::heading;
@@ -161,6 +208,9 @@ void reset_fm_state() {
     RAPTOR::sim_initialised = false;
     vehicle.fuel.set_internal(RAPTOR::internal_fuel);
     trim_telemetry = {};
+    flight_controls.reset();
+    gcas.reset();
+    gcas_world_position = Vec3();
     trim_control = {};
     autopilot.reset(); ap_output={};
     vehicle.mass.clear();
@@ -429,9 +479,11 @@ static void simulate_vehicle_step(double dt) {
     add_local_force(tail_force, RAPTOR::tail_pos);
 
     ap_output=autopilot.update(ap_frame(),dt);
+    update_gcas(dt);
     const double max_rate = 40.0;
     double beta_gain = (vehicle.control_air.mach > 0.9) ? std::clamp(0.1 * (vehicle.control_air.mach - 0.9) / 0.3, 0.0, 0.1) : 0.0;
     double roll_cmd_source = RAPTOR::roll_analog ? RAPTOR::roll_input : RAPTOR::smoothed_roll_discrete;
+    if (gcas.output.active) roll_cmd_source = gcas.output.roll;
     double yaw_cmd_source = RAPTOR::yaw_analog ? RAPTOR::yaw_input : RAPTOR::smoothed_yaw_discrete;
 
     double aileron_scale = 1.0;
@@ -493,6 +545,7 @@ static void simulate_vehicle_step(double dt) {
         double ias_knots = ias_ms * 1.94384;
 
         double pitch_cmd_source = RAPTOR::pitch_analog ? RAPTOR::pitch_input : RAPTOR::smoothed_pitch_discrete;
+        if (gcas.output.active) pitch_cmd_source = gcas.output.pitch;
         bool takeoff_trim_enabled = RAPTOR::on_ground &&
             ias_knots < 170.0 &&
             RAPTOR::pitch_trim == 0.0 &&
@@ -510,7 +563,7 @@ static void simulate_vehicle_step(double dt) {
         const double ref_q = 0.5 * 1.225 * 200.0 * 200.0;
         const double input_deadzone = 0.025;
 
-        bool autotrim_disabled = vehicle.air_data_reversion || (autopilot.vertical != RaptorAP::Off && !autopilot.override_held) || RAPTOR::on_ground ||
+        bool autotrim_disabled = gcas.output.active || vehicle.air_data_reversion || (autopilot.vertical != RaptorAP::Off && !autopilot.override_held) || RAPTOR::on_ground ||
             fabs(RAPTOR::roll) > 1.2217 ||
             RAPTOR::manual_trim_applied ||
             RAPTOR::alpha >= 9.0 ||
@@ -554,7 +607,7 @@ static void simulate_vehicle_step(double dt) {
             // Keep the established equilibrium correction while the pilot slews
             // trim and during the brief release handoff. Never move it to manual
             // trim or erase it merely because a trim command was received.
-            if (RAPTOR::manual_trim_applied || vehicle.air_data_reversion) {
+            if (gcas.output.active || RAPTOR::manual_trim_applied || vehicle.air_data_reversion) {
                 // Frozen; ordinary automatic stabilization resumes after release.
             }
             else if (RAPTOR::autotrim_elevator_cmd > 0) {
@@ -581,23 +634,28 @@ static void simulate_vehicle_step(double dt) {
         trim_telemetry.q=0.5*RAPTOR::atmosphere_density*RAPTOR::V_scalar*RAPTOR::V_scalar;
         elevator_cmd = limit(elevator_cmd, -1.0, 1.0);
 
-        const double g_reduction_factor = 0.1;
-
-        if (RAPTOR::g > RAPTOR::g_limit_positive && elevator_cmd > 0.0) {
-            double g_excess = RAPTOR::g - RAPTOR::g_limit_positive;
-            elevator_cmd -= g_excess * g_reduction_factor;
-            elevator_cmd = std::max(elevator_cmd, 0.0);
-        }
-        else if (RAPTOR::g < RAPTOR::g_limit_negative && elevator_cmd < 0.0) {
-            double g_excess = RAPTOR::g_limit_negative - RAPTOR::g;
-            elevator_cmd += g_excess * g_reduction_factor;
-            elevator_cmd = std::min(elevator_cmd, 0.0);
-        }
+        RaptorFCS::Frame fcs_frame;
+        fcs_frame.elevator = elevator_cmd;
+        fcs_frame.nozzle = pitch_cmd_source * fabs(pitch_cmd_source) * 1.1 *
+            tv_sensitivity - RAPTOR::pitch_rate;
+        fcs_frame.roll_stick = roll_cmd_source * fabs(roll_cmd_source);
+        fcs_frame.alpha_deg = RAPTOR::alpha;
+        fcs_frame.normal_g = RAPTOR::g;
+        fcs_frame.positive_g = RAPTOR::g_limit_positive;
+        fcs_frame.negative_g = RAPTOR::g_limit_negative;
+        fcs_frame.gear = RAPTOR::gear_pos;
+        fcs_frame.ground = RAPTOR::on_ground;
+        fcs_frame.air_data_valid = !vehicle.air_data_reversion;
+        fcs_frame.motion_valid = vehicle.motion_valid && vehicle.world_motion_valid;
+        fcs_frame.powered = control_power && !RAPTOR::is_destroyed;
+        fcs_frame.actuator_available = actuator_available > 0.0;
+        const auto coordinated = flight_controls.update(fcs_frame, dt);
+        elevator_cmd = coordinated.elevator;
 
         elevator_cmd = limit(RAPTOR::last_elevator_cmd + limit(elevator_cmd - RAPTOR::last_elevator_cmd, -max_rate * dt, max_rate * dt), -1.0, 1.0);
         RAPTOR::last_elevator_cmd = elevator_cmd;
 
-        double roll_cmd = roll_cmd_source * fabs(roll_cmd_source);
+        double roll_cmd = coordinated.roll_stick;
         double roll_damping = -RAPTOR::roll_rate * Kd_roll;
         roll_cmd += roll_damping + RAPTOR::roll_trim + ap_output.aileron;
         RAPTOR::aileron_command = limit(RAPTOR::last_aileron_cmd + limit(roll_cmd - RAPTOR::last_aileron_cmd, -FM_DATA::max_aileron_rate * dt, FM_DATA::max_aileron_rate * dt), -1.0, 1.0);
@@ -625,17 +683,7 @@ static void simulate_vehicle_step(double dt) {
             RAPTOR::right_elevon_angle = std::max<double>(RAPTOR::right_elevon_angle - elevon_step, target_right_elevon_angle);
         }
 
-        double tv_pitch_cmd = (pitch_cmd_source * fabs(pitch_cmd_source) * 1.1) * tv_sensitivity;
-
-        if (RAPTOR::alpha > 70.0) tv_pitch_cmd -= (RAPTOR::alpha - 70.0) * 0.0285;
-        if (RAPTOR::alpha < -40.0) tv_pitch_cmd += (-RAPTOR::alpha - 40.0) * 0.033;
-
-        if (RAPTOR::gear_pos == 1.0) {
-            if (RAPTOR::alpha > 15.0) tv_pitch_cmd -= (RAPTOR::alpha - 15.0) * 0.1;
-            if (RAPTOR::alpha < -15.0) tv_pitch_cmd += (-RAPTOR::alpha - 12.0) * 0.1;
-        }
-
-        tv_pitch_cmd += -RAPTOR::pitch_rate;
+        const double tv_pitch_cmd = coordinated.nozzle;
 
         double tv_command = limit(RAPTOR::last_tv_cmd + limit(tv_pitch_cmd - RAPTOR::last_tv_cmd, -max_rate * dt, max_rate * dt), -1.0, 1.0);
         RAPTOR::last_tv_cmd = tv_command;
@@ -912,6 +960,7 @@ void ed_fm_set_current_state(double ax, double ay, double az, double vx, double 
     }
     RAPTOR::velocity_world = Vec3(RaptorVehicle::finite(vx), RaptorVehicle::finite(vy),
         RaptorVehicle::finite(vz));
+    gcas_world_position = Vec3(px, py, pz);
 }
 
 void ed_fm_set_current_state_body_axis(double ax, double ay, double az, double vx, double vy, double vz, double wind_vx, double wind_vy, double wind_vz,
@@ -950,6 +999,13 @@ void ed_fm_set_current_state_body_axis(double ax, double ay, double az, double v
 
 void ed_fm_set_command(int command, float value) {
     if (!std::isfinite(value) || !vehicle.alive) return;
+    if (command == 11760) {
+        if (value == 1.0f) gcas.select(!gcas.output.enabled);
+        return;
+    }
+    if (value > 0.0f && (command == 408 || command == 538 || command == 11603 ||
+        command == 427 || command == 11611)) gcas.override();
+    if (value > 0.0f && command >= 93 && command <= 99) gcas.override();
     if (vehicle_command(command, value)) return;
     if (command == 11800) { cockpit_manager.commitGuidanceEntry(value); return; }
     // Cockpit-scheduled work continues during active pause, independently of
@@ -1699,6 +1755,8 @@ void CockpitManager::initialize() {
     vehicle_repair_injected_faults();
     NativeSidewinder::start_feedback();
     NativeIRST::initialize(param_api_);
+    NativeIFF::initialize();
+    (void)NativeRadios::initialize(param_api_);
     NativeContactIdentity::reset();
     NativeDatalink::reset();
     NativeAltimetry::reset();
@@ -1721,6 +1779,8 @@ void CockpitManager::initialize() {
         "F22_ALT_RADAR_VALID", "F22_ALT_RADAR_STAMP", "F22_ALT_RADAR_FT",
         "F22_AP_REASON", "F22_AP_OVERRIDE", "F22_AP_READY", "F22_AP_CLOCK", "F22_AP_RALT",
         "EFM_FCS_INTEGRITY_VALID", "EFM_FCS_DAMAGED", "F22_ALT_PRESSURE_REQUEST_VALID",
+        "EFM_FCS_MODE", "EFM_FCS_LIMITER", "EFM_FCS_VALID",
+        "EFM_GCAS_ENABLED", "EFM_GCAS_STATE",
         "EFM_VEHICLE_VALID", "EFM_HYD_LEFT_PSI", "EFM_HYD_RIGHT_PSI", "EFM_ACTUATOR_AVAILABLE",
         "EFM_ENGINE_LEFT_TEMP_C", "EFM_ENGINE_RIGHT_TEMP_C", "EFM_ENGINE_LEFT_OIL_PSI", "EFM_ENGINE_RIGHT_OIL_PSI",
         "EFM_ENGINE_LEFT_NOZZLE_PCT", "EFM_ENGINE_RIGHT_NOZZLE_PCT", "EFM_TVC_LEFT_DEG", "EFM_TVC_RIGHT_DEG",
@@ -1731,6 +1791,7 @@ void CockpitManager::initialize() {
     param_api_.setParamNumber(param_handles_["EFM_HUD_VALID"], 0.0);
     param_api_.setParamNumber(param_handles_["EFM_HUD_KINEMATICS_VALID"], 0.0);
     param_api_.setParamNumber(param_handles_["EFM_FCS_INTEGRITY_VALID"],0);
+    param_api_.setParamNumber(param_handles_["EFM_FCS_VALID"],0);
     param_api_.setParamNumber(param_handles_["EFM_VEHICLE_VALID"],0);
     param_handles_["APU_POWER"] = param_api_.getParamHandle("APU_POWER");
     param_handles_["BATTERY_POWER"] = param_api_.getParamHandle("BATTERY_POWER");
@@ -1787,7 +1848,7 @@ void CockpitManager::invalidatePhysical() {
     for (const auto signal : signals) vehicle_bus.write(signal, 0.0);
     constexpr const char* legacy[] = {
         "EFM_HUD_VALID", "EFM_HUD_KINEMATICS_VALID", "EFM_GROUND_VALID", "EFM_ENGINE_VALID",
-        "EFM_VEHICLE_VALID", "EFM_TRIM_VALID", "EFM_FCS_INTEGRITY_VALID"};
+        "EFM_VEHICLE_VALID", "EFM_TRIM_VALID", "EFM_FCS_INTEGRITY_VALID", "EFM_FCS_VALID"};
     const auto write = param_api_.ed_param_api.pfn_ed_cockpit_update_parameter_with_number;
     if (!write) return;
     for (const auto* name : legacy) {
@@ -1827,6 +1888,7 @@ void CockpitManager::updateGun() {
 
 void CockpitManager::updateCombat(double dt) {
     if (!parameters_ready_) return;
+    NativeRadios::update(param_api_);
     NativeContactIdentity::update(param_api_);
     NativeDatalink::update(param_api_);
     const auto& sensed = vehicle.air_sensor.measured;
@@ -1839,6 +1901,7 @@ void CockpitManager::updateCombat(double dt) {
     NativeAltimetry::update_standby(param_api_, RAPTOR::hud_static_pressure_pa,
         RAPTOR::sim_initialised && vehicle.atmosphere_valid);
     NativeSidewinder::update(param_api_, dt);
+    NativeIFF::update(param_api_);
     NativeMWS::update(param_api_);
     NativeIRST::update(param_api_);
     NativeGroundRadar::update(param_api_);
@@ -1846,6 +1909,8 @@ void CockpitManager::updateCombat(double dt) {
 }
 
 void CockpitManager::retireParameters() {
+    NativeRadios::reset(param_api_);
+    NativeIFF::reset();
     NativeIRST::retire();
     NativeSidewinder::reset(&param_api_);
     parameters_ready_ = false;
@@ -1914,6 +1979,11 @@ void CockpitManager::update(double dt) {
         {"F22_AP_OFF_SEQUENCE",double(autopilot.off_sequence)},
         {"F22_AP_RALT",autopilot.captured_agl*3.280839895},
         {"EFM_FCS_INTEGRITY_VALID",1.},
+        {"EFM_FCS_MODE",static_cast<double>(flight_controls.output.mode)},
+        {"EFM_FCS_LIMITER",static_cast<double>(flight_controls.output.limiting)},
+        {"EFM_FCS_VALID",flight_controls.output.valid?1.:0.},
+        {"EFM_GCAS_ENABLED",gcas.output.enabled?1.:0.},
+        {"EFM_GCAS_STATE",static_cast<double>(gcas.output.state)},
         {"EFM_FCS_DAMAGED",(!RAPTOR::is_destroyed&&(RAPTOR::tail_integrity<=.5||RAPTOR::left_wing_integrity<=.5||RAPTOR::right_wing_integrity<=.5))?1.:0.}};
     for(const auto& [name,value]:ap_parameters)param_api_.setParamNumber(param_handles_[name],value);
     // Shared base-sensor WOW does not reflect this custom FM reliably.

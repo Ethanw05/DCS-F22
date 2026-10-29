@@ -1,8 +1,15 @@
 -- GPL-3.0-or-later. Offboard state directs RF search; no track/acquisition authority.
 local Link = dofile(LockOn_Options.script_path .. 'Systems/Radar_Donor_Link.lua')
 local Tasking = dofile(LockOn_Options.script_path .. 'Systems/Radar_Sensor_Tasking.lua')
+local maximum_range = dofile(LockOn_Options.script_path .. 'Systems/Radar_Computer.lua').maximum_range_m
 local M = {}
 local function finite(value) return type(value)=='number' and value==value and math.abs(value)<1e9 end
+local function packet_number(field, value)
+    if field == 'SOURCE' then
+        return type(value) == 'number' and value >= 1 and value <= 4294967295 and value % 1 == 0
+    end
+    return finite(value)
+end
 local function header(get, now)
     local sequence = get('F22_DONOR_CUE_SEQUENCE')
     if not finite(sequence) or sequence < 2 or sequence % 2 ~= 0
@@ -27,9 +34,9 @@ local function position_valid(pose)
     return pose ~= nil and finite(pose.north) and finite(pose.altitude) and finite(pose.east)
 end
 local function search_margin(known, age, range)
-    if not known then return math.rad(20), math.min(160*1852,range+5000) end
+    if not known then return math.rad(20), math.min(maximum_range,range+5000) end
     local error = 200+25*age
-    return math.min(math.rad(20),math.max(math.rad(4),math.atan2(error,range))), math.min(160*1852,range+3*error)
+    return math.min(math.rad(20),math.max(math.rad(4),math.atan2(error,range))), math.min(maximum_range,range+3*error)
 end
 local function project(packet, now, pose, cue)
     if not position_valid(pose) then return end
@@ -38,7 +45,7 @@ local function project(packet, now, pose, cue)
     local n, u, e = packet.N + packet.VN*age - pose.north,
         packet.U + packet.VU*age - pose.altitude, packet.E + packet.VE*age - pose.east
     local range = math.sqrt(n*n+u*u+e*e)
-    if range < 40 or range > 160*1852 then return end
+    if range < 40 or range > maximum_range then return end
     cue.wn, cue.wu, cue.we = n/range, u/range, e/range
     cue.az, cue.el = Tasking.project(cue, pose)
     if not cue.az or math.abs(cue.az) > Tasking.limit or math.abs(cue.el) > Tasking.limit then return end
@@ -75,7 +82,7 @@ function M.new(get, put)
         local packet = self.packet
         for index = 1, #Link.fields do
             local value = get(Link.names[index])
-            if not finite(value) then return end
+            if not packet_number(Link.fields[index], value) then return end
             packet[Link.fields[index]] = value
         end
         if packet.REQUEST == self.blocked or not packet_valid(packet, now, get('F22_DL_RX_EPOCH'))

@@ -1,5 +1,4 @@
--- GPL-3.0-or-later. Evidence flags and an explicitly simulated ownship responder.
--- No waveform, cryptography, host interrogation or PPLI transmission is implied.
+-- GPL-3.0-or-later. Independent identity evidence and native ownship responder status.
 local M = {}
 local function time_known(observation, sensor)
     if sensor == 'datalink' then return observation.observation_known == true end
@@ -32,21 +31,24 @@ function M.evidence(track, observation, sensor)
 end
 function M.responder(get, put)
     local supply = dofile(LockOn_Options.script_path..'Systems/EW_Power.lua').new(get)
-    local state = { requested = false, emergency = false, sequence = 0, ready = false }
+    local native = dofile(LockOn_Options.script_path..'Systems/IFF_Native_State.lua').new(get)
+    local state = { requested = true, emergency = false, ready = false, host_ready = false }
     function state:publish()
-        put('F22_IFF_RESPONDER_SIMULATED', 1)
-        put('F22_IFF_RESPONDER_HOST_READY', 0)
+        put('F22_IFF_RESPONDER_SIMULATED', 0)
+        put('F22_IFF_RESPONDER_HOST_READY', self.host_ready and 1 or 0)
         put('F22_IFF_RESPONDER_REQUESTED', self.requested and 1 or 0)
         put('F22_IFF_RESPONDER_READY', self.ready and 1 or 0)
         put('F22_IFF_RESPONDER_SUPPLY_VALID', supply.valid and 1 or 0)
         put('F22_IFF_RESPONDER_PHYSICAL_OWNER', supply.snapshot.owned and 1 or 0)
         put('F22_IFF_RESPONDER_STATUS', not self.requested and 0 or not self.clock and 4
-            or not supply.valid and 3 or not supply.electrical and 2 or 1)
-        put('F22_IFF_RESPONDER_EMERGENCY', self.emergency and 1 or 0)
-        put('F22_IFF_REPLY_SEQUENCE', self.sequence)
-        put('F22_IFF_REPLY_TIME', self.reply_time or 0)
-        put('F22_IFF_REPLY_RECENT',self.ready and self.reply_time
-            and self.clock-self.reply_time>=0 and self.clock-self.reply_time<=1 and 1 or 0)
+            or not supply.valid and 3 or not supply.electrical and 2 or self.ready and 1 or 5)
+        -- The shared native service supplies no emergency-code or incoming
+        -- interrogation event. Retain pilot intent without inventing either effect.
+        put('F22_IFF_RESPONDER_EMERGENCY_REQUESTED', self.emergency and 1 or 0)
+        put('F22_IFF_RESPONDER_EMERGENCY', 0)
+        put('F22_IFF_REPLY_SEQUENCE', 0)
+        put('F22_IFF_REPLY_TIME', 0)
+        put('F22_IFF_REPLY_RECENT', 0)
     end
     function state:update(now)
         local valid = type(now) == 'number' and now >= 0 and now < 1e9
@@ -54,12 +56,13 @@ function M.responder(get, put)
         supply:update()
         local replaced = generation > 0 and generation ~= supply.snapshot.generation
         if self.clock and (not valid or now < self.clock) then
-            self.reply_time, self.emergency = nil, false
+            self.emergency = false
         end
-        if replaced then self.reply_time, self.emergency = nil, false end
+        if replaced then self.emergency = false end
         self.clock = valid and now or nil
-        self.ready = valid and self.requested and supply.electrical
-        if not self.ready then self.reply_time = nil end
+        local result = native:read(now)
+        self.host_ready = valid and result.provider_ready and result.available
+        self.ready = self.host_ready and self.requested and supply.electrical and result.responder_applied
         self:publish()
     end
     function state:command(command)
@@ -68,13 +71,9 @@ function M.responder(get, put)
             local ok, value = pcall(get_model_time)
             now = ok and value or nil
         end
-        -- Check this event's supply/epoch before a previous READY can reply.
         self:update(now)
         if command == 11130 then self.requested = not self.requested
         elseif command == 11131 then self.emergency = not self.emergency
-        elseif command == 11132 and self.ready then
-            self.sequence = self.sequence + 1
-            self.reply_time = self.clock -- A new, neutral game interrogation event only.
         end
         self:update(now)
     end

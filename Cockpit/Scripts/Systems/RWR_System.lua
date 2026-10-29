@@ -55,7 +55,7 @@ local function retain_identity(source, evidence)
 end
 local native_power = nil
 local inspection_held = {}
-for _, id in ipairs({ 10900, 10901, 10902, 10903, 10904, 10905, 10906, 10907, 10908, 10915, 10916, 10917, 10918 }) do
+for _, id in ipairs({ 10900, 10901, 10902, 10903, 10904, 10905, 10906, 10907, 10908, 10915, 10916, 10917 }) do
     dev:listen_command(id)
 end
 for command = 11130, 11132 do
@@ -68,7 +68,7 @@ end
 function SetCommand(c, v)
     if
         (c >= 10900 and c <= 10908)
-        or (c >= 10915 and c <= 10918)
+        or (c >= 10915 and c <= 10917)
         or (c >= 11130 and c <= 11132)
         or (c >= 11140 and c <= 11144)
     then
@@ -85,7 +85,7 @@ function SetCommand(c, v)
         inspection_held[c] = true
         return
     end
-    if c >= 10915 and c <= 10918 or c >= 11130 and c <= 11132 or c >= 11140 and c <= 11144 then
+    if c >= 10915 and c <= 10917 or c >= 11130 and c <= 11132 or c >= 11140 and c <= 11144 then
         if not inspection_held[c] and get("MAIN_POWER") > 0.5 then
             tactical:command(c)
         end

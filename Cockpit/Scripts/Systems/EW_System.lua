@@ -12,8 +12,7 @@ local runner = dispenser.new(programs)
 local requested, applied, set_failed = false, nil, false
 local clock, next_retry, test_until = 0, 0, nil
 local clock_valid = false
--- No qualified production warning-event bridge is installed. A diagnostic
--- stimulus cannot authenticate source identity/time/generation or authorize CM.
+-- Availability follows the coherent native optical-warning bridge below.
 local event_source_ready = false
 -- 10840-10842 belong to NAV undo/designate/undesignate. DCS listeners also
 -- receive other devices' commands, so cockpit_device_id cannot isolate them.
@@ -56,6 +55,11 @@ local function publish(name, value)
     handles[name]:set(value)
 end
 local supply = dofile(LockOn_Options.script_path .. "Systems/EW_Power.lua").new(read)
+local threat_events = dofile(LockOn_Options.script_path .. "Systems/CM_Threat_Events.lua").new(read)
+local function refresh_events()
+    threat_events:sample(clock, supply.mission and clock_valid, runner)
+    event_source_ready = threat_events.ready
+end
 local function native()
     local ok, device = pcall(GetDevice, devices.WEAPON_NATIVE)
     if not ok or not device then
@@ -136,6 +140,8 @@ function post_initialize()
     system, ready = cold and 0 or 2, false
     programs = library.new()
     runner = dispenser.new(programs)
+    threat_events:reset()
+    event_source_ready = false
     inventory_valid = false
     update_clock()
     refresh_supply()
@@ -167,7 +173,8 @@ local function cm_command(command)
             test_until = clock + 1
         end -- Game test estimate, seconds.
     elseif command == 11110 then
-        runner:event(ready and event_source_ready)
+        -- Retained command may request processing, never synthesize a threat.
+        threat_events:dispatch(clock, runner, ready)
     elseif command == 11111 then
         runner:authorize(ready and event_source_ready)
     elseif command == 11112 then
@@ -204,6 +211,7 @@ end
 function SetCommand(command, value)
     update_clock()
     refresh_supply()
+    refresh_events()
     if command >= 10910 and command <= 10914 or command >= 11100 and command <= ecm_toggle then
         local down = decode(value, devices.EW_SYSTEM) > 0.5
         local previous = held[command]
@@ -266,6 +274,8 @@ local function update_cm(device, valid, chaff, flare)
         test_until = nil
     end
     ready = powered and clock_valid and system == 2 and valid and not test_until
+    refresh_events()
+    threat_events:dispatch(clock, runner, ready)
     runner:update(device, chaff, flare, clock, ready, powered)
     publish("F22_EW_BACKEND_READY", valid and 1 or 0)
     publish("F22_CM_INVENTORY_VALID", valid and 1 or 0)

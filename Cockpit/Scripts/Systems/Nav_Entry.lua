@@ -4,14 +4,25 @@ local function finite(x)
     return type(x) == "number" and x == x and math.abs(x) < math.huge
 end
 
+local function between(value, low, high)
+    return finite(value) and value >= low and value <= high
+end
+
+local function integer(value, low, high)
+    return between(value, low, high) and value % 1 == 0
+end
+
 function M.new(id, lat, lon, alt, valid)
+    local available = valid == true and integer(id, 1, 256) and between(lat, -90, 90)
+        and between(lon, -180, 180) and between(alt, -1640, 65000)
+    lat, lon, alt = finite(lat) and lat or 0, finite(lon) and lon or 0, finite(alt) and alt or 0
     local self = {
         field = 1,
         id = id,
         lat = lat,
         lon = lon,
         alt = alt,
-        valid = valid,
+        valid = available,
         buffer = "",
         error = "",
         south = lat < 0,
@@ -19,10 +30,13 @@ function M.new(id, lat, lon, alt, valid)
         below_sea = alt < 0,
     }
     function self:digit(n)
+        if not integer(n, 0, 9) then return false end
         if #self.buffer < ({ 3, 7, 8, 6 })[self.field] then
             self.buffer = self.buffer .. n
             self.error = ""
+            return true
         end
+        return false
     end
     function self:accept()
         if self.buffer == "" then
@@ -73,9 +87,11 @@ function M.new(id, lat, lon, alt, valid)
         return true
     end
     function self:choose(field)
+        if not integer(field, 1, 4) then return false end
         self.field = field
         self.buffer = ""
         self.error = ""
+        return true
     end
     function self:hemisphere()
         local key = self.field == 2 and "lat" or (self.field == 3 and "lon")
@@ -88,9 +104,10 @@ function M.new(id, lat, lon, alt, valid)
     function self:ready()
         return self:accept()
             and (self.valid or self.lat_entered and self.lon_entered)
-            and finite(self.lat)
-            and finite(self.lon)
-            and finite(self.alt)
+            and integer(self.id, 1, 256)
+            and between(self.lat, -90, 90)
+            and between(self.lon, -180, 180)
+            and between(self.alt, -1640, 65000)
     end
     return self
 end

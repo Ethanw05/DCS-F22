@@ -42,6 +42,7 @@ mask("F22_RDR_LCD_APERTURE", h_clip_relations.REWRITE_LEVEL)
 mask("F22_RDR_LCD_CONTENT", h_clip_relations.INCREASE_IF_LEVEL)
 local root = "F22_RADAR_FORMAT"
 local seq = 0
+local default_parent = root
 local function add(e, name, parent)
 	e.name = prefix..name
 	if parent then
@@ -77,7 +78,7 @@ local function group(name, params, controllers, parent, x, y)
 	end
 	e.element_params = params
 	e.controllers = scaled
-	add(e, name, parent or root)
+	add(e, name, parent or default_parent)
 end
 local function line(x1, y1, x2, y2, color, parent, width)
 	seq = seq + 1
@@ -88,7 +89,7 @@ local function line(x1, y1, x2, y2, color, parent, width)
 	e.thickness = 1.8
 	e.fuzziness = 0.25
 	e.draw_as_wire = false
-	add(e, "F22_RDR_LINE_" .. seq, parent or root)
+	add(e, "F22_RDR_LINE_" .. seq, parent or default_parent)
 end
 local function text(value, x, y, param, color, parent, size, alignment)
 	seq = seq + 1
@@ -105,7 +106,7 @@ local function text(value, x, y, param, color, parent, size, alignment)
 	else
 		e.value = value
 	end
-	add(e, "F22_RDR_TEXT_" .. seq, parent or root)
+	add(e, "F22_RDR_TEXT_" .. seq, parent or default_parent)
 end
 -- Segment clipping keeps the partial circles/rays inside the flat LCD window.
 local function clipped(x1, y1, x2, y2, color, width)
@@ -134,6 +135,23 @@ bg.primitivetype = "triangles"
 bg.vertices = { { -1, -aspect }, { 1, -aspect }, { 1, aspect }, { -1, aspect } }
 bg.indices = { 0, 1, 2, 2, 3, 0 }
 add(bg, "F22_RDR_BACKGROUND", root)
+group("F22_RDR_POLAR", { "F22_RADAR_VSR_ACTIVE" }, { { "parameter_in_range", 0, -.1, .1 } })
+group("F22_RDR_VELOCITY", { "F22_RADAR_VSR_ACTIVE" }, { { "parameter_in_range", 0, .9, 1.1 } })
+for _, y in ipairs({-.58, -.26, .06, .38, .70}) do line(-.8, y, .8, y, "blue", "F22_RDR_VELOCITY") end
+for _, x in ipairs({-.8, -.4, 0, .4, .8}) do line(x, -.58, x, .70, "blue", "F22_RDR_VELOCITY") end
+text("VC KTS", -.62, .81, nil, "white", "F22_RDR_VELOCITY", .0052)
+text("%+.0f", -.84, .70, "F22_RADAR_VSR_MAX_KTS", "white", "F22_RDR_VELOCITY", .004, "RightCenter")
+text("%+.0f", -.84, -.58, "F22_RADAR_VSR_MIN_KTS", "white", "F22_RDR_VELOCITY", .004, "RightCenter")
+text("%+.0f", -.84, .06, "F22_RADAR_VSR_MID_KTS", "blue", "F22_RDR_VELOCITY", .004, "RightCenter")
+text("%+.0f", -.84, .38, "F22_RADAR_VSR_UPPER_KTS", "blue", "F22_RDR_VELOCITY", .004, "RightCenter")
+text("0", -.84, -.26, nil, "blue", "F22_RDR_VELOCITY", .004, "RightCenter")
+text("L %.0f", -.8, -.66, "F22_RADAR_AZ_DEG", "blue", "F22_RDR_VELOCITY", .004)
+text("R %.0f", .8, -.66, "F22_RADAR_AZ_DEG", "blue", "F22_RDR_VELOCITY", .004)
+text("TDC %+.0f", .52, .81, "F22_RADAR_VSR_CURSOR_KTS", "white", "F22_RDR_VELOCITY", .004)
+group("F22_RDR_VELOCITY_UNAVAILABLE", {"F22_RADAR_VSR_READY"},
+    {{"parameter_in_range", 0, -.1, .1}}, "F22_RDR_VELOCITY")
+text("VELOCITY UNAV", 0, .15, nil, "yellow", "F22_RDR_VELOCITY_UNAVAILABLE", .0052)
+default_parent = "F22_RDR_POLAR"
 -- The manual uses a forward compass arc and a half-range ring, not a B-scope grid.
 for _, spec in ipairs({ { layout.radius, -48, 48 }, { layout.half_radius, -180, 180 } }) do
 	for a = spec[2], spec[3] - 1 do
@@ -190,23 +208,28 @@ line(0.092, 0.984, 0.092, 0.885, "blue")
 line(-0.092, 0.885, 0, 0.844, "blue")
 line(0.092, 0.885, 0, 0.844, "blue")
 line(0, 0.844, 0, 0.79, "blue")
-for code, value in ipairs({ "OFF", "STBY", "RWS", "TWS", "ACQ", "STT", "BORE", "VACQ", "WIDE", "SENSOR N/A" }) do
+default_parent = root
+for code, value in ipairs({ "OFF", "STBY", "RWS", "TWS", "ACQ", "STT",
+    "BORE", "VACQ", "WIDE", "SENSOR N/A", "SAM", "VSR" }) do
 	local name = "F22_RDR_MODE_" .. code
 	group(name, { "F22_RADAR_MODE_CODE" }, { { "parameter_in_range", 0, code - 1.1, code - 0.9 } })
 	text(value, 0.79, 0.936, nil, "white", name)
 end
 group("F22_RDR_IFF", { "F22_RADAR_IFF_ON" }, { { "parameter_in_range", 0, 0.9, 1.1 } })
+text("IFF", 0.79, 0.875, nil, "green", "F22_RDR_IFF")
 group("F22_RDR_IFF_UNAVAILABLE", { "F22_RADAR_IFF_REQUESTED", "F22_RADAR_IFF_UNAVAILABLE" }, {
     { "parameter_in_range", 0, 0.9, 1.1 }, { "parameter_in_range", 1, 0.9, 1.1 },
 })
 text("IFF UNAV", 0.79, 0.875, nil, "white", "F22_RDR_IFF_UNAVAILABLE")
-text("%.0f", 0.72, 0.59, "F22_RADAR_RANGE_NM", "white", nil, 0.006)
-text("%.0f", 0.41, -0.065, "F22_RADAR_HALF_RANGE_NM", "blue", nil, 0.0055)
+group("F22_RDR_IFF_PENDING", { "F22_RADAR_IFF_PENDING" }, { { "parameter_in_range", 0, 0.9, 1.1 } })
+text("IFF WAIT", 0.79, 0.875, nil, "white", "F22_RDR_IFF_PENDING")
+text("%.0f", 0.72, 0.59, "F22_RADAR_RANGE_NM", "white", "F22_RDR_POLAR", 0.006)
+text("%.0f", 0.41, -0.065, "F22_RADAR_HALF_RANGE_NM", "blue", "F22_RDR_POLAR", 0.0055)
 -- Coverage rays originate at ownship; width follows the selected search sector.
 group("F22_RDR_COVERAGE_CENTER", { "F22_RADAR_COVERAGE_CENTER_ROT", "F22_RADAR_COVERAGE_VALID" }, {
 	{ "rotate_using_parameter", 0, 1 },
 	{ "parameter_in_range", 1, 0.9, 1.1 },
-}, nil, 0, layout.origin_y)
+}, "F22_RDR_POLAR", 0, layout.origin_y)
 group("F22_RDR_SEARCH_COVERAGE", { "F22N_RADAR_MODE" }, {
 	{ "parameter_in_range", 0, -0.1, 3.1 },
 }, "F22_RDR_COVERAGE_CENTER")
@@ -244,7 +267,7 @@ for i = 1, #ship - 1 do
 		ship[i + 1][1] * 0.8,
 		ship[i + 1][2] * 0.8 + layout.origin_y,
 		"white",
-		nil,
+		"F22_RDR_POLAR",
 		0.0025
 	)
 end
@@ -356,6 +379,7 @@ for i = 1, 24 do
 		text(label, 0, -.08, nil, signal == 3 and "red" or "yellow", warning, .0027)
 	end
 end
+default_parent = "F22_RDR_POLAR"
 group(
 	"F22_RDR_WAYPOINT",
 	{ "F22_TSD_NAV_X", "F22_TSD_NAV_Y", "F22_TSD_NAV_VALID" },
@@ -379,8 +403,11 @@ for _, v in ipairs({
 	line(v[1], v[2], v[3], v[4], "magenta", "F22_RDR_WAYPOINT", 0.003)
 end
 text("STPT %.0f", 0, 0.07, "F22_TSD_NAV_ID", "white", "F22_RDR_WAYPOINT", 0.0035)
+default_parent = root
 group("F22_RDR_SELECTED", { "F22_RADAR_SELECTED_VALID" }, { { "parameter_in_range", 0, 0.9, 1.1 } })
-text("BUG %.1f NM", -0.46, -0.775, "F22_RADAR_SELECTED_RANGE_NM", "white", "F22_RDR_SELECTED", 0.0042)
+group("F22_RDR_SELECTED_RANGE", {"F22_RADAR_VSR_ACTIVE"},
+    {{"parameter_in_range", 0, -.1, .1}}, "F22_RDR_SELECTED")
+text("BUG %.1f NM", -0.46, -0.775, "F22_RADAR_SELECTED_RANGE_NM", "white", "F22_RDR_SELECTED_RANGE", 0.0042)
 group(
 	"F22_RDR_CLOSURE",
 	{ "F22_RADAR_SELECTED_CLOSURE_VALID" },
@@ -407,7 +434,7 @@ group("F22_SA_SWAP_READY", { "F22_RADAR_SECONDARY_SWAP_AVAILABLE" }, { { "parame
 group("F22_SA_SWAP_UNAVAILABLE", { "F22_RADAR_SECONDARY_SWAP_AVAILABLE" }, { { "parameter_in_range", 0, -0.1, 0.1 } })
 
 -- Selected-weapon native range envelope, on the ownship -> contact ray.
-group("F22_RDR_DLZ", { "F22_RDR_LAR_VISIBLE" }, { { "parameter_in_range", 0, 0.9, 1.1 } })
+group("F22_RDR_DLZ", { "F22_RDR_LAR_VISIBLE" }, { { "parameter_in_range", 0, 0.9, 1.1 } }, "F22_RDR_POLAR")
 for _,name in ipairs({'MIN','MAX','TURN','AXIS'})do
  local p='F22_RDR_LAR_'..name..'_'
  local e=CreateElement('ceSimpleLineObject')
@@ -439,6 +466,7 @@ group(
 )
 text("TTG E%.0f", 0.63, -0.775, "F22_FC_TTG", "white", "F22_RDR_ACTIVE", 0.0042)
 text("MSL %.0f", 0.63, -0.83, "F22_FC_TIMER_SEQUENCE", "blue", "F22_RDR_TIMER", 0.0038)
+default_parent = "F22_RDR_POLAR"
 for i = 1, 8 do
 	local p = string.format("F22_MSL_%02d_", i)
 	local name = "F22_RDR_MISSILE_" .. i
@@ -466,6 +494,7 @@ for i = 1, 8 do
 	text("MEM", 0.04, -0.025, nil, "yellow", name .. "_COAST", 0.0031)
 end
 
+default_parent = root
 -- Support warnings remain visible independently of the selected weapon/target.
 group("F22_RDR_SUPPORT_WARN", { "F22_FC_MISSILES" }, { { "parameter_in_range", 0, 0.5, 8.5 } })
 group(
@@ -487,7 +516,7 @@ text("SUPPORT COAST", 0, -0.89, nil, "yellow", "F22_RDR_SUPPORT_COAST", 0.0036)
 group("F22_RDR_SERVICE_DEGRADED", { "F22_RADAR_SERVICE_STATE" }, { { "parameter_in_range", 0, 1.9, 2.1 } })
 text("SENS DEG", 0.70, -0.89, nil, "yellow", "F22_RDR_SERVICE_DEGRADED", 0.0033)
 dofile(LockOn_Options.script_path..'PMFD_CENTER/tactical_overlay.lua')(
- {group=group,line=line,text=text,add=add,materials=materials},layout,native_page_scale*content_scale,root)
+ {group=group,line=line,text=text,add=add,materials=materials},layout,native_page_scale*content_scale,"F22_RDR_POLAR")
 dofile(LockOn_Options.script_path..'Systems/RWR_Warning_Indicator.lua')(
  {group=group,text=text},root,'F22_RDR_RF_WARNING',0,.74,.0052)
 

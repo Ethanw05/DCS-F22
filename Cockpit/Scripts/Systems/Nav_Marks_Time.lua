@@ -37,15 +37,17 @@ function M.new()
         return true
     end
     function state:utc(now)
-        if not finite(now) or not self.clock_epoch or now<self.clock_epoch then
+        if not finite(now) or not self.clock_epoch or now<self.clock_epoch
+            or self.last_clock and now<self.last_clock then
             self.clock_epoch=nil;self.arrival=nil;self.arrival_input=nil;return
         end
+        self.last_clock=now
         return self.utc_epoch+now-self.clock_epoch
     end
     function state:set_clock(value,now)
         local seconds=M.seconds(value)
         if seconds==nil or not finite(now) then return false end
-        self.utc_epoch,self.clock_epoch,self.clock_input=seconds,now,value
+        self.utc_epoch,self.clock_epoch,self.clock_input,self.last_clock=seconds,now,value,now
         self.arrival=nil;self.arrival_input=nil -- A changed reference cannot preserve an old absolute deadline.
         return true
     end

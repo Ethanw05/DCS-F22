@@ -6,6 +6,14 @@ function M.finite(v)
     return type(v) == "number" and v == v and math.abs(v) < math.huge
 end
 
+local function integer(value, low, high)
+    return M.finite(value) and value % 1 == 0 and value >= low and value <= high
+end
+
+local function position(north, east)
+    return M.finite(north) and M.finite(east) and math.abs(north) <= 1e7 and math.abs(east) <= 1e7
+end
+
 function M.atan2(y, x)
     if x > 0 then
         return math.atan(y / x)
@@ -26,14 +34,15 @@ function M.wrap(v)
 end
 
 local function point(p, id, height)
-    if type(p) ~= "table" or not M.finite(p.x) or not M.finite(p.y) then
+    if type(p) ~= "table" or not position(p.x, p.y) then
         return
     end
     local alt = M.finite(p.alt) and p.alt or nil
     local reference = p.alt_type == "RADIO" and "AGL" or "MSL"
     local msl = alt
     if reference == "AGL" then
-        local terrain = height and height(p.x, p.y)
+        local ok, terrain = pcall(height, p.x, p.y)
+        if not ok then terrain = nil end
         msl = M.finite(terrain) and alt and alt + terrain or nil
     end
     local name = type(p.name) == "string" and p.name:upper():gsub("[^A-Z0-9 /%-]", "") or ""
@@ -70,18 +79,23 @@ function M.new(raw, height)
         end
     end
     function self:step(n)
+        if not integer(n, -256, 256) then return false end
         self.selected = math.max(1, math.min(#self.route, self.selected + n))
         self.direct_origin = nil
         self.arrived = false
         self.designation = nil
+        return true
     end
     function self:direct(own)
-        if own and M.finite(own.x) and M.finite(own.y) then
+        if type(own) == "table" and position(own.x, own.y) and self.route[self.selected] then
             self.direct_origin = { x = own.x, y = own.y }
             self.arrived = false
+            return true
         end
+        return false
     end
     function self:select_id(id)
+        if not integer(id, 1, 256) then return false end
         for i, w in ipairs(self.route) do
             if w.id == id then
                 self.selected = i
@@ -95,10 +109,8 @@ function M.new(raw, height)
     end
     function self:edit(id, n, e, alt)
         if
-            not M.finite(id)
-            or id % 1 ~= 0
-            or not M.finite(n)
-            or not M.finite(e)
+            not integer(id, 2, 256)
+            or not position(n, e)
             or not M.finite(alt)
             or alt < -500
             or alt > 20000
@@ -146,13 +158,30 @@ function M.new(raw, height)
         self.selected = math.min(u.selected, math.max(1, #self.route))
         self.direct_origin = nil
         self.arrived = false
+        self.designation = nil
         self.undo = nil
         return true
     end
     function self:scale(n)
+        if not integer(n, -#M.ranges, #M.ranges) then return false end
         self.range_index = math.max(1, math.min(#M.ranges, self.range_index + n))
+        return true
     end
     return self
+end
+
+local function sequence_sample(self, own)
+    if not M.finite(own.stamp) or own.stamp < 0 or not integer(own.generation, 1, 4294967295) then
+        return false
+    end
+    if self.sequence_generation and own.generation < self.sequence_generation then return false end
+    if own.generation ~= self.sequence_generation then
+        self.sequence_generation, self.sequence_stamp = own.generation, nil
+        self.arrived = false
+    end
+    if self.sequence_stamp and own.stamp <= self.sequence_stamp then return false end
+    self.sequence_stamp = own.stamp
+    return true
 end
 -- Clip even a leg with both endpoints outside but crossing the circular map.
 function M.clip(x1, y1, x2, y2)
@@ -206,7 +235,8 @@ local function geometry(self, own)
 end
 
 function M.solution(self, own, sequence_enabled)
-    if not own or not M.finite(own.x) or not M.finite(own.y) or not M.finite(own.alt) or not M.finite(own.heading) then
+    if type(own) ~= "table" or not position(own.x, own.y) or not M.finite(own.alt)
+        or not M.finite(own.heading) then
         return
     end
     local s = geometry(self, own)
@@ -216,7 +246,8 @@ function M.solution(self, own, sequence_enabled)
     local distance = s.distance
     local captured = distance <= 0.3 * 1852
         or (s.along and s.along >= s.length and math.abs(s.cross) <= 0.75 * 1852 and distance <= 1.5 * 1852)
-    if not self.designation and M.finite(own.gs) and own.gs > 15 and captured then
+    local fresh = sequence_sample(self, own)
+    if fresh and not self.designation and M.finite(own.gs) and own.gs > 15 and captured then
         if self.automatic and sequence_enabled ~= false and self.selected < #self.route then
             local previous = s.waypoint.id
             self.selected = self.selected + 1

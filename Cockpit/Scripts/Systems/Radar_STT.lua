@@ -1,6 +1,6 @@
 -- GPL-3.0-or-later. Shared timestamped STT contract; never trust cached polar
 -- numbers merely because the native mode still says STT.
-local M={max_age=.5}
+local M={max_age=.5, maximum_range_m=260*1852}
 local function finite(v)
     return type(v)=='number' and v==v and math.abs(v)<1e9
 end
@@ -14,7 +14,7 @@ function M.read(get,now)
         get('F22_STT_MOTION_VALID')<.5 or not M.fresh(now,stamp) or not M.fresh(now,get('F22_STT_TIME')) or
         not finite(id) or id<=0 or get('F22_STT_ID')~=id then return end
     local r,a,e=get('F22_RADAR_STT_RANGE'),get('F22_RADAR_STT_AZIMUTH'),get('F22_RADAR_STT_ELEVATION')
-    if not finite(r) or r<40 or r>300000 or not finite(a) or not finite(e) or
+    if not finite(r) or r<40 or r>M.maximum_range_m or not finite(a) or not finite(e) or
         math.abs(a)>math.pi/2 or math.abs(e)>math.pi/2 then return end
     return {id=id,time=stamp,age=math.max(0,now-stamp),range=r,az=a,el=e,
         iff=(get('F22_RADAR_STT_IFF')==1 or get('F22_RADAR_STT_IFF')==0) and get('F22_RADAR_STT_IFF') or -1,

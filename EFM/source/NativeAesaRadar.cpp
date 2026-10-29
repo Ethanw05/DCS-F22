@@ -1,6 +1,8 @@
 // GPL-3.0-or-later. Own AESA sensor behind DCS's shared spatial-object interface.
 // No avSimpleRadar detection, observation cache, antenna phase or aircraft DLL calls.
 #include "NativeAesaRadar.h"
+#include "NativeIFF.h"
+#include "NativeIFFCandidates.h"
 #include "NativeIRST.h"
 #include "AesaRadar.h"
 #include "AesaReceiver.h"
@@ -813,7 +815,8 @@ unsigned translate(unsigned id, bool to_host) noexcept {
     const double now = api.clock ? api.clock() : -100;
     unsigned result = 0;
     AcquireSRWLockShared(&state_lock);
-    if (id && bridge_ready(now)) for (std::size_t index=0;index<snapshot.measurements.size();++index) {
+    if (id && bridge_ready(now))
+    for (std::size_t index=0;index<snapshot.measurements.size();++index) {
         const auto& binding = snapshot.bindings[index];
         const auto source = to_host ? binding.track : binding.host;
         if (source != id || !eligible(index,now)) continue;
@@ -922,9 +925,11 @@ void __fastcall driver_update(void* self) noexcept {
     using Update = void(__fastcall*)(void*);
     reinterpret_cast<Update>(original[6])(self);
     sample(self);
+    NativeIFF::sample();
     NativeIRST::sample();
 }
 void __fastcall driver_final_release(void* self) noexcept {
+    NativeIFF::retire();
     NativeIRST::retire();
     using FinalRelease = void(__fastcall*)(void*);
     const auto original = driver_original.load(std::memory_order_acquire);
@@ -967,6 +972,37 @@ bool bind_responder() noexcept {
 }
 }
 unsigned host_for_track(unsigned track) noexcept { return translate(track,true); }
+bool iff_frame(double now, IffFrame& output) noexcept {
+    output = {};
+    AcquireSRWLockShared(&state_lock);
+    if (bridge_ready(now)) {
+        output.valid = true;
+        output.generation = snapshot.epoch;
+        output.stamp = snapshot.status.time;
+        for (std::size_t index = 0; index < snapshot.measurements.size(); ++index) {
+            const auto& measurement = snapshot.measurements[index];
+            const auto& binding = snapshot.bindings[index];
+            if (!eligible(index, now) || !unique_host(binding.host, now)) continue;
+            output.candidates[output.count++] = {measurement.id, binding.host,
+                {measurement.position.n, measurement.position.u, measurement.position.e}, measurement.time};
+        }
+    }
+    ReleaseSRWLockShared(&state_lock);
+    return output.valid;
+}
+bool iff_binding(std::uint32_t track, std::uint32_t host, std::uint64_t generation, double now) noexcept {
+    unsigned matches = 0;
+    AcquireSRWLockShared(&state_lock);
+    if (bridge_ready(now) && generation == snapshot.epoch) {
+        for (std::size_t index = 0; index < snapshot.bindings.size(); ++index) {
+            const auto& binding = snapshot.bindings[index];
+            if (binding.track == track && binding.host == host && eligible(index, now)) ++matches;
+        }
+        if (!unique_host(host, now)) matches = 0;
+    }
+    ReleaseSRWLockShared(&state_lock);
+    return track && host && matches == 1;
+}
 unsigned track_for_host(unsigned host) noexcept { return translate(host,false); }
 bool gun_motion(unsigned track, std::uint64_t generation, GunMotion& output) noexcept {
     output = {};

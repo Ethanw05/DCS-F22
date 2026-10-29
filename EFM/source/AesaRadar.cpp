@@ -22,7 +22,7 @@ bool valid_controls(const Controls& c) noexcept {
     if(c.surface&&(!std::isfinite(c.surface_half_azimuth)||c.surface_half_azimuth<degree
         ||c.surface_half_azimuth>60*degree))return false;
     const std::array ranges{
-        std::array{c.resource, .1, 1.0}, std::array{c.range_m, 40.0, 160 * 1852.0},
+        std::array{c.resource, .1, 1.0}, std::array{c.range_m, 40.0, maximum_air_range_m},
         std::array{c.azimuth, -60 * degree, 60 * degree},
         std::array{c.elevation, -60 * degree, 60 * degree},
         std::array{c.half_azimuth, .001 * degree, 60 * degree},
@@ -67,7 +67,7 @@ bool valid_cue(const Controls& c) noexcept {
     return std::abs(c.cue_azimuth) <= 60*degree && std::abs(c.cue_elevation) <= 60*degree
         && c.cue_half_azimuth >= .001*degree && c.cue_half_azimuth <= 60*degree
         && c.cue_half_elevation >= .001*degree && c.cue_half_elevation <= 60*degree
-        && c.cue_range_m >= 40 && c.cue_range_m <= 160*1852;
+        && c.cue_range_m >= 40 && c.cue_range_m <= maximum_air_range_m;
 }
 std::uint32_t central_cell(std::uint32_t index, std::uint32_t count) noexcept {
     const auto middle = (count-1)/2;
@@ -368,7 +368,7 @@ void Model::start(double now, const Controls& c, const Pose& pose) noexcept {
     elevation = std::clamp(elevation, -60 * degree, 60 * degree);
     const double duration = task.track ? task.dwell : policy_.dwell_s / c.resource;
     const double search_range = cued ? std::max(c.range_m,c.cue_range_m) : c.range_m;
-    const double range = task.track ? std::min(160 * 1852.0,
+    const double range = task.track ? std::min(maximum_air_range_m,
         std::max(c.range_m, length(task.track->position - pose.position) * 1.15)) : search_range;
     status_.beam = {direction(pose, azimuth, elevation), policy_.beam_half_angle, range, now,
         now + duration, azimuth, elevation, task.track ? task.track->id : 0, task.track != nullptr,

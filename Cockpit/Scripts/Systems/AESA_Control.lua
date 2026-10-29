@@ -67,6 +67,7 @@ function M:read(now, pose, display)
             o.north, o.altitude, o.east = n, u, e
             o.vn, o.vu, o.ve = get(p.."VN"), get(p.."VU"), get(p.."VE")
             o.association_valid = get(p.."ASSOCIATION_VALID") == 1
+            o.filter_valid = get(p.."FILTER_VALID") == 1
             o.velocity_valid = get(p.."VELOCITY_VALID") == 1 and o.association_valid
                 and finite(o.vn) and finite(o.vu) and finite(o.ve)
             o.velocity_valid = o.velocity_valid and o.filter_valid and finite(o.velocity_sigma_mps)
@@ -128,7 +129,7 @@ function M:publish(now, computer, resource, powered, surface, plan)
     put("F22_AESA_CONTROL_EL",p and math.rad((p.lo+p.hi)/2) or computer.elevation)
     put("F22_AESA_CONTROL_HALF_AZ",math.rad(p and p.az or computer.azimuth))
     put("F22_AESA_CONTROL_HALF_EL",math.rad(p and (p.hi-p.lo)/2 or computer.vertical_span/2))
-    put("F22_AESA_CONTROL_RANGE",p and p.nm*1852 or computer.ranges[computer.range_index]*1852)
+    put("F22_AESA_CONTROL_RANGE",p and p.nm*1852 or computer:range())
     put("F22_AESA_CONTROL_CUE_VALID",plan and plan.rf_cued and 1 or 0)
     put("F22_AESA_CONTROL_CUE_AZ",plan and (plan.cue_az or plan.az) or 0)
     put("F22_AESA_CONTROL_CUE_EL",plan and (plan.cue_el or plan.el) or 0)

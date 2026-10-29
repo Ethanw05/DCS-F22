@@ -83,7 +83,7 @@ local world_fields =
 local function publish_world(put, prefix, track)
     local measured = track and (track.measurement_source == 2 and track.measured_range or track.range)
     put(prefix .. "MEASURED_RANGE", measured or 0)
-    -- IFDL can share only the radar's own measured world observation.
+    -- Tactical consumers receive only the radar's own measured world observation.
     local world = track
         and type(track.north) == "number"
         and type(track.east) == "number"
@@ -98,6 +98,7 @@ end
 local function publish_identity(put, prefix, track, clock)
     local stamp = track and track.ident_time
     local known = type(stamp) == "number" and stamp == stamp and stamp >= 0 and stamp <= clock
+        and not (track and track.iff == 1 and track.iff_identity_unknown == true)
     put(prefix .. "IDENTITY_KNOWN", known and 1 or 0)
     put(prefix .. "IDENTITY_TIME", known and stamp or -100)
 end

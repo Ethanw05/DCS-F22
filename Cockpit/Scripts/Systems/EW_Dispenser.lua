@@ -54,6 +54,7 @@ function M:stop(reason)
         self.barrier = self.pending
     end
     self.active, self.pending, self.awaiting = nil, nil, nil
+    self.automatic_request = false
     self.remaining = 0
     self.executing = false
     self.status = reason or M.status.stopped
@@ -81,13 +82,13 @@ function M:authorize(ready)
     if self.awaiting and self.mode == 2 then
         local event = self.awaiting
         self.awaiting = nil
-        self:begin(event.bank, event.program, ready)
+        self:begin(event.bank, event.program, ready, true)
         self.consent = false -- SEMI consent applies to this event only.
     end
     return true
 end
 
-function M:begin(bank, program, ready)
+function M:begin(bank, program, ready, automatic_request)
     self.sequence = self.sequence + 1
     if self.active or self.barrier then
         self.rejection = M.status.busy
@@ -103,6 +104,7 @@ function M:begin(bank, program, ready)
         return false
     end
     self.active, self.pending, self.awaiting = program, nil, nil
+    self.automatic_request = automatic_request == true
     self.remaining, self.next_time = program.repetitions, nil
     self.observed_chaff, self.observed_flare = 0, 0
     self.executing = false
@@ -130,7 +132,7 @@ function M:event(ready)
         return true
     end
     if self.consent then
-        return self:begin(bank, program, ready)
+        return self:begin(bank, program, ready, true)
     end
     return false
 end

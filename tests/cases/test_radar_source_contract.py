@@ -31,13 +31,14 @@ def system_host():
         F22_ELECTRICAL_VALID=1, EFM_ENVIRONMENT_VALID=1,
         EFM_EQUIPMENT_TEMP_C=20, EFM_THERMAL_FAULT=0,
         F22_AESA_ARRAY_KNOWN=1, F22_AESA_ARRAY_HEALTH=1,
-        EFM_HUD_VALID=1, EFM_HUD_VN=100, EFM_HUD_VU=0, EFM_HUD_VE=0))
+        EFM_HUD_VALID=1, EFM_HUD_KINEMATICS_VALID=1, EFM_PHYSICAL_WORLD_CLOCK_KIND=2,
+        EFM_HUD_VN=100, EFM_HUD_VU=0, EFM_HUD_VE=0))
     return h
 
 
 def current_frame(h, now, sequence=2, source=42, degrees=0):
     h.state.time = now
-    h.seed(dict(F22_AP_CLOCK=now, EFM_PHYSICAL_STAMP=now,
+    h.seed(dict(F22_AP_CLOCK=now, EFM_PHYSICAL_STAMP=now, EFM_PHYSICAL_WORLD_STAMP=now,
         F22_AESA_READY=1, F22_AESA_SEQUENCE=sequence,
         F22_AESA_TIME=now, F22_AESA_GENERATION=1))
     angle = math.radians(degrees)

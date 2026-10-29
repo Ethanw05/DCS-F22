@@ -15,6 +15,10 @@ namespace NativeIRST {
 void sample() noexcept { std::abort(); }
 void retire() noexcept { std::abort(); }
 }
+namespace NativeIFF {
+void sample() noexcept { std::abort(); }
+void retire() noexcept { std::abort(); }
+}
 namespace {
 struct Field { double value{}; bool available=true; };
 std::array<Field,22> fields;
@@ -164,6 +168,34 @@ void parameter_binding(EDPARAM& p,NativeAesaRadar::Parameters& reader) {
         "failed parameter binding immediately withdraws cached native request and bridge readiness");
 }
 }
+double __cdecl bridge_clock() { return 100; }
+void source_bindings() {
+    using namespace NativeAesaRadar;
+    api.clock = &bridge_clock;
+    static const Snapshot empty_snapshot{};
+    request = {}; snapshot = empty_snapshot; epoch.store(9);
+    request.controls.enabled = request.controls.emit = true;
+    request.controls.generation = 9; request.stamp = 100;
+    snapshot.epoch = 9; snapshot.status.ready = true;
+    snapshot.status.interference.valid = true; snapshot.status.time = 100;
+    auto& measured = snapshot.measurements[0];
+    measured.valid = measured.association_valid = measured.velocity_valid = true;
+    measured.hits = 3; measured.time = 100; measured.id = 41;
+    snapshot.bindings[0] = {41,4294967295u,3,true};
+    require(host_for_track(41) == 4294967295u, "current unique high uint32 association");
+    require(!iff_binding(41,4294967295u,8,100) && !iff_binding(41,4294967295u,0,100),
+        "old/zero generations cannot authorize native IFF");
+    static IffFrame frame;
+    require(iff_frame(100,frame) && frame.count == 1 && frame.candidates[0].host == 4294967295u,
+        "IFF gets only owned unique associations");
+    require(iff_binding(41,4294967295u,9,100), "IFF revalidation accepts matching generation");
+    snapshot.measurements[1] = measured; snapshot.measurements[1].id = 42;
+    snapshot.bindings[1] = {42,4294967295u,3,true};
+    require(host_for_track(41) == 0 && !iff_binding(41,4294967295u,9,100), "duplicate host binding withdraws authority");
+    require(iff_frame(100,frame) && frame.count == 0, "ambiguous bindings never enter IFF frame");
+    snapshot.measurements[1] = {}; request.stamp = 99;
+    require(host_for_track(41) == 0 && !iff_frame(100,frame), "stale control retires all native binding consumers");
+}
 int main() {
     EDPARAM port;context=&port;port.ed_param_api={};
     port.ed_param_api.pfn_ed_cockpit_parameter_value_to_number=number;
@@ -174,6 +206,7 @@ int main() {
     conversion_failures(port,reader);
     clocks_and_domains(port,reader);
     parameter_binding(port,reader);
+    source_bindings();
     std::cout<<"radar packet checks="<<checks<<" failures="<<failures<<'\n';
     return failures?1:0;
 }

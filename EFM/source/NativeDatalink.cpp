@@ -2,7 +2,7 @@
 // No aircraft-module dependency, mission scripts, export truth or world scans.
 #include "NativeDatalink.h"
 #include "NativeSidewinderHost.h"
-#include "RadarTacticalPacket.h"
+#include "Link16Message.h"
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <array>
@@ -17,6 +17,7 @@
 #include <vector>
 #include <algorithm>
 #include <tuple>
+#include <limits>
 
 namespace NativeDatalink { namespace {
 struct Vec { double n{},u{},e{}; };
@@ -62,12 +63,20 @@ ReportKey report_key(const Report& report) {
   return {report.link,report.reporter,report.source,report.ppli};
 }
 std::map<ReportKey,Report> reports;
-std::map<unsigned,Report> participants;
 std::map<std::string,void*> handles;
-RadarTacticalPacket::Reader tactical_reader;
-RadarTacticalPacket::Packet tactical_packet;
+const EDPARAM* handle_owner{};
+std::uint64_t handle_epoch{};
+void* parameter_handle(EDPARAM& p,const std::string& name) {
+  if(handle_owner!=&p || handle_epoch!=p.epoch()) {
+    handles.clear();handle_owner=&p;handle_epoch=p.epoch();
+  }
+  if(!p.numericReady())return nullptr;
+  auto& handle=handles[name];
+  if(!handle)handle=p.getParamHandle(name.c_str());
+  return handle;
+}
 bool get(EDPARAM &p,const std::string &n,double& value) {
-  auto &h=handles[n];if(!h)h=p.getParamHandle(n.c_str());return p.getParamNumber(h,value);
+  return p.getParamNumber(parameter_handle(p,n),value);
 }
 bool read_flag(EDPARAM& p,const char* name,bool& value) {
   double candidate=0;
@@ -75,18 +84,16 @@ bool read_flag(EDPARAM& p,const char* name,bool& value) {
   value=candidate==1;return true;
 }
 struct Controls {
-  bool power=false,ifdl=false,complete=false;
+  bool power=false,complete=false;
   void load(EDPARAM& p) {
-    bool main=false,enabled=false,transmit=false;
+    bool main=false,enabled=false;
     const bool main_valid=read_flag(p,"MAIN_POWER",main);
     const bool enabled_valid=read_flag(p,"F22_DATALINK_ENABLE",enabled);
-    const bool transmit_valid=read_flag(p,"F22_IFDL_ENABLE",transmit);
     power=main_valid && enabled_valid && main && enabled;
-    ifdl=power && transmit_valid && transmit;
-    complete=main_valid && enabled_valid && transmit_valid;
+    complete=main_valid && enabled_valid;
   }
 };
-void put(EDPARAM &p,const std::string &n,double v) {auto &h=handles[n];if(!h)h=p.getParamHandle(n.c_str());p.setParamNumber(h,v);}
+void put(EDPARAM &p,const std::string &n,double v) {p.setParamNumber(parameter_handle(p,n),v);}
 
 struct API {
   using Construct=void*(__fastcall*)(void*,void*,unsigned,unsigned,void*,unsigned,void*);
@@ -107,6 +114,8 @@ struct API {
   using Coalition=int(__fastcall*)(const void*);
   using Type=const unsigned char*(__fastcall*)(const void*);
   using Coordinates=void(__cdecl*)(double,double,Vec&);
+  using LatLon=void(__cdecl*)(double,double,double&,double&);
+  using PackPpli=int(__cdecl*)(const Link16Message::Ppli&,StringView&);
   using Parse=bool(__cdecl*)(const StringView&);
   using Unpack=int(__cdecl*)(void*);
   using Extension=int(__cdecl*)(const StringView&,StringView&);
@@ -123,6 +132,7 @@ struct API {
   Transiver transiver{};Devices devices{};Scalar frequency{},bandwidth{};Set receiver{},transmitter{};
   Modulation modulation{};Selectivity selectivity{};Coalition coalition{};Type type{};
   Coordinates coordinates{};Parse parse{};Unpack ppli{},track{};Kind kind{};Clock clock{};
+  LatLon latlon{};PackPpli pack_ppli{};bool link16_tx{};
   Unpack free_text{};Extension extension{};FighterTrack fighter_track{};
   SetBits receivers{},defaults{};
   Point point{};Velocity velocity{};Send send{};void ***contexts{};
@@ -182,6 +192,13 @@ struct API {
     B(r,fighter_track,"?extract_FighterToFighterAirTrack@TADIL_J@@YAXAEBV?$basic_string@D@ed@@AEAUDataAirTrack@1@@Z");
     B(w,clock,"?GetModelTime@wTime@@SANXZ");
 #undef B
+    // New transmit layouts are qualified only for the current host. Older
+    // receive profiles retain RX without borrowing the current private ABI.
+    if(current) {
+      const bool geo=bind(g,latlon,"?LatLon@MapCoords@MapCoordsSpace@@SAXNNAEAN0@Z");
+      const bool own=bind(r,pack_ppli,"?packAirPPLI@msgPacker@TADIL_J@@SAHAEBUDataAirPPLI@2@AEAV?$basic_string@D@ed@@@Z");
+      link16_tx=geo&&own;
+    }
     contexts=reinterpret_cast<void***>(GetProcAddress(c,"?contexts_ptr@ccCockpitContext@cockpit@@0PAPEAV12@A"));
     find=reinterpret_cast<Find>(const_cast<std::byte*>(lookup));
     ready=ok&&contexts;reason=ready?0:3;
@@ -191,13 +208,18 @@ alignas(16) std::array<std::byte,0x340> terminal{};
 alignas(16) std::array<std::byte,0x2b8> transiver_storage{};
 alignas(16) std::array<std::byte,40> status_storage{};
 void *radio{},*owner{},*registered_interface{};unsigned own_id{};bool constructed{},registered{};
-double previous=-1,last_send=-1,last_transmitted=-1;
-unsigned long long sequence{},epoch{1},received{},sent{},rejected{},raw_received{};
+double previous=-1;
+unsigned long long sequence{},epoch{1},received{},rejected{},raw_received{};
 unsigned long long capacity_dropped{},capacity_evicted{},accepted_reports{};
-constexpr double transmit_interval_s=.2; // Bounded 5 Hz mod peer exchange, not an F-22 RF specification.
 constexpr std::size_t maximum_payload_bytes=16384;
 unsigned last_sender{};int last_kind{-1};
 int published_rx=-1,published_tx=-1;
+// Mod traffic budgets, not authentic Link 16 time-slot allocations. Every due
+// callback submits at most one PPLI; no catch-up bursts. Standard air-track TX
+// is absent until native recipient identity/type enumerations are qualified.
+constexpr double link16_ppli_interval=1.;
+double last_link16_ppli=-1,last_link16_submit=-1;
+unsigned long long link16_ppli_sent{},link16_failures{};
 
 bool report_clock(const Report& q,double now) {
   return finite(now)&&finite(q.time)&&q.time>=0&&now-q.time>=-.05&&now-q.time<=report_lifetime_s;
@@ -208,18 +230,11 @@ bool report_identity(const Report& q) {
 bool report_kinematics(const Report& q) {
   return valid(q.position)&&valid(q.velocity)&&std::hypot(q.velocity.n,q.velocity.u,q.velocity.e)<=1500;
 }
-void participant_identity(Report& q,double now) {
-  if(q.ppli) {
-    if(participants.contains(q.source)||participants.size()<64)participants[q.source]=q;
-  } else if(auto p=participants.find(q.link==2?q.source:0);p!=participants.end()&&now-p->second.time<=26) {
-    q.affiliation=1;
-  }
-}
-void retire_reports(double now,bool ifdl);
+void retire_reports(double now);
 bool storage_available(const Report& q,double now) {
   if(reports.contains(report_key(q))||reports.size()<64)return true;
   // Drain can deliver a new contact before the regular end-of-update expiry.
-  retire_reports(now,true);
+  retire_reports(now);
   if(reports.size()<64)return true;
   auto victim=reports.end();
   for(auto i=reports.begin();i!=reports.end();++i) {
@@ -236,7 +251,6 @@ void accept(Report q,double now) {
   if(i!=reports.end()&&i->second.time>q.time)return;
   if(!storage_available(q,now))return;
   q.received=now;
-  participant_identity(q,now);
   reports[report_key(q)]=q;
   ++accepted_reports;
 }
@@ -273,22 +287,6 @@ void receive(void*,const void *message) {
   auto data=text.capacity>15?text.pointer:text.inline_text;
   if(!readable(data,text.size)||b[117]==0)return;
   const double now=api.clock();
-  if(text.size>=9&&std::memcmp(data,"F22IFDL1;",9)==0) {
-    const auto a=api.type(owner),p=api.type(peer);
-    if(!readable(a,4)||!readable(p,4)||std::memcmp(a,p,4)!=0){++rejected;return;}
-    std::istringstream input(std::string(data+9,text.size-9));
-    std::string row;unsigned count=0;
-    while(std::getline(input,row,';')&&count++<33) {
-      std::replace(row.begin(),row.end(),',',' ');std::istringstream fields(row);
-      Report q;q.reporter=sender;q.link=1;q.observation_known=true;int ppli{},affiliation{};
-      if(!(fields>>q.source>>q.time>>q.position.n>>q.position.u>>q.position.e>>q.velocity.n>>q.velocity.u>>q.velocity.e>>affiliation>>ppli))continue;
-      fields>>std::ws;if(!fields.eof()||(ppli!=0&&ppli!=1)||(affiliation!=-1&&affiliation!=0&&affiliation!=1))continue;
-      q.ppli=ppli==1;q.affiliation=affiliation;
-      if(q.ppli) {if(q.source!=sender)continue;q.affiliation=1;q.flight=api.group(peer)==api.group(owner)&&api.group(owner)!=nullptr;}
-      accept(q,now);
-    }
-    ++received;return;
-  }
   // Native TADIL-J decoder state is used serially in the cockpit callback.
   if(!api.parse(text))return;
   const int kind=api.kind(1);last_kind=kind;alignas(16) std::array<std::byte,96> decoded{};
@@ -301,15 +299,12 @@ void receive(void*,const void *message) {
   std::memcpy(&altitude,d,8);std::memcpy(&latitude,d+8,8);std::memcpy(&longitude,d+16,8);
   std::memcpy(&course,d+24,8);std::memcpy(&speed,d+32,8);
   if(!finite(altitude)||!finite(latitude)||!finite(longitude)||!finite(course)||!finite(speed)||
-     std::abs(latitude)>180||std::abs(longitude)>360||speed<0||speed>3000)return;
+     std::abs(latitude)>90||std::abs(longitude)>180||speed<0||speed>3000)return;
   api.coordinates(latitude,longitude,q.position);q.position.u=altitude*.3048;
   const double angle=course*.017453292519943295;q.velocity={std::cos(angle)*speed*.5144444444444444,0,std::sin(angle)*speed*.5144444444444444};
   const auto own_type=api.type(owner),peer_type=api.type(peer);
   const bool raptor=readable(own_type,4)&&readable(peer_type,4)&&std::memcmp(own_type,peer_type,4)==0;
-  // AI Raptors use DCS's common terminal rather than running our player EFM.
-  // Treat their native peer reports as the mod's IFDL channel. This is a
-  // semantic adapter, not an implementation of the classified RF waveform.
-  q.link=raptor?1:2;
+  q.link=2; // One common DCS datalink protocol for every participant.
   if(ppli) {q.source=sender;q.affiliation=1;q.flight=raptor&&api.group(peer)==api.group(owner)&&api.group(owner)!=nullptr;}
   // J3.2 identity is retained conservatively until its enumeration is qualified.
   accept(q,now);++received;
@@ -319,8 +314,11 @@ void receive(void*,const void *message) {
 void drain() {
   struct List {void *head;std::size_t count;};
   auto list=static_cast<List*>(api.queue(terminal.data()));
-  if(!readable(list,sizeof(List))||list->count>100||!readable(list->head,16))return;
-  while(list->count) {
+  if(!readable(list,sizeof(List))||!readable(list->head,16))return;
+  // A backlog must not permanently disable reception. Consume bounded work
+  // now and leave remaining native-owned nodes for the next update.
+  const auto budget=std::min(list->count,std::size_t{100});
+  for(std::size_t processed=0;processed<budget&&list->count;++processed) {
     void *node{};std::memcpy(&node,list->head,8);
     if(node==list->head||!readable(node,176))return;
     auto bytes=static_cast<char*>(node);void *next{},*prev{};
@@ -356,52 +354,64 @@ bool start(void *aircraft) {
   registered=true;
   return true;
 }
-bool append_ppli(std::ostringstream& text,double now) {
-  Vec position{};api.point(owner,&position);const float *velocity=api.velocity(owner);
-  if(!valid(position)||!readable(velocity,12))return false;
-  const Vec motion{velocity[0],velocity[1],velocity[2]};
-  if(!valid(motion)||std::hypot(motion.n,motion.u,motion.e)>1500)return false;
-  text<<own_id<<','<<now<<','<<position.n<<','<<position.u<<','<<position.e<<','
-      <<motion.n<<','<<motion.u<<','<<motion.e<<",1,1;";
+bool link16_motion(const Vec& position,const Vec& velocity,unsigned source,
+                   Link16Message::Kinematics& output) {
+  if(!source || !valid(position) || !valid(velocity) || position.u < -500
+      || position.u > 100000 || std::hypot(velocity.n,velocity.u,velocity.e)>1500)return false;
+  double latitude=std::numeric_limits<double>::quiet_NaN(),longitude=latitude;
+  api.latlon(position.n,position.e,latitude,longitude);
+  if(!std::isfinite(latitude) || !std::isfinite(longitude)
+      || std::abs(latitude)>90 || std::abs(longitude)>180)return false;
+  const double course=std::atan2(velocity.e,velocity.n)*57.29577951308232;
+  output={position.u/.3048,latitude,longitude,course<0?course+360:course,
+      std::hypot(velocity.n,velocity.e)/.5144444444444444,source,0};
   return true;
 }
-void append_tracks(std::ostringstream& text) {
-  for(std::size_t i=0;i<tactical_packet.count;++i) {
-    const auto& report=tactical_packet.reports[i];
-    // The current v1 wire has no velocity-valid or independent identity clock.
-    // Never turn unavailable velocity into healthy zero or renew old identity.
-    if(!report.association_valid||!report.velocity_valid)continue;
-    text<<report.source<<','<<report.observation_time;
-    for(const double value:report.position)text<<','<<value;
-    for(const double value:report.velocity)text<<','<<value;
-    text<<",-1,0;"; // Unknown identity until Chat4 qualifies its versioned wire.
-  }
-}
-void transmit(EDPARAM &p,double now) {
-  if(!finite(now)||now<0)return;
-  // At most one packet per callback; delayed updates never produce catch-up bursts.
-  if(last_send>=0&&now-last_send<transmit_interval_s-1e-9)return;
-  last_send=now;
-  const bool current=tactical_reader.capture(p,now,tactical_packet);
-  std::ostringstream text;text.precision(15);text<<"F22IFDL1;";
-  if(!append_ppli(text,now))return;
-  if(current)append_tracks(text);
-  if(current&&tactical_packet.parameter_epoch!=p.epoch())return;
-  auto payload=text.str();
-  if(payload.size()>maximum_payload_bytes)return;
+bool send_link16(const StringView& text,double now) {
+  const char* data=text.capacity>15?text.pointer:text.inline_text;
+  if(!text.size || text.size>maximum_payload_bytes || text.size>text.capacity
+      || !readable(data,text.size))return false;
   alignas(8) std::array<std::byte,160> message{};
   std::memcpy(message.data(),&own_id,4);message[117]=std::byte{1};
-  StringView v{};v.pointer=payload.data();v.size=payload.size();v.capacity=payload.size();
-  std::memcpy(message.data()+120,&v,sizeof v);
-  // Only our own PPLI and complete onboard measured snapshots, never relays.
-  api.send(terminal.data(),message.data());++sent;last_transmitted=now;
+  std::memcpy(message.data()+120,&text,sizeof(text));
+  // send_msg constructs an owning wMessageDatalink copy before returning.
+  // This is a submission, not an acknowledgement from a receiving aircraft.
+  api.send(terminal.data(),message.data());
+  last_link16_submit=now;
+  return true;
 }
-void retire_reports(double now,bool ifdl) {
-  for(auto i=participants.begin();i!=participants.end();) {
-    if(now-i->second.time>report_lifetime_s||now<i->second.time-.05)i=participants.erase(i);else ++i;
-  }
+bool send_link16_ppli(double now) {
+  Vec position{};
+  api.point(owner,&position);
+  const float* velocity=api.velocity(owner);
+  if(!readable(velocity,3*sizeof(float)))return false;
+  Link16Message::Ppli report;
+  if(!link16_motion(position,{velocity[0],velocity[1],velocity[2]},own_id,report.motion))return false;
+  report.track_number=own_id;
+  NativeText text{};
+  if(api.pack_ppli(report,text)!=1 || !send_link16(text,now))return false;
+  ++link16_ppli_sent;
+  return true;
+}
+void transmit_link16(double now) {
+  if(!api.link16_tx || !finite(now) || now<0)return;
+  try {
+    if(last_link16_ppli<0 || now-last_link16_ppli>=link16_ppli_interval-1e-9) {
+      last_link16_ppli=now;
+      if(!send_link16_ppli(now))++link16_failures;
+    }
+  } catch(...) { ++link16_failures; }
+}
+void publish_link16(EDPARAM& p,double now,bool powered) {
+  put(p,"F22_LINK16_TX_READY",api.ready&&api.link16_tx?1:0);
+  put(p,"F22_LINK16_TX_ENABLED",powered&&api.ready&&api.link16_tx?1:0);
+  put(p,"F22_LINK16_PPLI_SUBMITTED",double(link16_ppli_sent));
+  put(p,"F22_LINK16_TX_FAILURES",double(link16_failures));
+  put(p,"F22_LINK16_LAST_SUBMIT_AGE",last_link16_submit<0?999:std::max(0.,now-last_link16_submit));
+}
+void retire_reports(double now) {
   for(auto i=reports.begin();i!=reports.end();) {
-    if(now-i->second.time>report_lifetime_s||now<i->second.time-.05||(i->second.link==1&&!ifdl))i=reports.erase(i);
+    if(now-i->second.time>report_lifetime_s||now<i->second.time-.05)i=reports.erase(i);
     else ++i;
   }
 }
@@ -413,12 +423,9 @@ void publish_latency(EDPARAM& p,double now) {
   }
   put(p,"F22_DATALINK_NEWEST_RECEIVE_AGE",newest);
   put(p,"F22_DATALINK_OLDEST_RECEIVE_AGE",reports.empty()?999:oldest);
-  put(p,"F22_IFDL_TRANSMIT_INTERVAL",transmit_interval_s);
-  put(p,"F22_IFDL_LAST_TRANSMIT_AGE",last_transmitted<0?999:std::max(0.,now-last_transmitted));
 }
 } // namespace
 void reset() {
-  tactical_reader.invalidate();tactical_packet={};
   if(constructed) {
     if(radio)api.receiver(radio,false);
     using Register=void(__fastcall*)(void*,unsigned char,void*);
@@ -429,12 +436,18 @@ void reset() {
     if(auto destroy_status=method<DestroyStatus>(status_storage.data(),0))destroy_status(status_storage.data(),0);
   }
   constructed=registered=false;radio=owner=registered_interface=nullptr;own_id=0;
-  reports.clear();participants.clear();previous=last_send=last_transmitted=-1;received=sent=rejected=0;++epoch;
+  reports.clear();previous=-1;received=rejected=0;++epoch;
   published_rx=published_tx=-1;raw_received=0;last_sender=0;last_kind=-1;
   capacity_dropped=capacity_evicted=accepted_reports=0;
+  last_link16_ppli=last_link16_submit=-1;
+  link16_ppli_sent=link16_failures=0;
 }
 void update(EDPARAM &p) {
+  // Reports and pilot status share one commit. Early failures leave the
+  // publication unavailable; no healthy RX frame can contain half-updated TX.
+  put(p,"F22_DL_RX_SEQUENCE",0);
   api.resolve();put(p,"F22_DATALINK_NATIVE_READY",api.ready?1:0);put(p,"F22_DATALINK_NATIVE_REASON",api.reason);
+  publish_link16(p,0,false);
   if(!api.ready)return;
   auto la=api.aircraft();using Own=void*(__fastcall*)(void*);
   auto own_get=method<Own>(la,40);auto aircraft=own_get?own_get(la):nullptr;const double now=api.clock();
@@ -446,18 +459,18 @@ void update(EDPARAM &p) {
   if(power&&!constructed&&!start(aircraft)){put(p,"F22_DATALINK_NATIVE_REASON",4);return;}
   if(constructed) {
     api.receiver(radio,power);api.radio_update(radio);drain();
-    const bool tx=controls.ifdl;
+    const bool tx=power&&api.link16_tx;
     api.transmitter(radio,tx);
     if(published_rx!=int(power)) {const unsigned bits=power?1:0;api.receivers(terminal.data(),bits);published_rx=int(power);}
     if(published_tx!=int(tx)) {
       const unsigned value=tx?1:0;api.defaults(api.communicator(terminal.data()),value);
       published_tx=int(tx);
     }
-    if(controls.ifdl)transmit(p,now);
+    if(power)transmit_link16(now);
   }
-  if(!power){reports.clear();participants.clear();}
-  retire_reports(now,controls.ifdl);
-  put(p,"F22_DL_RX_SEQUENCE",0);unsigned index=0;
+  if(!power)reports.clear();
+  retire_reports(now);
+  unsigned index=0;
   for(const auto &[id,q]:reports) {
     char prefix[48];std::snprintf(prefix,sizeof prefix,"F22_DL_RX_%02u_",++index);std::string s=prefix;
     const std::pair<const char*,double> fields[]={{"SOURCE",double(q.source)},{"REPORTER",double(q.reporter)},
@@ -470,8 +483,8 @@ void update(EDPARAM &p) {
   }
   put(p,"F22_DL_RX_SCHEMA",2);
   put(p,"F22_DL_RX_COUNT",index);put(p,"F22_DL_RX_TIME",now);put(p,"F22_DL_RX_OWN",own_id);
-  put(p,"F22_DL_RX_EPOCH",double(epoch));put(p,"F22_DL_RX_SEQUENCE",double(++sequence));
-  put(p,"F22_DATALINK_RX_MESSAGES",double(received));put(p,"F22_IFDL_TX_MESSAGES",double(sent));
+  put(p,"F22_DL_RX_EPOCH",double(epoch));
+  put(p,"F22_DATALINK_RX_MESSAGES",double(received));
   put(p,"F22_DATALINK_REJECTED",double(rejected));
   put(p,"F22_DATALINK_CAPACITY_DROPPED",double(capacity_dropped));
   put(p,"F22_DATALINK_CAPACITY_EVICTED",double(capacity_evicted));
@@ -479,5 +492,7 @@ void update(EDPARAM &p) {
   put(p,"F22_DATALINK_RAW_MESSAGES",double(raw_received));
   put(p,"F22_DATALINK_LAST_SENDER",last_sender);put(p,"F22_DATALINK_LAST_KIND",last_kind);
   publish_latency(p,now);
+  publish_link16(p,now,power);
+  put(p,"F22_DL_RX_SEQUENCE",double(++sequence));
 }
 } // namespace NativeDatalink

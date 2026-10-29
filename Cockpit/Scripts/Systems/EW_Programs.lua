@@ -1,5 +1,6 @@
--- GPL-3.0-or-later. Three game banks; flat Hornet-inspired total-cycle schema.
-local M = { intervals = { 0.1, 0.25, 0.5, 1, 2 }, bank_count = 3 }
+-- GPL-3.0-or-later. Ten editable game programs, not recovered ALE-52 presets.
+-- First three retain saved normal/direct/CMS-push behavior.
+local M = { intervals = { 0.1, 0.25, 0.5, 1, 2 }, bank_count = 10 }
 local function integer(value, low, high)
     return type(value) == 'number' and value >= low and value <= high and value % 1 == 0
 end
@@ -24,6 +25,13 @@ function M.new()
             { chaff = 1, flare = 1, interval = 0.25, repetitions = 4 },
             { chaff = 0, flare = 1, interval = 0.25, repetitions = 2 },
             { chaff = 1, flare = 1, interval = 0.25, repetitions = 6 },
+            { chaff = 1, flare = 0, interval = 0.5, repetitions = 4 },
+            { chaff = 0, flare = 1, interval = 0.5, repetitions = 4 },
+            { chaff = 1, flare = 1, interval = 0.5, repetitions = 4 },
+            { chaff = 2, flare = 0, interval = 1, repetitions = 2 },
+            { chaff = 0, flare = 2, interval = 1, repetitions = 2 },
+            { chaff = 2, flare = 2, interval = 1, repetitions = 2 },
+            { chaff = 1, flare = 1, interval = 2, repetitions = 2 },
         } }
     state.draft = copy(state.programs[1])
     return setmetatable(state, { __index = M })

@@ -125,12 +125,17 @@ function M.for_page(page,view,get)
    radar(19,'FRZ',10623);radar(18,'GAIN+',10614);radar(17,'GAIN-',10615)
   elseif view==1 then
    c[12]=row('RTN','view',0)
+   radar(11,'VSR',10655);c[11].home=true;c[11].selected=get('F22_RADAR_VSR_SELECTED')==1
+   radar(10,'SAM',10654);c[10].home=true;c[10].selected=get('F22_RADAR_SAM_SELECTED')==1
    for b,spec in ipairs({{'BORE',10605},{'VACQ',10604},{'WIDE',10622},{'RWS',10601},{'TWS',10602}})do radar(b,spec[1],spec[2]);c[b].home=true end
   else
+   c[1]={label='DL',device='RWR_SYSTEM',command=10917,selected=get('F22_DATALINK_ENABLE')==1}
    radar(3,'SWAP',10629)
    radar(4,'',10653);c[4].track_step=-1
    radar(5,'',10618);c[5].track_step=1
    radar(7,'RWS/TWS',10603);c[8]=row('ACM','view',1)
+   radar(11,'VSR',10655);c[11].selected=get('F22_RADAR_VSR_SELECTED')==1
+   radar(10,'SAM',10654);c[10].selected=get('F22_RADAR_SAM_SELECTED')==1
    c[9]={label='NAV',device='RWR_SYSTEM',command=10915,selected=get('F22_TSD_NAV_LAYER')>.5}
    radar(19,string.format('HT %.0f',get('F22_RADAR_SEARCH_HEIGHT_DEG')),10623)
    radar(18,'EL UP',10614);radar(17,'EL DN',10615)
@@ -145,6 +150,9 @@ function M.for_page(page,view,get)
    c[10]=row('REF','view',6)
    if view==6 then c[12]=row('RTN','view',5)end
   end
+ elseif page==P.fcs then
+  c[6]={label='GCAS',device='PILOT_WARNING_SYSTEM',command=11760,
+   selected=get('F22_GCAS_DISPLAY_VALID')==1 and get('F22_GCAS_STATE_VALUE')>0}
  elseif page==P.irst then
   for _,spec in ipairs({{1,'POWER',11300},{2,'SCAN',11301},{3,'NEXT',11307},{4,'TRACK',11308},
    {5,'DROP',11309},{6,'RAD CUE',11310},{14,'AZ R',11305},{15,'AZ L',11304},

@@ -62,7 +62,7 @@ class DatalinkMotion(unittest.TestCase):
             write('F22_DL_RX_EPOCH',7); write('F22_DL_RX_SEQUENCE',2)
             write('F22_DL_RX_TIME',100); write('F22_DL_RX_COUNT',2)
             for i=1,2 do
-                local fields={SOURCE=200,REPORTER=200,LINK=1,TIME=100,
+                local fields={SOURCE=200,REPORTER=200,LINK=2,TIME=100,
                     OBSERVATION_KNOWN=0,OBSERVATION_TIME=0,RECEIVE_TIME=100,
                     N=10000,U=3000,E=0,VN=100,VU=0,VE=0,AFFILIATION=1,
                     PPLI=i==1 and 1 or 0,FLIGHT=i==1 and 1 or 0}

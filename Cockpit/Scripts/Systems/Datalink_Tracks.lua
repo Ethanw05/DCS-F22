@@ -14,7 +14,7 @@ local function finite(x)
 end
 
 local function id(x)
-    return finite(x) and x >= 1 and x % 1 == 0
+    return type(x) == "number" and x >= 1 and x <= 4294967295 and x % 1 == 0
 end
 local motion_keys = { "n", "u", "e", "vn", "vu", "ve" }
 local function valid_motion(o, now)
@@ -104,7 +104,9 @@ function M.new(get, sensors)
             return batch
         end
         self.clock = now
-        local epoch, seq = get("F22_DL_RX_EPOCH"), get("F22_DL_RX_SEQUENCE")
+        local seq = get("F22_DL_RX_SEQUENCE") -- Read commit before protected payload.
+        local epoch, schema = get("F22_DL_RX_EPOCH"), get("F22_DL_RX_SCHEMA")
+        local own_id = get("F22_DL_RX_OWN")
         batch.epoch = epoch
         if epoch ~= self.epoch then
             self.records = {}
@@ -116,12 +118,15 @@ function M.new(get, sensors)
         if
             finite(seq)
             and seq > 0
+            and seq % 1 == 0
+            and id(epoch)
+            and schema == 2
             and seq ~= self.seen
             and finite(stamp)
             and now - stamp >= -0.05
             and now - stamp <= 1.5
             and (not self.received or stamp >= self.received)
-            and id(get("F22_DL_RX_OWN"))
+            and id(own_id)
             and finite(count)
             and count >= 0
             and count <= M.max_tracks
@@ -149,20 +154,24 @@ function M.new(get, sensors)
                 }) do
                     o[k:lower()] = get(p .. k)
                 end
-                local schema = get("F22_DL_RX_SCHEMA")
-                o.observation_known = schema == 2 and get(p .. "OBSERVATION_KNOWN") == 1
+                local observation_known = get(p .. "OBSERVATION_KNOWN")
+                o.observation_known = observation_known == 1
                 o.observation_time = o.observation_known and get(p .. "OBSERVATION_TIME") or nil
-                o.received = schema == 2 and get(p .. "RECEIVE_TIME") or o.time
+                o.received = get(p .. "RECEIVE_TIME")
                 o.epoch = epoch
                 if
                     not id(o.source)
                     or not id(o.reporter)
-                    or (o.ppli == 1 or o.link == 2) and o.source == get("F22_DL_RX_OWN")
-                    or (o.link ~= 1 and o.link ~= 2)
+                    or o.source == own_id
+                    or o.link ~= 2
                     or not finite(o.time)
                     or not finite(o.received)
+                    or o.time < 0 or o.received < 0
+                    or (observation_known ~= 0 and observation_known ~= 1)
+                    or o.time > o.received + 0.05
                     or o.received > stamp + 0.05
-                    or o.observation_known and (not finite(o.observation_time) or math.abs(o.time - o.observation_time) > 0.05)
+                    or o.observation_known
+                        and (not finite(o.observation_time) or math.abs(o.time - o.observation_time) > 0.05)
                     or stamp - o.time < -0.05
                     or stamp - o.time > M.retention(o)
                     or not finite(o.n)
@@ -175,7 +184,7 @@ function M.new(get, sensors)
                     or (o.affiliation ~= -1 and o.affiliation ~= 0 and o.affiliation ~= 1)
                     or (o.flight ~= 0 and o.flight ~= 1)
                     or (o.ppli ~= 0 and o.ppli ~= 1)
-                    or o.flight == 1 and (o.link ~= 1 or o.ppli ~= 1 or o.affiliation ~= 1)
+                    or o.flight == 1 and (o.ppli ~= 1 or o.affiliation ~= 1)
                     or o.ppli == 1 and (o.source ~= o.reporter or o.affiliation ~= 1)
                 then
                     valid = false
@@ -183,11 +192,13 @@ function M.new(get, sensors)
                 end
                 local identity = o.link .. ":" .. o.reporter .. ":" .. o.source .. ":" .. o.ppli
                 local old = records[identity]
-                if not old or o.time > old.time or o.time == old.time and o.link < old.link then
+                if not old or o.time > old.time then
                     records[identity] = o
                 end
             end
-            if valid and seq == get("F22_DL_RX_SEQUENCE") and epoch == get("F22_DL_RX_EPOCH") then
+            if valid and schema == get("F22_DL_RX_SCHEMA") and own_id == get("F22_DL_RX_OWN")
+                and stamp == get("F22_DL_RX_TIME") and count == get("F22_DL_RX_COUNT")
+                and epoch == get("F22_DL_RX_EPOCH") and seq == get("F22_DL_RX_SEQUENCE") then
                 self.records = records
                 self.seen = seq
                 self.received = stamp

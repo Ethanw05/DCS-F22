@@ -1,3 +1,4 @@
+-- luacheck: globals _
 --[[
     Grinnelli Designs F-22A Raptor
     Copyright (C) 2024, Joseph Grinnelli
@@ -170,6 +171,26 @@ local R_BRAKE       = 10057
     local LIGHT_LANDING_T = 10154
 
 join(res.keyCommands,{
+    -- COM controller35 owns intent; native adapter is the sole tuning/PTT executor.
+    {down=11467,up=11467,value_down=1,value_up=0,cockpit_device_id=35,
+        name=_('COM Push-to-Talk (hold)'),
+        category=_('F-22A Communications')},
+    {down=11466,up=11466,value_down=1,value_up=0,cockpit_device_id=35,
+        name=_('Selected COM Radio Menu'),
+        category=_('F-22A Communications')},
+    {down=11468,up=11468,value_down=1,value_up=0,cockpit_device_id=35,
+        name=_('Select Next COM Radio'),
+        category=_('F-22A Communications')},
+    {down=11469,up=11469,value_down=1,value_up=0,cockpit_device_id=35,
+        name=_('Select COM 1'),
+        category=_('F-22A Communications')},
+    {down=11470,up=11470,value_down=1,value_up=0,cockpit_device_id=35,
+        name=_('Select COM 2'),
+        category=_('F-22A Communications')},
+    {down=11471,up=11471,value_down=1,value_up=0,cockpit_device_id=35,
+        name=_('Select COM 3'),
+        category=_('F-22A Communications')},
+
 
 		{down = iCommandPlaneTrimUp, up = iCommandPlaneTrimStop, name = "F-22: Trim Up", category = "Flight Control"},
         {down = iCommandPlaneTrimDown, up = iCommandPlaneTrimStop, name = "F-22: Trim Down", category = "Flight Control"},
@@ -652,8 +673,7 @@ join(res.keyCommands,{
 
 -- Independent native datalink terminal; bind to controls as desired.
 join(res.keyCommands,{
- {down=10917,up=10917,value_down=1,value_up=0,cockpit_device_id=18,name=_('Datalink - Receive On / Off'),category=_('F-22 Datalink')},
- {down=10918,up=10918,value_down=1,value_up=0,cockpit_device_id=18,name=_('IFDL - Transmit / Receive On / Off'),category=_('F-22 Datalink')},
+ {down=10917,up=10917,value_down=1,value_up=0,cockpit_device_id=18,name=_('Link16 - On / Off'),category=_('F-22 Datalink')},
 })
 
 join(res.keyCommands,{

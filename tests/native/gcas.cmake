@@ -1,0 +1,7 @@
+add_executable(f22_gcas "${CMAKE_CURRENT_LIST_DIR}/gcas.cpp")
+target_include_directories(f22_gcas PRIVATE "${PROJECT_SOURCE_DIR}/EFM/source")
+target_compile_features(f22_gcas PRIVATE cxx_std_23)
+if(MSVC)
+    target_compile_options(f22_gcas PRIVATE /W4 /WX /analyze)
+endif()
+add_test(NAME gcas_recovery_authority COMMAND f22_gcas)

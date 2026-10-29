@@ -20,6 +20,10 @@ namespace NativeIRST {
 void sample() noexcept { std::abort(); }
 void retire() noexcept { std::abort(); }
 }
+namespace NativeIFF {
+void sample() noexcept { std::abort(); }
+void retire() noexcept { std::abort(); }
+}
 namespace {
 using namespace AesaRadar;
 void require(bool condition, const char* message) {

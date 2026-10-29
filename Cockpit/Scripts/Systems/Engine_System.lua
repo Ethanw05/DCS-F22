@@ -62,6 +62,7 @@ dev:listen_event("GroundPowerOff")
 
 local physical_power = dofile(LockOn_Options.script_path .. "Systems/Vehicle_Power_Adapter.lua").new()
 local engine_status = dofile(LockOn_Options.script_path .. "Systems/Engine_Status.lua").new(get_param_handle)
+local fcs_indications = dofile(LockOn_Options.script_path .. "Systems/FCS_Indications.lua").new(get_param_handle)
 local battery_state = 0 -- requested switch state; availability comes from reserve
 local initializing_hot_start = false
 local apu_state = 0 --track if apu was set to start
@@ -467,6 +468,7 @@ end
 
 function update()
     engine_status:update()
+    fcs_indications:update()
 
     if L_cutoff == 0 then
         L_throttle_pos = 1

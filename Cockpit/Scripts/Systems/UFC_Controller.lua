@@ -1,6 +1,7 @@
 -- GPL-3.0-or-later. One UFC page owner and one numeric-entry transaction.
 local Nav = dofile(LockOn_Options.script_path .. "Systems/Nav_Entry.lua")
 local Transaction = dofile(LockOn_Options.script_path .. "Systems/Entry_Transaction.lua")
+local COM = dofile(LockOn_Options.script_path .. "Systems/COM_UFC.lua")
 local M = {}
 local ap_off_fields =
     { "F22_AP_ACTIVE", "F22_AP_AT", "F22_AP_ROLL_MODE", "F22_AP_PITCH_MODE", "F22_AP_OVERRIDE", "F22_AP_NAV_OVERRIDE" }
@@ -116,6 +117,10 @@ function M.new(get, put, send, _sensors)
         self.point_wait = nil
         self.page = same and not force and "" or page
         trace("OPEN")
+        if self.page == "COM1" or self.page == "COM2" or self.page == "COM3" then
+            self.com_index = tonumber(self.page:sub(4))
+            send("COM_SYSTEM", 11460, self.com_index)
+        end
         if self.page == "STPT" then
             self:load_point()
         end
@@ -554,6 +559,13 @@ function M.new(get, put, send, _sensors)
             rows[3] = action("LOS IFF", function()
                 send("RADAR_COMPUTER", 10625, 1)
             end)
+            rows[4] = action(get("F22_IFF_RESPONDER_REQUESTED") == 1 and "XPDR ON" or "XPDR OFF", function()
+                send("RWR_SYSTEM", 11130, 1)
+                send("RWR_SYSTEM", 11130, 0)
+            end)
+            rows[5] = { label = get("F22_IFF_RESPONDER_READY") == 1 and "XPDR ACTIVE"
+                or get("F22_IFF_RESPONDER_REQUESTED") ~= 1 and "XPDR OFF"
+                or get("F22_IFF_RESPONDER_HOST_READY") == 1 and "XPDR WAIT" or "XPDR UNAV", kind = "read" }
         elseif page == "OTHR" then
             rows[1] = action("AUDIO", function()
                 self:open("AUDIO", true)
@@ -605,12 +617,8 @@ function M.new(get, put, send, _sensors)
                     end
                 end)
             end
-        elseif page == "COM1" then
-            rows[1] = action("COMMS MENU", function()
-                send(nil, 179, 1)
-            end)
-        elseif page == "COM2" then
-            self.status = "RADIO 2 UNAVAILABLE"
+        elseif page == "COM1" or page == "COM2" or page == "COM3" or page == "COM SETUP" then
+            return COM.rows(self, get, send, action, number, integer)
         elseif page == "DVR" then
             self.status = "DVR UNAVAILABLE"
         elseif page == "HUD" then

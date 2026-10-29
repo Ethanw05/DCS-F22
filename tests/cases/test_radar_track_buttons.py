@@ -55,10 +55,11 @@ class RadarTrackButtons(unittest.TestCase):
         h.execute("computer.selected=99;computer:command('previous_track')")
         self.assertEqual(h.env.computer.selected, 9)
 
-    def test_default_top_row_is_swap_and_shared_track_only(self):
+    def test_default_top_row_retains_track_pair_beside_link_controls(self):
         h = controller_host()
         self.assertEqual(h.get('F22_MFD_PMFD_KEY_3'), 'SWAP')
-        for button in (1, 2, 4, 5):
+        self.assertEqual(h.get('F22_MFD_PMFD_KEY_1'), 'DL')
+        for button in (2, 4, 5):
             self.assertEqual(h.get(f'F22_MFD_PMFD_KEY_{button}'), '')
         self.assertEqual(h.get('F22_MFD_PMFD_TRACK_PAIR'), 1)
 

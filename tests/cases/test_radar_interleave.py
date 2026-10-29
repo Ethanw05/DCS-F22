@@ -31,7 +31,7 @@ class OwnerBridge:
         producer_times = {h.get(f'F22A_{row:02}_ID'): h.get(f'F22A_{row:02}_TIME')
                           for row in range(1, 65) if h.get(f'F22A_{row:02}_VALID') == 1}
         h.state.time = now
-        h.seed(dict(EFM_PHYSICAL_STAMP=now, F22_AP_CLOCK=now))
+        h.seed(dict(EFM_PHYSICAL_STAMP=now, F22_AP_CLOCK=now, EFM_PHYSICAL_WORLD_STAMP=now))
         h.update()
         for source, age in sources(h).items():
             if source in producer_times and abs(now-age-producer_times[source]) > 1e-9:

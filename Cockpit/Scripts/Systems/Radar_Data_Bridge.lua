@@ -88,7 +88,7 @@ function update()
     if
         not finite(range_m)
         or range_m < 40
-        or range_m > 300000
+        or range_m > stt.maximum_range_m
         or not finite(azimuth)
         or not finite(elevation)
         or math.abs(azimuth) > math.pi

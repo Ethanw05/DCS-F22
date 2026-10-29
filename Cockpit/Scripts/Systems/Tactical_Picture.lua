@@ -11,9 +11,9 @@ local Diagnostics = dofile(LockOn_Options.script_path..'Systems/Tactical_Diagnos
 local RadarSnapshot=dofile(LockOn_Options.script_path.."Systems/Radar_Tactical_Snapshot.lua")
 local IRSTSnapshot=dofile(LockOn_Options.script_path..'Systems/IRST_Snapshot.lua')
 local Labels=dofile(LockOn_Options.script_path..'Systems/RWR_Computer.lua')
+local LinkStatus=dofile(LockOn_Options.script_path..'Systems/Datalink_Status.lua')
 function M.new(get, put, sensors)
 	put('F22_DATALINK_ENABLE',1)
-	put('F22_IFDL_ENABLE',1)
 	local s = { radar = RadarSnapshot.new(get), irst = IRSTSnapshot.new(get,'F22_IRST_'),
         store = Tracks.new(), sequence = 0, diagnostics = Diagnostics.new(get),
         situation = Situation.new(get, put, sensors),
@@ -30,11 +30,11 @@ function M.new(get, put, sensors)
 	function s:command(c)
         if c>=11130 and c<=11132 then self.responder:command(c);return end
         if c>=11140 and c<=11144 then self.donor:command(c);return end
-		if c==10917 then put('F22_DATALINK_ENABLE',get('F22_DATALINK_ENABLE')>.5 and 0 or 1)
-		elseif c==10918 then put('F22_IFDL_ENABLE',get('F22_IFDL_ENABLE')>.5 and 0 or 1) end
+		if c==10917 then put('F22_DATALINK_ENABLE',get('F22_DATALINK_ENABLE')>.5 and 0 or 1) end
 		self.situation:command(c)
 	end
 	function s:update(now, rf, power)
+        put('F22_LINK16_DISPLAY_STATE',LinkStatus.read(get,now,power))
         self.responder:update(now)
 		self.sequence = self.sequence % 15999998 + 2
 		local radar_packet=self.radar:read(now)

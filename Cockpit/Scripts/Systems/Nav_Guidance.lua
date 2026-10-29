@@ -36,11 +36,13 @@ return function(get, set, own, s, received)
     set("F22_NAV_HEADING_TEXT", "---" .. suffix)
     Approach.publish(get, set, received)
     local source = get("F22_NAV_SOURCE")
-    set("HUD_HDG_BUG_VALID", own and get("MAIN_POWER") > 0.5 and 1 or 0)
+    local heading_target = get("F22_AP_HEADING")
+    local heading_target_valid = N.finite(heading_target) and heading_target >= 0 and heading_target <= 360
+    set("HUD_HDG_BUG_VALID", own and heading_target_valid and get("MAIN_POWER") > 0.5 and 1 or 0)
     if not own then
         return
     end
-    local hdg_delta = math.deg(N.wrap(math.rad(get("F22_AP_HEADING")) - own.heading))
+    local hdg_delta = heading_target_valid and math.deg(N.wrap(math.rad(heading_target) - own.heading)) or 0
     set("HUD_HDG_BUG_DEG", clamp(hdg_delta, -15, 15))
     set("F22_NAV_HDG_BUG_ROT", -math.rad(hdg_delta))
     set("F22_NAV_HEADING_TEXT", "---" .. suffix)
@@ -152,20 +154,21 @@ return function(get, set, own, s, received)
                     and string.format("BRG %03d%s", math.floor(math.deg(bearing - reference) + 0.5) % 360, suffix)
                 or "BRG ---" .. suffix
         )
-        local vn, ve = get("EFM_HUD_VN"), get("EFM_HUD_VE")
-        local track = get("EFM_HUD_VALID") > 0.5 and N.atan2(ve, vn) or own.heading
+        local track = N.finite(own.track) and own.track or nil
         local hud_steer = get("F22_NAV_OBS") > 0.5 and steer or bearing
         -- Lua's and/or idiom would turn a missing OBS solution into direct-to here.
         if get("F22_NAV_OBS") > 0.5 and not steer then
             hud_steer = nil
         end
-        local hud_error = hud_steer and N.wrap(hud_steer - track) or 0
-        set("HUD_NAV_STEER_VALID", hud_steer and get("HUD_FPM_VALID") > 0.5 and 1 or 0)
+        local hud_error = hud_steer and track and N.wrap(hud_steer - track) or 0
+        set("HUD_NAV_STEER_VALID", hud_steer and track and get("HUD_FPM_VALID") > 0.5 and 1 or 0)
         set("HUD_NAV_STEER_ERROR", clamp(hud_error, -math.rad(8), math.rad(8)))
         set("HUD_NAV_STEER_MAG_DEG", math.abs(math.deg(hud_error)))
         set("F22_NAV_STEER_TRACK", steer and steer % (2 * math.pi) or 0)
         set("F22_NAV_STEER_STAMP", get("F22_AP_CLOCK"))
-        set("F22_NAV_STEER_VALID", ready and steer and 1 or 0)
+        -- Received TACAN plus the current heading reference does not require an
+        -- inertial position fix. Route steering still requires aligned position.
+        set("F22_NAV_STEER_VALID", (source == 1 or ready) and steer and 1 or 0)
     end
     if Radio.publish_cdi(set, source, bearing, course, cross) then
         set("F22_NAV_COURSE_ROT", N.wrap(own.heading - course))

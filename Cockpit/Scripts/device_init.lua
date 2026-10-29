@@ -1,3 +1,4 @@
+-- luacheck: globals creators
 --[[
     Grinnelli Designs F-22A Raptor
     Copyright (C) 2024, Joseph Grinnelli
@@ -61,6 +62,13 @@ creators[devices.MWS_NATIVE] = {"avMLWS", LockOn_Options.script_path.."Systems/M
 creators[devices.MWS_SYSTEM] = {"avLuaDevice", LockOn_Options.script_path.."Systems/MWS_System.lua"}
 creators[devices.ALTITUDE_SYSTEM] = {"avLuaDevice", LockOn_Options.script_path.."Systems/Altitude_System.lua"}
 creators[devices.PILOT_WARNING_SYSTEM] = {"avLuaDevice", LockOn_Options.script_path.."Systems/Pilot_Warning_System.lua"}
+
+-- Three independent common radios; native adapter guards the current host and lifetime.
+creators[devices.COM1_NATIVE] = {"avDefaultLuaRadio", LockOn_Options.script_path.."Systems/COM1_Native.lua"}
+creators[devices.COM2_NATIVE] = {"avDefaultLuaRadio", LockOn_Options.script_path.."Systems/COM2_Native.lua"}
+creators[devices.COM3_NATIVE] = {"avDefaultLuaRadio", LockOn_Options.script_path.."Systems/COM3_Native.lua"}
+creators[devices.COM_INTERCOM] = {"avIntercomV2", LockOn_Options.script_path.."Systems/COM_Intercom.lua"}
+creators[devices.COM_SYSTEM] = {"avLuaDevice", LockOn_Options.script_path.."Systems/COM_Controller.lua"}
 
 --creators[devices.KNEEBOARD] = {"avKneeboard",LockOn_Options.common_script_path.."KNEEBOARD/device/init.lua"}
 

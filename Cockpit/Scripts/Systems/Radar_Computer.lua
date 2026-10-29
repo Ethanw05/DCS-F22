@@ -1,7 +1,9 @@
 -- GPL-3.0-or-later. Deterministic radar presentation/track-file computer.
 -- Input observations come from a sensor; this module never enumerates world objects.
--- RWS/TWS/VACQ/BORE are simulation workflows, not claimed classified F-22 logic.
+-- RWS/TWS/SAM/VACQ/BORE are simulation workflows, not classified F-22 logic.
 local M = { fresh_seconds = 6, support_seconds = 6, maximum_tracks = 64, maximum_hits = 255 }
+-- Selectable search extent, not guaranteed detection or weapon range.
+M.maximum_range_m = 260 * 1852
 -- Keep this numerical owner independent of host globals/file loading.
 local metadata_fields = {"coalition_known","coalition_affiliation",
     "association_valid","filter_valid","position_sigma_m","velocity_sigma_mps","range_sigma_m",
@@ -64,6 +66,7 @@ local function cursor_fraction(x, y, dx, dy, maximum, tangent)
 	return low
 end
 local function move_cursor(self, dx, dy, scale, half_azimuth)
+	if self.mode == "VSR" and self.velocity_view then return self.velocity_view:move(self, dx, dy) end
 	if not finite(dx) or not finite(dy) or (dx == 0 and dy == 0) then return end
 	scale = scale or cursor_scale(self)
 	if not finite(scale) or scale < 40 then return end
@@ -85,7 +88,7 @@ function M.new()
 		mode = "RWS",
 		search_mode = "RWS",
 		range_index = 5,
-		ranges = { 5, 10, 20, 40, 80, 160 },
+		ranges = { 5, 10, 20, 40, 80, 160, 210, 260 },
 		azimuth = 60,
 		elevation = 0,
 		cursor_az = 0,
@@ -129,7 +132,7 @@ function M.new()
 	end
 	function r:supportable(t)
 		return t and finite(t.native_id) and t.native_id > 0 and t.hits >= 2 and self:age(t) <= M.support_seconds
-			and (t.measurement_source ~= 2 or t.velocity_valid == true and t.association_valid == true)
+			and t.measurement_source == 2 and t.velocity_valid == true and t.association_valid == true
 			or false
 	end
 	function r:source(id)
@@ -158,7 +161,8 @@ function M.new()
 	-- The native owner interleaves priority revisits within the pilot search.
 	-- This describes requests and measured support age, never a second sensor.
 	function r:search_plan(required)
-		if not self.power or (self.mode ~= "TWS" and self.mode ~= "RWS") then return end
+		if not self.power or (self.mode ~= "TWS" and self.mode ~= "RWS"
+			and self.mode ~= "SAM" and self.mode ~= "VSR") then return end
 		local plan = {
 			az = 0, el = self.elevation,
 			half_az = rad(self.azimuth), half_el = rad(self.vertical_span / 2),
@@ -195,6 +199,7 @@ function M.new()
 		end
 	end
 	function r:range()
+		if self.mode == "VSR" then return M.maximum_range_m end
 		local profile = self:profile()
 		if profile then
 			return profile.nm * 1852
@@ -236,6 +241,8 @@ function M.new()
 		self.acquire_id = nil
 	end
 	function r:command(c)
+		if self.mode == "SAM" and c == "secondary" then return end
+		if self.mode == "VSR" and self.velocity_view:command(self, c) then return end
 		if c:find("cursor_", 1, true) == 1 or c == "recenter" then
 			self.cursor_follow = false
 		end
@@ -273,13 +280,19 @@ function M.new()
 			self.cursor_az = 0
 			self.cursor_range = self:range() / 2
 			self.elevation = 0
-		elseif c == "rws" or c == "tws" or c == "vertical" or c == "boresight" or c == "wide" or c == "toggle" then
+		elseif c == "rws" or c == "tws" or c == "sam" or c == "vsr" or c == "vertical"
+			or c == "boresight" or c == "wide" or c == "toggle" then
 			if c == "toggle" then
 				c = self.search_mode == "TWS" and "rws" or "tws"
 			end
-			self.mode = ({ rws = "RWS", tws = "TWS", vertical = "VACQ", boresight = "BORE", wide = "WIDE" })[c]
-			if self.mode == "RWS" or self.mode == "TWS" then
+			self.mode = ({ rws = "RWS", tws = "TWS", sam = "SAM", vsr = "VSR",
+				vertical = "VACQ", boresight = "BORE", wide = "WIDE" })[c]
+			if self.mode == "RWS" or self.mode == "TWS" or self.mode == "SAM" or self.mode == "VSR" then
 				self.search_mode = self.mode
+			end
+			if self.mode == "SAM" or self.mode == "VSR" then
+				self.selected, self.secondary, self.acquire_id, self.cursor_follow = nil, nil, nil, false
+				for _, track in pairs(self.tracks) do track.designated = false end
 			end
 			self.return_mode = self.mode
 			self.acquire = false
@@ -295,11 +308,13 @@ function M.new()
 			self.locked = false
 			self.mode = self.return_mode
 		elseif c == "next_track" or c == "previous_track" then
+			local previous = self.selected
 			local ids = {}
 			for id, t in pairs(self.tracks) do
 				-- A pilot may designate a retained sensor return between
 				-- revisits. Native acquisition must still confirm any lock.
-				if t.hits >= 1 and self.clock - t.observed <= self:memory_time() then
+				if t.hits >= 1 and self.clock - t.observed <= self:memory_time()
+					and (self.mode ~= "VSR" or self.velocity_view:eligible(self, t)) then
 					ids[#ids + 1] = id
 				end
 			end
@@ -312,11 +327,17 @@ function M.new()
 				end
 			end
 			self.selected = #ids > 0 and ids[(index + direction - 1) % #ids + 1] or nil
+			if self.mode == "SAM" and self.selected ~= previous then
+				for _, track in pairs(self.tracks) do track.designated = false end
+			end
 			self.cursor_follow = self.selected ~= nil
 			local t = self.selected and self.tracks[self.selected]
 			if t then
 				self.cursor_az = t.scope_az or t.az
 				self.cursor_range = t.scope_range or t.range
+				if self.mode == "VSR" then
+					self.cursor_az, self.velocity_view.cursor = t.current_az, t.vsr_closure
+				end
 			end
 		elseif c == "swap_targets" then
 			if self.secondary and self.tracks[self.secondary] and not self.locked then
@@ -337,6 +358,7 @@ function M.new()
 				local cost = (angular(t.scope_az or t.current_az or t.az, self.cursor_az) / rad(5)) ^ 2
 					+ (((t.scope_range or t.current_range or t.range) - self.cursor_range) / (self:range() * 0.06))
 						^ 2
+				if self.mode == "VSR" then cost = self.velocity_view:cost(self, t) end
 				if self.clock - t.observed <= self:memory_time() and cost < 1 and cost < score then
 					best = id
 					score = cost
@@ -344,7 +366,8 @@ function M.new()
 			end
 			if c == "stt" or c == "designate" and self.cursor_follow then
 				local held = self.selected and self.tracks[self.selected]
-				if held and self:age(held) <= self:memory_time() then
+				if held and self:age(held) <= self:memory_time()
+					and (self.mode ~= "VSR" or self.velocity_view:eligible(self, held)) then
 					best = self.selected
 				end
 			end
@@ -355,7 +378,10 @@ function M.new()
 						self.tracks[best].designated = true
 					end
 				else
-					if c == "stt" or self.mode ~= "TWS" or self.selected == best then
+					local soft_search = self.mode == "TWS" or self.mode == "SAM"
+					local repeat_selected = self.selected == best
+						and (self.mode ~= "SAM" or self.tracks[best].designated)
+					if c == "stt" or not soft_search or repeat_selected then
 						self.acquire = true
 						self.acquire_time = self.clock
 						self.acquire_id = best
@@ -369,7 +395,11 @@ function M.new()
 					elseif self.secondary == best then
 						self.secondary = self.selected
 					end
-					self.tracks[best].designated = self.mode == "TWS" or self.tracks[best].designated
+					if self.mode == "SAM" then
+						for id, track in pairs(self.tracks) do track.designated = id == best end
+						self.secondary = nil
+					end
+					self.tracks[best].designated = soft_search or self.tracks[best].designated
 					self.selected = best
 					self.cursor_follow = true
 				end
@@ -379,6 +409,8 @@ function M.new()
 		self.cursor_range = clamp(self.cursor_range, 40, self:range())
 	end
 	function r:inside(o)
+		if o.measurement_source ~= 2 or not finite(o.native_id)
+			or o.native_id <= 0 or o.native_id % 1 ~= 0 then return false end
 		if not (finite(o.range) and finite(o.az) and finite(o.el) and finite(o.age)) then
 			return false
 		end
@@ -455,17 +487,6 @@ function M.new()
 					end
 					duplicate = true
 				end
-				for _, p in ipairs(obs) do
-					if not o.native_id and not p.native_id then
-						if
-							math.abs(p.range - o.range) < 150
-							and math.abs(angular(p.az, o.az)) < rad(0.3)
-							and math.abs(p.el - o.el) < rad(0.3)
-						then
-							duplicate = true
-						end
-					end
-				end
 				if not duplicate then
 					obs[#obs + 1] = o
 					if o.native_id then
@@ -475,37 +496,14 @@ function M.new()
 			end
 		end
 		self.plots = obs
-		local candidates = {}
+		-- NativeAesaRadar alone associates measurements and filters velocity.
+		-- Lua retains only pilot file IDs, selections and presentation history.
+		local candidates, by_source = {}, {}
+		for id, t in pairs(self.tracks) do by_source[t.native_id] = id end
 		for i, o in ipairs(obs) do
-			for id, t in pairs(self.tracks) do
-				local elapsed = self.clock - t.observed
-				local pred = t.range + (t.rate or 0) * elapsed
-				local dr = math.abs(o.range - pred) / math.max(600, elapsed * 500)
-				local da = math.abs(angular(o.az, t.az)) / rad(3)
-				local de = math.abs(o.el - t.el) / rad(3)
-				if o.north and t.north then
-					-- World-coordinate gating survives ownship turns; slots and
-					-- transient body angles are not durable target identities.
-					local elapsed = math.max(0, self.clock - o.age - t.observed)
-					local pn = t.north + (t.velocity_valid and t.vn * elapsed or 0)
-					local pe = t.east + (t.velocity_valid and t.ve * elapsed or 0)
-					local pu = t.altitude + (t.velocity_valid and t.vu * elapsed or 0)
-					dr = math.sqrt((o.north - pn) ^ 2 + (o.east - pe) ^ 2) / math.max(600, elapsed * 500)
-					da = 0
-					de = math.abs(o.altitude - pu) / math.max(600, elapsed * 500)
-				end
-				if o.native_id and t.native_id then
-					if o.native_id == t.native_id then
-						candidates[#candidates + 1] = { i = i, id = id, cost = -1 }
-					end
-				elseif dr < 1 and da < 1 and de < 1 then
-					candidates[#candidates + 1] = { i = i, id = id, cost = dr * dr + da * da + de * de }
-				end
-			end
+			local id = by_source[o.native_id]
+			if id then candidates[#candidates + 1] = { i = i, id = id } end
 		end
-		table.sort(candidates, function(a, b)
-			return a.cost < b.cost
-		end)
 		local used, matched = {}, {}
 		for _, c in ipairs(candidates) do
 			if not used[c.i] and not matched[c.id] then
@@ -517,7 +515,7 @@ function M.new()
 				t.current_az = o.az
 				t.current_el = o.el
                 t.association_valid = o.association_valid
-                if o.measurement_source==2 and not o.association_valid then t.velocity_valid=false end
+                if not o.association_valid or not o.velocity_valid or not o.filter_valid then t.velocity_valid=false end
 				local stamp = o.observed or self.clock - o.age
 				if stamp > t.observed + 0.01 and stamp <= self.clock + 0.001 then
 					local delta = stamp - t.observed
@@ -528,8 +526,6 @@ function M.new()
 						local du = o.altitude - t.altitude - t.vu * delta
 						t.prediction_error_m = math.sqrt(dn * dn + de * de + du * du)
 					end
-					local rate = (o.range - t.range) / delta
-					t.rate = math.abs(rate) < 1500 and rate or nil
 					-- A new return after a freshness gap is reacquisition, not
 					-- continuation of an indefinitely cumulative two-hit track.
 					t.hits = delta <= self:fresh_time() and math.min(M.maximum_hits, t.hits + 1) or 1
@@ -546,7 +542,7 @@ function M.new()
 					t.vu = o.vu
 					t.velocity_valid = o.velocity_valid
 					t.native_id = o.native_id
-					t.measurement_source = o.measurement_source or 1
+					t.measurement_source = o.measurement_source
 					copy_metadata(t,o)
 				end
 				if o.iff == 1 then
@@ -583,7 +579,7 @@ function M.new()
 					friend_until = o.iff == 1 and self.clock - o.age + 30 or nil,
 					hostile_until = o.iff == 0 and self.clock - o.age + 30 or nil,
 					native_id = o.native_id,
-					measurement_source = o.measurement_source or 1,
+					measurement_source = o.measurement_source,
 					north = o.north,
 					east = o.east,
 					altitude = o.altitude,

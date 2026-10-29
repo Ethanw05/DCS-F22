@@ -163,7 +163,7 @@ function M.new()
 		if
 			enabled
 			and computer.power
-			and (computer.mode == "RWS" or computer.mode == "TWS")
+			and (computer.mode == "RWS" or computer.mode == "TWS" or computer.mode == "SAM" or computer.mode == "VSR")
 			and not computer.acquire
 			and computer.native_mode ~= 3
 		then

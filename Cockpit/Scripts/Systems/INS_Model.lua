@@ -11,36 +11,63 @@ function M.new()
     return setmetatable({ valid = false, error = 15, heading_error = 0.1 }, { __index = M })
 end
 
-function M:update(s)
-    local now = s.now
-    if not finite(now) then
+local function generation(value)
+    return type(value) == "number" and value >= 1 and value <= 4294967295 and value % 1 == 0
+end
+
+local function position(north, east, altitude)
+    return finite(north) and finite(east) and finite(altitude)
+        and math.abs(north) <= 1e7 and math.abs(east) <= 1e7 and math.abs(altitude) <= 1e6
+end
+
+local function velocity(s)
+    return s.velocity_valid == true and finite(s.vn) and finite(s.ve) and finite(s.vu)
+        and math.abs(s.vn) <= 2000 and math.abs(s.ve) <= 2000 and math.abs(s.vu) <= 2000
+end
+
+local function admit(self, s)
+    if type(s) ~= "table" or not finite(s.now) or s.now < 0 or not generation(s.generation) then
+        self.valid, self.clock = false, nil
+        return
+    end
+    if self.generation and s.generation < self.generation then
         self.valid = false
         return
     end
-    local dt = self.clock and now - self.clock or 0
-    self.clock = now
-    if not s.powered then
-        self.valid = false
-        return
+    if self.generation ~= s.generation then
+        self.generation, self.clock, self.n, self.last_positive_fix = s.generation, nil, nil, nil
+        self.valid, self.aiding, self.correcting = false, false, false
+        self.error, self.heading_error = 15, 0.1
     end
-    if dt < 0 then
-        self.last_positive_fix = nil
-    end
-    if not s.aligned then
-        self.valid = false
-        self.n = nil
+    local dt = self.clock and s.now - self.clock or 0
+    self.clock = s.now
+    if s.powered ~= true or s.aligned ~= true then
+        self.valid, self.n = false, nil
         return
     end
     if dt < 0 or dt > 2 then
-        self.n = nil
-        self.valid = false
+        self.n, self.valid, self.last_positive_fix = nil, false, nil
+        dt = 0
     end
-    if s.aided then
-        if not (finite(s.n) and finite(s.e) and finite(s.alt)) then
+    return dt
+end
+
+local function predict(self, s, dt)
+    local n, e, alt = self.n + s.vn * dt, self.e + s.ve * dt, self.alt + s.vu * dt
+    if not position(n, e, alt) then self.valid = false; return false end
+    self.n, self.e, self.alt = n, e, alt
+    return true
+end
+
+function M:update(s)
+    local dt = admit(self, s)
+    if dt == nil then return end
+    if s.aided == true then
+        if not position(s.n, s.e, s.alt) then
             self.valid = false
             return
         end
-        self.last_positive_fix = now
+        self.last_positive_fix = s.now
         if not self.n or not self.valid then
             self.n, self.e, self.alt = s.n, s.e, s.alt
             self.correcting = false
@@ -50,10 +77,8 @@ function M:update(s)
             self.correcting = true
             local dn, de, da = s.n - self.n, s.e - self.e, s.alt - self.alt
             -- Predicted inertial motion before the correction; do not trail normal flight.
-            if s.velocity_valid and finite(s.vn) and finite(s.ve) and finite(s.vu) then
-                self.n = self.n + s.vn * dt
-                self.e = self.e + s.ve * dt
-                self.alt = self.alt + s.vu * dt
+            if velocity(s) then
+                if not predict(self, s, dt) then return end
                 dn, de, da = s.n - self.n, s.e - self.e, s.alt - self.alt
             end
             local d = math.sqrt(dn * dn + de * de + da * da)
@@ -75,15 +100,12 @@ function M:update(s)
         if
             not self.n
             or not self.valid
-            or not s.velocity_valid
-            or not (finite(s.vn) and finite(s.ve) and finite(s.vu))
+            or not velocity(s)
         then
             self.valid = false
             return
         end
-        self.n = self.n + s.vn * dt
-        self.e = self.e + s.ve * dt
-        self.alt = self.alt + s.vu * dt
+        if not predict(self, s, dt) then return end
         -- Own illustrative budget: 1 NM/hour position, .05 degrees/min heading, bounded.
         self.error = math.min(18520, self.error + 1852 / 3600 * dt)
         self.heading_error = math.min(5, self.heading_error + 0.05 / 60 * dt)

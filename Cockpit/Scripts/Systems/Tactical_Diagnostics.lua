@@ -35,15 +35,20 @@ function M.new(get)
         if not log or not log.write or now>=self.last and now-self.last<2 then return end
         self.last = now
         emit(string.format('t=%.3f epoch=%.0f tracks=%d rx=%.0f raw=%.0f rejected=%.0f'
-            ..' tx=%.0f newest_receive_age=%.3f oldest_receive_age=%.3f tx_age=%.3f'
+            ..' newest_receive_age=%.3f oldest_receive_age=%.3f'
             ..' accepted=%.0f capacity_dropped=%.0f capacity_evicted=%.0f',
             now, store.epoch, #store.contacts, get('F22_DATALINK_RX_MESSAGES'),
             get('F22_DATALINK_RAW_MESSAGES'), get('F22_DATALINK_REJECTED'),
-            get('F22_IFDL_TX_MESSAGES'), get('F22_DATALINK_NEWEST_RECEIVE_AGE'),
-            get('F22_DATALINK_OLDEST_RECEIVE_AGE'), get('F22_IFDL_LAST_TRANSMIT_AGE'),
+            get('F22_DATALINK_NEWEST_RECEIVE_AGE'),
+            get('F22_DATALINK_OLDEST_RECEIVE_AGE'),
             get('F22_DATALINK_ACCEPTED_REPORTS'),get('F22_DATALINK_CAPACITY_DROPPED'),
             get('F22_DATALINK_CAPACITY_EVICTED')))
         local count = 0
+        emit(string.format('t=%.3f l16_ready=%.0f l16_enabled=%.0f ppli_submitted=%.0f'
+            ..' tx_failures=%.0f last_submit_age=%.3f', now,
+            get('F22_LINK16_TX_READY'), get('F22_LINK16_TX_ENABLED'),
+            get('F22_LINK16_PPLI_SUBMITTED'),
+            get('F22_LINK16_TX_FAILURES'), get('F22_LINK16_LAST_SUBMIT_AGE')))
         for _, sensor in ipairs(order) do
             local batch = store.batches[sensor]
             for _, o in pairs(batch and batch.contacts or {}) do

@@ -30,6 +30,7 @@ local function set(k, v)
     handles[k]:set(v)
 end
 local received = dofile(LockOn_Options.script_path .. "Systems/Radio_Snapshot.lua").new(get)
+local kinematics = dofile(LockOn_Options.script_path .. "Systems/Navigation_Kinematics.lua").new(get)
 local request_sequence = 0
 local function designation_status(code, text)
     set("F22_NAV_DESIGNATE_STATUS", code)
@@ -309,6 +310,8 @@ local function reference_estimates(input)
         local reference = channel_references[index]:update()
         input.powered = reference.valid and reference.values.POWER == 1
         input.aligned = reference.valid and reference.values.POSITION_READY == 1
+        input.generation = reference.valid and reference.currentness.generation or nil
+        input.velocity_valid = kinematics.valid and kinematics.generation == input.generation
         estimates[index]:update(input)
         local value = estimates[index]
         local valid = reference.valid and reference.values.POSITION_READY == 1 and value.valid
@@ -351,8 +354,8 @@ local function estimate_observations(clock, observed)
     input.now = clock
     input.aided = get("F22_GPS_AID") > 0.5 and gps
     input.n, input.e, input.alt = observed.n, observed.e, observed.alt
-    input.velocity_valid = get("EFM_HUD_VALID") > 0.5
-    input.vn, input.ve, input.vu = get("EFM_HUD_VN"), get("EFM_HUD_VE"), get("EFM_HUD_VU")
+    input.velocity_valid = kinematics.valid
+    input.vn, input.ve, input.vu = kinematics.vn, kinematics.ve, kinematics.vu
 end
 
 local function navigation_reference()
@@ -386,13 +389,15 @@ end
 
 local function ground_speed()
     local input = estimate_input
-    if input.velocity_valid and nav.finite(input.vn) and nav.finite(input.ve) then
+    if kinematics.valid and nav_reference.valid and kinematics.generation == nav_reference.currentness.generation
+        and nav.finite(input.vn) and nav.finite(input.ve) then
         return math.sqrt(input.vn * input.vn + input.ve * input.ve)
     end
 end
 
 local function ownship()
     set("F22_NAV_OWN_VALID", 0)
+    kinematics:update()
     local clock = get("F22_AP_CLOCK")
     local observed = host_observations()
     estimate_observations(clock, observed)
@@ -410,6 +415,9 @@ local function ownship()
     local heading_valid = navigation_reference()
     hud_projection_reference()
     own_frame.gs = ground_speed()
+    own_frame.track = own_frame.gs and kinematics.track or nil
+    own_frame.stamp = nav_reference.stamp
+    own_frame.generation = nav_reference.valid and nav_reference.currentness.generation or nil
     if n then
         set("F22_NAV_OWN_N", n)
         set("F22_NAV_OWN_E", e)
@@ -451,6 +459,7 @@ local function load_route()
         return false
     end
     computer = nav.new(partition.items, height)
+    cancel_waypoint_request()
     mark_active = false
     extras.destination = 0
     extras.arrival = nil
@@ -819,6 +828,7 @@ for _, key in ipairs({ "ID", "LAT", "LON", "ALT_FT" }) do
 end
 dev:listen_command(11800)
 function SetCommand(command, value)
+    if not nav.finite(command) or command % 1 ~= 0 or not nav.finite(value) then return end
     if command ~= 11800 then
         if is_extra(command) then
             if value and value > 0 and get("MAIN_POWER") > 0.5 then

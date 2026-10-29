@@ -1,0 +1,92 @@
+-- GPL-3.0-or-later. COM pages issue requests; native readbacks alone confirm tuning.
+local M = {}
+local function finite(v)
+    return type(v) == "number" and v == v and math.abs(v) < 1e12
+end
+local function snapshot(get, index)
+    local prefix = "F22_COM" .. index .. "_"
+    local seq, generation = get("F22_COM_REQUEST_SEQUENCE"), get("F22_COM_REQUEST_GENERATION")
+    local stamp, native_stamp = get("F22_COM_REQUEST_TIME"), get("F22_COM_RESULT_TIME")
+    local ok, now = pcall(get_model_time)
+    local data = { hz = get(prefix .. "UI_HZ"), on = get(prefix .. "UI_ON"), volume = get(prefix .. "UI_VOLUME") }
+    data.valid = ok and finite(now) and finite(stamp) and finite(native_stamp)
+        and now - stamp >= -.01 and now - stamp <= .2 and now - native_stamp >= -.01 and now - native_stamp <= .2
+        and finite(seq) and seq >= 2 and seq % 2 == 0 and get("F22_COM_REQUEST_VALID") == 1
+        and get("F22_COM_RESULT_GENERATION") == generation and get("F22_COM_NATIVE_READY") == 1
+        and get(prefix .. "UI_VALID") == 1 and get("MAIN_POWER") == 1
+        and finite(data.hz) and data.hz >= 118e6 and data.hz <= 399975000
+        and (data.on == 0 or data.on == 1) and finite(data.volume) and data.volume >= 0 and data.volume <= 1
+        and seq == get("F22_COM_REQUEST_SEQUENCE") and generation == get("F22_COM_REQUEST_GENERATION")
+    return data
+end
+function M.rows(s, get, send, action, number, integer)
+    local index = s.com_index or 1
+    local prefix = "F22_COM" .. index .. "_"
+    local function command(code, value)
+        send("COM_SYSTEM", 11460, index)
+        send("COM_SYSTEM", code, value)
+        if code == 11466 then send("COM_SYSTEM", code, 0) end
+    end
+    local function pending(code, value, read)
+        local sequence = get("F22_COM_RESULT_SEQUENCE")
+        local generation = get("F22_COM_REQUEST_GENERATION")
+        command(code, value)
+        return { read = function()
+            return get("F22_COM_UI_VALID") == 1 and get("F22_COM_SELECTED") == index
+                and get("F22_COM_RESULT_GENERATION") == generation
+                and get("F22_COM_RESULT_SEQUENCE") ~= sequence and read()
+        end }
+    end
+    local rows = {}
+    if s.page == "COM SETUP" then
+        rows[1] = action("COM" .. index .. " MENU", function() command(11466, 1) end)
+        rows[2] = action("SELECT COM" .. index, function()
+            s.com_index = index % 3 + 1
+            send("COM_SYSTEM", 11460, s.com_index)
+        end)
+        rows[3] = number("RECALL PRESET 1-20", 0, function(b)
+            local v, err = integer(b, 1, 20)
+            if not v then return nil, err end
+            command(11462, v)
+            s.status = "PRESET REQUESTED"
+            return true
+        end, 2)
+        rows[4] = number("STORE PRESET 1-20", 0, function(b)
+            local v, err = integer(b, 1, 20)
+            if not v then return nil, err end
+            command(11465, v)
+            s.status = "PRESET SAVE REQUESTED"
+            return true
+        end, 2)
+        rows[5] = action("RETURN", function() s:open("COM" .. index, true) end)
+        return rows
+    end
+    local data = snapshot(get, index)
+    local valid, hz = data.valid, data.hz
+    local frequency = valid and string.format("COM%d %.3f AM", index, hz / 1e6) or "COM" .. index .. " FREQ ---"
+    rows[1] = number(frequency, 0, function(b)
+        local v, err = integer(b, 118000, 399975)
+        if not v then return nil, err end
+        if v % 25 ~= 0 or (v > 151975 and v < 225000) then return nil, "AM 25 KHZ STEP" end
+        return pending(11461, v, function()
+            local achieved = snapshot(get, index)
+            return achieved.valid and achieved.hz == v * 1000
+        end)
+    end, 6)
+    rows[2] = action(valid and (data.on == 1 and "RADIO ON" or "RADIO OFF") or "POWER NO DATA", function()
+        command(11463, get(prefix .. "UI_ON") == 1 and 0 or 1)
+    end)
+    local volume = valid and string.format("VOLUME %d%%", math.floor(data.volume * 100 + .5)) or "VOLUME ---"
+    rows[3] = number(volume, 0, function(b)
+        local v, err = integer(b, 0, 100)
+        if not v then return nil, err end
+        command(11464, v / 100)
+        s.status = "VOLUME REQUESTED"
+        return true
+    end, 3)
+    local ptt = get("F22_COM_PTT_TEXT")
+    rows[4] = { kind = "read", label = valid and type(ptt) == "string" and ptt or "PTT UNAVAILABLE" }
+    rows[5] = action("MENU / PRESETS", function() s:open("COM SETUP", true) end)
+    return rows
+end
+return M

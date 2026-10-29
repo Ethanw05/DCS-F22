@@ -1,0 +1,47 @@
+// GPL-3.0-or-later. Three clear AM channels; ranges are the selected game
+// policy.
+#pragma once
+#include <array>
+#include <cmath>
+#include <cstdint>
+namespace RadioRequests {
+inline constexpr unsigned count = 3;
+inline constexpr unsigned first_device = 31;
+inline constexpr unsigned intercom_device = 34;
+inline bool integer(double v, double lo, double hi) noexcept {
+  return std::isfinite(v) && v >= lo && v <= hi && std::floor(v) == v;
+}
+inline bool flag(double v) noexcept { return v == 0 || v == 1; }
+inline bool frequency(double hz) noexcept {
+  return std::isfinite(hz) && std::fmod(hz, 25000.) == 0 &&
+         ((hz >= 118000000 && hz <= 151975000) ||
+          (hz >= 225000000 && hz <= 399975000));
+}
+struct Radio {
+  double hz{}, volume{}, on{}, generation{};
+};
+struct Request {
+  double sequence{}, generation{}, time{}, selected{}, menu{}, ptt{},
+      ptt_sequence{}, enabled{}, powered{};
+  std::array<Radio, count> radio{};
+  double intercom_generation{};
+};
+inline bool valid(const Request &r, double now) noexcept {
+  if (!integer(r.sequence, 2, 4294967294.) || std::fmod(r.sequence, 2.) != 0 ||
+      !integer(r.generation, 1, 4294967295.) || !std::isfinite(now) ||
+      now < 0 || !std::isfinite(r.time) || r.time < 0 || now - r.time < -.01 ||
+      now - r.time > .2 || !integer(r.selected, 1, count) ||
+      !integer(r.menu, 0, 4294967295.) ||
+      !integer(r.ptt_sequence, 0, 4294967295.) || !flag(r.ptt) ||
+      r.enabled != 1 || !flag(r.powered) ||
+      !integer(r.intercom_generation, 1, 4294967295.))
+    return false;
+  for (const auto &ch : r.radio) {
+    if (!frequency(ch.hz) || !std::isfinite(ch.volume) || ch.volume < 0 ||
+        ch.volume > 1 || !flag(ch.on) ||
+        !integer(ch.generation, 1, 4294967295.))
+      return false;
+  }
+  return true;
+}
+} // namespace RadioRequests

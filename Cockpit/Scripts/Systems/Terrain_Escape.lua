@@ -206,13 +206,18 @@ function M.new()
                 or math.abs(state.cas-self.state.cas) > 5 or math.abs(state.nz-self.state.nz) > 0.5
                 or math.abs(state.vu-self.state.vu) > 5 or state.fcs_fault ~= self.state.fcs_fault
                 or state.gear ~= self.state.gear or state.approach ~= self.state.approach
+                or state.generation ~= self.state.generation
         end
         if refresh then
             local result = M.solve(state, height, self.director, visible)
             result.time = now
+            -- Keep the pose/epoch that actually produced cached geometry.
+            result.source = {generation=state.generation,n=state.n,u=state.u,e=state.e,
+                vn=state.vn,vu=state.vu,ve=state.ve}
             self.result, self.time = result, now
             self.state = {n=state.n,u=state.u,e=state.e,roll=state.roll,cas=state.cas,nz=state.nz,
-                vu=state.vu,fcs_fault=state.fcs_fault,gear=state.gear,approach=state.approach}
+                vu=state.vu,fcs_fault=state.fcs_fault,gear=state.gear,approach=state.approach,
+                generation=state.generation}
             self.height, self.visible = height, visible
             if not result.valid then self.director:reset() end
         end

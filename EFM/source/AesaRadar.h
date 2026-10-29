@@ -9,6 +9,8 @@
 namespace AesaRadar {
 inline constexpr double pi = 3.14159265358979323846;
 inline constexpr double degree = pi / 180.0;
+// Search/display extent only; receiver sensitivity and detection law are unchanged.
+inline constexpr double maximum_air_range_m = 260 * 1852.0;
 inline constexpr std::size_t maximum_tracks = 64;
 inline constexpr std::size_t maximum_candidates = 128;
 inline constexpr std::size_t maximum_returns_per_dwell = 8;

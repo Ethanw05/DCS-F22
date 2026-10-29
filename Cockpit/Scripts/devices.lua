@@ -56,3 +56,9 @@ devices["PILOT_WARNING_SYSTEM"] = counter()--28: terrain/floor/control cautions 
 
 devices["GUN_SYSTEM"] = counter()--29: independent fire-control aiming cadence
 devices["IRST_SYSTEM"] = counter()--30: independent podded passive search/track
+
+devices["COM1_NATIVE"] = counter()--31: common clear voice channel
+devices["COM2_NATIVE"] = counter()--32: independent clear voice channel
+devices["COM3_NATIVE"] = counter()--33: independent clear voice channel
+devices["COM_INTERCOM"] = counter()--34: common native intercom
+devices["COM_SYSTEM"] = counter()--35: coherent COM controls

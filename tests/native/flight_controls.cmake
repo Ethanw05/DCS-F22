@@ -1,0 +1,7 @@
+add_executable(f22_flight_controls "${CMAKE_CURRENT_LIST_DIR}/flight_controls.cpp")
+target_include_directories(f22_flight_controls PRIVATE "${PROJECT_SOURCE_DIR}/EFM/source")
+target_compile_features(f22_flight_controls PRIVATE cxx_std_23)
+if(MSVC)
+    target_compile_options(f22_flight_controls PRIVATE /W4 /WX /analyze)
+endif()
+add_test(NAME flight_control_coordination COMMAND f22_flight_controls)
