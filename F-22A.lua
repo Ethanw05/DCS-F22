@@ -345,7 +345,6 @@ F_22A =
 				{ CLSID = "{5CE2FF2A-645A-4197-B48D-8720AC69394F}",attach_point_position = {0.22, -0.11,  0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --AIM9X
                 { CLSID = "{6CEB49FC-DED8-4DED-B053-E1F033FF72D3}",attach_point_position = {0.22, -0.11,  0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --AIM9M		
 				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",attach_point_position = {0.1, -0.14, 0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --AIM_120C
-				{ CLSID = "{C8E06185-7CD6-4C90-959F-044679E90751}",attach_point_position = {0.1, -0.14, 0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --AIM_120B			
 		        { CLSID = "{AIM-120C-7}",attach_point_position = {0.1, -0.14, 0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5},	
 				{ CLSID = "{AIM-120C-8}",attach_point_position = {0.1, -0.14, 0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5},
 				{ CLSID = "{AIM-120D-3}",attach_point_position = {0.1, -0.14, 0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5},			
@@ -362,7 +361,6 @@ F_22A =
             },
             {
 				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}", attach_point_position = {0.18, -0.10, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0}, --AIM_120C
-			    { CLSID = "{C8E06185-7CD6-4C90-959F-044679E90751}", attach_point_position = {0.17, -0.05, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0}, --AIM_120B
 			    { CLSID = "{AIM-120C-7}", attach_point_position = {0.18, -0.10, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
 				{ CLSID = "{AIM-120C-8}", attach_point_position = {0.18, -0.10, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
 				{ CLSID = "{AIM-120D-3}", attach_point_position = {0.18, -0.10, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},				
@@ -377,24 +375,15 @@ F_22A =
             },
             {	
 				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}", attach_point_position = {0.18, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0}, --AIM_120C
-			    { CLSID = "{C8E06185-7CD6-4C90-959F-044679E90751}", attach_point_position = {0.17, -0.05, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0}, --AIM_120B
 			    { CLSID = "{AIM-120C-7}", attach_point_position = {0.18, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
 				{ CLSID = "{AIM-120C-8}", attach_point_position = {0.18, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
 				{ CLSID = "{AIM-120D-3}", attach_point_position = {0.18, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},	
                 { CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},		
-                { CLSID = "{MAKO_A2A_C}", attach_point_position = {-0.03,-0.08, -0.20}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
-				{ station = 3, loadout = {"{AIM-260A}"}},		
-                { station = 3, loadout = {"{AIM-120D-3}"}},	
-				{ station = 3, loadout = {"{AIM-120C-8}"}},
-				{ station = 3, loadout = {"{AIM-120C-7}"}},
-				{ station = 3, loadout = {"{C8E06185-7CD6-4C90-959F-044679E90751}"}},
-				{ station = 3, loadout = {"{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"}}}},
                 { CLSID = "{MAKO_A2G_C}", attach_point_position = {-0.03,-0.08, -0.20}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
 				{ station = 3, loadout = {"{AIM-260A}"}},		
                 { station = 3, loadout = {"{AIM-120D-3}"}},	
 				{ station = 3, loadout = {"{AIM-120C-8}"}},
 				{ station = 3, loadout = {"{AIM-120C-7}"}},
-				{ station = 3, loadout = {"{C8E06185-7CD6-4C90-959F-044679E90751}"}},
 				{ station = 3, loadout = {"{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"}}}},				
             }
         ),
@@ -406,48 +395,34 @@ F_22A =
             },
             {
 				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",	Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = { --AIM_120C
-				{ station = 4, loadout = {"{MAKO_A2A_C}"}},	
-				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},				
-			    { CLSID = "{C8E06185-7CD6-4C90-959F-044679E90751}", attach_point_position = {0.17, -0.05, 0.0}, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = { --AIM_120B
-				{ station = 4, loadout = {"{MAKO_A2A_C}"}},	
 				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},				
 			    { CLSID = "{AIM-120C-7}", Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
-				{ station = 4, loadout = {"{MAKO_A2A_C}"}},	
 				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},					
 				{ CLSID = "{AIM-120C-8}", Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
-				{ station = 4, loadout = {"{MAKO_A2A_C}"}},	
 				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},					
 				{ CLSID = "{AIM-120D-3}", Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {	
-				{ station = 4, loadout = {"{MAKO_A2A_C}"}},	
 				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},				
 				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11,  0.00}, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
-				{ station = 4, loadout = {"{MAKO_A2A_C}"}},	
 				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},
-                { CLSID = "{MAKO_A2A_C}", attach_point_position = {0.03, -0.08, -0.05}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0},	
  				{ CLSID = "{MAKO_A2G_C}", attach_point_position = {0.03, -0.08, -0.05}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0},	
                 -- Experimental host-native DCS guided-bomb option, NOT verified
                 -- with inherited F-15C stores avionics. See JDAM compatibility study.
-                { CLSID = "{F22-MK83-TRAINING}", Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0 },
                 { CLSID = "{GBU_32_V_2B}", attach_point_position = {0.12, -0.10, -0.13},
                   Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,
                   forbidden = {
                       { station = 4, loadout = {"{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"}},
-                      { station = 4, loadout = {"{C8E06185-7CD6-4C90-959F-044679E90751}"}},
                       { station = 4, loadout = {"{AIM-120C-7}"}},
                       { station = 4, loadout = {"{AIM-120C-8}"}},
                       { station = 4, loadout = {"{AIM-120D-3}"}},
                       { station = 4, loadout = {"{AIM-260A}"}},
-                      { station = 4, loadout = {"{MAKO_A2A_C}"}},
                       { station = 4, loadout = {"{MAKO_A2G_C}"}}
                   } },
 				{ CLSID = "{GBU32_JDAM}", attach_point_position = {0.12, -0.10, -0.13}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {	
 				{ station = 4, loadout = {"{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"}},	
-				{ station = 4, loadout = {"{C8E06185-7CD6-4C90-959F-044679E90751}"}},	
 				{ station = 4, loadout = {"{AIM-120C-7}"}},	
 				{ station = 4, loadout = {"{AIM-120C-8}"}},		
 				{ station = 4, loadout = {"{AIM-120D-3}"}},	
 				{ station = 4, loadout = {"{AIM-260A}"}},
-				{ station = 4, loadout = {"{MAKO_A2A_C}"}},				
 				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},				
             }
         ),
@@ -475,48 +450,34 @@ F_22A =
             },
             {
 				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",	Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = { --AIM_120C
-                { station = 8, loadout = {"{MAKO_A2A_C}"}},	
-				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},					
-			    { CLSID = "{C8E06185-7CD6-4C90-959F-044679E90751}", attach_point_position = {0.17, -0.05, 0.0}, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = { --AIM_120B
-                { station = 8, loadout = {"{MAKO_A2A_C}"}},	
 				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},					
 			    { CLSID = "{AIM-120C-7}", Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
-                { station = 8, loadout = {"{MAKO_A2A_C}"}},	
 				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},					
 				{ CLSID = "{AIM-120C-8}", Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
-                { station = 8, loadout = {"{MAKO_A2A_C}"}},	
 				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},					
 				{ CLSID = "{AIM-120D-3}", Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {	
-                { station = 8, loadout = {"{MAKO_A2A_C}"}},	
 				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},					
 				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11, 0.00}, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
-                { station = 8, loadout = {"{MAKO_A2A_C}"}},	
 				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},				
-                { CLSID = "{MAKO_A2A_C}", attach_point_position = {0.03, -0.08, 0.05}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0},	
                 { CLSID = "{MAKO_A2G_C}", attach_point_position = {0.03, -0.08, 0.05}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0},					
                 -- Experimental host-native DCS guided-bomb option, NOT verified
                 -- with inherited F-15C stores avionics. See JDAM compatibility study.
-                { CLSID = "{F22-MK83-TRAINING}", Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0 },
                 { CLSID = "{GBU_32_V_2B}", attach_point_position = {0.12, -0.10, 0.13},
                   Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,
                   forbidden = {
                       { station = 8, loadout = {"{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"}},
-                      { station = 8, loadout = {"{C8E06185-7CD6-4C90-959F-044679E90751}"}},
                       { station = 8, loadout = {"{AIM-120C-7}"}},
                       { station = 8, loadout = {"{AIM-120C-8}"}},
                       { station = 8, loadout = {"{AIM-120D-3}"}},
                       { station = 8, loadout = {"{AIM-260A}"}},
-                      { station = 8, loadout = {"{MAKO_A2A_C}"}},
                       { station = 8, loadout = {"{MAKO_A2G_C}"}}
                   } },
 				{ CLSID = "{GBU32_JDAM}", attach_point_position = {0.12, -0.10, 0.13}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {		
 				{ station = 8, loadout = {"{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"}},	
-				{ station = 8, loadout = {"{C8E06185-7CD6-4C90-959F-044679E90751}"}},	
 				{ station = 8, loadout = {"{AIM-120C-7}"}},	
 				{ station = 8, loadout = {"{AIM-120C-8}"}},		
 				{ station = 8, loadout = {"{AIM-120D-3}"}},					
 				{ station = 8, loadout = {"{AIM-260A}"}},
-				{ station = 8, loadout = {"{MAKO_A2A_C}"}},				
 				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},					
             }
         ),
@@ -528,24 +489,15 @@ F_22A =
             },
             {
 				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}", attach_point_position = {0.18, -0.11, 0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0}, --AIM_120C
-			    { CLSID = "{C8E06185-7CD6-4C90-959F-044679E90751}", attach_point_position = {0.17, -0.05, 0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0}, --AIM_120B
 			    { CLSID = "{AIM-120C-7}", attach_point_position = {0.18, -0.11,  0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
 				{ CLSID = "{AIM-120C-8}", attach_point_position = {0.18, -0.11,  0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
 				{ CLSID = "{AIM-120D-3}", attach_point_position = {0.18, -0.11,  0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
 				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11,  0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},		
-                { CLSID = "{MAKO_A2A_C}", attach_point_position = {-0.03,-0.08,  0.20}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
-				{ station = 9, loadout = {"{AIM-260A}"}},		
-                { station = 9, loadout = {"{AIM-120D-3}"}},	
-				{ station = 9, loadout = {"{AIM-120C-8}"}},
-				{ station = 9, loadout = {"{AIM-120C-7}"}},
-				{ station = 9, loadout = {"{C8E06185-7CD6-4C90-959F-044679E90751}"}},
-				{ station = 9, loadout = {"{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"}}}},				
 				{ CLSID = "{MAKO_A2G_C}", attach_point_position = {-0.03,-0.08,  0.20}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
 				{ station = 9, loadout = {"{AIM-260A}"}},		
                 { station = 9, loadout = {"{AIM-120D-3}"}},	
 				{ station = 9, loadout = {"{AIM-120C-8}"}},
 				{ station = 9, loadout = {"{AIM-120C-7}"}},
-				{ station = 9, loadout = {"{C8E06185-7CD6-4C90-959F-044679E90751}"}},
 				{ station = 9, loadout = {"{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"}}}},					
             }
         ),
@@ -556,7 +508,6 @@ F_22A =
             {
 			
 				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}", attach_point_position = {0.18, -0.10, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0}, --AIM_120C
-			    { CLSID = "{C8E06185-7CD6-4C90-959F-044679E90751}", attach_point_position = {0.17, -0.05, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0}, --AIM_120B
 			    { CLSID = "{AIM-120C-7}", attach_point_position = {0.18, -0.10, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},					
 				{ CLSID = "{AIM-120C-8}", attach_point_position = {0.18, -0.10, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},					
 				{ CLSID = "{AIM-120D-3}", attach_point_position = {0.18, -0.10, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
@@ -576,7 +527,6 @@ F_22A =
 				{ CLSID = "{5CE2FF2A-645A-4197-B48D-8720AC69394F}",attach_point_position = {0.22, -0.11,  0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --AIM9X
                 { CLSID = "{6CEB49FC-DED8-4DED-B053-E1F033FF72D3}",attach_point_position = {0.22, -0.11,  0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --AIM9M			
 				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",attach_point_position = {0.1,  -0.14,  0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --AIM_120C
-				{ CLSID = "{C8E06185-7CD6-4C90-959F-044679E90751}",attach_point_position = {0.1,  -0.14,  0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --AIM_120B				
 		        { CLSID = "{AIM-120C-7}",attach_point_position = {0.1, -0.14, 0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5},		
 				{ CLSID = "{AIM-120C-8}",attach_point_position = {0.1, -0.14, 0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5},
 				{ CLSID = "{AIM-120D-3}",attach_point_position = {0.1, -0.14, 0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5},					

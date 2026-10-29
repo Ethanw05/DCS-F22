@@ -22,7 +22,7 @@ class StoreProfile(unittest.TestCase):
 
     def test_requested_community_air_to_air_stores_keep_their_launch_capability(self):
         h = self.host()
-        for identifier in ['{AIM-260A}', '{LAU_115_2xAIM-260A}', '{MAKO_A2A_C}']:
+        for identifier in ['{AIM-260A}', '{LAU_115_2xAIM-260A}']:
             h.env.identifier = identifier
             h.execute('store=caps.describe({CLSID=identifier,count=1,weapon={}})')
             self.assertTrue(h.env.store.supported, identifier)
@@ -40,7 +40,8 @@ class StoreProfile(unittest.TestCase):
     def test_supplied_ferry_uses_only_the_registered_sensor_station(self):
         h = self.host()
         payloads = h.env.dofile((ROOT/'UnitPayloads/F-22A.lua').as_posix()).payloads
-        ferry = payloads[14]
+        ferry = next(p for _, p in payloads.items()
+                     if p.name == '14) FERRY CONFIG VLO TANK, IRST POD')
         sensors = [(p.num, p.CLSID) for _, p in ferry.pylons.items()
                    if 'IRST' in p.CLSID]
         self.assertEqual(sensors, [(6, '{F22_IRST}')])

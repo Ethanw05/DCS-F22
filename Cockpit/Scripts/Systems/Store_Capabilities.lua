@@ -1,23 +1,28 @@
 -- GPL-3.0-or-later. Explicit payload capabilities; labels are a public display contract.
 local M={}
 local equipment=dofile(LockOn_Options.script_path..'Systems/Equipment_Profile.lua')
-M.labels={'MK-83 TRAINING','GBU-32 JDAM','GBU-32 LEGACY','BOMB','AIM-9M','AIM-9X','AIM-120','AIM-120D','AIM-260','MAKO A/A','MAKO A/G','FUEL','IRST','OTHER','CATM-9M'}
-M.short_labels={'MK83','GB32','GB32','BOMB','9M','9X','120','120D','260','MAKO','MAKO','TANK','IRST','OTHER','CATM'}
+M.labels = {
+ 'UNAVAILABLE', 'GBU-32 JDAM', 'GBU-32 LEGACY', 'BOMB', 'AIM-9M', 'AIM-9X',
+ 'AIM-120', 'AIM-120D', 'AIM-260', 'UNAVAILABLE', 'MAKO A/G', 'FUEL', 'IRST', 'OTHER', 'CATM-9M'
+}
+M.short_labels={'N/A','GB32','GB32','BOMB','9M','9X','120','120D','260','N/A','MAKO','TANK','IRST','OTHER','CATM'}
+-- Retired display slots 1 and 10 remain reserved so other label IDs stay stable.
 local definitions={}
 local function add(ids,label,kind,delivery,supported,guided)
  for _,id in ipairs(ids)do definitions[id]={label=label,name=M.labels[label],kind=kind,delivery=delivery,supported=supported,guided=guided or false,bomb=delivery=='bomb'}end
 end
-add({'{F22-MK83-TRAINING}'},1,7,'bomb',true)
 add({'{GBU_32_V_2B}'},2,7,'bomb',true,true)
 -- Preserve the saved mission alias. Its native definition is an A/A missile;
 -- it cannot claim a supported guided-bomb effect or receive release consent.
 add({'{GBU32_JDAM}'},3,7,'unsupported',false,true)
 add({'{6CEB49FC-DED8-4DED-B053-E1F033FF72D3}'},5,3,'ir',true)
 add({'{5CE2FF2A-645A-4197-B48D-8720AC69394F}','{AIM9X-BLKII}','{LAU_115_2xAIM9X-II}','{LAU_115_2xAIM9X-II}}'},6,3,'ir',true)
-add({'{40EF17B7-F508-45de-8566-6FFECC0C1AB8}','{C8E06185-7CD6-4C90-959F-044679E90751}','{AIM-120C-7}','{AIM-120C-8}','{LAU_115_2xAIM-120C-7}','{LAU_115_2xAIM-120C-8}'},7,2,'radar',true)
+add({
+ '{40EF17B7-F508-45de-8566-6FFECC0C1AB8}', '{AIM-120C-7}', '{AIM-120C-8}',
+ '{LAU_115_2xAIM-120C-7}', '{LAU_115_2xAIM-120C-8}'
+}, 7, 2, 'radar', true)
 add({'{AIM-120D-3}','{LAU_115_2xAIM-120D-3}'},8,2,'radar',true)
 add({'{AIM-260A}','{LAU_115_2xAIM-260A}'},9,2,'radar',true)
-add({'{MAKO_A2A_C}'},10,2,'radar',true)
 -- The offered A/G MAKO has no verified coordinate/missile launch adapter.
 add({'{MAKO_A2G_C}'},11,7,'unsupported',false,true)
 add({'{LDTP_FUEL_Tank}','{E1F29B21-F291-4589-9FD8-3272EEC69506}'},12,nil,'fuel',false)
@@ -26,7 +31,7 @@ definitions['{F22_IRST}'].optional_equipment='irst_pod'
 definitions['{F22_IRST}'].functional_sensor=true
 definitions['{F22_IRST}'].evidence='optional pod; shared DCS IR search; estimated sensitivity; flight check pending'
 add({'CATM-9M','{CATM-9M}'},15,nil,'training',false)
-for _,id in ipairs({'{AIM-260A}','{LAU_115_2xAIM-260A}','{MAKO_A2A_C}','{MAKO_A2G_C}'})do
+for _,id in ipairs({'{AIM-260A}','{LAU_115_2xAIM-260A}','{MAKO_A2G_C}'})do
  definitions[id].optional_equipment='additional_weapons'
  definitions[id].evidence='experimental community equipment; production F-22 fit unestablished'
 end
@@ -35,13 +40,11 @@ end
 local function identity(ids,name,hud)
  for _,id in ipairs(ids)do local d=definitions[id];d.identity=name;d.hud=hud or name end
 end
-identity({'{C8E06185-7CD6-4C90-959F-044679E90751}'},'AIM-120B')
 identity({'{40EF17B7-F508-45de-8566-6FFECC0C1AB8}'},'AIM-120C')
 identity({'{AIM-120C-7}','{LAU_115_2xAIM-120C-7}'},'AIM-120C7')
 identity({'{AIM-120C-8}','{LAU_115_2xAIM-120C-8}'},'AIM-120C8')
 identity({'{AIM-120D-3}','{LAU_115_2xAIM-120D-3}'},'AIM-120D3')
 identity({'{AIM-260A}','{LAU_115_2xAIM-260A}'},'AIM-260A')
-identity({'{MAKO_A2A_C}'},'MAKO A/A')
 identity({'{AIM9X-BLKII}','{LAU_115_2xAIM9X-II}','{LAU_115_2xAIM9X-II}}'},'AIM-9X II')
 -- One station-admission contract for native inventory and direct consumers.
 -- A zero count and absent descriptor are legitimate empty-station shapes.
@@ -75,8 +78,12 @@ function M.describe(info)
  if original then for k,v in pairs(original)do cap[k]=v end
  elseif w.level1==4 and w.level2==5 and (w.level3==9 or w.level3==36)then
   cap.label=4;cap.name=info.displayName or info.name or 'BOMB';cap.kind=7;cap.delivery='bomb';cap.supported=true;cap.guided=w.level3==36;cap.bomb=true
- elseif w.level1==4 and w.level2==4 and w.level3==7 and (w.level4==24 or w.level4==106)then
-  cap.label=7;cap.name=w.level4==24 and 'AIM-120B' or 'AIM-120C';cap.kind=2;cap.delivery='radar';cap.supported=true
+ elseif w.level1==4 and w.level2==4 and w.level3==7 and w.level4==106 then
+  cap.label = 7
+  cap.name = 'AIM-120C'
+  cap.kind = 2
+  cap.delivery = 'radar'
+  cap.supported = true
  elseif w.level1==4 and w.level2==4 and w.level3==7 and (w.level4==22 or w.level4==136)then
   cap.label=w.level4==136 and 6 or 5;cap.name=w.level4==136 and 'AIM-9X' or 'AIM-9M';cap.kind=3;cap.delivery='ir';cap.supported=true
  else cap.label=14;cap.name=info.displayName or info.name or 'OTHER';cap.supported=false end

@@ -360,251 +360,6 @@ local unitPayloads = {
 			},
 		},
 		[8] = {
-			["displayName"] = "08) 2xAIM9X BLK II, 4xAIM-260, 2xMAKO",
-			["name"] = "08) 2xAIM9X BLK II, 4xAIM-260, 2xMAKO",
-			["pylons"] = {
-				[1] = {
-					["CLSID"] = "<CLEAN>",
-					["num"] = 10,
-				},
-				[2] = {
-					["CLSID"] = "<CLEAN>",
-					["num"] = 2,
-				},
-				[3] = {
-					["CLSID"] = "{AIM9X-BLKII}",
-					["num"] = 1,
-				},
-				[4] = {
-					["CLSID"] = "{AIM9X-BLKII}",
-					["num"] = 11,
-				},
-				[5] = {
-					["CLSID"] = "{AIM-260A}",
-					["num"] = 9,
-				},
-				[6] = {
-					["CLSID"] = "{AIM-260A}",
-					["num"] = 8,
-				},
-				[7] = {
-					["CLSID"] = "{MAKO_A2A_C}",
-					["num"] = 7,
-				},
-				[8] = {
-					["CLSID"] = "{AIM-260A}",
-					["num"] = 4,
-				},
-				[9] = {
-					["CLSID"] = "{AIM-260A}",
-					["num"] = 3,
-				},
-				[10] = {
-					["CLSID"] = "{MAKO_A2A_C}",
-					["num"] = 5,
-				},
-			},
-			["tasks"] = {
-				[1] = 11,
-			},
-		},
-		[9] = {
-			["displayName"] = "09) 2xAIM9X BLK II, 4xAIM-260, 2xMAKO, IRST POD",
-			["name"] = "09) 2xAIM9X BLK II, 4xAIM-260, 2xMAKO, IRST POD",
-			["pylons"] = {
-				[1] = {
-					["CLSID"] = "<CLEAN>",
-					["num"] = 10,
-				},
-				[2] = {
-					["CLSID"] = "<CLEAN>",
-					["num"] = 2,
-				},
-				[3] = {
-					["CLSID"] = "{AIM9X-BLKII}",
-					["num"] = 1,
-				},
-				[4] = {
-					["CLSID"] = "{AIM9X-BLKII}",
-					["num"] = 11,
-				},
-				[5] = {
-					["CLSID"] = "{AIM-260A}",
-					["num"] = 9,
-				},
-				[6] = {
-					["CLSID"] = "{AIM-260A}",
-					["num"] = 8,
-				},
-				[7] = {
-					["CLSID"] = "{MAKO_A2A_C}",
-					["num"] = 7,
-				},
-				[8] = {
-					["CLSID"] = "{AIM-260A}",
-					["num"] = 4,
-				},
-				[9] = {
-					["CLSID"] = "{AIM-260A}",
-					["num"] = 3,
-				},
-				[10] = {
-					["CLSID"] = "{MAKO_A2A_C}",
-					["num"] = 5,
-				},
-				[11] = {
-					["CLSID"] = "{F22_IRST}",
-					["num"] = 6,
-				},				
-			},
-			["tasks"] = {
-				[1] = 11,
-			},
-		},		
-		[10] = {
-			["displayName"] = "10) 2xAIM9X BLK II, 4xAIM-120D3, 2xMAKO",
-			["name"] = "10) 2xAIM9X BLK II, 4xAIM-120D3, 2xMAKO",
-			["pylons"] = {
-				[1] = {
-					["CLSID"] = "<CLEAN>",
-					["num"] = 10,
-				},
-				[2] = {
-					["CLSID"] = "<CLEAN>",
-					["num"] = 2,
-				},
-				[3] = {
-					["CLSID"] = "{AIM9X-BLKII}",
-					["num"] = 1,
-				},
-				[4] = {
-					["CLSID"] = "{AIM9X-BLKII}",
-					["num"] = 11,
-				},
-				[5] = {
-					["CLSID"] = "{AIM-120D-3}",
-					["num"] = 9,
-				},
-				[6] = {
-					["CLSID"] = "{AIM-120D-3}",
-					["num"] = 8,
-				},
-				[7] = {
-					["CLSID"] = "{MAKO_A2A_C}",
-					["num"] = 7,
-				},
-				[8] = {
-					["CLSID"] = "{AIM-120D-3}",
-					["num"] = 4,
-				},
-				[9] = {
-					["CLSID"] = "{AIM-120D-3}",
-					["num"] = 3,
-				},
-				[10] = {
-					["CLSID"] = "{MAKO_A2A_C}",
-					["num"] = 5,
-				},
-			},
-			["tasks"] = {
-				[1] = 11,
-			},
-		},	
-		[11] = {
-			["displayName"] = "11) 2xAIM9X BLK II, 4xAIM-120D3, 2xMAKO, IRST POD",
-			["name"] = "11) 2xAIM9X BLK II, 4xAIM-120D3, 2xMAKO, IRST POD",
-			["pylons"] = {
-				[1] = {
-					["CLSID"] = "<CLEAN>",
-					["num"] = 10,
-				},
-				[2] = {
-					["CLSID"] = "<CLEAN>",
-					["num"] = 2,
-				},
-				[3] = {
-					["CLSID"] = "{AIM9X-BLKII}",
-					["num"] = 1,
-				},
-				[4] = {
-					["CLSID"] = "{AIM9X-BLKII}",
-					["num"] = 11,
-				},
-				[5] = {
-					["CLSID"] = "{AIM-120D-3}",
-					["num"] = 9,
-				},
-				[6] = {
-					["CLSID"] = "{AIM-120D-3}",
-					["num"] = 8,
-				},
-				[7] = {
-					["CLSID"] = "{MAKO_A2A_C}",
-					["num"] = 7,
-				},
-				[8] = {
-					["CLSID"] = "{AIM-120D-3}",
-					["num"] = 4,
-				},
-				[9] = {
-					["CLSID"] = "{AIM-120D-3}",
-					["num"] = 3,
-				},
-				[10] = {
-					["CLSID"] = "{MAKO_A2A_C}",
-					["num"] = 5,
-				},
-				[11] = {
-					["CLSID"] = "{F22_IRST}",
-					["num"] = 6,
-				},				
-			},
-			["tasks"] = {
-				[1] = 11,
-			},
-		},		
-		[12] = {
-			["displayName"] = "12) 2xAIM9X BLK II, 4xMAKO",
-			["name"] = "12) 2xAIM9X BLK II, 4xMAKO",
-			["pylons"] = {
-				[1] = {
-					["CLSID"] = "<CLEAN>",
-					["num"] = 10,
-				},
-				[2] = {
-					["CLSID"] = "<CLEAN>",
-					["num"] = 2,
-				},
-				[3] = {
-					["CLSID"] = "{AIM9X-BLKII}",
-					["num"] = 1,
-				},
-				[4] = {
-					["CLSID"] = "{AIM9X-BLKII}",
-					["num"] = 11,
-				},
-				[5] = {
-					["CLSID"] = "{MAKO_A2A_C}",
-					["num"] = 8,
-				},
-				[6] = {
-					["CLSID"] = "{MAKO_A2A_C}",
-					["num"] = 7,
-				},
-				[7] = {
-					["CLSID"] = "{MAKO_A2A_C}",
-					["num"] = 4,
-				},
-				[8] = {
-					["CLSID"] = "{MAKO_A2A_C}",
-					["num"] = 5,
-				},
-			},
-			["tasks"] = {
-				[1] = 11,
-			},
-		},	
-		[13] = {
 			["displayName"] = "13) FERRY CONFIG VLO TANK",
 			["name"] = "13) FERRY CONFIG VLO TANK",
 			["pylons"] = {
@@ -621,7 +376,7 @@ local unitPayloads = {
 				[1] = 11,
 			},
 		},		
-		[14] = {
+		[9] = {
 			["displayName"] = "14) FERRY CONFIG VLO TANK, IRST POD",
 			["name"] = "14) FERRY CONFIG VLO TANK, IRST POD",
 			["pylons"] = {
@@ -642,56 +397,7 @@ local unitPayloads = {
 				[1] = 11,
 			},
 		},	
-		[15] = {
-			["displayName"] = "15) 2xAIM9M, 6xAIM-120B",
-			["name"] = "15) 2xAIM9M, 6xAIM-120B",
-			["pylons"] = {
-				[1] = {
-					["CLSID"] = "<CLEAN>",
-					["num"] = 10,
-				},
-				[2] = {
-					["CLSID"] = "<CLEAN>",
-					["num"] = 2,
-				},
-				[3] = {
-					["CLSID"] = "{6CEB49FC-DED8-4DED-B053-E1F033FF72D3}",
-					["num"] = 1,
-				},
-				[4] = {
-					["CLSID"] = "{6CEB49FC-DED8-4DED-B053-E1F033FF72D3}",
-					["num"] = 11,
-				},
-				[5] = {
-					["CLSID"] = "{C8E06185-7CD6-4C90-959F-044679E90751}",
-					["num"] = 9,
-				},
-				[6] = {
-					["CLSID"] = "{C8E06185-7CD6-4C90-959F-044679E90751}",
-					["num"] = 8,
-				},
-				[7] = {
-					["CLSID"] = "{C8E06185-7CD6-4C90-959F-044679E90751}",
-					["num"] = 7,
-				},
-				[8] = {
-					["CLSID"] = "{C8E06185-7CD6-4C90-959F-044679E90751}",
-					["num"] = 4,
-				},
-				[9] = {
-					["CLSID"] = "{C8E06185-7CD6-4C90-959F-044679E90751}",
-					["num"] = 3,
-				},
-				[10] = {
-					["CLSID"] = "{C8E06185-7CD6-4C90-959F-044679E90751}",
-					["num"] = 5,
-				},
-			},
-			["tasks"] = {
-				[1] = 11,
-			},
-		},	
-		[16] = {
+		[10] = {
 			["displayName"] = "16) 2xAIM9X, 6xAIM-120C",
 			["name"] = "16) 2xAIM9X, 6xAIM-120C",
 			["pylons"] = {
@@ -740,7 +446,7 @@ local unitPayloads = {
 				[1] = 11,
 			},
 		},	
-		[17] = {
+		[11] = {
 			["displayName"] = "17) 2xAIM9X BLK II, 6xAIM-120C7",
 			["name"] = "17) 2xAIM9X BLK II, 6xAIM-120C7",
 			["pylons"] = {
@@ -789,7 +495,7 @@ local unitPayloads = {
 				[1] = 11,
 			},
 		},	
-		[18] = {
+		[12] = {
 			["displayName"] = "18) 2xAIM9X BLK II, 6xAIM-120C8",
 			["name"] = "18) 2xAIM9X BLK II, 6xAIM-120C8",
 			["pylons"] = {
@@ -838,7 +544,7 @@ local unitPayloads = {
 				[1] = 11,
 			},
 		},	
-		[19] = {
+		[13] = {
 			["displayName"] = "19) EXT PYLON",
 			["name"] = "19) EXT PYLON",
 			["pylons"] = {
@@ -855,7 +561,7 @@ local unitPayloads = {
 				[1] = 11,
 			},
 		},
-		[20] = {
+		[14] = {
 			["displayName"] = "20) FERRY",
 			["name"] = "20) FERRY",
 			["pylons"] = {
@@ -872,7 +578,7 @@ local unitPayloads = {
 				[1] = 11,
 			},
 		},	
-		[21] = {
+		[15] = {
 			["displayName"] = "21) Airshow Configuration",
 			["name"] = "21) Airshow Configuration",
 			["pylons"] = {
@@ -893,7 +599,7 @@ local unitPayloads = {
 				[1] = 11,
 			},
 		},	
-		[22] = {
+		[16] = {
 			["displayName"] = "01) 2xGBU-32_JDAM, 2xAIM-120D3, 2xAIM9X BLK II",
 			["name"] = "01) 2xGBU-32_JDAM, 2xAIM-120D3, 2xAIM9X BLK II",
 			["pylons"] = {
@@ -934,7 +640,7 @@ local unitPayloads = {
 				[1] = 32,
 			},
 		},
-		[23] = {
+		[17] = {
 			["displayName"] = "02) 2xMako ARM, 4xAIM-120D3, 2xAIM9X BLK II",
 			["name"] = "02) 2xMako ARM, 4xAIM-120D3, 2xAIM9X BLK II",
 			["pylons"] = {
@@ -983,7 +689,7 @@ local unitPayloads = {
 				[1] = 32,
 			},
 		},
-		[24] = {
+		[18] = {
 			["displayName"] = "03) 4xMako ARM, 2xAIM9X BLK II",
 			["name"] = "03) 4xMako ARM, 2xAIM9X BLK II",
 			["pylons"] = {
@@ -1030,11 +736,11 @@ local unitPayloads = {
 	["unitType"] = "F-22A",
 }
 -- Existing community A/A weapons are enabled by user request. These stores remain unavailable.
--- Keep every saved preset name/ID; carriage registration is not functionality.
+-- Retain surviving preset names; carriage registration is not functionality.
 local optional_stores={
     ['{MAKO_A2G_C}']=true,
 }
-for index=1,24 do
+for index=1,18 do
     local payload=unitPayloads.payloads[index]
     local selected_off=false
     for _,station in pairs(payload.pylons) do

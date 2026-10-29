@@ -19,7 +19,7 @@ class WeaponHost(Host):
             end
             draw={}; selected_calls=0; launches=0
             device_state='ready'; selection_state='ready'; station_state='ready'
-            payload={[2]={count=2,CLSID='{F22-MK83-TRAINING}',
+            payload={[2]={count=2,CLSID='{TEST-UNGUIDED-BOMB}',
                 weapon={level1=4,level2=5,level3=9,level4=900}}}
             weapon={}
             function weapon:get_station_info(station)
