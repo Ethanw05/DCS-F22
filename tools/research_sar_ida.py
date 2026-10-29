@@ -1,6 +1,6 @@
 """Run with IDA -A -S to preserve targeted SAR interface decompilations.
 
-Reads out/sar-research/ida/<input-stem>-targets.json. This is offline analysis;
+Reads research/sar-analysis/ida/<input-stem>-targets.json. This is offline analysis;
 it never loads a DCS DLL for execution or modifies the simulator installation.
 """
 from pathlib import Path
@@ -36,7 +36,7 @@ def file_backed_code(data, rva):
 
 
 def run():
-    output = Path(__file__).resolve().parents[1] / "out/sar-research/ida"
+    output = Path(__file__).resolve().parents[1] / "research/sar-analysis/ida"
     binary = Path(ida_nalt.get_input_file_path())
     label = binary.stem
     targets = json.loads((output / (label + "-targets.json")).read_text())

@@ -1,6 +1,6 @@
 """Lua 5.1 compilation plus baseline-relative luacheck 1.2.0 for owned changes.
 
-Clone tag v1.2.0 from lunarmodules/luacheck into out/luacheck first. This uses
+Clone tag v1.2.0 from lunarmodules/luacheck into tools/vendor/luacheck first. This uses
 its library through pinned lupa 2.6; no system-wide Lua installation is needed.
 Legacy diagnostics remain visible as a count, not silently suppressed.
 """
@@ -24,9 +24,9 @@ def git(*args,check=True):
                        encoding='utf-8',check=check).stdout
 
 def main():
- path=ROOT/'out/luacheck'
+ path=ROOT/'tools/vendor/luacheck'
  if not path.is_dir() or git('-C',str(path),'rev-parse','HEAD').strip()!=LUA_CHECK_COMMIT:
-  raise SystemExit('Install the pinned luacheck v1.2.0 source in out/luacheck')
+  raise SystemExit('Install the pinned luacheck v1.2.0 source in tools/vendor/luacheck')
  lua=LuaRuntime(unpack_returned_tuples=True)
  prefix=(path/'src').as_posix()
  lua.execute("package.path="+repr(prefix+'/?.lua;'+prefix+'/?/init.lua;')+'..package.path')

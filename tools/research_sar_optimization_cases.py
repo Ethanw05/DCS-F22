@@ -7,7 +7,7 @@ import research_sar_point_targets as sar
 
 
 def main():
-    output = Path(__file__).resolve().parents[1] / "out/sar-research/optimization-cases"
+    output = Path(__file__).resolve().parents[1] / "research/sar-analysis/optimization-cases"
     output.mkdir(parents=True, exist_ok=True)
     center = np.array([0.0, 12000.0, 0.0])
     positions = sar.trajectory(250, motion=True, pulses=129)

@@ -59,7 +59,7 @@ def focus(positions, targets, bandwidth, points, center, assumed=None):
 
 
 def main():
-    output = Path(__file__).resolve().parents[1] / "out/sar-research"
+    output = Path(__file__).resolve().parents[1] / "research/sar-analysis"
     output.mkdir(exist_ok=True)
     center = np.array([0.0, 12000.0, 0.0])
     positions = trajectory(250)
@@ -181,7 +181,7 @@ if __name__ == "__main__":
                         help="Generate 1024 distinct pulse histories and a 512x512 CPU reference")
     options = parser.parse_args()
     if options.gpu_load_case:
-        output = Path(__file__).resolve().parents[1] / "out/sar-research"
+        output = Path(__file__).resolve().parents[1] / "research/sar-analysis"
         output.mkdir(exist_ok=True)
         center = np.array([0.0, 12000.0, 0.0])
         pair = [(center + [-3, 0, 0], 1.0), (center + [3, 0, 0], 1.0)]

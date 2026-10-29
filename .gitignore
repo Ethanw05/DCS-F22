@@ -10,3 +10,8 @@ __pycache__/
 .venv/
 
 build-flight/
+
+# Local research evidence and pinned third-party tools; keep the directory guide.
+research/*
+!research/README.md
+tools/vendor/
