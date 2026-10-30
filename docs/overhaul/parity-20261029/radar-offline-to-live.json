@@ -1354,7 +1354,9 @@
         "radar.aa_search_modes"
       ],
       "equivalent": false,
-      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions."
+      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions.",
+      "source_line": 84,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d"
     },
     {
       "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_heading_map_prediction_is_separate_from_body_slant_ray",
@@ -1365,7 +1367,9 @@
         "radar.aa_search_modes"
       ],
       "equivalent": false,
-      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions."
+      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions.",
+      "source_line": 106,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d"
     },
     {
       "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_native_world_metres_become_scope_only_at_consumer",
@@ -1376,7 +1380,9 @@
         "radar.aa_search_modes"
       ],
       "equivalent": false,
-      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions."
+      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions.",
+      "source_line": 121,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d"
     },
     {
       "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_scope_capacity_is_bounded_without_losing_native_authority",
@@ -1387,7 +1393,9 @@
         "radar.aa_search_modes"
       ],
       "equivalent": false,
-      "reason": "Exact assertion exercises controlled invalidity, lifetime, internal geometry, capacity, or rendering boundaries. Ordinary mission commands cannot inject those source records or private host failures; related live cases are context only."
+      "reason": "Exact assertion exercises controlled invalidity, lifetime, internal geometry, capacity, or rendering boundaries. Ordinary mission commands cannot inject those source records or private host failures; related live cases are context only.",
+      "source_line": 134,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d"
     },
     {
       "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_launch_zone_crossbars_follow_horizontal_ray_and_clip",
@@ -1398,7 +1406,9 @@
         "radar.aa_search_modes"
       ],
       "equivalent": false,
-      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions."
+      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions.",
+      "source_line": 146,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d"
     },
     {
       "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_saved_ids_and_device_press_release_remain_stable",
@@ -1409,7 +1419,9 @@
         "radar.aa_search_modes"
       ],
       "equivalent": false,
-      "reason": "Exact assertion exercises controlled invalidity, lifetime, internal geometry, capacity, or rendering boundaries. Ordinary mission commands cannot inject those source records or private host failures; related live cases are context only."
+      "reason": "Exact assertion exercises controlled invalidity, lifetime, internal geometry, capacity, or rendering boundaries. Ordinary mission commands cannot inject those source records or private host failures; related live cases are context only.",
+      "source_line": 170,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d"
     },
     {
       "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_nonfinite_discrete_and_axes_cannot_create_or_retain_input",
@@ -1420,7 +1432,9 @@
         "radar.aa_search_modes"
       ],
       "equivalent": false,
-      "reason": "Exact assertion exercises controlled invalidity, lifetime, internal geometry, capacity, or rendering boundaries. Ordinary mission commands cannot inject those source records or private host failures; related live cases are context only."
+      "reason": "Exact assertion exercises controlled invalidity, lifetime, internal geometry, capacity, or rendering boundaries. Ordinary mission commands cannot inject those source records or private host failures; related live cases are context only.",
+      "source_line": 190,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d"
     },
     {
       "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_radar_focus_relocation_and_loss_cancels_held_axes",
@@ -1431,7 +1445,9 @@
         "radar.aa_search_modes"
       ],
       "equivalent": false,
-      "reason": "Exact assertion exercises controlled invalidity, lifetime, internal geometry, capacity, or rendering boundaries. Ordinary mission commands cannot inject those source records or private host failures; related live cases are context only."
+      "reason": "Exact assertion exercises controlled invalidity, lifetime, internal geometry, capacity, or rendering boundaries. Ordinary mission commands cannot inject those source records or private host failures; related live cases are context only.",
+      "source_line": 209,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d"
     },
     {
       "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_weapon_specific_acm_patterns_and_power_intent",
@@ -1442,7 +1458,9 @@
         "radar.aa_search_modes"
       ],
       "equivalent": false,
-      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions."
+      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions.",
+      "source_line": 226,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d"
     },
     {
       "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_request_requires_new_measurement_before_lock_and_reject_retains_pattern",
@@ -1453,7 +1471,9 @@
         "radar.aa_search_modes"
       ],
       "equivalent": false,
-      "reason": "Exact assertion exercises controlled invalidity, lifetime, internal geometry, capacity, or rendering boundaries. Ordinary mission commands cannot inject those source records or private host failures; related live cases are context only."
+      "reason": "Exact assertion exercises controlled invalidity, lifetime, internal geometry, capacity, or rendering boundaries. Ordinary mission commands cannot inject those source records or private host failures; related live cases are context only.",
+      "source_line": 243,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d"
     },
     {
       "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_air_reports_remain_tactical_background_in_ground_role",
@@ -1464,7 +1484,9 @@
         "radar.aa_search_modes"
       ],
       "equivalent": false,
-      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions."
+      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions.",
+      "source_line": 258,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d"
     },
     {
       "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_completed_search_reports_cannot_change_map_gmt_sea_family_at_command",
@@ -1475,7 +1497,9 @@
         "radar.aa_search_modes"
       ],
       "equivalent": false,
-      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions."
+      "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions.",
+      "source_line": 267,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d"
     },
     {
       "offline_test": "tests/cases/test_radar_iff_consumer.py::RadarIFFConsumer.test_positive_matching_reply_applies_to_owned_track",
@@ -2563,6 +2587,24 @@
       ],
       "equivalent": false,
       "reason": "Related live case exercises ordinary pilot commands and observed host outputs. The named offline test also asserts deterministic internal state or geometry; live success is not equivalent coverage of those assertions."
+    },
+    {
+      "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_donor_bezel_enters_and_returns_through_shared_controller_on_all_panels",
+      "source_line": 37,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d",
+      "disposition": "offline_only",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Actual shared Lua controller routing and label publication test: all four panels enter DONOR view6 from normal A/A OSB2, return via RTN, and retain VSR dispatch. Offline regression passed; the corrected route has not yet been verified in the live cockpit."
+    },
+    {
+      "offline_test": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls.test_donor_does_not_replace_acm_vertical_scan_or_ground_gmt_bezel",
+      "source_line": 73,
+      "source_sha256": "6cc3d8a51339819a1650b0934335c9ac31ad20df047123b43ee3b9544292208d",
+      "disposition": "offline_only",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Offline control-contract regression preserves ACM OSB2 VACQ and A/G OSB2 GMT when adding normal A/A DONOR. No live verification of the changed contract is claimed."
     }
   ],
   "native_sources": [

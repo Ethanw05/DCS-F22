@@ -97,6 +97,44 @@ class CockpitObserver(unittest.TestCase):
             assert(#h.driver.results==0)
         ''')
 
+    def test_first_airborne_slot_is_observed_before_begin_and_frozen_for_case(self):
+        self.run_lua('''
+            local h=make()
+            files['/test/Scripts/F22ConvoyTest/cockpit-request.txt']='1|BEGIN|cockpit.ap.hold'
+            h.observer:tick({time=10,EFM_PHYSICAL_VALID=1,EFM_PHYSICAL_GENERATION=2,
+                EFM_WEIGHT_ON_WHEELS=0})
+            assert(h.observer.phase=='air' and files['/journal']:find('"phase":"air"',1,true))
+            h.observer:tick({time=11,EFM_PHYSICAL_VALID=0,EFM_WEIGHT_ON_WHEELS=1})
+            files['/test/Scripts/F22ConvoyTest/cockpit-request.txt']='2|END|PASS|observed'
+            h.observer:tick({time=12})
+            assert(h.driver.results[1].phase=='air')
+        ''')
+
+    def test_unqualified_initial_phase_is_unknown_and_valid_ground_is_observed(self):
+        self.run_lua('''
+            local h=make();assert(h.observer.phase=='unknown')
+            for _, sample in ipairs({{}, {EFM_PHYSICAL_VALID=0,EFM_PHYSICAL_GENERATION=1},
+                {EFM_PHYSICAL_VALID=1,EFM_PHYSICAL_GENERATION=0},
+                {EFM_PHYSICAL_VALID=1,EFM_PHYSICAL_GENERATION=0/0},
+                {EFM_PHYSICAL_VALID=1,EFM_PHYSICAL_GENERATION=math.huge},
+                {EFM_PHYSICAL_VALID=1,EFM_PHYSICAL_GENERATION=1.5},
+                {EFM_PHYSICAL_VALID=1,EFM_PHYSICAL_GENERATION=1,EFM_WEIGHT_ON_WHEELS='0'}}) do
+                h.observer:observe_phase(sample);assert(h.observer.phase=='unknown')
+            end
+            h.observer:observe_phase({EFM_PHYSICAL_VALID=1,EFM_PHYSICAL_GENERATION=1,
+                EFM_WEIGHT_ON_WHEELS=1})
+            assert(h.observer.phase=='ground')
+            h.observer:observe_phase({});assert(h.observer.phase=='unknown')
+        ''')
+
+    def test_explicit_approach_slot_label_is_not_overwritten_by_airborne_wow(self):
+        self.run_lua('''
+            local h=make();tick(h,10,'1|SLOT|approach')
+            h.observer:observe_phase({EFM_PHYSICAL_VALID=1,EFM_PHYSICAL_GENERATION=2,
+                EFM_WEIGHT_ON_WHEELS=0})
+            assert(h.observer.phase=='approach')
+        ''')
+
     def test_sequence_replay_is_idempotent_and_forward_gap_is_rejected(self):
         self.run_lua('''
             local h=make();tick(h,10,'1|BEGIN|cockpit.once')
@@ -252,7 +290,7 @@ class CockpitObserver(unittest.TestCase):
             local h=make();assert(not pcall(tick,h,10,'1|SLOT|other'))
             tick(h,10,'1|BEGIN|cockpit.keep_slot')
             assert(not pcall(tick,h,11,'2|SLOT|approach'))
-            assert(#slots==0 and h.observer.phase=='ground')
+            assert(#slots==0 and h.observer.phase=='unknown')
         ''')
 
     def test_registered_hook_routes_observer_fault_to_one_terminal_failure_without_controls(self):

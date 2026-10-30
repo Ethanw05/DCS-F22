@@ -34,6 +34,53 @@ def ground_packet(h, now, map_mode=True, sea=False, count=0):
 
 
 class RadarGeometryControls(unittest.TestCase):
+    def test_donor_bezel_enters_and_returns_through_shared_controller_on_all_panels(self):
+        h = Host()
+        h.seed({'HUD_MODE': 2})
+        h.execute('''
+            routing=dofile(LockOn_Options.script_path..'Systems/Display_Routing.lua')
+            sent={}
+            controller=dofile(LockOn_Options.script_path..'Systems/MFD_Controller.lua').new(
+                get_param_handle,function(device,command,value)
+                    sent[#sent+1]={device,command,value}
+                end,function()end)
+            controller:update(true)
+        ''')
+        for panel, name in enumerate(('LMFD', 'RMFD', 'CMFD', 'PMFD'), 1):
+            with self.subTest(panel=name):
+                h.execute(f'controller:select({panel},routing.pages.tsd)')
+                self.assertEqual(h.get(f'F22_MFD_{name}_KEY_2'), 'DONOR')
+                self.assertEqual(h.get(f'F22_MFD_{name}_KEY_11'), 'VSR')
+                h.execute(f'controller:button({panel},2,true);controller:button({panel},2,false)')
+                self.assertEqual(h.get(f'F22_{name}_FORMAT'), 1)
+                self.assertEqual(h.get(f'F22_{name}_VIEW'), 6)
+                self.assertEqual(h.get(f'F22_MFD_{name}_KEY_12'), 'RTN')
+                self.assertEqual(h.get(f'F22_MFD_{name}_KEY_6'), 'NEXT')
+                h.execute(f'controller:button({panel},12,true);controller:button({panel},12,false)')
+                self.assertEqual(h.get(f'F22_{name}_VIEW'), 0)
+                self.assertEqual(h.get(f'F22_MFD_{name}_KEY_2'), 'DONOR')
+                self.assertEqual(len(h.env.sent), 2)
+                for event in (h.env.sent[1], h.env.sent[2]):
+                    self.assertEqual((event[1], event[2]), ('COMBAT_SYSTEM', 10742))
+                h.execute('sent={}')
+                h.execute(f'controller:button({panel},11,true);controller:button({panel},11,false)')
+                self.assertEqual(h.env.sent[2][1], 'RADAR_COMPUTER')
+                self.assertEqual(h.env.sent[2][2], 10655)
+                self.assertEqual((h.env.sent[2][3], h.env.sent[3][3]), (1, 0))
+                self.assertEqual(h.get(f'F22_{name}_VIEW'), 0)
+                h.execute('sent={}')
+
+    def test_donor_does_not_replace_acm_vertical_scan_or_ground_gmt_bezel(self):
+        h = Host()
+        controls = h.load('Systems/MFD_Controls.lua')
+        get = lambda name: h.get(name) or 0
+        for mode, view, label, command in ((2, 1, 'VACQ', 10604), (7, 0, 'GMT', 10602)):
+            with self.subTest(mode=mode, view=view):
+                h.seed({'HUD_MODE': mode, 'F22_AG_GAIN_INDEX': 1})
+                control = controls.for_page(1, view, get)[2]
+                self.assertEqual(control.label, label)
+                self.assertEqual(control.command, command)
+
     def test_body_world_rotation_and_inverse_use_physical_frames(self):
         h = Host()
         display = h.load('Systems/Radar_Display.lua')

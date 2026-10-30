@@ -2,6 +2,7 @@
 -- Scene requests may spawn actors/reslot. No SetCommand, parameter writes or
 -- hidden control changes are permitted in this observer.
 local M = {fields={"F22_AP_ROLL_MODE", "F22_AP_HEADING", "F22_AP_VS", "F22_AP_SPEED",
+    "EFM_PHYSICAL_VALID", "EFM_PHYSICAL_GENERATION", "EFM_WEIGHT_ON_WHEELS",
     "F22_AP_MACH", "F22_AP_AT", "F22_AP_MACH_HOLD", "F22_NAV_SEQUENCE_VISIBLE",
     "F22_NAV_SCALE_NM", "F22_NAV_SOURCE", "F22_NAV_OBS", "F22_SMS_PROFILE", "F22_SMS_QUANTITY",
     "F22_SMS_PAIR", "F22_SMS_INTERVAL_MODE", "F22_SMS_SPACING_FT", "F22_SMS_INTERVAL_MS",
@@ -18,7 +19,7 @@ local function write(path, value)
 end
 function M.new(owner)
     owner.driver = {cases={},results={},index=1}
-    local self = setmetatable({owner=owner,sequence=0,seen={},phase="ground",count=0}, {__index=M})
+    local self = setmetatable({owner=owner,sequence=0,seen={},phase="unknown",count=0}, {__index=M})
     write(root .. "cockpit-session.txt", owner.base)
     write(root .. "cockpit-request.txt", "0|IDLE|\n")
     write(root .. "cockpit-ack.txt", "0|READY|" .. owner.base)
@@ -55,7 +56,7 @@ function M:scene(action, argument)
         DCS.setPlayerUnit(argument == "air" and 500 or 501)
         self.owner.resume_slot = true
         self.owner.ready_at = DCS.getModelTime() + 15
-        self.phase = argument
+        self.phase, self.explicit_phase = argument, true
     end
 end
 function M:request(text, now)
@@ -79,7 +80,19 @@ function M:request(text, now)
     self.sequence = sequence
     write(root .. "cockpit-ack.txt", sequence .. "|OK|" .. action .. "|" .. tostring(now))
 end
+function M:observe_phase(sample)
+    -- Requested slot labels remain explicit; infer only otherwise-unspecified
+    -- idle phases from the coherent physical snapshot, never from case names.
+    if self.active or self.explicit_phase then return end
+    self.phase = "unknown"
+    local generation = sample.EFM_PHYSICAL_GENERATION
+    if sample.EFM_PHYSICAL_VALID ~= 1 or type(generation) ~= "number"
+        or generation <= 0 or generation >= 1e12 or generation % 1 ~= 0 then return end
+    if sample.EFM_WEIGHT_ON_WHEELS == 0 then self.phase = "air"
+    elseif sample.EFM_WEIGHT_ON_WHEELS == 1 then self.phase = "ground" end
+end
 function M:tick(sample)
+    self:observe_phase(sample)
     -- Capture the ending frame under its current case before accepting END.
     if self.active then
         if self.active:match("^cockpit%.weapons%.") then self.owner:mission_sample(sample) end

@@ -4,9 +4,9 @@
   "semantics": "Mapped means an explicit disposition exists, not full conversion or a live PASS. Partial and offline-only cases remain separate. No flight verdict is inferred.",
   "inventory_scope": "Every AST test_* method/function in tests/**/test_*.py; files without such methods/functions are standalone script entries. C++ mapping records are supplementary.",
   "totals": {
-    "python_entries": 852,
+    "python_entries": 857,
     "python_files": 216,
-    "mapped_offline_only": 625,
+    "mapped_offline_only": 630,
     "mapped_partial": 197,
     "mapped_review_required": 30,
     "unmapped_files": 0
@@ -23,11 +23,11 @@
     },
     {
       "file": "docs/overhaul/parity-20261029/other-offline-to-live.json",
-      "entries": 210
+      "entries": 213
     },
     {
       "file": "docs/overhaul/parity-20261029/radar-offline-to-live.json",
-      "entries": 300
+      "entries": 302
     },
     {
       "file": "docs/overhaul/parity-20261029/weapons-offline-to-live.json",
@@ -140,9 +140,54 @@
       ]
     },
     {
-      "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_sequence_replay_is_idempotent_and_forward_gap_is_rejected",
+      "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_first_airborne_slot_is_observed_before_begin_and_frozen_for_case",
       "kind": "python_test_method",
       "line": 100,
+      "status": "mapped_offline_only",
+      "dispositions": [
+        {
+          "source": "docs/overhaul/parity-20261029/other-offline-to-live.json",
+          "disposition": "offline_only",
+          "live_case_ids": [],
+          "related_live_case_ids": [],
+          "limitation": "Observer phase-label protocol regression using qualified/synthetic source snapshots; not an aircraft flight capability test or a retroactive live phase correction."
+        }
+      ]
+    },
+    {
+      "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_unqualified_initial_phase_is_unknown_and_valid_ground_is_observed",
+      "kind": "python_test_method",
+      "line": 113,
+      "status": "mapped_offline_only",
+      "dispositions": [
+        {
+          "source": "docs/overhaul/parity-20261029/other-offline-to-live.json",
+          "disposition": "offline_only",
+          "live_case_ids": [],
+          "related_live_case_ids": [],
+          "limitation": "Observer phase-label protocol regression using qualified/synthetic source snapshots; not an aircraft flight capability test or a retroactive live phase correction."
+        }
+      ]
+    },
+    {
+      "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_explicit_approach_slot_label_is_not_overwritten_by_airborne_wow",
+      "kind": "python_test_method",
+      "line": 130,
+      "status": "mapped_offline_only",
+      "dispositions": [
+        {
+          "source": "docs/overhaul/parity-20261029/other-offline-to-live.json",
+          "disposition": "offline_only",
+          "live_case_ids": [],
+          "related_live_case_ids": [],
+          "limitation": "Observer phase-label protocol regression using qualified/synthetic source snapshots; not an aircraft flight capability test or a retroactive live phase correction."
+        }
+      ]
+    },
+    {
+      "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_sequence_replay_is_idempotent_and_forward_gap_is_rejected",
+      "kind": "python_test_method",
+      "line": 138,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -157,7 +202,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_duplicate_case_and_begin_while_active_are_rejected",
       "kind": "python_test_method",
-      "line": 109,
+      "line": 147,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -172,7 +217,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_multiline_or_trailing_protocol_is_not_silently_accepted",
       "kind": "python_test_method",
-      "line": 117,
+      "line": 155,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -187,7 +232,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_identifiers_sequence_and_request_capacity_are_bounded",
       "kind": "python_test_method",
-      "line": 126,
+      "line": 164,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -202,7 +247,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_clock_reversal_cannot_start_later_case_before_previous_end",
       "kind": "python_test_method",
-      "line": 136,
+      "line": 174,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -217,7 +262,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_empty_finish_and_active_finish_are_rejected",
       "kind": "python_test_method",
-      "line": 142,
+      "line": 180,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -232,7 +277,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_unknown_verdict_and_scene_injection_are_rejected",
       "kind": "python_test_method",
-      "line": 150,
+      "line": 188,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -247,7 +292,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_scene_whitelist_and_slot_have_no_autopilot_control",
       "kind": "python_test_method",
-      "line": 160,
+      "line": 198,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -262,7 +307,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_explicit_io_failure_is_not_void_success",
       "kind": "python_test_method",
-      "line": 169,
+      "line": 207,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -277,7 +322,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_failure_between_cases_must_not_report_prior_pass_as_overall_pass",
       "kind": "python_test_method",
-      "line": 176,
+      "line": 214,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -292,7 +337,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_failure_before_any_case_produces_nonempty_error_report",
       "kind": "python_test_method",
-      "line": 183,
+      "line": 221,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -307,7 +352,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_stop_active_case_preserves_error_and_is_terminal_without_controls",
       "kind": "python_test_method",
-      "line": 190,
+      "line": 228,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -322,7 +367,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_report_io_failure_does_not_recur_each_frame",
       "kind": "python_test_method",
-      "line": 198,
+      "line": 236,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -337,7 +382,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_actual_host_cockpit_branch_never_dispatches_capture_or_cleanup_controls",
       "kind": "python_test_method",
-      "line": 209,
+      "line": 247,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -352,7 +397,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_host_cockpit_weapon_samples_include_actual_mission_receipts",
       "kind": "python_test_method",
-      "line": 219,
+      "line": 257,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -367,7 +412,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_skip_or_failure_cannot_become_passing_session",
       "kind": "python_test_method",
-      "line": 229,
+      "line": 267,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -382,7 +427,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_begin_records_no_preceding_case_sample_and_end_records_last_frame",
       "kind": "python_test_method",
-      "line": 238,
+      "line": 276,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -397,7 +442,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_slot_during_active_case_and_unknown_slot_are_rejected",
       "kind": "python_test_method",
-      "line": 250,
+      "line": 288,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -412,7 +457,7 @@
     {
       "id": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_registered_hook_routes_observer_fault_to_one_terminal_failure_without_controls",
       "kind": "python_test_method",
-      "line": 258,
+      "line": 296,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -8796,9 +8841,39 @@
       ]
     },
     {
-      "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_body_world_rotation_and_inverse_use_physical_frames",
+      "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_donor_bezel_enters_and_returns_through_shared_controller_on_all_panels",
       "kind": "python_test_method",
       "line": 37,
+      "status": "mapped_offline_only",
+      "dispositions": [
+        {
+          "source": "docs/overhaul/parity-20261029/radar-offline-to-live.json",
+          "disposition": "offline_only",
+          "live_case_ids": [],
+          "related_live_case_ids": [],
+          "limitation": "Actual shared Lua controller routing and label publication test: all four panels enter DONOR view6 from normal A/A OSB2, return via RTN, and retain VSR dispatch. Offline regression passed; the corrected route has not yet been verified in the live cockpit."
+        }
+      ]
+    },
+    {
+      "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_donor_does_not_replace_acm_vertical_scan_or_ground_gmt_bezel",
+      "kind": "python_test_method",
+      "line": 73,
+      "status": "mapped_offline_only",
+      "dispositions": [
+        {
+          "source": "docs/overhaul/parity-20261029/radar-offline-to-live.json",
+          "disposition": "offline_only",
+          "live_case_ids": [],
+          "related_live_case_ids": [],
+          "limitation": "Offline control-contract regression preserves ACM OSB2 VACQ and A/G OSB2 GMT when adding normal A/A DONOR. No live verification of the changed contract is claimed."
+        }
+      ]
+    },
+    {
+      "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_body_world_rotation_and_inverse_use_physical_frames",
+      "kind": "python_test_method",
+      "line": 84,
       "status": "mapped_partial",
       "dispositions": [
         {
@@ -8817,7 +8892,7 @@
     {
       "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_heading_map_prediction_is_separate_from_body_slant_ray",
       "kind": "python_test_method",
-      "line": 59,
+      "line": 106,
       "status": "mapped_partial",
       "dispositions": [
         {
@@ -8836,7 +8911,7 @@
     {
       "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_native_world_metres_become_scope_only_at_consumer",
       "kind": "python_test_method",
-      "line": 74,
+      "line": 121,
       "status": "mapped_partial",
       "dispositions": [
         {
@@ -8855,7 +8930,7 @@
     {
       "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_scope_capacity_is_bounded_without_losing_native_authority",
       "kind": "python_test_method",
-      "line": 87,
+      "line": 134,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -8874,7 +8949,7 @@
     {
       "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_launch_zone_crossbars_follow_horizontal_ray_and_clip",
       "kind": "python_test_method",
-      "line": 99,
+      "line": 146,
       "status": "mapped_partial",
       "dispositions": [
         {
@@ -8893,7 +8968,7 @@
     {
       "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_saved_ids_and_device_press_release_remain_stable",
       "kind": "python_test_method",
-      "line": 123,
+      "line": 170,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -8912,7 +8987,7 @@
     {
       "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_nonfinite_discrete_and_axes_cannot_create_or_retain_input",
       "kind": "python_test_method",
-      "line": 143,
+      "line": 190,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -8931,7 +9006,7 @@
     {
       "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_radar_focus_relocation_and_loss_cancels_held_axes",
       "kind": "python_test_method",
-      "line": 162,
+      "line": 209,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -8950,7 +9025,7 @@
     {
       "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_weapon_specific_acm_patterns_and_power_intent",
       "kind": "python_test_method",
-      "line": 179,
+      "line": 226,
       "status": "mapped_partial",
       "dispositions": [
         {
@@ -8969,7 +9044,7 @@
     {
       "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_request_requires_new_measurement_before_lock_and_reject_retains_pattern",
       "kind": "python_test_method",
-      "line": 196,
+      "line": 243,
       "status": "mapped_offline_only",
       "dispositions": [
         {
@@ -8988,7 +9063,7 @@
     {
       "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_air_reports_remain_tactical_background_in_ground_role",
       "kind": "python_test_method",
-      "line": 211,
+      "line": 258,
       "status": "mapped_partial",
       "dispositions": [
         {
@@ -9007,7 +9082,7 @@
     {
       "id": "tests/cases/test_radar_geometry_controls.py::RadarGeometryControls::test_completed_search_reports_cannot_change_map_gmt_sea_family_at_command",
       "kind": "python_test_method",
-      "line": 220,
+      "line": 267,
       "status": "mapped_partial",
       "dispositions": [
         {

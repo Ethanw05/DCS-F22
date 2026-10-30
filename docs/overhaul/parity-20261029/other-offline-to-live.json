@@ -1518,7 +1518,7 @@
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_void_write_success_and_real_case_journal_sample_chronology",
       "source_line": 82,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "void write success and real case journal sample chronology. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
@@ -1526,159 +1526,159 @@
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_pass_without_observed_frames_is_rejected",
       "source_line": 93,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "pass without observed frames is rejected. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_sequence_replay_is_idempotent_and_forward_gap_is_rejected",
-      "source_line": 100,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 138,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "sequence replay is idempotent and forward gap is rejected. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_duplicate_case_and_begin_while_active_are_rejected",
-      "source_line": 109,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 147,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "duplicate case and begin while active are rejected. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_multiline_or_trailing_protocol_is_not_silently_accepted",
-      "source_line": 117,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 155,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "multiline or trailing protocol is not silently accepted. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_identifiers_sequence_and_request_capacity_are_bounded",
-      "source_line": 126,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 164,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "identifiers sequence and request capacity are bounded. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_clock_reversal_cannot_start_later_case_before_previous_end",
-      "source_line": 136,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 174,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "clock reversal cannot start later case before previous end. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_empty_finish_and_active_finish_are_rejected",
-      "source_line": 142,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 180,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "empty finish and active finish are rejected. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_unknown_verdict_and_scene_injection_are_rejected",
-      "source_line": 150,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 188,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "unknown verdict and scene injection are rejected. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_scene_whitelist_and_slot_have_no_autopilot_control",
-      "source_line": 160,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 198,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "scene whitelist and slot have no autopilot control. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_explicit_io_failure_is_not_void_success",
-      "source_line": 169,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 207,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "explicit io failure is not void success. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_failure_between_cases_must_not_report_prior_pass_as_overall_pass",
-      "source_line": 176,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 214,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "failure between cases must not report prior pass as overall pass. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_failure_before_any_case_produces_nonempty_error_report",
-      "source_line": 183,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 221,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "failure before any case produces nonempty error report. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_stop_active_case_preserves_error_and_is_terminal_without_controls",
-      "source_line": 190,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 228,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "stop active case preserves error and is terminal without controls. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_report_io_failure_does_not_recur_each_frame",
-      "source_line": 198,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 236,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "report io failure does not recur each frame. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_actual_host_cockpit_branch_never_dispatches_capture_or_cleanup_controls",
-      "source_line": 209,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 247,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "actual host cockpit branch never dispatches capture or cleanup controls. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_host_cockpit_weapon_samples_include_actual_mission_receipts",
-      "source_line": 219,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 257,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "host cockpit weapon samples include actual mission receipts. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_skip_or_failure_cannot_become_passing_session",
-      "source_line": 229,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 267,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "skip or failure cannot become passing session. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_begin_records_no_preceding_case_sample_and_end_records_last_frame",
-      "source_line": 238,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 276,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "begin records no preceding case sample and end records last frame. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_slot_during_active_case_and_unknown_slot_are_rejected",
-      "source_line": 250,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 288,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "slot during active case and unknown slot are rejected. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
     },
     {
       "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_registered_hook_routes_observer_fault_to_one_terminal_failure_without_controls",
-      "source_line": 258,
-      "source_sha256": "5b5efb02dd26e5310e33fdfbaa21fd28cfa6b37c0f2e4fca5e34cb148f29755d",
+      "source_line": 296,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "registered hook routes observer fault to one terminal failure without controls. Controlled observer/Host/hook regression checks read-only behavior, scoped observations, strict bounded IPC, clock/sequence discipline, I/O failure and exactly one terminal nonpassing fault report without cockpit control dispatch. It does not perform cockpit mouse gestures or establish any DCS aircraft-system result."
@@ -1730,6 +1730,30 @@
       "coverage": "offline_only",
       "live_case_ids": [],
       "limitation": "Synthetic missing/nonfinite/text values exercise invalidation; not a physically commanded flight workflow."
+    },
+    {
+      "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_first_airborne_slot_is_observed_before_begin_and_frozen_for_case",
+      "source_line": 100,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Observer phase-label protocol regression using qualified/synthetic source snapshots; not an aircraft flight capability test or a retroactive live phase correction."
+    },
+    {
+      "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_unqualified_initial_phase_is_unknown_and_valid_ground_is_observed",
+      "source_line": 113,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Observer phase-label protocol regression using qualified/synthetic source snapshots; not an aircraft flight capability test or a retroactive live phase correction."
+    },
+    {
+      "offline_test": "tests/cases/test_all_cockpit_observer.py::CockpitObserver::test_explicit_approach_slot_label_is_not_overwritten_by_airborne_wow",
+      "source_line": 130,
+      "source_sha256": "b95f08521a7cff096cd24be858bd613a520a7da33baebf959a1d82a3155c0cfb",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Observer phase-label protocol regression using qualified/synthetic source snapshots; not an aircraft flight capability test or a retroactive live phase correction."
     }
   ]
 }

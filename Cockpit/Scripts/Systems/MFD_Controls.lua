@@ -71,8 +71,8 @@ function M.for_page(page,view,get)
   radar(15,'RNG-',10608);radar(14,'RNG+',10607);radar(6,'EMIT',10600)
   radar(20,string.format('AZ %.0f',get(ag and 'F22_AG_RADAR_WIDTH_DEG'or'F22_RADAR_SEARCH_WIDTH_DEG')),10616)
   radar(16,'CNTR',10617)
-  if not ag then c[11]=row('DONOR','view',6)end
   if not ag and view==6 then
+   c[11]=row('DONOR','view',6)
    c[6]={label='NEXT',device='RWR_SYSTEM',command=11140}
    c[7]={label='PREV',device='RWR_SYSTEM',command=11141}
    c[8]={label='FOLLOW',device='RWR_SYSTEM',command=11144}
@@ -130,6 +130,7 @@ function M.for_page(page,view,get)
    for b,spec in ipairs({{'BORE',10605},{'VACQ',10604},{'WIDE',10622},{'RWS',10601},{'TWS',10602}})do radar(b,spec[1],spec[2]);c[b].home=true end
   else
    c[1]={label='DL',device='RWR_SYSTEM',command=10917,selected=get('F22_DATALINK_ENABLE')==1}
+   c[2]=row('DONOR','view',6)
    radar(3,'SWAP',10629)
    radar(4,'',10653);c[4].track_step=-1
    radar(5,'',10618);c[5].track_step=1
