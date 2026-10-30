@@ -1,0 +1,1196 @@
+{
+  "schema": 1,
+  "status": "implemented_not_live_verified",
+  "scope": "Six physical or native-seeker workflows in the shared one-mission suite; no complete offline equivalence.",
+  "python_sources": [
+    "tests/cases/test_convoy_release.py",
+    "tests/cases/test_weapon_release.py",
+    "tests/cases/test_store_profile.py",
+    "tests/cases/test_sdb_integration.py"
+  ],
+  "methods": [
+    {
+      "offline_test": "tests/cases/test_convoy_release.py::ConvoyReleaseRetest.test_recorded_encoded_hold_survives_updates_until_bay_opens",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_release.py::ConvoyReleaseRetest.test_same_association_updates_delivery_geometry_and_original_observation",
+      "disposition": "offline_injection_or_asset_check",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_release.py::ConvoyReleaseRetest.test_changed_request_epoch_or_source_loss_cancels_without_replay",
+      "disposition": "offline_injection_or_asset_check",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_release.py::ConvoyReleaseRetest.test_missing_native_cache_still_prevents_release_with_open_bay",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_release.py::ConvoyReleaseRetest.test_legacy_saved_release_uses_the_same_program_owner",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_release.py::ConvoyReleaseRetest.test_hold_reason_reaches_existing_stores_text_and_bounded_diagnostics",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_release.py::ConvoyReleaseRetest.test_success_ack_records_native_event_and_actual_inventory_decrease",
+      "disposition": "offline_injection_or_asset_check",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_weapon_release.py::ReleaseTransactions.test_aim260_reaches_native_pickle_with_current_radar_target",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_weapon_release.py::ReleaseTransactions.test_only_matching_native_outcome_completes",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_weapon_release.py::ReleaseTransactions.test_device_loss_retires_pending_and_recovery_does_not_replay",
+      "disposition": "offline_injection_or_asset_check",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_weapon_release.py::ReleaseTransactions.test_station_and_selection_exceptions_are_unavailable",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_weapon_release.py::ReleaseTransactions.test_throwing_launch_is_uncertain_and_never_retried",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_weapon_release.py::ReleaseTransactions.test_malformed_station_does_not_hide_independent_valid_station",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_weapon_release.py::ReleaseTransactions.test_late_native_outcome_updates_history_without_restoring_consent",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_weapon_release.py::ReleaseTransactions.test_rearm_and_safe_cancel_before_native_outcomes",
+      "disposition": "offline_injection_or_asset_check",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_weapon_release.py::ReleaseTransactions.test_mode_transfer_consumes_the_held_release_until_up",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_weapon_release.py::ReleaseTransactions.test_station_boundary_contract_and_ir_consumer",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_store_profile.py::StoreProfile.test_legacy_mission_alias_has_no_bomb_delivery_authority",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_store_profile.py::StoreProfile.test_requested_community_air_to_air_stores_keep_their_launch_capability",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.aim120_native_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_store_profile.py::StoreProfile.test_supplied_ferry_uses_only_the_registered_sensor_station",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_store_profile.py::StoreProfile.test_optional_presets_are_labelled_without_changing_mission_names",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_actual_weapon_and_rack_register_without_replacing_other_mod_ids",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_every_preset_obeys_actual_station_catalogue_and_exclusions",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_waypoint_designation_and_rack_inventory_reach_weapon_and_geo_readback",
+      "disposition": "offline_injection_or_asset_check",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_radar_capture_preserves_source_epoch_and_reset_retires_target",
+      "disposition": "offline_injection_or_asset_check",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_racks_retain_independent_assigned_coordinates",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_entered_lat_lon_pass_actual_ufc_nav_mark_and_weapon_owners",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_eight_bomb_program_advances_on_native_events_across_both_racks",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_missing_guidance_cache_never_launches_even_with_release_cue",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_ballistic_owner_routes_sdb_to_glide_envelope_after_matching_native_response",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_rearm_cancels_held_rack_release_and_requires_new_consent",
+      "disposition": "offline_injection_or_asset_check",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_sdb_envelope_is_distinct_from_jdam_and_rejects_invalid_geometry",
+      "disposition": "offline_injection_or_asset_check",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_target_page_routes_coordinate_entry_and_waypoint_designation",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    },
+    {
+      "offline_test": "tests/cases/test_sdb_integration.py::SdbIntegration.test_rack_requires_actual_bomb_type_and_bounded_native_quantity",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release"
+      ],
+      "equivalent": false,
+      "reason": "Live release cases verify pilot input through physical mission events, inventory and target-source readback; exact offline assertions on deterministic internals, ABI faults, asset geometry or service transitions remain complementary and are not equivalent."
+    }
+  ],
+  "native_sources": [
+    {
+      "source": "tests/native/weapons_bomb_flight.cpp",
+      "functions": [
+        "retiring_write",
+        "input",
+        "require",
+        "benchmark_envelope",
+        "main"
+      ],
+      "disposition": "native_internal_or_injection_required",
+      "equivalent": false,
+      "reason": "Private host/parameter adapters and deterministic physics guards cannot be safely injected through ordinary pilot inputs; retain as complementary native verification."
+    },
+    {
+      "source": "tests/native/weapons_ground_clock.cpp",
+      "functions": [
+        "gun_motion",
+        "replace_parameter_context",
+        "parameter_read",
+        "parameter_write",
+        "replace_parameter_context",
+        "configure",
+        "input",
+        "expect",
+        "main"
+      ],
+      "disposition": "native_internal_or_injection_required",
+      "equivalent": false,
+      "reason": "Private host/parameter adapters and deterministic physics guards cannot be safely injected through ordinary pilot inputs; retain as complementary native verification."
+    },
+    {
+      "source": "tests/native/weapons_tof_flight.cpp",
+      "functions": [
+        "reset",
+        "update",
+        "input",
+        "require",
+        "main"
+      ],
+      "disposition": "native_internal_or_injection_required",
+      "equivalent": false,
+      "reason": "Private host/parameter adapters and deterministic physics guards cannot be safely injected through ordinary pilot inputs; retain as complementary native verification."
+    }
+  ],
+  "case_contracts": {
+    "weapons.gbu39_gmt_release": "Convoy driver: fresh moving-object association, sustained track, safe inhibit, then SDB shot plus store decrement.",
+    "weapons.gbu39_waypoint_release": "Deliberate fixture coordinate entered through UFC STPT, matching NAV ack, live NAV target delivery then safe inhibit and SDB physical event/inventory/native release sequence.",
+    "weapons.gbu39_gps_stored_release": "UFC GPS entry, NAV designate, capture station mission, clear live designation, prove stored delivery coordinates then release corroboration. GPS and waypoint use the existing NAV coordinate owner.",
+    "weapons.aim120_native_release": "Actual radar STT and weapon target support then native AAM event plus category inventory decrement; no hit/terminal-guidance claim.",
+    "weapons.gun_native_burst": "Safe trigger does not fire; armed trigger causes player gun event and valid ammunition decrement.",
+    "weapons.aim9_native_seeker_preparation": "SAFE bay closure, armed achieved side-bay exposure, current station/generation-matched native seeker feedback, uncage, SAFE withdrawal, and no shot/release request. Does not claim acquisition or launch."
+  },
+  "remaining_live_gaps": [
+    "AIM9 IR seeker target acquisition and physical launch (preparation is covered separately)",
+    "terminal hit accuracy and moving-target guidance after release",
+    "rearm service callbacks",
+    "jettison/drop tanks/alternate loadouts",
+    "rack/model intersection visual inspection",
+    "deterministic malformed packet and private ABI failure injection"
+  ],
+  "supplementary_python_entries": [
+    {
+      "offline_test": "tests/cases/test_all_weapons_cases.py::AllWeaponsCases::test_all_starts_cleanup_and_bounded_schema",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Live weapons test verdicts require physical events and observed inventory changes."
+    },
+    {
+      "offline_test": "tests/cases/test_all_weapons_cases.py::AllWeaponsCases::test_sdb_needs_shot_inventory_and_native_ack",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Live weapons test verdicts require physical events and observed inventory changes."
+    },
+    {
+      "offline_test": "tests/cases/test_all_weapons_cases.py::AllWeaponsCases::test_sdb_wrong_delivery_source_never_passes_physical_shot",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Live weapons test verdicts require physical events and observed inventory changes."
+    },
+    {
+      "offline_test": "tests/cases/test_all_weapons_cases.py::AllWeaponsCases::test_stored_capture_must_survive_live_designation_clear",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Live weapons test verdicts require physical events and observed inventory changes."
+    },
+    {
+      "offline_test": "tests/cases/test_all_weapons_cases.py::AllWeaponsCases::test_safe_sdb_hold_fails_on_physical_release",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Live weapons test verdicts require physical events and observed inventory changes."
+    },
+    {
+      "offline_test": "tests/cases/test_all_weapons_cases.py::AllWeaponsCases::test_coordinate_entry_requires_owner_ack_before_next_field",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Live weapons test verdicts require physical events and observed inventory changes."
+    },
+    {
+      "offline_test": "tests/cases/test_all_weapons_cases.py::AllWeaponsCases::test_invalid_coordinate_fixture_does_not_inject_or_fire",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Live weapons test verdicts require physical events and observed inventory changes."
+    },
+    {
+      "offline_test": "tests/cases/test_all_weapons_cases.py::AllWeaponsCases::test_aam_launch_request_is_not_shot",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Live weapons test verdicts require physical events and observed inventory changes."
+    },
+    {
+      "offline_test": "tests/cases/test_all_weapons_cases.py::AllWeaponsCases::test_gun_needs_event_and_valid_ammo_decrement",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Live weapons test verdicts require physical events and observed inventory changes."
+    },
+    {
+      "offline_test": "tests/cases/test_all_weapons_cases.py::AllWeaponsCases::test_cleanup_attempts_every_release_after_one_dispatch_throws",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Live weapons test verdicts require physical events and observed inventory changes."
+    },
+    {
+      "offline_test": "tests/cases/test_all_weapons_cases.py::AllWeaponsCases::test_native_seeker_preparation_rejects_stale_feedback_and_never_fires",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Live weapons test verdicts require physical events and observed inventory changes."
+    },
+    {
+      "offline_test": "tests/cases/test_all_weapons_cases.py::AllWeaponsCases::test_mapping_enumerates_each_method_without_fake_equivalence",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Live weapons test verdicts require physical events and observed inventory changes."
+    },
+    {
+      "offline_test": "tests/cases/test_ballistic_live_target.py::LiveTargetBallistics::test_five_hz_same_track_updates_do_not_discard_twenty_hz_responses",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Queued native ballistic response versus fresh moving designation evidence."
+    },
+    {
+      "offline_test": "tests/cases/test_ballistic_live_target.py::LiveTargetBallistics::test_target_epoch_request_and_packet_generation_changes_retire_pending",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Queued native ballistic response versus fresh moving designation evidence."
+    },
+    {
+      "offline_test": "tests/cases/test_ballistic_live_target.py::LiveTargetBallistics::test_stale_or_withdrawn_source_cannot_be_refreshed_by_response",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Queued native ballistic response versus fresh moving designation evidence."
+    },
+    {
+      "offline_test": "tests/cases/test_ballistic_live_target.py::LiveTargetBallistics::test_weapon_power_clock_and_native_response_mismatch_retire_authority",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Queued native ballistic response versus fresh moving designation evidence."
+    },
+    {
+      "offline_test": "tests/cases/test_ballistic_live_target.py::LiveTargetBallistics::test_no_response_is_not_hidden_by_republishing_an_old_solution",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Queued native ballistic response versus fresh moving designation evidence."
+    },
+    {
+      "offline_test": "tests/cases/test_ballistic_live_target.py::LiveTargetBallistics::test_regressing_observation_and_fixed_coordinate_changes_are_not_live_updates",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Queued native ballistic response versus fresh moving designation evidence."
+    },
+    {
+      "offline_test": "tests/cases/test_ballistic_live_target.py::LiveTargetBallistics::test_noisy_height_refresh_interpolates_only_guided_lar_inside_native_bracket",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Queued native ballistic response versus fresh moving designation evidence."
+    },
+    {
+      "offline_test": "tests/cases/test_ballistic_live_target.py::LiveTargetBallistics::test_bracket_boundary_is_usable_but_extrapolation_is_rejected",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Queued native ballistic response versus fresh moving designation evidence."
+    },
+    {
+      "offline_test": "tests/cases/test_ballistic_live_target.py::LiveTargetBallistics::test_unguided_uses_actual_terrain_path_without_height_interpolation",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Queued native ballistic response versus fresh moving designation evidence."
+    },
+    {
+      "offline_test": "tests/cases/test_ballistic_live_target.py::LiveTargetBallistics::test_bad_envelope_and_torn_response_withdraw_solution",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Queued native ballistic response versus fresh moving designation evidence."
+    },
+    {
+      "offline_test": "tests/cases/test_ballistic_live_target.py::LiveTargetBallistics::test_vacuum_oracle_quantifies_estimated_plane_interpolation_error",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Queued native ballistic response versus fresh moving designation evidence."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_automation.py::ConvoyAutomationTests::test_full_chain_requires_spawn_and_inventory",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Exercise the actual opt-in test pilot and independently challenge its verdict."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_automation.py::ConvoyAutomationTests::test_no_detection_times_out_without_release",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Exercise the actual opt-in test pilot and independently challenge its verdict."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_automation.py::ConvoyAutomationTests::test_track_loss_is_a_failure_not_reacquisition",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Exercise the actual opt-in test pilot and independently challenge its verdict."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_automation.py::ConvoyAutomationTests::test_changed_target_and_clock_fail",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Exercise the actual opt-in test pilot and independently challenge its verdict."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_automation.py::ConvoyAutomationTests::test_master_safe_violation_fails",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Exercise the actual opt-in test pilot and independently challenge its verdict."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_automation.py::ConvoyAutomationTests::test_release_command_and_inventory_alone_cannot_pass",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Exercise the actual opt-in test pilot and independently challenge its verdict."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_automation.py::ConvoyAutomationTests::test_analyzer_rejects_false_pass_and_missing_data",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Exercise the actual opt-in test pilot and independently challenge its verdict."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_automation.py::ConvoyAutomationTests::test_generated_mission_keeps_convoys_and_adds_observer",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Exercise the actual opt-in test pilot and independently challenge its verdict."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_automation.py::ConvoyAutomationTests::test_export_reader_rejects_torn_native_snapshot",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Exercise the actual opt-in test pilot and independently challenge its verdict."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_automation.py::ConvoyAutomationTests::test_hook_inert_elsewhere_and_bridge_failure_is_error",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Exercise the actual opt-in test pilot and independently challenge its verdict."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_automation.py::ConvoyAutomationTests::test_mission_event_excludes_other_weapons_and_other_aircraft",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Exercise the actual opt-in test pilot and independently challenge its verdict."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_formation.py::ConvoyFormation::test_leader_ahead_followers_behind_and_route_starts_at_leader",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Actual mission Lua against explicit road/AI-truth ports, not DCS AI claims."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_formation.py::ConvoyFormation::test_cornered_road_uses_arc_length_not_straight_line_offsets",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Actual mission Lua against explicit road/AI-truth ports, not DCS AI claims."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_formation.py::ConvoyFormation::test_exact_corner_faces_outgoing_segment_and_skips_duplicate_prefix",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Actual mission Lua against explicit road/AI-truth ports, not DCS AI claims."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_formation.py::ConvoyFormation::test_short_degenerate_invalid_and_excessive_paths_are_rejected",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Actual mission Lua against explicit road/AI-truth ports, not DCS AI claims."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_formation.py::ConvoyFormation::test_actual_road_ports_normalize_reversed_path_and_spawn_once",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Actual mission Lua against explicit road/AI-truth ports, not DCS AI claims."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_formation.py::ConvoyFormation::test_bad_road_and_failed_spawn_report_without_diagnostic_fake_units",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Actual mission Lua against explicit road/AI-truth ports, not DCS AI claims."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_formation.py::ConvoyFormation::test_truth_logging_reads_units_not_commanded_speed_and_expires",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Actual mission Lua against explicit road/AI-truth ports, not DCS AI claims."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_formation.py::ConvoyFormation::test_missing_truth_is_unavailable_not_zero_speed",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Actual mission Lua against explicit road/AI-truth ports, not DCS AI claims."
+    },
+    {
+      "offline_test": "tests/cases/test_convoy_formation.py::ConvoyFormation::test_embedded_mission_runs_exact_current_source",
+      "disposition": "offline_test_harness_contract",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "These assertions verify the test harness or deterministic convoy construction itself, including deliberately malformed observations and false-pass rejection. They are prerequisites for trustworthy live testing, not aircraft features to replace with flight smoke.",
+      "source_requirement": "Actual mission Lua against explicit road/AI-truth ports, not DCS AI claims."
+    },
+    {
+      "offline_test": "tests/cases/test_jdam_handoff.py::JDAMHandoff::test_station_coordinate_reaches_actual_native_target_reader",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release",
+        "weapons.aim120_native_release",
+        "weapons.gun_native_burst"
+      ],
+      "equivalent": false,
+      "reason": "Live cases exercise target transfer, consent and physical release with independent event/inventory evidence. Synthetic internal transitions, alternate stores and invalid-record assertions in this file remain offline.",
+      "source_requirement": "Actual Lua target producer -> the native reader used by the JDAM payload hook."
+    },
+    {
+      "offline_test": "tests/cases/test_jdam_handoff.py::JDAMHandoff::test_old_or_incomplete_delivery_tuple_cannot_arm_native_handoff",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release",
+        "weapons.aim120_native_release",
+        "weapons.gun_native_burst"
+      ],
+      "equivalent": false,
+      "reason": "Live cases exercise target transfer, consent and physical release with independent event/inventory evidence. Synthetic internal transitions, alternate stores and invalid-record assertions in this file remain offline.",
+      "source_requirement": "Actual Lua target producer -> the native reader used by the JDAM payload hook."
+    },
+    {
+      "offline_test": "tests/test_ag_delivery.py::module",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release",
+        "weapons.aim120_native_release",
+        "weapons.gun_native_burst"
+      ],
+      "equivalent": false,
+      "reason": "Live cases exercise target transfer, consent and physical release with independent event/inventory evidence. Synthetic internal transitions, alternate stores and invalid-record assertions in this file remain offline.",
+      "source_requirement": "Ground target handoff, native trajectory geometry and actual release controller."
+    },
+    {
+      "offline_test": "tests/test_ag_usability.py::module",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release",
+        "weapons.aim120_native_release",
+        "weapons.gun_native_burst"
+      ],
+      "equivalent": false,
+      "reason": "Live cases exercise target transfer, consent and physical release with independent event/inventory evidence. Synthetic internal transitions, alternate stores and invalid-record assertions in this file remain offline.",
+      "source_requirement": "Store programs, physical bezel ownership and acknowledged guidance routing."
+    },
+    {
+      "offline_test": "tests/test_ballistics.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Legacy standalone synthetic runtime assertions."
+    },
+    {
+      "offline_test": "tests/test_dlz_displays.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Missile limits must span the actual HUD rail; radar LAR has a separate test."
+    },
+    {
+      "offline_test": "tests/test_gun_async.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "DCS dispatch may finish after update returns: validate the real request handoff."
+    },
+    {
+      "offline_test": "tests/test_gun_coherent_velocity.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "No noisy radar velocity or derivative may enter the native weapon request."
+    },
+    {
+      "offline_test": "tests/test_gun_cue_stabilizer.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "World lead/cue damping: noise, coupling, normalization and bounded storage."
+    },
+    {
+      "offline_test": "tests/test_gun_director.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "World motion association, actual pipper semantics and stale-response rejection."
+    },
+    {
+      "offline_test": "tests/test_gun_fast_response.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Run the actual aiming device through deferred native results and a bank change."
+    },
+    {
+      "offline_test": "tests/test_gun_flight_analysis.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Legacy standalone synthetic runtime assertions."
+    },
+    {
+      "offline_test": "tests/test_gun_flight_replay.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Historical native results lack the paired v2 target-state packet."
+    },
+    {
+      "offline_test": "tests/test_gun_frames.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Legacy standalone synthetic runtime assertions."
+    },
+    {
+      "offline_test": "tests/test_gun_funnel.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Actual Lua funnel response handling and wingspan geometry, no invented lock."
+    },
+    {
+      "offline_test": "tests/test_gun_funnel_replay.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Replay asynchronous native world samples through the actual Lua presentation."
+    },
+    {
+      "offline_test": "tests/test_gun_maneuver_display.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Counterfactual reference projection, no invented minimum width and no primary substitute."
+    },
+    {
+      "offline_test": "tests/test_gun_measured_cadence.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Gun consumes real measurement epochs at the owned radar's interleaved cadence."
+    },
+    {
+      "offline_test": "tests/test_gun_motion_noise.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Real gun motion estimator with declared fast-radar velocity noise."
+    },
+    {
+      "offline_test": "tests/test_gun_motion_player.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Recorded noisy AESA velocity/covariance must not become pipper maneuver chatter."
+    },
+    {
+      "offline_test": "tests/test_gun_no_fallback.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "The real high-rate owner must never replace the computed aim with native gyro."
+    },
+    {
+      "offline_test": "tests/test_gun_optical_alignment.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Native gun direction must use the optical axis, independent of decorative layout."
+    },
+    {
+      "offline_test": "tests/test_gun_packet_coherence.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "A new radar report must not be combined with the previous shot solution."
+    },
+    {
+      "offline_test": "tests/test_gun_reticle.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Gun mark angular size, inherited aim and measured-range arc invariants."
+    },
+    {
+      "offline_test": "tests/test_ir_audio.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Reference signal-state boundaries, including no radar input to tone policy."
+    },
+    {
+      "offline_test": "tests/test_ir_bay_owner.py::module",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.aim9_native_seeker_preparation"
+      ],
+      "equivalent": false,
+      "reason": "Live case verifies achieved bay exposure, current native seeker feedback, uncage and SAFE withdrawal without release. Synthetic locked-target, projection and launch assertions remain unverified live.",
+      "source_requirement": "Exercise the actual display and weapon owners on their shared parameter bus."
+    },
+    {
+      "offline_test": "tests/test_ir_feedback.py::module",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.aim9_native_seeker_preparation"
+      ],
+      "equivalent": false,
+      "reason": "Live case verifies achieved bay exposure, current native seeker feedback, uncage and SAFE withdrawal without release. Synthetic locked-target, projection and launch assertions remain unverified live.",
+      "source_requirement": "Coherent owned IR samples and actual HUD/audio consumers reject stale feedback."
+    },
+    {
+      "offline_test": "tests/test_ir_preparation.py::module",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.aim9_native_seeker_preparation"
+      ],
+      "equivalent": false,
+      "reason": "Live case verifies achieved bay exposure, current native seeker feedback, uncage and SAFE withdrawal without release. Synthetic locked-target, projection and launch assertions remain unverified live.",
+      "source_requirement": "Selected SRM prepares its actual bay before pickle or seeker-head uncage."
+    },
+    {
+      "offline_test": "tests/test_ir_projection.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Custom payload capability routing and native world-beam HUD projection."
+    },
+    {
+      "offline_test": "tests/test_missile_support_display.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Actual HUD/radar warning gates, priority and persistence across weapon modes."
+    },
+    {
+      "offline_test": "tests/test_overhaul_attack_context.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Retired summaries cannot return through startup, DMS, combat or menu routes."
+    },
+    {
+      "offline_test": "tests/test_overhaul_ballistics.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Actual ballistic owner with DCS-style queued dispatch, not an inline fake."
+    },
+    {
+      "offline_test": "tests/test_overhaul_guidance_cache.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Actual weapon owner waits for native preparation; a late ack cannot fire it."
+    },
+    {
+      "offline_test": "tests/test_overhaul_release_contract.py::module",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release",
+        "weapons.aim120_native_release",
+        "weapons.gun_native_burst"
+      ],
+      "equivalent": false,
+      "reason": "Live cases exercise target transfer, consent and physical release with independent event/inventory evidence. Synthetic internal transitions, alternate stores and invalid-record assertions in this file remain offline.",
+      "source_requirement": "Independent release acknowledgement and failure-boundary contracts."
+    },
+    {
+      "offline_test": "tests/test_overhaul_stores.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Ground employment contracts against the real Lua stores/controller/geometry."
+    },
+    {
+      "offline_test": "tests/test_overhaul_stores_actuators.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Physical hydraulic supply owns achieved bay/gun door motion and release gates."
+    },
+    {
+      "offline_test": "tests/test_overhaul_stores_display.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Actual stores controller ownership and scratchpad/navigation integration."
+    },
+    {
+      "offline_test": "tests/test_selected_delivery_modes.py::module",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release",
+        "weapons.aim120_native_release",
+        "weapons.gun_native_burst"
+      ],
+      "equivalent": false,
+      "reason": "Live cases exercise target transfer, consent and physical release with independent event/inventory evidence. Synthetic internal transitions, alternate stores and invalid-record assertions in this file remain offline.",
+      "source_requirement": "Actual four-panel Stores flow and guided CCIP consent/target handoff."
+    },
+    {
+      "offline_test": "tests/test_stores_context.py::module",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release",
+        "weapons.aim120_native_release",
+        "weapons.gun_native_burst"
+      ],
+      "equivalent": false,
+      "reason": "Live cases exercise target transfer, consent and physical release with independent event/inventory evidence. Synthetic internal transitions, alternate stores and invalid-record assertions in this file remain offline.",
+      "source_requirement": "Visible Stores controls and actual actions agree with aircraft master mode."
+    },
+    {
+      "offline_test": "tests/test_vehicle_stores_adapter.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Achieved utility demand, empty tank identity, and lifecycle withdrawal."
+    },
+    {
+      "offline_test": "tests/test_weapon_engagement.py::module",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release",
+        "weapons.aim120_native_release",
+        "weapons.gun_native_burst"
+      ],
+      "equivalent": false,
+      "reason": "Live cases exercise target transfer, consent and physical release with independent event/inventory evidence. Synthetic internal transitions, alternate stores and invalid-record assertions in this file remain offline.",
+      "source_requirement": "Kinematic boundaries and real-launch/multi-target engagement replay."
+    },
+    {
+      "offline_test": "tests/test_weapon_physical_consumer.py::module",
+      "disposition": "offline_deterministic_or_rendering",
+      "live_cases": [],
+      "equivalent": false,
+      "reason": "Live weapon event and inventory evidence does not establish deterministic ballistic/lead geometry, asynchronous packet handling, display projection, private host failures or exact asset behavior. These assertions remain offline.",
+      "source_requirement": "Read the real physical adapter and weapon owner across supply/epoch failures."
+    },
+    {
+      "offline_test": "tests/test_weapon_trigger_inputs.py::module",
+      "disposition": "partial_live_workflow",
+      "live_cases": [
+        "weapons.gbu39_waypoint_release",
+        "weapons.gbu39_gps_stored_release",
+        "weapons.gbu39_gmt_release",
+        "weapons.aim120_native_release",
+        "weapons.gun_native_burst"
+      ],
+      "equivalent": false,
+      "reason": "Live cases exercise target transfer, consent and physical release with independent event/inventory evidence. Synthetic internal transitions, alternate stores and invalid-record assertions in this file remain offline.",
+      "source_requirement": "Actual saved detent bindings and Combat/Weapon owners cannot fire on release."
+    }
+  ]
+}

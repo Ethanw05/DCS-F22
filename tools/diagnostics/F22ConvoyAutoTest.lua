@@ -12,6 +12,7 @@ local convoy_names={"time","epoch","track_valid","association","live","target_va
     "solution","auto","cache","bay","mode","autopilot","speed_min","speed_max",
     "fresh_count","candidate","target_x","target_y"}
 local cb={}
+local all_host
 local driver,csv,base,active,last,errors,reported
 local names,scenario=convoy_names,"convoy"
 local function configure(filename)
@@ -38,7 +39,7 @@ local function emit(kind,message)
 end
 local function remote(context,code)
     local ok,value,err=pcall(net.dostring_in,context,code)
-    assert(ok and type(value)=="string" and (err==nil or err==""),tostring(err or value))
+    assert(ok and type(value)=="string" and (err==true or err==nil or err==""),tostring(err or value))
     return value
 end
 local function command(device,id,value)
@@ -106,6 +107,15 @@ local function output_path()
     error("Test recording name capacity exceeded")
 end
 function cb.onSimulationStart()
+    if all_host and not all_host.done then all_host:stop("simulation_restarted") end
+    all_host=nil
+    local filename=(DCS.getMissionFilename() or ""):gsub("\\", "/")
+    if filename:match("([^/]+)$")=="F22-All-Systems-AutoTest.miz" then
+        active=false
+        local ok,value=pcall(function() return dofile(root.."AllSystemsHost.lua").new("cockpit") end)
+        if ok then all_host=value else log.write("F22_ALL_SYSTEMS",log.ERROR,tostring(value)) end
+        return
+    end
     if csv then csv:close(); csv=nil end
     active=configure(DCS.getMissionFilename() or "")
     if not active then return end
@@ -119,7 +129,15 @@ function cb.onSimulationStart()
     identity:write(read(root.."installation.json")); identity:close()
     emit("START",base)
 end
+local function advance_all_host()
+    local ok,err=pcall(all_host.frame,all_host)
+    if not ok then
+        all_host:stop("host_error: "..tostring(err))
+        DCS.setPause(true)
+    end
+end
 function cb.onSimulationFrame()
+    if all_host then advance_all_host(); return end
     if not active or reported then return end
     local now=DCS.getModelTime()
     if now-last<.1 and now>=last then return end
@@ -143,6 +161,7 @@ function cb.onSimulationFrame()
     if csv then csv:flush() end
 end
 function cb.onSimulationStop()
+    if all_host then all_host:stop("mission_stopped"); all_host=nil end
     if active and not reported then abort("mission_stopped","Stopped before completion") end
     active=false
 end

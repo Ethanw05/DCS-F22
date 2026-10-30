@@ -17,7 +17,7 @@ return {
     {"com_sequence","F22_COM_RESULT_SEQUENCE"},{"com_generation","F22_COM_RESULT_GENERATION"},
     {"com_request_generation","F22_COM_REQUEST_GENERATION"},
     {"com_selected","F22_COM_SELECTED"},
-    {"com1_valid","F22_COM1_READBACK_VALID"},{"com1_hz","F22_COM1_TUNED_HZ"},
-    {"com2_valid","F22_COM2_READBACK_VALID"},{"com2_hz","F22_COM2_TUNED_HZ"},
-    {"com3_valid","F22_COM3_READBACK_VALID"},{"com3_hz","F22_COM3_TUNED_HZ"},
+    {"com1_valid","F22_COM1_READBACK_VALID"},{"com1_hz","F22_COM1_NOMINAL_HZ"},
+    {"com2_valid","F22_COM2_READBACK_VALID"},{"com2_hz","F22_COM2_NOMINAL_HZ"},
+    {"com3_valid","F22_COM3_READBACK_VALID"},{"com3_hz","F22_COM3_NOMINAL_HZ"},
 }

@@ -1,0 +1,1601 @@
+{
+  "schema": 1,
+  "scope": "Flight, physical resources, defensive avionics and presentation; normal pilot controls in ONE shared air-start mission. No native/Lua sensor state injection.",
+  "live_module": "tools/diagnostics/AllFlightEWCases.lua",
+  "live_status": "implemented_not_yet_executed_in_DCS",
+  "coverage_semantics": "partial covers ONLY the stated live portion, not conversion of the full offline test. related_live_case_ids show domain association without asserting coverage. offline_only remains necessary; SKIP is never PASS.",
+  "external_effect_limits": [
+    "ECM common native effect is separate from host switch acknowledgement; external receiver degradation is SKIP because no source-qualified observer exists.",
+    "AP pass requires 20 seconds physical exported altitude hold after settling, not merely active flag.",
+    "RWR/MWS parameter assertions do not prove audio or rendered cockpit appearance.",
+    "Terminal MWS SAM fixture may damage the aircraft; parent runs it last."
+  ],
+  "fixtures": {
+    "emitters": "F22SuiteFixture.activate(emitters) returns OK; hostile emitting radar in LOS, weapon hold",
+    "missile": "F22SuiteFixture.activate(missile,true) returns OK; terminal hostile missile approach fixture"
+  },
+  "entries": [
+    {
+      "offline_test": "tests/cases/test_flight_owners.py::FlightOwners::test_actual_mainpanel_has_three_independent_lamp_bindings",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Read-only live owner and indication agreement covers healthy airborne behavior. Stale generations, malformed fields, zero-input fixtures and proof that an adapter never writes need instrumentation or source inspection.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.electrical"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_flight_owners.py::FlightOwners::test_indications_preserve_valid_zero_and_isolate_bad_fields",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Read-only live owner and indication agreement covers healthy airborne behavior. Stale generations, malformed fields, zero-input fixtures and proof that an adapter never writes need instrumentation or source inspection.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.electrical"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_flight_owners.py::FlightOwners::test_workflow_status_withdraws_stale_and_recovers_current_generation",
+      "coverage": "partial",
+      "live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.electrical"
+      ],
+      "limitation": "Read-only live owner and indication agreement covers healthy airborne behavior. Stale generations, malformed fields, zero-input fixtures and proof that an adapter never writes need instrumentation or source inspection."
+    },
+    {
+      "offline_test": "tests/cases/test_flight_owners.py::FlightOwners::test_power_requests_do_not_create_measured_supply_or_drain_second_battery",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Read-only live owner and indication agreement covers healthy airborne behavior. Stale generations, malformed fields, zero-input fixtures and proof that an adapter never writes need instrumentation or source inspection.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.electrical"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_flight_owners.py::FlightOwners::test_actual_engine_device_preserves_measured_reserve_and_native_bindings",
+      "coverage": "partial",
+      "live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.electrical"
+      ],
+      "limitation": "Read-only live owner and indication agreement covers healthy airborne behavior. Stale generations, malformed fields, zero-input fixtures and proof that an adapter never writes need instrumentation or source inspection."
+    },
+    {
+      "offline_test": "tests/cases/test_flight_services.py::FlightServices::test_request_does_not_create_achieved_readiness",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "No tanker/contact fixture or cold-start/ground servicing phase exists in this air-start mission. Refuel transfer, maintenance, door consent and failed power-source transitions remain unexercised; requesting readiness is not achieved readiness.",
+      "related_live_case_ids": [
+        "flight.fuel_environment",
+        "flight.electrical"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_flight_services.py::FlightServices::test_transfer_never_authenticates_tanker_contact_and_close_cancels",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "No tanker/contact fixture or cold-start/ground servicing phase exists in this air-start mission. Refuel transfer, maintenance, door consent and failed power-source transitions remain unexercised; requesting readiness is not achieved readiness.",
+      "related_live_case_ids": [
+        "flight.fuel_environment",
+        "flight.electrical"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_flight_services.py::FlightServices::test_invalid_stale_and_restoration_preserve_selection",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "No tanker/contact fixture or cold-start/ground servicing phase exists in this air-start mission. Refuel transfer, maintenance, door consent and failed power-source transitions remain unexercised; requesting readiness is not achieved readiness.",
+      "related_live_case_ids": [
+        "flight.fuel_environment",
+        "flight.electrical"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_flight_services.py::FlightServices::test_matching_momentary_release_and_switch_takeover",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "No tanker/contact fixture or cold-start/ground servicing phase exists in this air-start mission. Refuel transfer, maintenance, door consent and failed power-source transitions remain unexercised; requesting readiness is not achieved readiness.",
+      "related_live_case_ids": [
+        "flight.fuel_environment",
+        "flight.electrical"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_flight_services.py::FlightServices::test_generation_change_retires_prior_door_consent",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "No tanker/contact fixture or cold-start/ground servicing phase exists in this air-start mission. Refuel transfer, maintenance, door consent and failed power-source transitions remain unexercised; requesting readiness is not achieved readiness.",
+      "related_live_case_ids": [
+        "flight.fuel_environment",
+        "flight.electrical"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_flight_services.py::FlightServices::test_actual_electrical_device_routes_saved_edges_to_physical_requests",
+      "coverage": "partial",
+      "live_case_ids": [
+        "flight.fuel_environment",
+        "flight.electrical"
+      ],
+      "limitation": "No tanker/contact fixture or cold-start/ground servicing phase exists in this air-start mission. Refuel transfer, maintenance, door consent and failed power-source transitions remain unexercised; requesting readiness is not achieved readiness."
+    },
+    {
+      "offline_test": "tests/cases/test_flight_services.py::FlightServices::test_clickable_decoding_and_invalid_values_cannot_rewrite_request",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "No tanker/contact fixture or cold-start/ground servicing phase exists in this air-start mission. Refuel transfer, maintenance, door consent and failed power-source transitions remain unexercised; requesting readiness is not achieved readiness.",
+      "related_live_case_ids": [
+        "flight.fuel_environment",
+        "flight.electrical"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_flight_field_validity.py::FlightFieldValidity::test_healthy_loss_recovery_keeps_independent_motion",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live freshness is observed without replacing host atmosphere/motion callbacks. ADC faults, malformed vectors and independent source-loss recovery require controlled native input fault injection.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_flight_field_validity.py::FlightFieldValidity::test_motion_validity_and_finite_tuple_are_independent_guards",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live freshness is observed without replacing host atmosphere/motion callbacks. ADC faults, malformed vectors and independent source-loss recovery require controlled native input fault injection.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_flight_field_validity.py::FlightFieldValidity::test_adc_failure_keeps_motion_and_measured_wind",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live freshness is observed without replacing host atmosphere/motion callbacks. ADC faults, malformed vectors and independent source-loss recovery require controlled native input fault injection.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_fcs_indications.py::FcsIndications::test_valid_zero_modes_and_priority",
+      "coverage": "partial",
+      "live_case_ids": [
+        "flight.fcs_indications",
+        "flight.gcas_select"
+      ],
+      "limitation": "Native mode and GCAS control readback are observed. This does not force every flight-law mode, a torn packet, clock rollback or inspect rendered static-label geometry."
+    },
+    {
+      "offline_test": "tests/cases/test_fcs_indications.py::FcsIndications::test_stopped_publisher_and_rollback_cannot_renew_themselves",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Native mode and GCAS control readback are observed. This does not force every flight-law mode, a torn packet, clock rollback or inspect rendered static-label geometry.",
+      "related_live_case_ids": [
+        "flight.fcs_indications",
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_fcs_indications.py::FcsIndications::test_bad_and_torn_fields_withdraw_indication",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Native mode and GCAS control readback are observed. This does not force every flight-law mode, a torn packet, clock rollback or inspect rendered static-label geometry.",
+      "related_live_case_ids": [
+        "flight.fcs_indications",
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_fcs_indications.py::FcsIndications::test_engine_update_routes_actual_indication_owner",
+      "coverage": "partial",
+      "live_case_ids": [
+        "flight.fcs_indications",
+        "flight.gcas_select"
+      ],
+      "limitation": "Native mode and GCAS control readback are observed. This does not force every flight-law mode, a torn packet, clock rollback or inspect rendered static-label geometry."
+    },
+    {
+      "offline_test": "tests/cases/test_fcs_indications.py::FcsIndications::test_gcas_status_is_native_readback_and_expires",
+      "coverage": "partial",
+      "live_case_ids": [
+        "flight.fcs_indications",
+        "flight.gcas_select"
+      ],
+      "limitation": "Native mode and GCAS control readback are observed. This does not force every flight-law mode, a torn packet, clock rollback or inspect rendered static-label geometry."
+    },
+    {
+      "offline_test": "tests/cases/test_fcs_indications.py::FcsIndications::test_actual_page_uses_gated_static_labels_and_preserves_geometry",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Native mode and GCAS control readback are observed. This does not force every flight-law mode, a torn packet, clock rollback or inspect rendered static-label geometry.",
+      "related_live_case_ids": [
+        "flight.fcs_indications",
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_gcas_terrain.py::GcasTerrain::test_actual_warning_producer_and_original_prediction_age",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live native enable/disable routing only. Deliberate terrain collision recovery, landing inhibits, stale prediction and invalid physical frames are not flown in the shared air-start phase; no recovery effectiveness claim.",
+      "related_live_case_ids": [
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_gcas_terrain.py::GcasTerrain::test_ground_landing_bad_fcs_and_power_have_no_authority",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live native enable/disable routing only. Deliberate terrain collision recovery, landing inhibits, stale prediction and invalid physical frames are not flown in the shared air-start phase; no recovery effectiveness claim.",
+      "related_live_case_ids": [
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_gcas_terrain.py::GcasTerrain::test_stopped_physical_publisher_expires_despite_lua_running",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live native enable/disable routing only. Deliberate terrain collision recovery, landing inhibits, stale prediction and invalid physical frames are not flown in the shared air-start phase; no recovery effectiveness claim.",
+      "related_live_case_ids": [
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_gcas_terrain.py::GcasTerrain::test_button_edges_route_to_native_owner_even_without_power",
+      "coverage": "partial",
+      "live_case_ids": [
+        "flight.gcas_select"
+      ],
+      "limitation": "Live native enable/disable routing only. Deliberate terrain collision recovery, landing inhibits, stale prediction and invalid physical frames are not flown in the shared air-start phase; no recovery effectiveness claim."
+    },
+    {
+      "offline_test": "tests/cases/test_gcas_terrain.py::GcasTerrain::test_actual_mfd_bezel_routes_one_press_through_warning_owner",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live native enable/disable routing only. Deliberate terrain collision recovery, landing inhibits, stale prediction and invalid physical frames are not flown in the shared air-start phase; no recovery effectiveness claim.",
+      "related_live_case_ids": [
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_lifecycle.py::Countermeasures::test_semi_auto_remain_unavailable_without_qualified_event_provider",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live manual operation compares native inventory to independent LoGetSnares. Missing/throwing clocks, rollback, native no-op backend, provider loss and recovery cannot be manufactured through normal pilot controls. SEMI/AUTO consent and event deduplication are not established by manual dispensing.",
+      "related_live_case_ids": [
+        "ew.cm_ready",
+        "ew.cm_modes",
+        "ew.cm_system",
+        "ew.cm_self_test",
+        "ew.cm_draft_reset",
+        "ew.direct_chaff",
+        "ew.direct_flare",
+        "ew.cm_program"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_lifecycle.py::Countermeasures::test_missing_throwing_and_nonfinite_clocks_revoke_readiness",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live manual operation compares native inventory to independent LoGetSnares. Missing/throwing clocks, rollback, native no-op backend, provider loss and recovery cannot be manufactured through normal pilot controls. SEMI/AUTO consent and event deduplication are not established by manual dispensing.",
+      "related_live_case_ids": [
+        "ew.cm_ready",
+        "ew.cm_modes",
+        "ew.cm_system",
+        "ew.cm_self_test",
+        "ew.cm_draft_reset",
+        "ew.direct_chaff",
+        "ew.direct_flare",
+        "ew.cm_program"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_lifecycle.py::Countermeasures::test_man_normal_and_direct_observe_counts_and_complete",
+      "coverage": "partial",
+      "live_case_ids": [
+        "ew.cm_ready",
+        "ew.cm_modes",
+        "ew.cm_system",
+        "ew.cm_self_test",
+        "ew.cm_draft_reset",
+        "ew.direct_chaff",
+        "ew.direct_flare",
+        "ew.cm_program"
+      ],
+      "limitation": "Live manual operation compares native inventory to independent LoGetSnares. Missing/throwing clocks, rollback, native no-op backend, provider loss and recovery cannot be manufactured through normal pilot controls. SEMI/AUTO consent and event deduplication are not established by manual dispensing."
+    },
+    {
+      "offline_test": "tests/cases/test_cm_lifecycle.py::Countermeasures::test_dispatch_alone_cannot_complete_and_loss_does_not_replay",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live manual operation compares native inventory to independent LoGetSnares. Missing/throwing clocks, rollback, native no-op backend, provider loss and recovery cannot be manufactured through normal pilot controls. SEMI/AUTO consent and event deduplication are not established by manual dispensing.",
+      "related_live_case_ids": [
+        "ew.cm_ready",
+        "ew.cm_modes",
+        "ew.cm_system",
+        "ew.cm_self_test",
+        "ew.cm_draft_reset",
+        "ew.direct_chaff",
+        "ew.direct_flare",
+        "ew.cm_program"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_lifecycle.py::Countermeasures::test_rollback_and_clock_recovery_require_fresh_request",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live manual operation compares native inventory to independent LoGetSnares. Missing/throwing clocks, rollback, native no-op backend, provider loss and recovery cannot be manufactured through normal pilot controls. SEMI/AUTO consent and event deduplication are not established by manual dispensing.",
+      "related_live_case_ids": [
+        "ew.cm_ready",
+        "ew.cm_modes",
+        "ew.cm_system",
+        "ew.cm_self_test",
+        "ew.cm_draft_reset",
+        "ew.direct_chaff",
+        "ew.direct_flare",
+        "ew.cm_program"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_lifecycle.py::Countermeasures::test_draft_is_independent_of_saved_normal_and_direct_banks",
+      "coverage": "partial",
+      "live_case_ids": [
+        "ew.cm_ready",
+        "ew.cm_modes",
+        "ew.cm_system",
+        "ew.cm_self_test",
+        "ew.cm_draft_reset",
+        "ew.direct_chaff",
+        "ew.direct_flare",
+        "ew.cm_program"
+      ],
+      "limitation": "Live manual operation compares native inventory to independent LoGetSnares. Missing/throwing clocks, rollback, native no-op backend, provider loss and recovery cannot be manufactured through normal pilot controls. SEMI/AUTO consent and event deduplication are not established by manual dispensing."
+    },
+    {
+      "offline_test": "tests/cases/test_cm_native_events.py::NativeThreatCountermeasures::test_manual_programs_survive_missing_sensor_in_all_modes",
+      "coverage": "partial",
+      "live_case_ids": [
+        "ew.cm_modes",
+        "ew.cm_edit_banks",
+        "ew.cm_normal_banks",
+        "ew.cm_direct_banks",
+        "ew.cm_draft_reset",
+        "ew.cm_program",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Actual missile fixture tests new optical approach warning; manual program tests independent inventory effects. It does not establish automatic/semi consent behavior, persistent-threat deduplication, malicious timestamps, disabled providers or epoch revocation."
+    },
+    {
+      "offline_test": "tests/cases/test_cm_native_events.py::NativeThreatCountermeasures::test_new_decision_with_old_evidence_cannot_trigger",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual missile fixture tests new optical approach warning; manual program tests independent inventory effects. It does not establish automatic/semi consent behavior, persistent-threat deduplication, malicious timestamps, disabled providers or epoch revocation.",
+      "related_live_case_ids": [
+        "ew.cm_modes",
+        "ew.cm_edit_banks",
+        "ew.cm_normal_banks",
+        "ew.cm_direct_banks",
+        "ew.cm_draft_reset",
+        "ew.cm_program",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_native_events.py::NativeThreatCountermeasures::test_auto_requires_authorization_and_deduplicates_persistent_threat",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual missile fixture tests new optical approach warning; manual program tests independent inventory effects. It does not establish automatic/semi consent behavior, persistent-threat deduplication, malicious timestamps, disabled providers or epoch revocation.",
+      "related_live_case_ids": [
+        "ew.cm_modes",
+        "ew.cm_edit_banks",
+        "ew.cm_normal_banks",
+        "ew.cm_direct_banks",
+        "ew.cm_draft_reset",
+        "ew.cm_program",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_native_events.py::NativeThreatCountermeasures::test_semi_requires_current_event_and_separate_consent_each_time",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual missile fixture tests new optical approach warning; manual program tests independent inventory effects. It does not establish automatic/semi consent behavior, persistent-threat deduplication, malicious timestamps, disabled providers or epoch revocation.",
+      "related_live_case_ids": [
+        "ew.cm_modes",
+        "ew.cm_edit_banks",
+        "ew.cm_normal_banks",
+        "ew.cm_direct_banks",
+        "ew.cm_draft_reset",
+        "ew.cm_program",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_native_events.py::NativeThreatCountermeasures::test_stale_torn_or_disabled_sensor_revokes_and_does_not_rearm",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual missile fixture tests new optical approach warning; manual program tests independent inventory effects. It does not establish automatic/semi consent behavior, persistent-threat deduplication, malicious timestamps, disabled providers or epoch revocation.",
+      "related_live_case_ids": [
+        "ew.cm_modes",
+        "ew.cm_edit_banks",
+        "ew.cm_normal_banks",
+        "ew.cm_direct_banks",
+        "ew.cm_draft_reset",
+        "ew.cm_program",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_native_events.py::NativeThreatCountermeasures::test_stopped_physical_publisher_cannot_keep_auto_available",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual missile fixture tests new optical approach warning; manual program tests independent inventory effects. It does not establish automatic/semi consent behavior, persistent-threat deduplication, malicious timestamps, disabled providers or epoch revocation.",
+      "related_live_case_ids": [
+        "ew.cm_modes",
+        "ew.cm_edit_banks",
+        "ew.cm_normal_banks",
+        "ew.cm_direct_banks",
+        "ew.cm_draft_reset",
+        "ew.cm_program",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_native_events.py::NativeThreatCountermeasures::test_epoch_change_revokes_auto_consent",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual missile fixture tests new optical approach warning; manual program tests independent inventory effects. It does not establish automatic/semi consent behavior, persistent-threat deduplication, malicious timestamps, disabled providers or epoch revocation.",
+      "related_live_case_ids": [
+        "ew.cm_modes",
+        "ew.cm_edit_banks",
+        "ew.cm_normal_banks",
+        "ew.cm_direct_banks",
+        "ew.cm_draft_reset",
+        "ew.cm_program",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_native_events.py::NativeThreatCountermeasures::test_held_threat_and_diagnostic_button_cannot_create_event",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual missile fixture tests new optical approach warning; manual program tests independent inventory effects. It does not establish automatic/semi consent behavior, persistent-threat deduplication, malicious timestamps, disabled providers or epoch revocation.",
+      "related_live_case_ids": [
+        "ew.cm_modes",
+        "ew.cm_edit_banks",
+        "ew.cm_normal_banks",
+        "ew.cm_direct_banks",
+        "ew.cm_draft_reset",
+        "ew.cm_program",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_native_events.py::NativeThreatCountermeasures::test_dispatch_without_native_count_change_never_reports_completion",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual missile fixture tests new optical approach warning; manual program tests independent inventory effects. It does not establish automatic/semi consent behavior, persistent-threat deduplication, malicious timestamps, disabled providers or epoch revocation.",
+      "related_live_case_ids": [
+        "ew.cm_modes",
+        "ew.cm_edit_banks",
+        "ew.cm_normal_banks",
+        "ew.cm_direct_banks",
+        "ew.cm_draft_reset",
+        "ew.cm_program",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cm_native_events.py::NativeThreatCountermeasures::test_ten_editable_programs_preserve_original_direct_mapping",
+      "coverage": "partial",
+      "live_case_ids": [
+        "ew.cm_modes",
+        "ew.cm_edit_banks",
+        "ew.cm_normal_banks",
+        "ew.cm_direct_banks",
+        "ew.cm_draft_reset",
+        "ew.cm_program",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Actual missile fixture tests new optical approach warning; manual program tests independent inventory effects. It does not establish automatic/semi consent behavior, persistent-threat deduplication, malicious timestamps, disabled providers or epoch revocation."
+    },
+    {
+      "offline_test": "tests/cases/test_mws_reaction.py::MWSReaction::test_hold_uses_original_evidence_and_pass_clears_immediately",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Terminal SAM fixture requires a fresh native threat, fresh visible warning and newer evidence time. Interleaved source mutation, synthetic pass geometry, audio priority/expiry and rendered/audio playback require additional qualified observation; alert parameters do not prove audible playback.",
+      "related_live_case_ids": [
+        "ew.mws_receiver",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_mws_reaction.py::MWSReaction::test_epoch_or_invalid_packet_retires_old_warning",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Terminal SAM fixture requires a fresh native threat, fresh visible warning and newer evidence time. Interleaved source mutation, synthetic pass geometry, audio priority/expiry and rendered/audio playback require additional qualified observation; alert parameters do not prove audible playback.",
+      "related_live_case_ids": [
+        "ew.mws_receiver",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_mws_reaction.py::MWSReaction::test_capture_rejects_payload_changed_during_read",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Terminal SAM fixture requires a fresh native threat, fresh visible warning and newer evidence time. Interleaved source mutation, synthetic pass geometry, audio priority/expiry and rendered/audio playback require additional qualified observation; alert parameters do not prove audible playback.",
+      "related_live_case_ids": [
+        "ew.mws_receiver",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_mws_reaction.py::MWSReaction::test_mws_takes_priority_over_an_already_playing_radar_launch_tone",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Terminal SAM fixture requires a fresh native threat, fresh visible warning and newer evidence time. Interleaved source mutation, synthetic pass geometry, audio priority/expiry and rendered/audio playback require additional qualified observation; alert parameters do not prove audible playback.",
+      "related_live_case_ids": [
+        "ew.mws_receiver",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_mws_reaction.py::MWSReaction::test_critical_voice_holds_only_audio_and_expiry_restores_it",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Terminal SAM fixture requires a fresh native threat, fresh visible warning and newer evidence time. Interleaved source mutation, synthetic pass geometry, audio priority/expiry and rendered/audio playback require additional qualified observation; alert parameters do not prove audible playback.",
+      "related_live_case_ids": [
+        "ew.mws_receiver",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_mws_reaction.py::MWSReaction::test_advisory_voice_does_not_block_mws",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Terminal SAM fixture requires a fresh native threat, fresh visible warning and newer evidence time. Interleaved source mutation, synthetic pass geometry, audio priority/expiry and rendered/audio playback require additional qualified observation; alert parameters do not prove audible playback.",
+      "related_live_case_ids": [
+        "ew.mws_receiver",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_mws_reaction.py::MWSReaction::test_non_threat_is_rejected_before_audio_and_rejection_is_logged",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Terminal SAM fixture requires a fresh native threat, fresh visible warning and newer evidence time. Interleaved source mutation, synthetic pass geometry, audio priority/expiry and rendered/audio playback require additional qualified observation; alert parameters do not prove audible playback.",
+      "related_live_case_ids": [
+        "ew.mws_receiver",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_side_indications.py::SideIndications::test_units_and_selected_primary_standby_heading_ignore_raw_truth",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy physical owner is observed. This family primarily covers independent reference/air-data admission and invalid-field preservation, which requires malformed inputs or source suspension; navigation lane separately tests normal navigation controls.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_side_indications.py::SideIndications::test_failed_field_does_not_withdraw_independent_neighbours",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy physical owner is observed. This family primarily covers independent reference/air-data admission and invalid-field preservation, which requires malformed inputs or source suspension; navigation lane separately tests normal navigation controls.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_side_indications.py::SideIndications::test_adc_loss_preserves_healthy_motion_height_and_references",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy physical owner is observed. This family primarily covers independent reference/air-data admission and invalid-field preservation, which requires malformed inputs or source suspension; navigation lane separately tests normal navigation controls.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_side_indications.py::SideIndications::test_stopped_physics_expires_with_independent_world_clock",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy physical owner is observed. This family primarily covers independent reference/air-data admission and invalid-field preservation, which requires malformed inputs or source suspension; navigation lane separately tests normal navigation controls.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_side_indications.py::SideIndications::test_copy_does_not_renew_original_air_or_reference_age",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy physical owner is observed. This family primarily covers independent reference/air-data admission and invalid-field preservation, which requires malformed inputs or source suspension; navigation lane separately tests normal navigation controls.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_side_indications.py::SideIndications::test_primary_and_sfg_heading_can_fail_independently",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy physical owner is observed. This family primarily covers independent reference/air-data admission and invalid-field preservation, which requires malformed inputs or source suspension; navigation lane separately tests normal navigation controls.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_side_indications.py::SideIndications::test_magnetic_reference_requires_current_typed_committed_declination",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy physical owner is observed. This family primarily covers independent reference/air-data admission and invalid-field preservation, which requires malformed inputs or source suspension; navigation lane separately tests normal navigation controls.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_side_indications.py::SideIndications::test_rollback_needs_new_generation_and_old_generation_cannot_return",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy physical owner is observed. This family primarily covers independent reference/air-data admission and invalid-field preservation, which requires malformed inputs or source suspension; navigation lane separately tests normal navigation controls.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_side_indications.py::SideIndications::test_hud_heading_uses_hud_reference_without_side_overwrite",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy physical owner is observed. This family primarily covers independent reference/air-data admission and invalid-field preservation, which requires malformed inputs or source suspension; navigation lane separately tests normal navigation controls.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_side_indications.py::SideIndications::test_old_binary_without_explicit_world_clock_contract_is_unavailable",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy physical owner is observed. This family primarily covers independent reference/air-data admission and invalid-field preservation, which requires malformed inputs or source suspension; navigation lane separately tests normal navigation controls.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_threat_warning_presentation.py::ThreatWarningPresentation::test_native_search_lock_launch_reach_view_and_existing_audio",
+      "coverage": "partial",
+      "live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Actual radar-emitter and missile warnings are observed. No screenshot/audio oracle exists here for label placement, RF bearing projection, blink cadence, recording completion or source-priority arbitration."
+    },
+    {
+      "offline_test": "tests/cases/test_threat_warning_presentation.py::ThreatWarningPresentation::test_defensive_page_names_each_warning_and_retains_bearing",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual radar-emitter and missile warnings are observed. No screenshot/audio oracle exists here for label placement, RF bearing projection, blink cadence, recording completion or source-priority arbitration.",
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_threat_warning_presentation.py::ThreatWarningPresentation::test_optical_warning_is_distinct_and_cannot_be_renewed_by_radar",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual radar-emitter and missile warnings are observed. No screenshot/audio oracle exists here for label placement, RF bearing projection, blink cadence, recording completion or source-priority arbitration.",
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_threat_warning_presentation.py::ThreatWarningPresentation::test_blink_never_hides_the_source_or_relabels_memory_as_current",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual radar-emitter and missile warnings are observed. No screenshot/audio oracle exists here for label placement, RF bearing projection, blink cadence, recording completion or source-priority arbitration.",
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_threat_warning_presentation.py::ThreatWarningPresentation::test_requested_lock_pulse_is_slower_than_launch_and_memory_is_steady",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual radar-emitter and missile warnings are observed. No screenshot/audio oracle exists here for label placement, RF bearing projection, blink cadence, recording completion or source-priority arbitration.",
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_threat_warning_presentation.py::ThreatWarningPresentation::test_audio_status_change_once_launch_repeats_and_no_sweep_or_loss_tone",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual radar-emitter and missile warnings are observed. No screenshot/audio oracle exists here for label placement, RF bearing projection, blink cadence, recording completion or source-priority arbitration.",
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_threat_warning_presentation.py::ThreatWarningPresentation::test_lock_recording_is_not_cut_off_at_the_next_owner_update",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual radar-emitter and missile warnings are observed. No screenshot/audio oracle exists here for label placement, RF bearing projection, blink cadence, recording completion or source-priority arbitration.",
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_threat_warning_presentation.py::ThreatWarningPresentation::test_active_missile_radar_is_M_without_fabricating_optical_detection",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual radar-emitter and missile warnings are observed. No screenshot/audio oracle exists here for label placement, RF bearing projection, blink cadence, recording completion or source-priority arbitration.",
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_threat_warning_presentation.py::ThreatWarningPresentation::test_aa_and_ag_repeat_rwr_states_and_withdraw_on_invalid_source",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual radar-emitter and missile warnings are observed. No screenshot/audio oracle exists here for label placement, RF bearing projection, blink cadence, recording completion or source-priority arbitration.",
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_threat_warning_presentation.py::ThreatWarningPresentation::test_warning_bearing_uses_relative_rf_and_does_not_invent_range",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual radar-emitter and missile warnings are observed. No screenshot/audio oracle exists here for label placement, RF bearing projection, blink cadence, recording completion or source-priority arbitration.",
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_threat_warning_presentation.py::ThreatWarningPresentation::test_hud_distinguishes_rf_and_optical_warnings_and_honours_repeater_toggle",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual radar-emitter and missile warnings are observed. No screenshot/audio oracle exists here for label placement, RF bearing projection, blink cadence, recording completion or source-priority arbitration.",
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_mfd_supply_ownership.py::MfdSupplyOwnership::test_avionics_cannot_erase_any_selected_engine_page",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy achieved power/engine indication ownership is observed. APU-only supply, malformed power frames and supply-loss bezel inhibits are not induced during airborne shared mission.",
+      "related_live_case_ids": [
+        "flight.electrical",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_mfd_supply_ownership.py::MfdSupplyOwnership::test_actual_supply_chain_preserves_selection_across_limited_apu",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy achieved power/engine indication ownership is observed. APU-only supply, malformed power frames and supply-loss bezel inhibits are not induced during airborne shared mission.",
+      "related_live_case_ids": [
+        "flight.electrical",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_mfd_supply_ownership.py::MfdSupplyOwnership::test_stale_or_malformed_supply_withdraws_presentation",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy achieved power/engine indication ownership is observed. APU-only supply, malformed power frames and supply-loss bezel inhibits are not induced during airborne shared mission.",
+      "related_live_case_ids": [
+        "flight.electrical",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_mfd_supply_ownership.py::MfdSupplyOwnership::test_limited_supply_accepts_no_forwarded_bezel_request",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy achieved power/engine indication ownership is observed. APU-only supply, malformed power frames and supply-loss bezel inhibits are not induced during airborne shared mission.",
+      "related_live_case_ids": [
+        "flight.electrical",
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_hud_grouped_readouts.py::HudGroupedReadouts::test_source_pressure_and_pre_release_estimate_are_absent_from_actual_hud",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Physical altitude hold and normal disconnect are observed. HUD grouping/geometry and sound playback cannot be inferred from parameters. Fault-word expiry, torn notification packets and old-epoch audio require additional injection or qualified image/audio observers.",
+      "related_live_case_ids": [
+        "flight.altitude_hold",
+        "flight.ap_disconnect"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_hud_grouped_readouts.py::HudGroupedReadouts::test_flight_radar_and_weapon_groups_share_one_anchor_without_overlapping_rows",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Physical altitude hold and normal disconnect are observed. HUD grouping/geometry and sound playback cannot be inferred from parameters. Fault-word expiry, torn notification packets and old-epoch audio require additional injection or qualified image/audio observers.",
+      "related_live_case_ids": [
+        "flight.altitude_hold",
+        "flight.ap_disconnect"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_hud_grouped_readouts.py::HudGroupedReadouts::test_envelope_starts_at_altitude_dial_centre_preserves_length_and_maps_full_range",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Physical altitude hold and normal disconnect are observed. HUD grouping/geometry and sound playback cannot be inferred from parameters. Fault-word expiry, torn notification packets and old-epoch audio require additional injection or qualified image/audio observers.",
+      "related_live_case_ids": [
+        "flight.altitude_hold",
+        "flight.ap_disconnect"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_hud_grouped_readouts.py::HudGroupedReadouts::test_gun_ammunition_failure_uses_same_group_and_ground_weapon_rows_are_grouped",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Physical altitude hold and normal disconnect are observed. HUD grouping/geometry and sound playback cannot be inferred from parameters. Fault-word expiry, torn notification packets and old-epoch audio require additional injection or qualified image/audio observers.",
+      "related_live_case_ids": [
+        "flight.altitude_hold",
+        "flight.ap_disconnect"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_hud_grouped_readouts.py::HudGroupedReadouts::test_normal_off_is_blank_on_is_visible_and_limits_clear_without_verbose_modes",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Physical altitude hold and normal disconnect are observed. HUD grouping/geometry and sound playback cannot be inferred from parameters. Fault-word expiry, torn notification packets and old-epoch audio require additional injection or qualified image/audio observers.",
+      "related_live_case_ids": [
+        "flight.altitude_hold",
+        "flight.ap_disconnect"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_hud_grouped_readouts.py::HudGroupedReadouts::test_unexpected_native_reasons_show_for_five_seconds_and_play_existing_voice_once",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Physical altitude hold and normal disconnect are observed. HUD grouping/geometry and sound playback cannot be inferred from parameters. Fault-word expiry, torn notification packets and old-epoch audio require additional injection or qualified image/audio observers.",
+      "related_live_case_ids": [
+        "flight.altitude_hold",
+        "flight.ap_disconnect"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_hud_grouped_readouts.py::HudGroupedReadouts::test_deliberate_override_and_inhibited_engagement_do_not_play_fault_voice",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Physical altitude hold and normal disconnect are observed. HUD grouping/geometry and sound playback cannot be inferred from parameters. Fault-word expiry, torn notification packets and old-epoch audio require additional injection or qualified image/audio observers.",
+      "related_live_case_ids": [
+        "flight.altitude_hold",
+        "flight.ap_disconnect"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_hud_grouped_readouts.py::HudGroupedReadouts::test_reengagement_clears_feedback_and_a_new_failure_is_a_new_audio_event",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Physical altitude hold and normal disconnect are observed. HUD grouping/geometry and sound playback cannot be inferred from parameters. Fault-word expiry, torn notification packets and old-epoch audio require additional injection or qualified image/audio observers.",
+      "related_live_case_ids": [
+        "flight.altitude_hold",
+        "flight.ap_disconnect"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_hud_grouped_readouts.py::HudGroupedReadouts::test_missile_voice_priority_blocks_then_releases_ap_warning_and_expired_events_do_not_queue",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Physical altitude hold and normal disconnect are observed. HUD grouping/geometry and sound playback cannot be inferred from parameters. Fault-word expiry, torn notification packets and old-epoch audio require additional injection or qualified image/audio observers.",
+      "related_live_case_ids": [
+        "flight.altitude_hold",
+        "flight.ap_disconnect"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_hud_grouped_readouts.py::HudGroupedReadouts::test_source_loss_invalid_data_rewind_and_new_generation_do_not_replay_old_drop",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Physical altitude hold and normal disconnect are observed. HUD grouping/geometry and sound playback cannot be inferred from parameters. Fault-word expiry, torn notification packets and old-epoch audio require additional injection or qualified image/audio observers.",
+      "related_live_case_ids": [
+        "flight.altitude_hold",
+        "flight.ap_disconnect"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_hud_grouped_readouts.py::HudGroupedReadouts::test_audio_notification_rejects_torn_stale_expired_and_wrong_generation_packets",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Physical altitude hold and normal disconnect are observed. HUD grouping/geometry and sound playback cannot be inferred from parameters. Fault-word expiry, torn notification packets and old-epoch audio require additional injection or qualified image/audio observers.",
+      "related_live_case_ids": [
+        "flight.altitude_hold",
+        "flight.ap_disconnect"
+      ]
+    },
+    {
+      "offline_test": "tests/cases/test_cockpit_control_edges.py::CockpitControlEdges::test_maintained_day_night_and_down_only_toggle_are_distinct",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Offline constructor/edge-decoding regression. This lane uses actual device commands; it does not prove day/night maintained-click decoding or the native clickable constructor release path.",
+      "related_live_case_ids": []
+    },
+    {
+      "offline_test": "tests/cases/test_cockpit_control_edges.py::CockpitControlEdges::test_decoded_maintained_position_and_power_restore_do_not_toggle",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Offline constructor/edge-decoding regression. This lane uses actual device commands; it does not prove day/night maintained-click decoding or the native clickable constructor release path.",
+      "related_live_case_ids": []
+    },
+    {
+      "offline_test": "tests/cases/test_cockpit_control_edges.py::CockpitControlEdges::test_real_smfd_constructor_supplies_release_for_two_press_cycles",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Offline constructor/edge-decoding regression. This lane uses actual device commands; it does not prove day/night maintained-click decoding or the native clickable constructor release path.",
+      "related_live_case_ids": []
+    },
+    {
+      "offline_test": "tests/native/flight_callbacks.cpp::atmosphere_cases",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live healthy callback publication only. Fault setters, callback timing, repair/refill, fuel mass ledger and forced atmosphere/world inputs remain unit-level checks.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.fuel_environment",
+        "flight.electrical",
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_callbacks.cpp::yaw_cases",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live healthy callback publication only. Fault setters, callback timing, repair/refill, fuel mass ledger and forced atmosphere/world inputs remain unit-level checks.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.fuel_environment",
+        "flight.electrical",
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_callbacks.cpp::baseline_observations",
+      "coverage": "partial",
+      "live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.fuel_environment",
+        "flight.electrical",
+        "flight.fcs_indications"
+      ],
+      "limitation": "Live healthy callback publication only. Fault setters, callback timing, repair/refill, fuel mass ledger and forced atmosphere/world inputs remain unit-level checks."
+    },
+    {
+      "offline_test": "tests/native/flight_callbacks.cpp::healthy_fingerprint",
+      "coverage": "partial",
+      "live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.fuel_environment",
+        "flight.electrical",
+        "flight.fcs_indications"
+      ],
+      "limitation": "Live healthy callback publication only. Fault setters, callback timing, repair/refill, fuel mass ledger and forced atmosphere/world inputs remain unit-level checks."
+    },
+    {
+      "offline_test": "tests/native/flight_callbacks.cpp::gear_callback_cases",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live healthy callback publication only. Fault setters, callback timing, repair/refill, fuel mass ledger and forced atmosphere/world inputs remain unit-level checks.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.fuel_environment",
+        "flight.electrical",
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_callbacks.cpp::force_and_mass_cases",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live healthy callback publication only. Fault setters, callback timing, repair/refill, fuel mass ledger and forced atmosphere/world inputs remain unit-level checks.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.fuel_environment",
+        "flight.electrical",
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_callbacks.cpp::planned_fault_cases",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live healthy callback publication only. Fault setters, callback timing, repair/refill, fuel mass ledger and forced atmosphere/world inputs remain unit-level checks.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.fuel_environment",
+        "flight.electrical",
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_callbacks.cpp::carriage_and_refill_cases",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live healthy callback publication only. Fault setters, callback timing, repair/refill, fuel mass ledger and forced atmosphere/world inputs remain unit-level checks.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.fuel_environment",
+        "flight.electrical",
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_callbacks.cpp::trim_telemetry_cases",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live healthy callback publication only. Fault setters, callback timing, repair/refill, fuel mass ledger and forced atmosphere/world inputs remain unit-level checks.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.fuel_environment",
+        "flight.electrical",
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_callbacks.cpp::refuel_callback_cases",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Live healthy callback publication only. Fault setters, callback timing, repair/refill, fuel mass ledger and forced atmosphere/world inputs remain unit-level checks.",
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.engine_left",
+        "flight.engine_right",
+        "flight.fuel_environment",
+        "flight.electrical",
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_controls.cpp::mode_lifecycle",
+      "coverage": "partial",
+      "live_case_ids": [
+        "flight.fcs_indications",
+        "flight.gcas_select"
+      ],
+      "limitation": "Healthy airborne native law indication only. Takeoff/approach/stall envelope sweeps, forced failed feedback and dynamics convergence need separate controlled flight profiles."
+    },
+    {
+      "offline_test": "tests/native/flight_controls.cpp::shared_protection",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy airborne native law indication only. Takeoff/approach/stall envelope sweeps, forced failed feedback and dynamics convergence need separate controlled flight profiles.",
+      "related_live_case_ids": [
+        "flight.fcs_indications",
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_controls.cpp::approach_envelope",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy airborne native law indication only. Takeoff/approach/stall envelope sweeps, forced failed feedback and dynamics convergence need separate controlled flight profiles.",
+      "related_live_case_ids": [
+        "flight.fcs_indications",
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_controls.cpp::failure_and_reset",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy airborne native law indication only. Takeoff/approach/stall envelope sweeps, forced failed feedback and dynamics convergence need separate controlled flight profiles.",
+      "related_live_case_ids": [
+        "flight.fcs_indications",
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_controls.cpp::envelope_sweep",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Healthy airborne native law indication only. Takeoff/approach/stall envelope sweeps, forced failed feedback and dynamics convergence need separate controlled flight profiles.",
+      "related_live_case_ids": [
+        "flight.fcs_indications",
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_engines.cpp::start_and_feed_loss",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Achieved running engine/hydraulic values and cockpit units only. Start, no-light/hot-start/hung-start, fuel starvation, gear ground-contact, trim repair and convergence are unsafe/inapplicable to this shared airborne phase.",
+      "related_live_case_ids": [
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_engines.cpp::manual_and_control",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Achieved running engine/hydraulic values and cockpit units only. Start, no-light/hot-start/hung-start, fuel starvation, gear ground-contact, trim repair and convergence are unsafe/inapplicable to this shared airborne phase.",
+      "related_live_case_ids": [
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_engines.cpp::no_light_and_reset",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Achieved running engine/hydraulic values and cockpit units only. Start, no-light/hot-start/hung-start, fuel starvation, gear ground-contact, trim repair and convergence are unsafe/inapplicable to this shared airborne phase.",
+      "related_live_case_ids": [
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_engines.cpp::invalid_and_convergence",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Achieved running engine/hydraulic values and cockpit units only. Start, no-light/hot-start/hung-start, fuel starvation, gear ground-contact, trim repair and convergence are unsafe/inapplicable to this shared airborne phase.",
+      "related_live_case_ids": [
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_engines.cpp::achieved_gear_and_contact",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Achieved running engine/hydraulic values and cockpit units only. Start, no-light/hot-start/hung-start, fuel starvation, gear ground-contact, trim repair and convergence are unsafe/inapplicable to this shared airborne phase.",
+      "related_live_case_ids": [
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_engines.cpp::trim_and_repair",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Achieved running engine/hydraulic values and cockpit units only. Start, no-light/hot-start/hung-start, fuel starvation, gear ground-contact, trim repair and convergence are unsafe/inapplicable to this shared airborne phase.",
+      "related_live_case_ids": [
+        "flight.engine_left",
+        "flight.engine_right"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_physics.cpp::air_and_saturation",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "No synthetic atmosphere, high-alpha sweep or thermal/hydraulic perturbation is applied. State/display agreement is not aerodynamic accuracy qualification.",
+      "related_live_case_ids": [
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_physics.cpp::high_alpha_continuity",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "No synthetic atmosphere, high-alpha sweep or thermal/hydraulic perturbation is applied. State/display agreement is not aerodynamic accuracy qualification.",
+      "related_live_case_ids": [
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_physics.cpp::thermal_and_hydraulic_sensitivity",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "No synthetic atmosphere, high-alpha sweep or thermal/hydraulic perturbation is applied. State/display agreement is not aerodynamic accuracy qualification.",
+      "related_live_case_ids": [
+        "flight.fcs_indications"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_resources.cpp::conservation_campaign",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Running supply and feed/environment availability only. Capacity/conservation campaigns, stored energy exhaustion, source loss, zero time, oxygen endpoint and ground brake/refuel response remain offline.",
+      "related_live_case_ids": [
+        "flight.electrical",
+        "flight.fuel_environment"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_resources.cpp::capacity_refusal",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Running supply and feed/environment availability only. Capacity/conservation campaigns, stored energy exhaustion, source loss, zero time, oxygen endpoint and ground brake/refuel response remain offline.",
+      "related_live_case_ids": [
+        "flight.electrical",
+        "flight.fuel_environment"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_resources.cpp::stored_energy",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Running supply and feed/environment availability only. Capacity/conservation campaigns, stored energy exhaustion, source loss, zero time, oxygen endpoint and ground brake/refuel response remain offline.",
+      "related_live_case_ids": [
+        "flight.electrical",
+        "flight.fuel_environment"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_resources.cpp::source_loss_and_zero_time",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Running supply and feed/environment availability only. Capacity/conservation campaigns, stored energy exhaustion, source loss, zero time, oxygen endpoint and ground brake/refuel response remain offline.",
+      "related_live_case_ids": [
+        "flight.electrical",
+        "flight.fuel_environment"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_resources.cpp::oxygen_endpoint",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Running supply and feed/environment availability only. Capacity/conservation campaigns, stored energy exhaustion, source loss, zero time, oxygen endpoint and ground brake/refuel response remain offline.",
+      "related_live_case_ids": [
+        "flight.electrical",
+        "flight.fuel_environment"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_resources.cpp::transfer_clock_and_brakes",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Running supply and feed/environment availability only. Capacity/conservation campaigns, stored energy exhaustion, source loss, zero time, oxygen endpoint and ground brake/refuel response remain offline.",
+      "related_live_case_ids": [
+        "flight.electrical",
+        "flight.fuel_environment"
+      ]
+    },
+    {
+      "offline_test": "tests/native/gcas.cpp::lifecycle",
+      "coverage": "partial",
+      "live_case_ids": [
+        "flight.gcas_select"
+      ],
+      "limitation": "Native select readback only. Forced low-altitude recovery, invalid terrain packet and lifecycle/reset branches not executed."
+    },
+    {
+      "offline_test": "tests/native/gcas.cpp::failures",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Native select readback only. Forced low-altitude recovery, invalid terrain packet and lifecycle/reset branches not executed.",
+      "related_live_case_ids": [
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/native/gcas.cpp::handoff",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Native select readback only. Forced low-altitude recovery, invalid terrain packet and lifecycle/reset branches not executed.",
+      "related_live_case_ids": [
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/native/gcas.cpp::packet",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Native select readback only. Forced low-altitude recovery, invalid terrain packet and lifecycle/reset branches not executed.",
+      "related_live_case_ids": [
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/native/mws_approach.cpp::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Actual terminal missile approach/warning only. Pure geometric rejection, malformed vectors, epoch and pass/recede matrices remain offline.",
+      "related_live_case_ids": [
+        "terminal.mws_approach"
+      ]
+    },
+    {
+      "offline_test": "tests/native/flight_cockpit.cpp::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Offline host ABI fixture, not a product system test. Live cases use actual DCS parameter reader; never install this stub DLL into DCS.",
+      "related_live_case_ids": []
+    },
+    {
+      "offline_test": "tests/native/flight_world.cpp::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Offline controllable WorldGeneral clock stub, not a product system test. Live suite uses actual DCS model clock and never installs this stub.",
+      "related_live_case_ids": []
+    },
+    {
+      "offline_test": "tests/native/gcas_dynamics.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "limitation": "Offline rigid-body host and terrain-packet recovery sweep; shared air-start suite does not fly deliberate collision recovery trajectories. Select readback does not qualify recovery.",
+      "related_live_case_ids": [
+        "flight.gcas_select"
+      ]
+    },
+    {
+      "offline_test": "tests/test_defensive_lifecycle.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Legacy top-level Lua assertion script; synthetic packets, full scenario matrices, lifecycle corruption, bearing/geolocation, audio arbitration and rendered presentation are not reproduced by one normal mission emitter/approach."
+    },
+    {
+      "offline_test": "tests/test_ecm_indication.py::module",
+      "coverage": "partial",
+      "live_case_ids": [
+        "ew.ecm_native_control",
+        "ew.ecm_common_effect",
+        "ew.ecm_receiver_effect"
+      ],
+      "related_live_case_ids": [],
+      "limitation": "Live switch roundtrip and fresh common native effect are covered separately. Synthetic stale/torn generations, residual-delay forcing and coverage-arrow geometry remain offline. External receiver degradation is explicitly SKIP."
+    },
+    {
+      "offline_test": "tests/test_ew_geolocation.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Legacy top-level Lua assertion script; synthetic packets, full scenario matrices, lifecycle corruption, bearing/geolocation, audio arbitration and rendered presentation are not reproduced by one normal mission emitter/approach."
+    },
+    {
+      "offline_test": "tests/test_ew_geolocation_transport.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Legacy top-level Lua assertion script; synthetic packets, full scenario matrices, lifecycle corruption, bearing/geolocation, audio arbitration and rendered presentation are not reproduced by one normal mission emitter/approach."
+    },
+    {
+      "offline_test": "tests/test_hud_flight_data.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "flight.physical_owner",
+        "flight.fcs_indications"
+      ],
+      "limitation": "Synthetic source admission and HUD flight-data behavior require invalid-input fixtures or a qualified rendered-image oracle; healthy owner agreement is related only."
+    },
+    {
+      "offline_test": "tests/test_mws.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Legacy top-level Lua assertion script; synthetic packets, full scenario matrices, lifecycle corruption, bearing/geolocation, audio arbitration and rendered presentation are not reproduced by one normal mission emitter/approach."
+    },
+    {
+      "offline_test": "tests/test_nav_ew_isolation.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Legacy top-level Lua assertion script; synthetic packets, full scenario matrices, lifecycle corruption, bearing/geolocation, audio arbitration and rendered presentation are not reproduced by one normal mission emitter/approach."
+    },
+    {
+      "offline_test": "tests/test_overhaul_defensive_overview.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Legacy top-level Lua assertion script; synthetic packets, full scenario matrices, lifecycle corruption, bearing/geolocation, audio arbitration and rendered presentation are not reproduced by one normal mission emitter/approach."
+    },
+    {
+      "offline_test": "tests/test_pilot_warnings.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "terminal.mws_approach",
+        "ew.rwr_emitter",
+        "flight.gcas_select"
+      ],
+      "limitation": "Pilot warning replay/voice ordering, confirmations, acknowledgement and terrain prediction cases depend on synthetic conditions or audible/visual observations. Actual emitter/missile warning parameters and GCAS control do not establish those branches."
+    },
+    {
+      "offline_test": "tests/test_pilot_warning_owner.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "terminal.mws_approach",
+        "ew.rwr_emitter",
+        "flight.gcas_select"
+      ],
+      "limitation": "Pilot warning replay/voice ordering, confirmations, acknowledgement and terrain prediction cases depend on synthetic conditions or audible/visual observations. Actual emitter/missile warning parameters and GCAS control do not establish those branches."
+    },
+    {
+      "offline_test": "tests/test_rwr_affiliation.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Legacy top-level Lua assertion script; synthetic packets, full scenario matrices, lifecycle corruption, bearing/geolocation, audio arbitration and rendered presentation are not reproduced by one normal mission emitter/approach."
+    },
+    {
+      "offline_test": "tests/test_rwr_audio.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Legacy top-level Lua assertion script; synthetic packets, full scenario matrices, lifecycle corruption, bearing/geolocation, audio arbitration and rendered presentation are not reproduced by one normal mission emitter/approach."
+    },
+    {
+      "offline_test": "tests/test_rwr_bearings.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Legacy top-level Lua assertion script; synthetic packets, full scenario matrices, lifecycle corruption, bearing/geolocation, audio arbitration and rendered presentation are not reproduced by one normal mission emitter/approach."
+    },
+    {
+      "offline_test": "tests/test_rwr_proximity.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Legacy top-level Lua assertion script; synthetic packets, full scenario matrices, lifecycle corruption, bearing/geolocation, audio arbitration and rendered presentation are not reproduced by one normal mission emitter/approach."
+    },
+    {
+      "offline_test": "tests/test_rwr_scenario_matrix.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "ew.rwr_emitter",
+        "terminal.mws_approach"
+      ],
+      "limitation": "Legacy top-level Lua assertion script; synthetic packets, full scenario matrices, lifecycle corruption, bearing/geolocation, audio arbitration and rendered presentation are not reproduced by one normal mission emitter/approach."
+    },
+    {
+      "offline_test": "tests/test_terrain_warning_owner.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "terminal.mws_approach",
+        "ew.rwr_emitter",
+        "flight.gcas_select"
+      ],
+      "limitation": "Pilot warning replay/voice ordering, confirmations, acknowledgement and terrain prediction cases depend on synthetic conditions or audible/visual observations. Actual emitter/missile warning parameters and GCAS control do not establish those branches."
+    },
+    {
+      "offline_test": "tests/test_warning_confirmation.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "terminal.mws_approach",
+        "ew.rwr_emitter",
+        "flight.gcas_select"
+      ],
+      "limitation": "Pilot warning replay/voice ordering, confirmations, acknowledgement and terrain prediction cases depend on synthetic conditions or audible/visual observations. Actual emitter/missile warning parameters and GCAS control do not establish those branches."
+    },
+    {
+      "offline_test": "tests/test_warning_priority_expiry.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "terminal.mws_approach",
+        "ew.rwr_emitter",
+        "flight.gcas_select"
+      ],
+      "limitation": "Pilot warning replay/voice ordering, confirmations, acknowledgement and terrain prediction cases depend on synthetic conditions or audible/visual observations. Actual emitter/missile warning parameters and GCAS control do not establish those branches."
+    },
+    {
+      "offline_test": "tests/test_warning_replay.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "terminal.mws_approach",
+        "ew.rwr_emitter",
+        "flight.gcas_select"
+      ],
+      "limitation": "Pilot warning replay/voice ordering, confirmations, acknowledgement and terrain prediction cases depend on synthetic conditions or audible/visual observations. Actual emitter/missile warning parameters and GCAS control do not establish those branches."
+    },
+    {
+      "offline_test": "tests/test_warning_voice_timing.py::module",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "terminal.mws_approach",
+        "ew.rwr_emitter",
+        "flight.gcas_select"
+      ],
+      "limitation": "Pilot warning replay/voice ordering, confirmations, acknowledgement and terrain prediction cases depend on synthetic conditions or audible/visual observations. Actual emitter/missile warning parameters and GCAS control do not establish those branches."
+    },
+    {
+      "offline_test": "tests/cases/test_gcas_terrain.py::GcasTerrain::test_delayed_host_bus_delivery_cannot_reenter_released_pilot_button",
+      "coverage": "offline_only",
+      "live_case_ids": [],
+      "related_live_case_ids": [
+        "flight.gcas_select"
+      ],
+      "limitation": "Delayed registered-listener bus replay regression proves one pilot edge cannot redispatch itself; actual DCS GCAS selection still requires its live case."
+    }
+  ]
+}

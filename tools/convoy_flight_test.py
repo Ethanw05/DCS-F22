@@ -40,7 +40,10 @@ def install(profile):
     assert profile.is_dir(), "Use an existing DCS Saved Games profile"
     targets = {}
     for name in ("ConvoyTestDriver.lua", "ConvoyTestRead.lua", "SystemsTestDriver.lua",
-                 "SystemsTestRead.lua", "SystemsTestSchema.lua"):
+                 "SystemsTestRead.lua", "SystemsTestSchema.lua", "AllSystemsDriver.lua",
+                 "AllSystemsRead.lua", "AllSystemsHost.lua", "AllNavigationCases.lua",
+                 "AllRadarCases.lua", "AllFlightEWCases.lua", "AllWeaponsCases.lua",
+                 "AllInterfaceCases.lua", "AllCockpitObserver.lua"):
         targets[DIAGNOSTICS / name] = profile / "Scripts/F22ConvoyTest" / name
     targets[DIAGNOSTICS / "F22ConvoyAutoTest.lua"] = profile / "Scripts/Hooks/F22ConvoyAutoTest.lua"
     for source, target in targets.items():
@@ -51,23 +54,30 @@ def install(profile):
     build(mission)
     systems = profile / "Missions/F22-Systems-AutoTest.miz"
     build(systems, "systems")
-    files = list(targets.values()) + [mission, systems]
+    from all_systems_mission import build_all
+    combined = profile / "Missions/F22-All-Systems-AutoTest.miz"
+    build_all(combined)
+    files = list(targets.values()) + [mission, systems, combined]
     mod = profile / "Mods/aircraft/F-22A"
     files += [mod / name for name in (
         "bin/F22.dll", "Cockpit/Scripts/Systems/AG_Radar_System.lua",
         "Cockpit/Scripts/Systems/Weapon_System.lua", "Cockpit/Scripts/Systems/AG_Stores.lua",
         "Cockpit/Scripts/Systems/AG_Release_Status.lua", "Cockpit/Scripts/Systems/Navigation_System.lua",
         "Cockpit/Scripts/Systems/COM_Controller.lua", "Cockpit/Scripts/Systems/EW_System.lua",
-        "Cockpit/Scripts/Systems/Flight_Guidance.lua")]
+        "Cockpit/Scripts/Systems/Flight_Guidance.lua", "Cockpit/Scripts/Systems/COM_Radio_Config.lua",
+        "Cockpit/Scripts/Systems/MFD_Controller.lua", "Cockpit/Scripts/Systems/Pilot_Warning_System.lua")]
     manifest = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
     manifest_path = profile / "Scripts/F22ConvoyTest/installation.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    return {"mission": str(mission), "systems_mission": str(systems),
+    return {"mission": str(mission), "systems_mission": str(systems), "all_systems_mission": str(combined),
             "manifest": str(manifest_path), "files": manifest}
 
 
 def analyze(result):
     report = json.loads(result.read_text(encoding="utf-8"))
+    if report.get("scenario") == "all":
+        from all_systems_report import analyze_all
+        return analyze_all(result, report)
     if report.get("scenario") == "systems":
         from systems_flight_report import analyze_systems
         return analyze_systems(result, report)
@@ -125,7 +135,7 @@ def main():
     except (OSError, ValueError, KeyError, AssertionError) as error:
         report = {"status": "ERROR", "reason": str(error)}
     print(json.dumps(report, indent=2))
-    return 1 if report.get("status") in ("FAIL", "ERROR") else 0
+    return 1 if report.get("status") in ("FAIL", "ERROR", "INCOMPLETE") else 0
 
 
 if __name__ == "__main__":
