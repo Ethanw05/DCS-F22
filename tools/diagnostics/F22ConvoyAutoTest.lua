@@ -111,9 +111,11 @@ function cb.onSimulationStart()
     all_host=nil
     local filename=(DCS.getMissionFilename() or ""):gsub("\\", "/")
     local mission_name = filename:match("([^/]+)$")
-    if mission_name=="F22-All-Systems-AutoTest.miz" or mission_name=="F22-GMT-Diagnostic.miz" then
+    if mission_name=="F22-All-Systems-AutoTest.miz" or mission_name=="F22-GMT-Diagnostic.miz"
+        or mission_name=="F22-SDB-Diagnostic.miz" then
         active=false
-        local kind = mission_name=="F22-GMT-Diagnostic.miz" and "gmt" or "cockpit"
+        local kind = mission_name=="F22-GMT-Diagnostic.miz" and "gmt"
+            or mission_name=="F22-SDB-Diagnostic.miz" and "sdb" or "cockpit"
         local ok,value=pcall(function() return dofile(root.."AllSystemsHost.lua").new(kind) end)
         if ok then all_host=value else log.write("F22_ALL_SYSTEMS",log.ERROR,tostring(value)) end
         return

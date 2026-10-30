@@ -359,6 +359,23 @@ struct LaunchEvent {unsigned sequence=0,id=0,target=0,station=0,type=0,mode=0;do
 SRWLOCK launch_lock=SRWLOCK_INIT;
 std::array<LaunchEvent,16> launched{};
 unsigned launched_sequence=0;
+// Bounded observation of the existing payload callback, not a release owner.
+struct PayloadAttempt {
+    unsigned sequence{}, station{}, sub{}, mode{}, type{}, armed{}, reason{}, id{};
+    double time{};
+};
+PayloadAttempt payload_attempt{};
+// Reasons: 0 launched, 1 no cache, 2 station, 3 cache age, 4 solution age,
+// 5 changed target/control identity, 6 native launcher returned no weapon.
+unsigned record_attempt(unsigned station, unsigned sub, unsigned mode, unsigned type,
+                        bool armed, unsigned reason, unsigned id) {
+    const double now = api.clock ? api.clock() : -100;
+    AcquireSRWLockExclusive(&launch_lock);
+    payload_attempt = {payload_attempt.sequence + 1, station, sub, mode, type,
+                       armed ? 1u : 0u, reason, id, now};
+    ReleaseSRWLockExclusive(&launch_lock);
+    return id;
+}
 std::atomic<unsigned> launch_master_mode{0};
 std::array<void*,193> payload_table{};
 void** payload_slot=nullptr;
@@ -463,9 +480,11 @@ unsigned __fastcall record_payload_launch(void* self,unsigned station,unsigned s
     if(armed && mode==7 && readable(reinterpret_cast<std::uintptr_t>(wt),sizeof(WeaponType)) &&
        wt->level1==4 && wt->level2==5 && wt->level3==36) {
         const double now=api.clock?api.clock():-100;
-        if(!ground.valid || ground.station!=station || !std::isfinite(now) || now<ground.stamp || now-ground.stamp>.2 ||
-           now<ground.solution_time || now-ground.solution_time>.2 ||
-           !ground_identity_current(ground,now))return 0;
+        const unsigned reason=!ground.valid?1:ground.station!=station?2:
+            !std::isfinite(now)||now<ground.stamp||now-ground.stamp>.2?3:
+            now<ground.solution_time||now-ground.solution_time>.2?4:
+            !ground_identity_current(ground,now)?5:0;
+        if(reason)return record_attempt(station,sub,mode,type,armed,reason,0);
         point=ground.point.data();target=0;
     }
     const unsigned radar_track = (mode==2 || mode==3) ? NativeAesaRadar::track_for_host(target) : 0;
@@ -479,7 +498,7 @@ unsigned __fastcall record_payload_launch(void* self,unsigned station,unsigned s
         launched[(seq-1)%launched.size()]={seq,id,radar_track,station,type,mode,now,estimate};
         ReleaseSRWLockExclusive(&launch_lock);
     }
-    return id;
+    return record_attempt(station,sub,mode,type,armed,id?0:6,id);
 }
 bool executable(std::uintptr_t p) {
     MEMORY_BASIC_INFORMATION m{};
@@ -507,8 +526,17 @@ void publish_launch_events(EDPARAM& p) {
         *slot=payload_table.data()+1;payload_slot=slot;
     }
     AcquireSRWLockShared(&launch_lock);
-    const auto events=launched;const auto sequence=launched_sequence;
+    const auto events=launched;const auto sequence=launched_sequence;const auto attempt=payload_attempt;
     ReleaseSRWLockShared(&launch_lock);
+    write(p, "F22_PAYLOAD_ATTEMPT_STATION", attempt.station);
+    write(p, "F22_PAYLOAD_ATTEMPT_SUB", attempt.sub);
+    write(p, "F22_PAYLOAD_ATTEMPT_MODE", attempt.mode);
+    write(p, "F22_PAYLOAD_ATTEMPT_TYPE", attempt.type);
+    write(p, "F22_PAYLOAD_ATTEMPT_ARMED", attempt.armed);
+    write(p, "F22_PAYLOAD_ATTEMPT_REASON", attempt.reason);
+    write(p, "F22_PAYLOAD_ATTEMPT_ID", attempt.id);
+    write(p, "F22_PAYLOAD_ATTEMPT_TIME", attempt.time);
+    write(p, "F22_PAYLOAD_ATTEMPT_SEQUENCE", attempt.sequence);
     for (unsigned i=0;i<events.size();++i) {
         char key[80];const auto& e=events[i];
         const char* fields[]={"SEQUENCE","ID","TARGET","STATION","TIME","TYPE","MODE"};
@@ -743,7 +771,7 @@ void reset_support() {
     NativeAesaRadar::reset();
     if (payload_slot && readable(reinterpret_cast<std::uintptr_t>(payload_slot),8) && *payload_slot==payload_table.data()+1) *payload_slot=payload_original;
     payload_slot=nullptr;
-    AcquireSRWLockExclusive(&launch_lock);launched={};launched_sequence=0;ReleaseSRWLockExclusive(&launch_lock);
+    AcquireSRWLockExclusive(&launch_lock);launched={};launched_sequence=0;payload_attempt={};ReleaseSRWLockExclusive(&launch_lock);
     AcquireSRWLockExclusive(&time_estimate_lock);time_estimate={};ReleaseSRWLockExclusive(&time_estimate_lock);
     last_tof_attempt=-1e9;last_tof_target=last_tof_type=0;
     if (api.tof_constructed) {api.tof_destroy(&api.tof_object);api.tof_constructed=false;api.tof_object=0;}

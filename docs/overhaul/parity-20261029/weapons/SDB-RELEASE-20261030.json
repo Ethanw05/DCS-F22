@@ -1,0 +1,229 @@
+{
+  "host": "DCS 2.9.31.29434",
+  "base_commit": "e98d6a5822488faaa6622be8a202cb310d10a5fa",
+  "profile": "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS",
+  "loaded_module_observation": "Get-Process DCS Modules: normal profile Mods/aircraft/F-22A/bin/F22.dll; PID 7096",
+  "files": {
+    "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\DCS-F22\\bin\\F22.dll": "cd2ad868b0a8e0f985a2caa4d7e24d15d42ee9481a0001b82602e14cbb0d5847",
+    "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\parity-20261029\\build\\artifacts\\Release\\f22.dll": "cd2ad868b0a8e0f985a2caa4d7e24d15d42ee9481a0001b82602e14cbb0d5847",
+    "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Mods\\aircraft\\F-22A\\bin\\F22.dll": "cd2ad868b0a8e0f985a2caa4d7e24d15d42ee9481a0001b82602e14cbb0d5847",
+    "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\DCS-F22\\Weapons\\GBU_39.lua": "cb01e16cfa6aed0bdf7019af3fe5eff0b0ce09a3312050a4c58e2164e522ac83",
+    "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Mods\\aircraft\\F-22A\\Weapons\\GBU_39.lua": "cb01e16cfa6aed0bdf7019af3fe5eff0b0ce09a3312050a4c58e2164e522ac83"
+  },
+  "reports": {
+    "F22-All-Systems-20261030-165344": {
+      "scenario": "sdb",
+      "status": "FAIL",
+      "counts": {
+        "FAIL": 1,
+        "PASS": 0,
+        "NOT_RUN": 0,
+        "SKIP": 0,
+        "ERROR": 0
+      },
+      "cases": [
+        {
+          "phase": "air",
+          "started": 32.008,
+          "id": "weapons.gbu39_gmt_release",
+          "ended": 81.744,
+          "status": "FAIL",
+          "reason": "release_timeout"
+        }
+      ]
+    },
+    "F22-All-Systems-20261030-170053": {
+      "scenario": "sdb",
+      "status": "PASS",
+      "counts": {
+        "FAIL": 0,
+        "PASS": 1,
+        "NOT_RUN": 0,
+        "SKIP": 0,
+        "ERROR": 0
+      },
+      "cases": [
+        {
+          "phase": "air",
+          "started": 32.008,
+          "id": "weapons.gbu39_gmt_release",
+          "ended": 56.975,
+          "status": "PASS",
+          "reason": "tracked_5s_and_SDB_spawned_with_inventory_decrement"
+        }
+      ]
+    },
+    "F22-All-Systems-20261030-170410": {
+      "scenario": "sdb",
+      "status": "PASS",
+      "counts": {
+        "FAIL": 0,
+        "PASS": 1,
+        "NOT_RUN": 0,
+        "SKIP": 0,
+        "ERROR": 0
+      },
+      "cases": [
+        {
+          "phase": "air",
+          "started": 32.007,
+          "id": "weapons.gbu39_gmt_release",
+          "ended": 58.632,
+          "status": "PASS",
+          "reason": "tracked_5s_and_8_SDBs_spawned_with_inventory_decrement"
+        }
+      ]
+    }
+  },
+  "eight_bomb_run": {
+    "shots": 8,
+    "remaining": 0,
+    "safe_gate_samples": 7,
+    "master_safe_gates": [
+      "2026-10-30 23:07:57.452 INFO    F22_AG_RELEASE_GATE (Main): t=55.480 reason=5 label=MASTER SAFE station=4 bay=0.000 solution=1 age=0.080 auto=1 cache=0 cache_match=0 backend=1 target=1 sequence=25 request=1 epoch=3 pending=0",
+      "2026-10-30 23:07:57.712 INFO    F22_AG_RELEASE_GATE (Main): t=55.740 reason=5 label=MASTER SAFE station=4 bay=0.000 solution=1 age=0.090 auto=1 cache=0 cache_match=0 backend=1 target=1 sequence=27 request=1 epoch=3 pending=0",
+      "2026-10-30 23:07:57.975 INFO    F22_AG_RELEASE_GATE (Main): t=56.000 reason=5 label=MASTER SAFE station=4 bay=0.000 solution=1 age=0.100 auto=1 cache=0 cache_match=0 backend=1 target=1 sequence=28 request=1 epoch=3 pending=0",
+      "2026-10-30 23:07:58.235 INFO    F22_AG_RELEASE_GATE (Main): t=56.260 reason=5 label=MASTER SAFE station=4 bay=0.000 solution=1 age=0.060 auto=1 cache=0 cache_match=0 backend=1 target=1 sequence=29 request=1 epoch=3 pending=0"
+    ],
+    "native_attempts": {
+      "1": {
+        "F22_PAYLOAD_ATTEMPT_SUB": 4294967295,
+        "F22_PAYLOAD_ATTEMPT_TYPE": 547,
+        "F22_PAYLOAD_ATTEMPT_REASON": 0,
+        "F22_PAYLOAD_ATTEMPT_ARMED": 1,
+        "F22_PAYLOAD_ATTEMPT_TIME": 57,
+        "F22_PAYLOAD_ATTEMPT_ID": 16780288,
+        "F22_PAYLOAD_ATTEMPT_MODE": 7,
+        "F22_PAYLOAD_ATTEMPT_STATION": 4,
+        "F22_PAYLOAD_ATTEMPT_SEQUENCE": 1
+      },
+      "2": {
+        "F22_PAYLOAD_ATTEMPT_SUB": 4294967295,
+        "F22_PAYLOAD_ATTEMPT_TYPE": 547,
+        "F22_PAYLOAD_ATTEMPT_REASON": 0,
+        "F22_PAYLOAD_ATTEMPT_ARMED": 1,
+        "F22_PAYLOAD_ATTEMPT_TIME": 57.28,
+        "F22_PAYLOAD_ATTEMPT_ID": 16780544,
+        "F22_PAYLOAD_ATTEMPT_MODE": 7,
+        "F22_PAYLOAD_ATTEMPT_STATION": 4,
+        "F22_PAYLOAD_ATTEMPT_SEQUENCE": 2
+      },
+      "3": {
+        "F22_PAYLOAD_ATTEMPT_SUB": 4294967295,
+        "F22_PAYLOAD_ATTEMPT_TYPE": 547,
+        "F22_PAYLOAD_ATTEMPT_REASON": 0,
+        "F22_PAYLOAD_ATTEMPT_ARMED": 1,
+        "F22_PAYLOAD_ATTEMPT_TIME": 57.5,
+        "F22_PAYLOAD_ATTEMPT_ID": 16780800,
+        "F22_PAYLOAD_ATTEMPT_MODE": 7,
+        "F22_PAYLOAD_ATTEMPT_STATION": 4,
+        "F22_PAYLOAD_ATTEMPT_SEQUENCE": 3
+      },
+      "4": {
+        "F22_PAYLOAD_ATTEMPT_SUB": 4294967295,
+        "F22_PAYLOAD_ATTEMPT_TYPE": 547,
+        "F22_PAYLOAD_ATTEMPT_REASON": 0,
+        "F22_PAYLOAD_ATTEMPT_ARMED": 1,
+        "F22_PAYLOAD_ATTEMPT_TIME": 57.72,
+        "F22_PAYLOAD_ATTEMPT_ID": 16781056,
+        "F22_PAYLOAD_ATTEMPT_MODE": 7,
+        "F22_PAYLOAD_ATTEMPT_STATION": 4,
+        "F22_PAYLOAD_ATTEMPT_SEQUENCE": 4
+      },
+      "5": {
+        "F22_PAYLOAD_ATTEMPT_SUB": 4294967295,
+        "F22_PAYLOAD_ATTEMPT_TYPE": 547,
+        "F22_PAYLOAD_ATTEMPT_REASON": 0,
+        "F22_PAYLOAD_ATTEMPT_ARMED": 1,
+        "F22_PAYLOAD_ATTEMPT_TIME": 57.94,
+        "F22_PAYLOAD_ATTEMPT_ID": 16781312,
+        "F22_PAYLOAD_ATTEMPT_MODE": 7,
+        "F22_PAYLOAD_ATTEMPT_STATION": 6,
+        "F22_PAYLOAD_ATTEMPT_SEQUENCE": 5
+      },
+      "6": {
+        "F22_PAYLOAD_ATTEMPT_SUB": 4294967295,
+        "F22_PAYLOAD_ATTEMPT_TYPE": 547,
+        "F22_PAYLOAD_ATTEMPT_REASON": 0,
+        "F22_PAYLOAD_ATTEMPT_ARMED": 1,
+        "F22_PAYLOAD_ATTEMPT_TIME": 58.18,
+        "F22_PAYLOAD_ATTEMPT_ID": 16781568,
+        "F22_PAYLOAD_ATTEMPT_MODE": 7,
+        "F22_PAYLOAD_ATTEMPT_STATION": 6,
+        "F22_PAYLOAD_ATTEMPT_SEQUENCE": 6
+      },
+      "7": {
+        "F22_PAYLOAD_ATTEMPT_SUB": 4294967295,
+        "F22_PAYLOAD_ATTEMPT_TYPE": 547,
+        "F22_PAYLOAD_ATTEMPT_REASON": 0,
+        "F22_PAYLOAD_ATTEMPT_ARMED": 1,
+        "F22_PAYLOAD_ATTEMPT_TIME": 58.4,
+        "F22_PAYLOAD_ATTEMPT_ID": 16781824,
+        "F22_PAYLOAD_ATTEMPT_MODE": 7,
+        "F22_PAYLOAD_ATTEMPT_STATION": 6,
+        "F22_PAYLOAD_ATTEMPT_SEQUENCE": 7
+      },
+      "8": {
+        "F22_PAYLOAD_ATTEMPT_SUB": 4294967295,
+        "F22_PAYLOAD_ATTEMPT_TYPE": 547,
+        "F22_PAYLOAD_ATTEMPT_REASON": 0,
+        "F22_PAYLOAD_ATTEMPT_ARMED": 1,
+        "F22_PAYLOAD_ATTEMPT_TIME": 58.62,
+        "F22_PAYLOAD_ATTEMPT_ID": 16782080,
+        "F22_PAYLOAD_ATTEMPT_MODE": 7,
+        "F22_PAYLOAD_ATTEMPT_STATION": 6,
+        "F22_PAYLOAD_ATTEMPT_SEQUENCE": 8
+      }
+    },
+    "note": "Runner paused on eighth physical shot/inventory change before last Lua ACK tick; seven Lua ACKs and eight successful native IDs observed."
+  },
+  "evidence": {
+    "eight-release-dcs.log": "eed409cbf79d601a65e4f934225d84f34e87f66656ec779487f62f83468072b8",
+    "F22-All-Systems-20261030-165344.identity.json": "7b435daec3a5ac4a0176be0c25168d92c61fb466288929d659a32408a4f156a3",
+    "F22-All-Systems-20261030-165344.json": "4f30b22b3bd8b70babf74a4d9131814a310f03f8cdabc12fbdf156003fc84220",
+    "F22-All-Systems-20261030-165344.jsonl": "495b42125b577238b067fd7d225c5b331f99fcde9b8b46b1c6692daf7af6642b",
+    "F22-All-Systems-20261030-165344.samples.jsonl": "9a03c95903d250c7c9e6e1aa9d1978998469c2813edd5ee1e84936df15cd4f8b",
+    "F22-All-Systems-20261030-170053.identity.json": "02e59293e04e16e9badb8176165ce3bae65926ee4cbe7bf2d451b7e8b1f289d3",
+    "F22-All-Systems-20261030-170053.json": "fb2b2df65531ba8bb0557ba09d0b8c1049c70204fce7d513c4fac6d1f9867a5e",
+    "F22-All-Systems-20261030-170053.jsonl": "c1ea91d6d2f32311ac8a55359369c39fa9863b0dc17d489ae1c0950b3a6b42ff",
+    "F22-All-Systems-20261030-170053.samples.jsonl": "456fe2d6791750fd966a6602b256eecc2aebb370d45f138d45e753d27a9e61f8",
+    "F22-All-Systems-20261030-170410.identity.json": "6ce3478cc470a8d5cad7dd49240dd8027feeb95e6627692491f9e90ccfc369a9",
+    "F22-All-Systems-20261030-170410.json": "31aba6ce19437dc0f3bf56f561134800409a0f0578ba1f430fa117595a500ac7",
+    "F22-All-Systems-20261030-170410.jsonl": "406afa608afc3cd6a32fcd9a5e1fd6e686310286c1ec61c07882f98f03f5ed00",
+    "F22-All-Systems-20261030-170410.samples.jsonl": "ec6b0e0b9b1cd925cbeb8302d39602913a2d99f68127dff7a72b196cb2af0753",
+    "native-7ff69586a7e0.txt": "abf6bbcf6978f3ac2026537e77d7ec98aaff95f408dac6803ca8373e58f40613",
+    "native-7ff69586bc00.txt": "a9ea92db53317fa26c20eb74c1232f9d25dec1b64d3feca543b70422111cce69",
+    "native-rack-before.json": "77bb7f634748e6e2ccc3e91b12744ca1c471cdd8b8e9f01a268e5d314f37e4e8",
+    "native-rejected-dcs.log": "1e5f364b0b512e6175d75dbc8203138d34f2473e3f536e4dcc7c1b8f2a1c78c3",
+    "original-address.txt": "7618e852ed48f91c028831af29661bf76e3bbde9544f391d5e290f2323173ec6",
+    "payload-memory.json": "76d0117973482a89d87c7e1560b226efde6927786d903b6046268389662a3a19",
+    "single-release-dcs.log": "8f6a782cf4969f52ee74a35b5c2f09bbeece817a5b8c24b103ce78bbfd4116d3",
+    "user-no-release-dcs.log": "fe5f0b20fd55661442e1f7f461d8485ee3740f6cff850f8552a9eb22aeb44d79"
+  },
+  "scope": "Release from radar designation; not target-hit accuracy, GPS entry, waypoint release or full systems qualification.",
+  "final_source_sha256": {
+    "EFM/source/NativeSidewinder.cpp": "cd6fc3aee6df94a0d5a64aa7406ffc96a91956f47adb456c25f2601197087824",
+    "Weapons/GBU_39.lua": "cb01e16cfa6aed0bdf7019af3fe5eff0b0ce09a3312050a4c58e2164e522ac83",
+    "tools/sdb_diagnostic.py": "e3ffb8cce1a5af516a83d4c99a430f18494a05e2a3a7bf42a98ba72f59d5c6f7",
+    "tools/all_systems_mission.py": "0c8c2732cbce4cdf3170ef122beae9766a74296fdccc63b5acb633ce9dea84e0",
+    "tools/diagnostics/SDBDiagnostic.lua": "af8e3487cdd46cc1ef2ccd1145a4acf83cd5517f202e9993e0540dbbfaaa3624",
+    "tools/diagnostics/AllSystemsHost.lua": "e8fd341f206bfc60b808a713582a502a5c4e75e95bb2b569b6d5ebfc5e2b7def",
+    "tools/diagnostics/ConvoyTestDriver.lua": "02bde734912edaa6023f80caeb31e490676a3d2c6ce59b1422bb4b68c6022048",
+    "tools/diagnostics/ConvoyTestRead.lua": "b91a0a4d3c884043f0afe71b29e2ff13c8d3945203fe0ac1fa2e77f1cd954a6e",
+    "tools/diagnostics/F22ConvoyAutoTest.lua": "b3b7400f3e90c338bd0c3ff94f0c956b77d0146de96b9caf96cfafe28245c6cb"
+  },
+  "installed_diagnostics_sha256": {
+    "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Scripts\\F22ConvoyTest\\SDBDiagnostic.lua": "af8e3487cdd46cc1ef2ccd1145a4acf83cd5517f202e9993e0540dbbfaaa3624",
+    "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Scripts\\F22ConvoyTest\\AllSystemsHost.lua": "e8fd341f206bfc60b808a713582a502a5c4e75e95bb2b569b6d5ebfc5e2b7def",
+    "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Scripts\\F22ConvoyTest\\ConvoyTestDriver.lua": "02bde734912edaa6023f80caeb31e490676a3d2c6ce59b1422bb4b68c6022048",
+    "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Scripts\\F22ConvoyTest\\ConvoyTestRead.lua": "b91a0a4d3c884043f0afe71b29e2ff13c8d3945203fe0ac1fa2e77f1cd954a6e",
+    "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Scripts\\Hooks\\F22ConvoyAutoTest.lua": "b3b7400f3e90c338bd0c3ff94f0c956b77d0146de96b9caf96cfafe28245c6cb"
+  },
+  "source_state": "Primary main checkout; unrelated dirty/deleted/untracked work preserved. Final source hashes distinguish the focused files from the pre-existing working state.",
+  "validation": {
+    "tests": "61 passed",
+    "lua51_compile": "5 changed/new files passed",
+    "luacheck": "1.2.0, Lua 5.1, explicit DCS globals, zero findings",
+    "build": "Release f22 target passed; three existing warnings recorded in companion note"
+  }
+}

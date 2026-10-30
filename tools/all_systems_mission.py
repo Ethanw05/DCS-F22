@@ -34,7 +34,7 @@ def player_group(mission):
     raise ValueError('player group absent')
 
 
-def build_all(destination, gmt=False):
+def build_all(destination, gmt=False, sdb=False):
     with ZipFile(ROOT / 'Missions/QuickStart/F-22A_Convoy_Stress_40.miz') as archive:
         entries = {name: archive.read(name) for name in archive.namelist()}
     mission = read_mission(entries['mission'])
@@ -74,6 +74,13 @@ def build_all(destination, gmt=False):
         mission['descriptionText'] = ('AUTOMATED GMT TEST. Choose the airborne F-22 slot and Fly. '
             'The test uses normal aircraft commands to search, designate and hold real convoy returns. '
             'It restores the aircraft position between the original 40-vehicle scene and the slow-convoy scene. '
+            'Do not operate the controls during the run. The mission pauses when finished; '
+            'results and measured telemetry are written to Saved Games/DCS/Logs.')
+    if sdb:
+        mission['sortie'] = 'F-22 SDB Release Diagnostic'
+        mission['descriptionText'] = ('AUTOMATED SDB RELEASE TEST. Choose the airborne F-22 slot and Fly. '
+            'Normal aircraft commands designate a real convoy, check SAFE inhibits release, then arm and release. '
+            'A pass requires a real DCS weapon launch and inventory decrement. '
             'Do not operate the controls during the run. The mission pauses when finished; '
             'results and measured telemetry are written to Saved Games/DCS/Logs.')
     mission['descriptionBlueTask'] = mission['descriptionText']

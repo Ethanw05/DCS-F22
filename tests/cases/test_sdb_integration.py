@@ -72,7 +72,7 @@ class SdbIntegration(unittest.TestCase):
     def test_actual_weapon_and_rack_register_without_replacing_other_mod_ids(self):
         lua = LuaRuntime(unpack_returned_tuples=True)
         lua.execute('''
-CAT_BOMBS=1;wsType_Weapon=4;wsType_Bomb=5;wsType_Bomb_Guided=36;WSTYPE_PLACEHOLDER=1000000
+CAT_BOMBS=1;wsType_Weapon=4;wsType_Bomb=5;wsType_Bomb_Guided=36;wsType_Container=32;WSTYPE_PLACEHOLDER=1000000
 function _(s)return s end
 function simple_warhead(m)return {explosive=m}end
 function declare_weapon(w)weapon=w;w.wsTypeOfWeapon[4]=902 end
@@ -83,6 +83,9 @@ function declare_loadout(l)rack=l end
         self.assertEqual((w.name, w.type, w.scheme), ('F22_GBU39', 6, 'bomb_jdam'))
         self.assertEqual((w.wsTypeOfWeapon[2], w.wsTypeOfWeapon[3]), (5, 36))
         self.assertEqual((r.CLSID, r.Count, r.wsTypeOfWeapon[4]), (SDB, 4, 902))
+        # The host chooses bomb vs missile launch using the rack, not its contents.
+        # DCS 2.9.31 rejected the original 4/4/32 rack with count unchanged.
+        self.assertEqual(tuple(r.attribute[i] for i in (1, 2, 3)), (4, 5, 32))
         self.assertAlmostEqual(r.Weight, 4*w.mass+r.Weight_Empty)
         self.assertAlmostEqual(w.mass, w.fm.mass)
         self.assertLess(w.warhead.explosive, w.mass)

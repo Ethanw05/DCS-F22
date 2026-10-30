@@ -126,9 +126,9 @@ function M:context()
 end
 function M.new(kind)
     local self = setmetatable({ queue = {}, last = -1, errors = 0, done = false,
-        require_fixture = true, scenario = kind == "gmt" and "gmt" or "all" }, { __index = M })
+        require_fixture = true, scenario = (kind == "gmt" or kind == "sdb") and kind or "all" }, { __index = M })
     local modules, fields, seen = {}, {}, {}
-    local module_names = kind == "gmt" and { "GMTDiagnostic" } or
+    local module_names = kind == "gmt" and { "GMTDiagnostic" } or kind == "sdb" and { "SDBDiagnostic" } or
         { "AllNavigationCases", "AllInterfaceCases", "AllRadarCases",
           "AllFlightEWCases", "AllWeaponsCases", "AllCockpitObserver" }
     for _, name in ipairs(module_names) do

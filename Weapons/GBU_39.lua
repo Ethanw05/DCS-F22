@@ -97,7 +97,9 @@ declare_loadout({
 	category 		= CAT_BOMBS,
 	CLSID	 		= "{F22_BRU61_4X_GBU39}",
 	wsTypeOfWeapon  = f22_sdb_bomb.wsTypeOfWeapon,
-    attribute       = {4, 4, 32, WSTYPE_PLACEHOLDER},
+    -- DCS routes launch by the rack's category, independently of its contents.
+    -- A missile container (4/4/32) sends these bombs to the missile launcher.
+    attribute       = {wsType_Weapon, wsType_Bomb, wsType_Container, WSTYPE_PLACEHOLDER},
 	Count 			= 4,
 	Cx_pil			= f22_sdb_bomb.Cx,
 	Picture			= "jas39_gbu39.png",

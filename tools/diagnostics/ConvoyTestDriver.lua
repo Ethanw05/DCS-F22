@@ -26,14 +26,25 @@ function M:enter(stage, now, duration)
     self.emit("STAGE", stage)
 end
 function M:setup(now)
+    local quantity=self.release_quantity or 1
+    assert(type(quantity)=="number" and quantity%1==0 and quantity>=1 and quantity<=8,
+        "invalid diagnostic release quantity")
     self:press(16,10736) -- A/G AUTO through the normal HOTAS router.
-    self:press(5,11221) -- Primary menu, then its TSD bezel: selects radar AND focus.
-    self:press(5,11201) -- DMS-down in A/G would acquire, so use the normal page bezel.
-    self:press(14,10626) -- Operate.
-    self:press(14,10602) -- GMT in the ground master mode.
-    self:press(25,10950) -- Existing barometric altitude hold, not a flight override.
     self.command(4,10806,0)
-    self:enter("search",now,50)
+    self.inputs={{5,11221},{5,11201},{14,10626},{14,10602}}
+    if not self.altitude_hold_captured then self.inputs[#self.inputs+1]={25,10950} end
+    for _=2,quantity do
+        self.inputs[#self.inputs+1]={4,10973} -- STORES quantity increment.
+    end
+    self.input_index,self.next_input=1,now+.3
+    self:enter("configure",now,6)
+end
+function M:configure(now)
+    if now<self.next_input then return end
+    local input=self.inputs[self.input_index]
+    if not input then self:enter("search",now,50);return end
+    self:press(input[1],input[2])
+    self.input_index,self.next_input=self.input_index+1,now+.3
 end
 function M:search(now, s, dt)
     self.max_count=math.max(self.max_count,s.fresh_count)
@@ -73,7 +84,7 @@ function M:track(now,s,dt)
     if s.track_time>self.observed then self.updates=self.updates+1 end
     self.observed=s.track_time
     self.streak=self.streak+dt
-    if self.streak>=20 and self.updates>=30 then
+    if self.streak>=(self.track_duration or 20) and self.updates>=30 then
         self.before=s.stores
         if self.before<1 then self:finish("FAIL","no_store"); return end
         self.command(16,10718,1)
@@ -89,8 +100,12 @@ function M:safe(now,s)
     end
 end
 function M:release(_,s)
-    if s.stores<self.before and s.shots>0 then
-        self:finish("PASS","tracked_20s_and_SDB_spawned_with_inventory_decrement")
+    local quantity=self.release_quantity or 1
+    if s.shots>quantity or s.stores<self.before-quantity then
+        self:finish("FAIL","released_more_than_programmed")
+    elseif s.stores==self.before-quantity and s.shots==quantity then
+        self:finish("PASS",string.format("tracked_%ds_and_%d_SDBs_spawned_with_inventory_decrement",
+            self.track_duration or 20,quantity))
     end
 end
 function M:tick(now,s)

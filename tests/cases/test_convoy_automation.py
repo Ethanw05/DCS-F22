@@ -67,6 +67,31 @@ class ConvoyAutomationTests(unittest.TestCase):
                 writer.writeheader(); writer.writerows(pilot.rows)
             return analyze(path)
 
+    def test_rack_program_requires_all_eight_events_and_inventory_changes(self):
+        p = Pilot()
+        p.driver.release_quantity = 8
+        p.driver.track_duration = 5
+        p.driver.altitude_hold_captured = True
+        p.until('release')
+        self.assertEqual(p.commands.count((4, 10973, 1)), 7)
+        self.assertNotIn((25, 10950, 1), p.commands)
+        for count in range(1, 8):
+            p.s.update(shots=count, stores=8-count)
+            p.step()
+            self.assertEqual(p.driver.stage, 'release')
+        p.s.update(shots=8, stores=1)
+        p.step()
+        self.assertEqual(p.driver.stage, 'release')
+        p.s['stores'] = 0
+        p.step()
+        self.assertEqual(p.driver.result, 'PASS')
+
+    def test_more_releases_than_programmed_fail(self):
+        p = Pilot(); p.until('release')
+        p.s.update(shots=2, stores=6)
+        p.step()
+        self.assertEqual(p.driver.reason, 'released_more_than_programmed')
+
     def test_no_detection_times_out_without_release(self):
         p = Pilot(); p.s['fresh_count'] = 0
         p.until('done')

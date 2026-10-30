@@ -22,6 +22,9 @@ Imported unchanged:
 unique F-22 weapon/loadout names, coordinate-guided type 6, GPS/INS labels,
 consistent 129.1 kg mass, explicit empty-rack mass, and a 16.3 kg explosive-fill
 approximation replacing the upstream 130 kg simple-warhead argument.
+The rack category is corrected from missile container `4/4/32` to bomb
+container `4/5/32`; the original category prevented native bomb release in DCS.
+See the [30 October release verification](../overhaul/parity-20261029/weapons/SDB-RELEASE-20261030.md).
 The flight coefficients, rack geometry and ejection settings remain upstream
 community estimates. The original source is retained as research in
 `F22-Build/gbu39-integration-20261029/jas39_sdb.lua`.
