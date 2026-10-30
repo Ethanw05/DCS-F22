@@ -45,7 +45,8 @@ class AllRadarCases(unittest.TestCase):
         names = list(self.module.fields.values())
         self.assertEqual(len(names), len(set(names)))
         self.assertLess(len(names), 260)
-        self.assertLessEqual(sum(case.timeout for case in self.cases.values()), 390)
+        # Includes two sustained 20s GMT runs and the original 40-vehicle scene.
+        self.assertLessEqual(sum(case.timeout for case in self.cases.values()), 630)
         for case in self.cases.values():
             self.context.data = self.lua.table()
             case.start(self.context, self.s)
@@ -155,6 +156,40 @@ class AllRadarCases(unittest.TestCase):
         self.assertEqual(self.tick(2)[0], 'FAIL')
         self.s.F22_AG_NATIVE_TRACK_REQUEST_SEQUENCE = 5
         self.assertEqual(self.tick(3)[0], 'FAIL')
+
+    def test_gmt_configuration_yields_between_mode_and_bezel_commands(self):
+        self.start('gmt_track_lifecycle')
+        self.assertEqual(self.commands, [(16, 10736, 1)])
+        self.tick(.1)
+        self.assertEqual(len(self.commands), 1)
+        for elapsed in (.4, .8, 1.2, 1.6, 2, 2.4, 2.8):
+            before = len(self.commands)
+            self.tick(elapsed)
+            self.assertEqual(len(self.commands), before + 1)
+        self.s.F22_AG_MODE = 1
+        self.assertEqual(self.tick(3.2), ('FAIL', 'ground_mode_selection_not_observed'))
+        self.s.F22_AG_MODE = 2
+        self.assertIsNone(self.tick(3.2))
+        self.assertEqual(self.context.data.phase, 'search')
+
+    def test_dedicated_gmt_capture_is_bounded_and_uses_existing_case(self):
+        self.lua.globals().radar = self.module
+        self.lua.execute("lfs={writedir=function()return ''end}; dofile=function()return radar end")
+        diagnostic = self.lua.execute((MODULE.parent / 'GMTDiagnostic.lua').read_text())
+        self.assertEqual(len(diagnostic.cases), 2)
+        self.assertEqual(diagnostic.cases[1].id, 'radar.gmt_convoy_lifecycle')
+        names = list(diagnostic.fields.values())
+        self.assertLessEqual(len(names), 1024)
+        self.assertEqual(len(names), len(set(names)))
+        self.assertIn('F22_AG_GMT_64_TIME', names)
+        transitions = []
+        self.context.transition = transitions.append
+        diagnostic.cases[1].start(self.context, self.s)
+        self.assertEqual(self.context.data.maximum_contacts, 64)
+        diagnostic.cases[2].start(self.context, self.s)
+        self.assertEqual(transitions, ['gmt_slow'])
+        diagnostic.cases[2].step(self.context, self.s, 17)
+        self.assertEqual(self.context.data.maximum_contacts, 64)
 
     def test_incomplete_native_features_explicit_skip(self):
         for name in ['coherent_sar', 'lpi_enemy_rwr_effect', 'link16_airtrack_transmit']:

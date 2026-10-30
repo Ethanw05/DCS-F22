@@ -576,7 +576,7 @@ void sample(void *owned_radar, const ArrayService& service) {
     record_motion(stats,velocity);
     if(!c.map&&!acquiring&&!tracking&&!GroundMovingTargets::moving(velocity)){
       ++stats.speed_rejects;
-      if(length(velocity)*knot<8)++stats.slow_rejects;else ++stats.fast_rejects;
+      if(length(velocity)*knot<minimum_speed_kt)++stats.slow_rejects;else ++stats.fast_rejects;
       return 0;
     }
     Vec point{};if(!api.point(unit,&point))return 0;

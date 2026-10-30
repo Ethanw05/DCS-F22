@@ -317,7 +317,7 @@ local function ground_live(s, after)
 end
 local function slew_ground(ctx, s)
     local best, x, y = math.huge, 0, 0
-    for i = 1, 8 do
+    for i = 1, (ctx.data.maximum_contacts or 8) do
         local p = 'F22_AG_GMT_DISPLAY_' .. i .. '_'
         local px, py = s[p .. 'X'], s[p .. 'Y']
         if s[p .. 'VALID'] == 1 and s[p .. 'ALPHA'] >= .9 and math.abs(px) <= .8 and py >= -.68 and py <= .76 then
@@ -340,14 +340,26 @@ local function hold_ground(ctx, s)
         or s.F22_AG_NATIVE_TRACK_REQUEST_SEQUENCE ~= d.request or s.F22_AG_NATIVE_SOURCE_EPOCH ~= d.epoch then
         return 'FAIL', 'native_ground_track_lost_or_identity_changed'
     end
-    if s.time - d.hold >= 3 and s.F22_AG_NATIVE_TRACK_TIME > d.observed then
+    if s.time - d.hold >= (d.hold_seconds or 3) and s.F22_AG_NATIVE_TRACK_TIME > d.observed then
         ctx.press(14, 10609); d.phase = 'clear'
     end
 end
 local function ground_step(ctx, s)
     local status, reason = fixture_problem(ctx); if status then return status, reason end
     local d = ctx.data
-    if d.phase == 'search' and s.F22_AG_GMT_READY == 1 and s.F22_AG_GMT_QUERY_COUNT > d.queries
+    if d.phase == 'configure' then
+        if s.time < d.next_input then return end
+        local input = d.inputs[d.input_index]
+        if input then
+            ctx.press(input[1], input[2])
+            d.input_index, d.next_input = d.input_index + 1, s.time + .3
+        elseif s.F22_AG_MODE == d.expected_mode then
+            d.phase = 'search'
+        else return 'FAIL', 'ground_mode_selection_not_observed' end
+        return
+    end
+    if d.phase == 'search' and s.time >= d.search_after and s.F22_AG_GMT_READY == 1
+        and s.F22_AG_GMT_QUERY_COUNT > d.queries
         and s.F22_AG_GMT_COUNT > 0 then slew_ground(ctx, s); return end
     if d.phase == 'acquire' and ground_live(s, d.started) then
         d.id, d.request = s.F22_AG_NATIVE_TRACK_ID, s.F22_AG_NATIVE_TRACK_REQUEST_SEQUENCE
@@ -361,12 +373,19 @@ local function ground_step(ctx, s)
 end
 local function ground_case(id, kind, mode, timeout)
     add(id, timeout, function(ctx, s)
-        setup(ctx, true); scene(ctx, kind); ctx.press(14, 10645); ctx.press(14, mode)
-        ctx.press(14, 10608) -- 20 NM after reset; fixtures must lie inside this scale.
-        ctx.data.started, ctx.data.queries, ctx.data.phase = s.time, s.F22_AG_GMT_QUERY_COUNT, 'search'
+        ctx.press(16, 10736); scene(ctx, kind)
+        ctx.data.inputs = {{5,11221},{5,11201},{14,10626},{14,10609},{14,10645},{14,mode}}
+        if kind ~= 'convoy' then ctx.data.inputs[#ctx.data.inputs+1] = {14,10608} end
+        ctx.data.input_index, ctx.data.next_input = 1, s.time + .3
+        ctx.data.expected_mode = kind == 'sea' and 4 or 2
+        ctx.data.started, ctx.data.queries, ctx.data.phase = s.time, s.F22_AG_GMT_QUERY_COUNT, 'configure'
+        ctx.data.hold_seconds = kind == 'sea' and 3 or 20
+        ctx.data.search_after = s.time + (kind == 'convoy' and 25 or 0)
     end, ground_step)
 end
-ground_case('gmt_track_lifecycle', 'ground', 10602, 35)
+ground_case('gmt_track_lifecycle', 'ground', 10602, 90)
+ground_case('gmt_slow_track_lifecycle', 'ground_slow', 10602, 90)
+ground_case('gmt_convoy_lifecycle', 'convoy', 10602, 120)
 ground_case('sea_track_lifecycle', 'sea', 10649, 25)
 local function unavailable(id, reason)
     add(id, 1, function() end, function() return 'SKIP', reason end, function() end)

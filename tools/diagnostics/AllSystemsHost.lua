@@ -114,8 +114,8 @@ function M:context()
     end
     function ctx.transition(phase)
         owner:flush()
-        assert(phase == "air" or phase == "approach", "invalid flight phase")
-        DCS.setPlayerUnit(phase == "approach" and 501 or 500)
+        assert(phase == "air" or phase == "approach" or phase == "gmt_slow", "invalid flight phase")
+        DCS.setPlayerUnit(phase == "approach" and 501 or phase == "gmt_slow" and 502 or 500)
         owner.resume_slot = true
         owner.ready_at = DCS.getModelTime() + 15
         owner.capture_hold = true
@@ -126,10 +126,12 @@ function M:context()
 end
 function M.new(kind)
     local self = setmetatable({ queue = {}, last = -1, errors = 0, done = false,
-        require_fixture = true }, { __index = M })
+        require_fixture = true, scenario = kind == "gmt" and "gmt" or "all" }, { __index = M })
     local modules, fields, seen = {}, {}, {}
-    for _, name in ipairs({ "AllNavigationCases", "AllInterfaceCases", "AllRadarCases",
-        "AllFlightEWCases", "AllWeaponsCases", "AllCockpitObserver" }) do
+    local module_names = kind == "gmt" and { "GMTDiagnostic" } or
+        { "AllNavigationCases", "AllInterfaceCases", "AllRadarCases",
+          "AllFlightEWCases", "AllWeaponsCases", "AllCockpitObserver" }
+    for _, name in ipairs(module_names) do
         local module = dofile(root .. name .. ".lua")
         modules[#modules + 1] = module
         for _, field in ipairs(module.fields) do
@@ -182,7 +184,8 @@ function M:report()
     if counts.SKIP > 0 then status = "INCOMPLETE" end
     if counts.FAIL + counts.ERROR + counts.NOT_RUN > 0 then status = "FAIL" end
     local file = assert(io.open(self.base .. ".json", "w"))
-    local encoded = '{"scenario":"all","status":' .. quote(status) .. ',"counts":' .. object(counts)
+    local encoded = '{"scenario":' .. quote(self.scenario or "all")
+        .. ',"status":' .. quote(status) .. ',"counts":' .. object(counts)
         .. ',"cases":[' .. table.concat(results, ",") .. ']}\n'
     write(file, encoded); file:close()
     assert(read(self.base .. ".json") == encoded, "report verification failed")

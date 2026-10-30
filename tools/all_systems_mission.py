@@ -34,7 +34,7 @@ def player_group(mission):
     raise ValueError('player group absent')
 
 
-def build_all(destination):
+def build_all(destination, gmt=False):
     with ZipFile(ROOT / 'Missions/QuickStart/F-22A_Convoy_Stress_40.miz') as archive:
         entries = {name: archive.read(name) for name in archive.namelist()}
     mission = read_mission(entries['mission'])
@@ -65,6 +65,17 @@ def build_all(destination):
         'and scene fixtures when required. Record visible results and native readbacks, then restore '
         'the tested controls. Evidence is written to Saved Games/DCS/Logs.')
     mission['sortie'] = 'F-22 All Systems Cockpit Test'
+    if gmt:
+        slow_air = deepcopy(air)
+        slow_air.update(name='GMT Slow Air', groupId=502)
+        slow_air['units'][1].update(unitId=502, name='F22Suite GMT Slow Player')
+        country['plane']['group'][4] = slow_air
+        mission['sortie'] = 'F-22 GMT Convoy Diagnostic'
+        mission['descriptionText'] = ('AUTOMATED GMT TEST. Choose the airborne F-22 slot and Fly. '
+            'The test uses normal aircraft commands to search, designate and hold real convoy returns. '
+            'It restores the aircraft position between the original 40-vehicle scene and the slow-convoy scene. '
+            'Do not operate the controls during the run. The mission pauses when finished; '
+            'results and measured telemetry are written to Saved Games/DCS/Logs.')
     mission['descriptionBlueTask'] = mission['descriptionText']
     diagnostics = ROOT / 'tools/diagnostics'
     convoy = (ROOT / 'tools/missions/convoy_stress.lua').read_text(encoding='utf-8')

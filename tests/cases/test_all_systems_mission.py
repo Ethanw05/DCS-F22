@@ -16,6 +16,22 @@ with mock.patch.object(sys, 'path', [str(ROOT / 'tools'), *sys.path]):
 
 
 class CockpitMission(unittest.TestCase):
+    def test_gmt_mission_has_distinct_aircraft_for_slow_convoy_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / 'gmt-test.miz'
+            MISSION.build_all(target, gmt=True)
+            with ZipFile(target) as archive:
+                mission = MISSION.read_mission(archive.read('mission'))
+        country, _ = MISSION.player_group(mission)
+        groups = country['plane']['group']
+        first, slow = [groups[index]['units'][1] for index in (2, 4)]
+        self.assertEqual((first['unitId'], slow['unitId']), (500, 502))
+        self.assertNotEqual(first['name'], slow['name'])
+        self.assertEqual((first['x'], first['y'], first['alt']),
+                         (slow['x'], slow['y'], slow['alt']))
+        self.assertEqual(slow['skill'], 'Client')
+        self.assertIn('AUTOMATED GMT TEST', mission['descriptionText'])
+
     def test_actual_generated_archive_describes_pilot_clicks_and_keeps_three_slots(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / 'cockpit-test.miz'

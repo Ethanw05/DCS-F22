@@ -42,10 +42,14 @@ struct Contact {
     double position_sigma_m{}, velocity_sigma_mps{}, range_rate{}, rate_sigma_mps{};
     bool association_valid{};
 };
-// Adopted APG-73 game predicate, not an APG-77 specification.
+// Simulator search admission, not an APG-77 specification. The former borrowed
+// 8kt cutoff discarded moving DCS convoy leaders at 2..4m/s. Keep a finite
+// stationary-rejection floor while admitting those slow road vehicles.
+inline constexpr double minimum_speed_kt = 2;
+inline constexpr double maximum_speed_kt = 55;
 inline bool moving(Vec v) {
     const double speed = length(v)*knot;
-    return std::isfinite(speed) && speed >= 8 && speed <= 55;
+    return std::isfinite(speed) && speed >= minimum_speed_kt && speed <= maximum_speed_kt;
 }
 inline bool illuminated(Vec relative, double heading, double az, double half, double range) {
     const double distance = length(relative);

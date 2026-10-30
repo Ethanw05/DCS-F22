@@ -88,7 +88,7 @@ local function air()
     air_unit(3, "E-3A", "awacs", false)
     return "OK"
 end
-local function ground()
+local function ground(speed)
     for i = 1, 2 do
         local p, finish = position(18000, (i - 1) * 2500), position(32000, (i - 1) * 2500)
         local x, y = land.getClosestPointOnRoads("roads", p.x, p.y)
@@ -102,7 +102,7 @@ local function ground()
             for n = #path, 1, -1 do reversed[#reversed + 1] = path[n] end
             path = reversed
         end
-        local group = ConvoyBuilder.build({ index = i, speed = 10 }, path)
+        local group = ConvoyBuilder.build({ index = i, speed = speed or 10 }, path)
         local own = player():getPoint()
         local orientation = player():getPosition().x
         local dx, dz = group.x - own.x, group.y - own.z
@@ -160,6 +160,16 @@ function M.activate(kind, reset)
     assert(serial < 100, "fixture reset capacity")
     retire(); serial = serial + 1; active = nil
     local builders = { air = air, ground = ground, sea = sea, navigation = navigation,
+        ground_slow = function() return ground(2.05) end,
+        convoy = function()
+            ConvoyBuilder.run()
+            for i = 1, 8 do
+                local group = Group.getByName(string.format("Test Convoy %02d", i))
+                assert(group and group:isExist() and group:getSize() == 5, "incomplete convoy fixture")
+                groups[#groups + 1] = group
+            end
+            return "OK"
+        end,
         emitters = function() return emitter(false) end, missile = function() return emitter(true) end }
     assert(builders[kind], "unknown fixture")
     local ok, result = pcall(builders[kind])

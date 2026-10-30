@@ -338,6 +338,25 @@ void measured_association(EDPARAM& p) {
     require(coasted,"actual crossing callback retained perfect identity instead of coasting");
     std::cout<<"PASS actual callback host-ID permutation and ambiguous crossing\n";
 }
+void slow_convoy_admission(EDPARAM& p) {
+    // Independent scene speeds observed in the live convoy mission: a moving
+    // leader below the old 8kt cutoff and a parked neighbor in the same beam.
+    configure(p);scene={first_memory.data(),second_memory.data()};
+    auto& slow=objects.at(first_memory.data());
+    auto& parked=objects.at(second_memory.data());
+    slow.point={10000,0,-100};slow.velocity={2.05f,0,0};
+    parked.point={10000,0,100};parked.velocity={0,0,0};
+    tick(p,1);tick(p,1.061,false);
+    require(value("F22_AG_GMT_COUNT")==1,"slow convoy not detected or parked object admitted");
+    require(value("F22_AG_GMT_SPEED_REJECTS")==1&&value("F22_AG_GMT_SLOW_REJECTS")==1,
+        "speed rejection telemetry disagrees with search admission");
+    require(NativeGroundSensor::output.contacts[0].point.e<0,"parked neighbor became GMT return");
+    require(!GroundMovingTargets::moving({.25,0,0})&&!GroundMovingTargets::moving({30,0,0}),
+        "stationary jitter or out-of-policy speed admitted");
+    require(!GroundMovingTargets::moving({std::numeric_limits<double>::quiet_NaN(),0,0}),
+        "nonfinite speed admitted");
+    std::cout<<"PASS live-convoy slow speed admitted; parked, jitter, fast and nonfinite rejected\n";
+}
 void interleaved_track_freshness(EDPARAM& p) {
     configure(p);scene={first_memory.data()};
     tick(p,1,true,true,1);tick(p,1.061,false,true,1);
@@ -648,6 +667,7 @@ void publication_context_change(EDPARAM& p) {
 }
 int main() {
     EDPARAM actual;
+    slow_convoy_admission(actual);
     query_ownership(actual);packet_admission(actual);camera_admission(actual);measured_association(actual);interleaved_track_freshness(actual);acquisition_and_fixed(actual);convoy_selection(actual);maintenance_fairness(actual);scheduled_convoys(actual);retirement(actual);mode_family(actual);publication_failure(actual);publication_context_change(actual);
     std::cout<<"Actual ground callback software ports pass; DCS ABI/lifetime/effects remain unqualified.\n";
 }

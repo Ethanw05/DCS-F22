@@ -1,5 +1,9 @@
 # Radar parity work — 29 October 2026
 
+Subsequent [GMT live convoy fix and evidence](GMT-LIVE-20261030.md): slow-road
+search admission corrected and original/slow convoy designation holds tested
+inside DCS on 30 October.
+
 Subsequent installed [research-backed scheduler update](../../research-20261029/README.md):
 search changes apply at dwell boundaries, and unreachable priority tracks no
 longer block reachable priority/maintenance work. Its evidence and flight-test
