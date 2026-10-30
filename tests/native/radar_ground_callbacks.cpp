@@ -52,12 +52,13 @@ void* resolve(const char* name) {
     if(unresolved_parameter==name)return nullptr;
     return &parameters[name];
 }
-void seed(double stamp,bool request=false,double request_sequence=0,int mode=2) {
+void seed(double stamp,bool request=false,double request_sequence=0,int mode=2,unsigned token=0) {
     set("F22_AG_NATIVE_CONTROL_SCHEMA",1);set("F22_AG_NATIVE_CONTROL_SEQUENCE",2);
     set("F22_AG_NATIVE_CONTROL_TIME",stamp);
     set("F22_AG_NATIVE_CONTROL_EPOCH",static_cast<double>(NativeGroundSensor::epoch.load()));
     set("F22_AG_MODE",mode);set("F22_AG_VIDEO_ANTENNA_DEG",0);set("F22_AG_VIDEO_FAN",1);
     set("F22_AG_TRACK_REQUEST_ACTIVE",request?1:0);set("F22_AG_TRACK_REQUEST_SEQUENCE",request_sequence);
+    set("F22_AG_TRACK_REQUEST_ID",token);
     set("F22_AG_TRACK_REQUEST_NORTH",10000);set("F22_AG_TRACK_REQUEST_ALTITUDE",0);
     set("F22_AG_TRACK_REQUEST_EAST",0);set("HUD_MODE",7);set("MAIN_POWER",1);set("RADAR_PWR",1);
     set("F22_AG_RADAR_OPERATING",1);set("F22_AG_SILENT",0);set("F22_AG_ACTIVE",0);
@@ -221,8 +222,8 @@ NativeGroundSensor::ArrayService service(double now,bool granted=true) {
     result.beam.range_m=20000;result.beam.started=now-.05;result.beam.completes=now;
     return result;
 }
-void tick(EDPARAM& p,double now,bool granted=true,bool request=false,double sequence=0,int mode=2) {
-    model_time=now;seed(now,request,sequence,mode);
+void tick(EDPARAM& p,double now,bool granted=true,bool request=false,double sequence=0,int mode=2,unsigned token=0) {
+    model_time=now;seed(now,request,sequence,mode,token);
     NativeGroundSensor::update(p);
     NativeGroundSensor::sample(own_memory.data(),service(now,granted));
     NativeGroundSensor::update(p);
@@ -258,9 +259,9 @@ void packet_admission(EDPARAM& p) {
     const auto resolved=resolve_count;
     require(NativeGroundSensor::read_controls(p,10.02).active&&resolve_count>resolved,
             "new API epoch reused a prior borrowed parameter handle cache");
-    const std::array<const char*,9> checked{{"F22_AG_NATIVE_CONTROL_SEQUENCE","F22_AG_NATIVE_CONTROL_TIME",
+    const std::array<const char*,10> checked{{"F22_AG_NATIVE_CONTROL_SEQUENCE","F22_AG_NATIVE_CONTROL_TIME",
         "F22_AG_NATIVE_CONTROL_EPOCH","F22_AG_MODE","F22_AG_VIDEO_FAN","MAIN_POWER",
-        "F22_AG_TRACK_REQUEST_SEQUENCE","F22_AG_TRACK_REQUEST_NORTH","F22_AG_TRACK_REQUEST_EAST"}};
+        "F22_AG_TRACK_REQUEST_SEQUENCE","F22_AG_TRACK_REQUEST_NORTH","F22_AG_TRACK_REQUEST_EAST","F22_AG_TRACK_REQUEST_ID"}};
     for(const char* field:checked)for(double retained:{0.0,7.0}) {
         seed(10,true,6);parameters[field]={retained,false};
         require(!NativeGroundSensor::read_controls(p,10.02).active,"failed native conversion became healthy data");
@@ -378,6 +379,161 @@ void acquisition_and_fixed(EDPARAM& p) {
         "failed object acquisition did not remain disclosed fixed terrain FTT");
     std::cout<<"PASS correlated acquisition, delayed replacement and type3 FTT\n";
 }
+void convoy_selection(EDPARAM& p) {
+    configure(p);
+    alignas(16) std::array<std::array<std::byte,256>,5> vehicles{};
+    for(unsigned i=0;i<vehicles.size();++i) {
+        bind_object(vehicles[i],object_table.data());scene.push_back(vehicles[i].data());
+        objects[vehicles[i].data()]={100+i,{10000+55.0*i,0,0},{10,0,0}};
+    }
+    unsigned token=0;
+    for(unsigned step=0;step<120;++step) {
+        const double now=1+step*.05;
+        for(unsigned i=0;i<vehicles.size();++i)
+            objects.at(vehicles[i].data()).point.n=10000+55.0*i+10*(now-1);
+        objects.at(own_memory.data()).point.n=180*(now-1);
+        objects.at(own_memory.data()).velocity={180,0,0};
+        if(step==40) {
+            const auto contacts=NativeGroundSensor::measurements.contacts();
+            require(contacts.size()==5,"five separated convoy measurements missing before selection");
+            for(const auto& contact:contacts)
+                if(std::abs(contact.point.n-(10110+10*(now-1)))<20)token=contact.id;
+            require(token>0,"middle convoy member missing before designation");
+        }
+        tick(p,now,step%3!=1,step>=40,step>=40?1:0,2,token);
+        if(step==40)require(value("F22_AG_NATIVE_TRACK_VALID")==0,"old search report granted immediate selected authority");
+        if(step>=46) {
+            require(value("F22_AG_NATIVE_TRACK_ID")==token&&value("F22_AG_NATIVE_TRACK_MEMORY")==0,
+                "selected convoy member lost fresh measured identity across air interleave");
+            require(value("F22_AG_NATIVE_TRACK_TYPE")==2,"GMT track classification flickered");
+            require(value("F22_AG_GMT_COUNT")==4,"selection discarded surrounding convoy contacts");
+        }
+    }
+    // A stale/unknown token cannot silently become another vehicle or terrain.
+    for(unsigned step=0;step<70;++step)tick(p,7+step*.05,true,true,2,2,99999);
+    require(value("F22_AG_NATIVE_TRACK_VALID")==0,"unknown selected token became another object or terrain");
+    tick(p,10.6,false,false,3);
+    require(value("F22_AG_NATIVE_TRACK_VALID")==0&&value("F22_AG_TRACK_REQUEST_ACTIVE")==0,
+        "cancellation retained selected authority");
+    std::cout<<"PASS five moving vehicles at 55m spacing: measured-token handoff, continuous track and no false fallback\n";
+}
+void maintenance_fairness(EDPARAM& p) {
+    configure(p);
+    NativeGroundSensor::Output observed;
+    observed.contacts.push(Contact{2,{10000,0,0},{},10});
+    observed.contacts.push(Contact{7,{10000,0,1000},{},10.1});
+    observed.contacts.push(Contact{9,{-10000,0,0},{},10}); // Behind the array.
+    observed.contacts.push(Contact{11,{10000,0,0},{},1}); // Expired association.
+    AesaRadar::Pose pose;pose.position={0,1000,0};
+    AesaRadar::SurfaceRequest request;request.range_m=20000;
+    NativeGroundSensor::routine_request(request,observed,11,pose);
+    require(request.routine_token==2,"initial maintenance request missed eligible contact");
+    // A failed return still completes its RF attempt; rotate to the next token
+    // without refreshing either contact's original measurement time.
+    observed.routine_after=request.routine_token;
+    request={};request.range_m=20000;
+    NativeGroundSensor::routine_request(request,observed,11.1,pose);
+    require(request.routine_token==7,"lost oldest contact monopolized maintenance");
+    observed.routine_after=request.routine_token;
+    request={};request.range_m=20000;
+    NativeGroundSensor::routine_request(request,observed,11.2,pose);
+    require(request.routine_token==2&&observed.contacts[0].stamp==10&&observed.contacts[1].stamp==10.1,
+        "maintenance rotation renewed source age or selected unreachable/expired token");
+    tick(p,12);
+    auto completed=service(12.1);completed.beam.task_source=7;
+    model_time=12.1;seed(12.1);NativeGroundSensor::update(p);
+    NativeGroundSensor::sample(own_memory.data(),completed);
+    require(NativeGroundSensor::output.routine_after==7,"completed maintenance attempt not accounted");
+    completed=service(12.2,false);completed.beam.task_source=2;
+    model_time=12.2;seed(12.2);NativeGroundSensor::update(p);
+    NativeGroundSensor::sample(own_memory.data(),completed);
+    require(NativeGroundSensor::output.routine_after==7,"ungranted request consumed maintenance turn");
+    std::cout<<"PASS maintenance fairness, actual completed-grant accounting and unchanged source ages\n";
+}
+struct EmptyAir final : AesaRadar::Environment {
+    bool interference(double now,const AesaRadar::Pose&,const AesaRadar::Beam&,
+                      AesaRadar::Interference& out,AesaRadar::QueryStats&) noexcept override {
+        out={true,0,now,0};return true;
+    }
+    bool query(const AesaRadar::Pose&,const AesaRadar::Beam&,std::span<AesaRadar::Truth>,
+               std::size_t& count,AesaRadar::QueryStats&) noexcept override {count=0;return true;}
+    bool visible(const AesaRadar::Pose&,const AesaRadar::Truth&,AesaRadar::QueryStats&) noexcept override {return true;}
+};
+// Synthetic flat-road geometry isolates real beam and maintenance timing; it
+// preserves mission speeds/spacing, not runtime terrain or occlusion outcomes.
+using ConvoyMemory=std::array<std::array<std::byte,256>,40>;
+void advance_convoys(const ConvoyMemory& vehicles,double elapsed) {
+    for(unsigned i=0;i<vehicles.size();++i) {
+        const unsigned group=i/5,member=i%5;
+        const double angle=(-31.5+9*group)*AesaRadar::degree;
+        const double speed=(15.0+3*group)/3.6;
+        auto& object=objects.at(vehicles[i].data());
+        object.point={20000*std::cos(angle),0,20000*std::sin(angle)+55*member+speed*elapsed};
+        object.velocity={0,0,static_cast<float>(speed)};
+    }
+}
+
+void scheduled_convoys(EDPARAM& p) {
+    configure(p);
+    alignas(16) static ConvoyMemory vehicles{};
+    for(unsigned i=0;i<vehicles.size();++i) {
+        bind_object(vehicles[i],object_table.data());scene.push_back(vehicles[i].data());
+        objects[vehicles[i].data()]={100+i,{},{}};
+    }
+    static AesaRadar::Model radar;radar.reset();EmptyAir air;
+    AesaRadar::Controls command;command.enabled=command.surface=true;command.range_m=20*1852;
+    AesaRadar::Pose pose;pose.position={0,9144,0};pose.velocity={250,0,0};
+    std::array<bool,40> discovered{};unsigned seen=0,fresh=0,mature=0,peak=0,maintenance=0;
+    double first_all=-1;
+    unsigned minimum_late_mature=40;
+    double maximum_late_age=0;
+    for(unsigned step=0;step<=6000;++step) {
+        const double elapsed=step*.005,now=1+elapsed;model_time=now;
+        pose.position.n=250*elapsed;
+        objects.at(own_memory.data()).point={pose.position.n,9144,0};
+        objects.at(own_memory.data()).velocity={250,0,0};
+        advance_convoys(vehicles,elapsed);
+        seed(now);NativeGroundSensor::update(p);
+        command.surface_request=NativeGroundSensor::pointing(now,pose);
+        const bool updated=radar.update(now,command,pose,air);
+        const auto& status=radar.status();
+        const NativeGroundSensor::ArrayService grant{updated&&status.surface_service,status.surface_azimuth,
+            command.resource,updated&&command.surface&&command.emit,status.surface_beam};
+        if(grant.granted&&grant.beam.task_source)++maintenance;
+        NativeGroundSensor::sample(own_memory.data(),grant);NativeGroundSensor::update(p);
+        fresh=mature=0;
+        for(const auto& contact:NativeGroundSensor::output.contacts) {
+            if(elapsed>=20) {
+                require(contact.association_valid&&contact.velocity_valid,"established convoy lost measured association");
+                maximum_late_age=std::max(maximum_late_age,now-contact.stamp);
+            }
+            if(contact.association_valid&&now-contact.stamp<=1)++fresh;
+            if(contact.association_valid&&contact.velocity_valid&&now-contact.stamp<=1)++mature;
+            for(unsigned i=0;i<vehicles.size();++i) {
+                const auto& object=objects.at(vehicles[i].data());
+                const double dt=now-contact.stamp;
+                const Vec at_observation{object.point.n,0,object.point.e-object.velocity.e*dt};
+                if(GroundMovingTargets::length(contact.point-at_observation)<20&&!discovered[i]) {
+                    discovered[i]=true;++seen;
+                }
+            }
+        }
+        peak=std::max(peak,mature);
+        if(elapsed>=20)minimum_late_mature=std::min(minimum_late_mature,mature);
+        if(seen==40&&first_all<0)first_all=elapsed;
+    }
+    require(seen==40&&first_all>0&&first_all<=15,"finite full search failed to discover forty convoy members");
+    require(fresh==40&&mature==40&&NativeGroundSensor::output.contacts.size()==40,
+            "actual scheduler lost convoy freshness/maturity or created duplicate retained tokens");
+    require(maximum_late_age<=1.5,"maintenance failed bounded revisit of established convoy");
+    require(maintenance>0&&radar.status().surface_discovery_work>2,
+            "convoy maintenance bypassed shared discovery scheduling");
+    std::cout<<"PASS SCHEDULED convoys discovered="<<seen<<" first_all="<<first_all
+        <<" final_fresh="<<fresh<<" final_mature="<<mature<<" peak_mature="<<peak
+        <<" maximum_late_age="<<maximum_late_age<<" late_min_mature="<<minimum_late_mature<<" maintenance="<<maintenance<<" tracks="<<NativeGroundSensor::output.contacts.size()
+        <<" scans="<<radar.status().surface_discovery_work<<'\n';
+}
+
 void require_retired() {
     require(NativeGroundSensor::selected.id==0&&!NativeGroundSensor::fixed&&!NativeGroundSensor::acquiring&&
         NativeGroundSensor::selected_type==0&&NativeGroundSensor::request_sequence==-1&&
@@ -492,6 +648,6 @@ void publication_context_change(EDPARAM& p) {
 }
 int main() {
     EDPARAM actual;
-    query_ownership(actual);packet_admission(actual);camera_admission(actual);measured_association(actual);interleaved_track_freshness(actual);acquisition_and_fixed(actual);retirement(actual);mode_family(actual);publication_failure(actual);publication_context_change(actual);
+    query_ownership(actual);packet_admission(actual);camera_admission(actual);measured_association(actual);interleaved_track_freshness(actual);acquisition_and_fixed(actual);convoy_selection(actual);maintenance_fairness(actual);scheduled_convoys(actual);retirement(actual);mode_family(actual);publication_failure(actual);publication_context_change(actual);
     std::cout<<"Actual ground callback software ports pass; DCS ABI/lifetime/effects remain unqualified.\n";
 }

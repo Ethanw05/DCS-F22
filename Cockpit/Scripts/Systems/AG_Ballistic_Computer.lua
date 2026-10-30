@@ -6,6 +6,7 @@ local geom = dofile(LockOn_Options.script_path .. "Systems/NavGeometry.lua")
 local target_snapshot = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Snapshot.lua")
 local delivery = dofile(LockOn_Options.script_path .. "Systems/AG_Delivery.lua")
 local sdb_delivery = dofile(LockOn_Options.script_path .. "Systems/SDB_Delivery.lua")
+local ballistic_height = dofile(LockOn_Options.script_path .. "Systems/AG_Ballistic_Height.lua")
 local handles = {}
 local function h(n)
     if not handles[n] then
@@ -28,7 +29,33 @@ end
 local last_motion, next_telemetry = nil, 0
 local pending, last_activity, last_bay = nil, nil, nil
 local last_station, last_type3
-local terrain, sequence, last_ground, last_mode, last_type, last_target = nil, 0, nil, nil, nil, nil
+local terrain, sequence, last_ground, last_mode, last_type = nil, 0, nil, nil, nil
+local refreshed_target_fields = {
+    target_sequence = true, target_n = true, target_e = true, target_observation_time = true,
+}
+local function matching_context(previous, current, guided)
+    -- Horizontal target motion does not enter BombSight's aircraft/plane solve.
+    -- Only a continuing live radar observation may refresh that delivery geometry.
+    local live = previous.target_live and current.target_live
+        and previous.target_origin == 2 and current.target_origin == 2
+        and current.target_observation_time >= previous.target_observation_time
+    for key, value in pairs(current) do
+        local refreshed = refreshed_target_fields[key]
+            or key == "target_u" and (not guided or math.abs(previous[key] - value) <= ballistic_height.radius)
+        if previous[key] ~= value and not (live and refreshed) then
+            return false
+        end
+    end
+    return true
+end
+local function same_delivery_target(before, after)
+    if not before or not after then return false end
+    for _, key in ipairs({ "n", "u", "e", "sequence", "source", "delivery_source",
+        "time", "epoch", "request", "kind", "live", "packet_epoch" }) do
+        if before[key] ~= after[key] then return false end
+    end
+    return true
+end
 local optical = dofile(LockOn_Options.script_path .. "HUD/optics.lua").frl_elevation
 local projection = dofile(LockOn_Options.script_path .. "Systems/HUD_Projection.lua")
 local function height(n, e)
@@ -143,12 +170,10 @@ function update()
         return
     end
     local selected_target = target_snapshot.read_delivery(get, now)
-    local target_seq = selected_target and selected_target.sequence or 0
     local changed = mode ~= last_mode
         or get("F22_AG_WEAPON_TYPE4") ~= last_type
         or get("F22_AG_WEAPON_TYPE3") ~= last_type3
         or get("F22_WEAPON_STATION") ~= last_station
-        or (mode == 3 and target_seq ~= last_target)
     if changed then
         last_ground = nil
         pending = nil
@@ -158,7 +183,6 @@ function update()
     last_station = get("F22_WEAPON_STATION")
     last_type3 = get("F22_AG_WEAPON_TYPE3")
     last_type = get("F22_AG_WEAPON_TYPE4")
-    last_target = target_seq
     local point, fall
     if mode == 1 then
         pending = nil
@@ -259,19 +283,18 @@ function update()
             target_epoch = checked and checked.epoch or 0,
             target_request = checked and checked.request or 0,
             target_kind = checked and checked.kind or 0,
+            target_origin = checked and checked.source or 0,
+            target_live = checked and checked.live or false,
+            target_packet_epoch = checked and checked.packet_epoch or 0,
         }
         local q = pending
         local consumed
         if q then
-            local same = true
-            for key, value in pairs(context) do
-                if q.context[key] ~= value then
-                    same = false
-                end
-            end
+            local same = matching_context(q.context, context, guided)
             local elapsed = now - q.time
             if not same or elapsed < 0 or elapsed > 0.12 then
                 pending = nil
+                if not same then last_ground = nil end
             elseif get("F22_AG_BOMB_RESPONSE_SEQUENCE") == q.sequence then
                 pending = nil
                 local stamp = get("F22_AG_BOMB_RESULT_TIME")
@@ -297,8 +320,8 @@ function update()
                     local floor = height(candidate.n, candidate.e)
                     if floor then
                         if guided then
-                            point = candidate
-                            fall = get("F22_AG_BOMB_FALL_TIME")
+                            point, fall = ballistic_height.adjust(get, candidate,
+                                get("F22_AG_BOMB_FALL_TIME"), q.context.target_u, target_point.u)
                         elseif get("F22_AG_BOMB_TRAJECTORY_READY") > 0.5 and get("F22_AG_BOMB_POINT_COUNT") == 17 then
                             local points = {}
                             for i = 0, 16 do
@@ -321,9 +344,13 @@ function update()
                             last_ground = floor - 5
                         end
                     end
-                    if point and fall then
+                    if point and fall and get("F22_AG_BOMB_RESPONSE_SEQUENCE") == q.sequence
+                        and get("F22_AG_BOMB_NATIVE_VALID") == 1 then
                         consumed = q
                         consumed.native_time = stamp
+                        consumed.context = context
+                    else
+                        point, fall = nil, nil
                     end
                 end
             end
@@ -459,7 +486,7 @@ function update()
     put("HUD_AG_DIL_Y1", ccip_y + optical)
     if mode == 3 then
         local target = target_snapshot.read_delivery(get, now)
-        if not target then
+        if not same_delivery_target(selected_target, target) then
             put("F22_AG_SOLUTION_VALID", 0)
             put("F22_AG_BOMB_REQUEST_VALID", 0)
             return

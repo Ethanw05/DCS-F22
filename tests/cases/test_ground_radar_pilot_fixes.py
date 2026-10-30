@@ -14,6 +14,21 @@ def mover(h, now, mode):
 
 
 class GroundPilotFixes(unittest.TestCase):
+    def test_displayed_convoy_contact_cues_measured_token_without_granting_track(self):
+        h = ground_host()
+        h.env.ground.command(h.env.ground, 'tws', 1, True, 10)
+        mover(h, 10, 2)
+        h.env.ground.model.cursor_fraction = 10000 / (20 * 1852)
+        update(h)
+        h.env.ground.command(h.env.ground, 'acquire', 1, True, 10)
+        self.assertEqual(h.get('F22_AG_TRACK_REQUEST_ID'), 71)
+        self.assertEqual(h.get('F22_AG_TRACK_REQUEST_NORTH'), 10000)
+        self.assertEqual(h.get('F22_AG_TRACK_REQUEST_ACTIVE'), 1)
+        self.assertEqual(h.get('F22_AG_DESIGNATION_VALID'), 0)
+        self.assertEqual(h.get('F22_AG_TRACK_VALID'), 0)
+        h.env.ground.command(h.env.ground, 'undesignate', 1, True, 10)
+        self.assertEqual(h.get('F22_AG_TRACK_REQUEST_ID'), 0)
+
     def test_map_retains_internal_returns_without_drawing_gmt_search_bricks(self):
         h = ground_host()
         mover(h, 10, 1)

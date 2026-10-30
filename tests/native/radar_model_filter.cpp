@@ -108,6 +108,31 @@ void angular_wrap_transition() {
     }
     std::cout<<"PASS100 alternating -179/+179 heading transitions with unchanged world CV\n";
 }
+void velocity_prior() {
+    const auto sample=observe({10000,0,0},{8,0,12},{},{250,0,70},0,0);
+    Filter air;
+    Filter ground(Policy{55/1.943844492440605/std::sqrt(3.0),100,true});
+    require(air.observe(sample)&&ground.observe(sample),"velocity prior birth rejected");
+    require(std::abs(air.state().velocity[0]-8)<1e-10&&air.state().velocity[2]==70,
+            "air default velocity prior changed");
+    require(std::abs(ground.state().velocity[0]-8)<1e-10&&ground.state().velocity[2]==0,
+            "ground prior inherited aircraft tangent or lost Doppler own-motion correction");
+    require(air.state().covariance[5][5]==250000,"air birth covariance changed");
+    require(std::abs(ground.state().covariance[5][5]-std::pow(55/1.943844492440605,2)/3)<1e-8,
+            "ground speed-domain uncertainty incorrect");
+    require(!ground.state().velocity_valid,"single Doppler return fabricated vector-velocity authority");
+    ground.reset();
+    require(ground.observe(sample)&&ground.state().velocity[2]==0&&ground.state().covariance[5][5]<300,
+            "filter reset discarded ground policy");
+    const double nan=std::numeric_limits<double>::quiet_NaN();
+    for(double bad:{nan,-1.0,0.0,10001.0}) {
+        Filter fallback(Policy{bad,bad,false});
+        require(fallback.observe(sample)&&fallback.state().covariance==air.state().covariance,
+                "invalid filter policy did not recover conservative defaults");
+    }
+    std::cout<<"PASS Doppler world prior, unchanged air uncertainty, reset persistence and malformed policy\n";
+}
+
 void ambiguity() {
     using namespace AesaAssociation;
     Assignment unique;
@@ -134,4 +159,4 @@ void ambiguity() {
     std::cout<<"PASS mutual assignment, declared estimate boundaries and measured covariance ambiguity\n";
 }
 }
-int main(){constant_velocity();failure_recovery();angular_wrap_transition();ambiguity();}
+int main(){constant_velocity();failure_recovery();angular_wrap_transition();velocity_prior();ambiguity();}

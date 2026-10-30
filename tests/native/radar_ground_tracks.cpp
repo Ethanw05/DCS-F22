@@ -132,8 +132,50 @@ void jump_and_capacity() {
     require(tracks.statistics().pending==0,"bounded pending work did not drain");
     std::cout<<"PASS impossible same-host jump and full 32-report processing capacity\n";
 }
+// Convoy mission speeds are 15..36 km/h; road geometry is produced by DCS at
+// runtime. This independent arc-road case uses its 55m spacing and 250m/s
+// aircraft at 9144m altitude, with a .75s maintenance cadence. It deliberately
+// includes lateral geometry that the airborne 500m/s birth prior cannot resolve.
+void dense_convoy() {
+    static Measurements ordinary, permuted;
+    for (unsigned scenario = 0; scenario < 8; ++scenario) {
+        ordinary.reset(scenario+10); permuted.reset(scenario+10);
+        const double speed = (15.0+3.0*scenario)/3.6;
+        const double heading = -.29192056542295;
+        const Vec own{250*std::cos(heading),0,250*std::sin(heading)};
+        for (unsigned step = 0; step < 25; ++step) {
+            const double now = step*.75;
+            require(ordinary.advance(now)==ClockState::current, "convoy clock");
+            require(permuted.advance(now)==ClockState::current, "permuted convoy clock");
+            const Vec origin{own.n*now,9144,own.e*now};
+            for (unsigned vehicle = 0; vehicle < 5; ++vehicle) {
+                const double arc = (speed*now+55.0*vehicle)/500;
+                const Vec point{20068+500*(1-std::cos(arc)),0,-6030+500*std::sin(arc)};
+                const Vec velocity{speed*std::sin(arc),0,speed*std::cos(arc)};
+                auto report = raw(vehicle+1,point,velocity,now);
+                require(ordinary.queue(report,origin,heading,1,false,own), "arc convoy return");
+                report.private_source = 100+(vehicle+step)%5;
+                require(permuted.queue(report,origin,heading,1,false,own), "permuted arc convoy return");
+            }
+            ordinary.release(now+.061); permuted.release(now+.061);
+            static Contacts a, b;
+            a = ordinary.contacts(); b = permuted.contacts();
+            require(a.size()==5 && b.size()==5, "55m convoy must retain five measured tokens");
+            for (std::size_t i = 0; i < a.size(); ++i) {
+                require(a[i].id==b[i].id && a[i].point.n==b[i].point.n
+                    && a[i].point.e==b[i].point.e && a[i].stamp==b[i].stamp,
+                    "dense convoy association must not depend on callback private IDs");
+                require(a[i].stamp==now && a[i].association_valid, "separable convoy observation rejected");
+                if (step>0) require(a[i].hits>1 && a[i].velocity_valid, "convoy never established measured velocity");
+                if (step>4) require(length(a[i].velocity)<30, "fighter tangential speed leaked into ground track");
+            }
+        }
+    }
+    std::cout<<"PASS eight mission speeds, 55m arc-road spacing, .75s cadence and private-ID permutations\n";
+}
+
 }
 int main() {
-    permutation(); ambiguity(); rollback(); limits(); jump_and_capacity();
+    permutation(); ambiguity(); rollback(); limits(); jump_and_capacity(); dense_convoy();
     std::cout << "Measured ground owner cases pass; native/DCS qualification remains separate.\n";
 }

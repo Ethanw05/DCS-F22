@@ -4,6 +4,7 @@
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <array>
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -74,12 +75,55 @@ struct Api {
   return ready=ctor&&dtor&&type&&aim&&clock;
  }
 } api;
+struct HeightEnvelope {
+ bool valid=false;
+ std::array<Vec,2> point{};
+ std::array<double,2> time{};
+};
+bool valid_solution(double time,const Vec& point) {
+ return std::isfinite(time)&&time>0&&time<=120&&std::isfinite(point.n)
+  &&std::isfinite(point.u)&&std::isfinite(point.e);
+}
+HeightEnvelope height_envelope(void* sight,const FloatVec& position,const FloatVec& velocity,
+                               double level,double fall,const Vec& impact) {
+ // Numerical envelope for the estimated guided LAR only, never an unguided
+ // release trajectory. Two extra native solves, no extrapolated native truth.
+ constexpr double radius=50;
+ HeightEnvelope result;
+ const std::array<double,2> planes{{std::max(level-radius,position.u-18000.0),
+                                  std::min(level+radius,position.u-5.0)}};
+ for(unsigned i=0;i<2;++i) {
+  if(planes[i]==level){result.point[i]=impact;result.time[i]=fall;}
+  else if(!api.aim(sight,&position,&velocity,planes[i],&result.time[i],&result.point[i]))return result;
+  if(!valid_solution(result.time[i],result.point[i])||std::abs(result.point[i].u-planes[i])>.01)return result;
+ }
+ result.valid=result.time[0]>=fall&&result.time[1]<=fall;
+ return result;
+}
+bool envelope_put(EDPARAM& p,const char* name,double value,std::uint64_t epoch) {
+ if(p.epoch()!=epoch)return false;
+ const bool written=p.setParamNumber(handle(p,name),value);
+ return written&&p.epoch()==epoch;
+}
+bool publish_envelope(EDPARAM& p,const HeightEnvelope& envelope,std::uint64_t epoch,double sequence) {
+ if(!envelope.valid)return p.epoch()==epoch;
+ const char* keys[2][4]={{"F22_AG_BOMB_LOW_N","F22_AG_BOMB_LOW_U","F22_AG_BOMB_LOW_E","F22_AG_BOMB_LOW_T"},
+                       {"F22_AG_BOMB_HIGH_N","F22_AG_BOMB_HIGH_U","F22_AG_BOMB_HIGH_E","F22_AG_BOMB_HIGH_T"}};
+ for(unsigned i=0;i<2;++i) {
+  const std::array<double,4> values{{envelope.point[i].n,envelope.point[i].u,envelope.point[i].e,envelope.time[i]}};
+  for(unsigned j=0;j<4;++j)if(!envelope_put(p,keys[i][j],values[j],epoch))return false;
+ }
+ return envelope_put(p,"F22_AG_BOMB_HEIGHT_ENVELOPE_SEQUENCE",sequence,epoch)
+  &&envelope_put(p,"F22_AG_BOMB_HEIGHT_ENVELOPE_VALID",1,epoch);
+}
 void solve(EDPARAM& p,double request_sequence) {
+ const auto publication_epoch=p.epoch();
  put(p,"F22_AG_BOMB_ASYNC_SUPPORTED",2);put(p,"F22_AG_BOMB_RESPONSE_SCHEMA",0);
  put(p,"F22_AG_BOMB_NATIVE_VALID",0);put(p,"F22_AG_BOMB_NATIVE_REASON",1);
+ if(!envelope_put(p,"F22_AG_BOMB_HEIGHT_ENVELOPE_VALID",0,publication_epoch))return;
  put(p,"F22_AG_BOMB_TRAJECTORY_SUPPORTED",1);put(p,"F22_AG_BOMB_TRAJECTORY_READY",0);put(p,"F22_AG_BOMB_POINT_COUNT",0);
  Request request;
- if(failed || !request.load(p,request_sequence))return;
+ if(failed || !request.load(p,request_sequence)||request.epoch!=publication_epoch)return;
  const auto& input=request.value;
  WeaponFlightFrame::Snapshot<6> flight;
  if(!flight.load(p,WeaponFlightFrame::motion_names))return;
@@ -113,7 +157,10 @@ void solve(EDPARAM& p,double request_sequence) {
  // horizontal planes. Each solve uses the selected native store and wind.
  // Quadratic plane spacing approximates equal free-fall time increments.
  std::array<Vec,17> trajectory{};std::array<double,17> times{};
- const bool solution_valid=valid&&std::isfinite(fall)&&fall>0&&fall<=120&&std::isfinite(point.n)&&std::isfinite(point.u)&&std::isfinite(point.e);
+ const bool solution_valid=valid&&valid_solution(fall,point);
+ HeightEnvelope envelope;
+ if(solution_valid&&!path_requested&&type.three==36)
+  envelope=height_envelope(sight.data(),pos,velocity,level,fall,point);
  bool path=path_requested && solution_valid && velocity.u<=5;
  trajectory[0]={pos.n,pos.u,pos.e};trajectory[16]=point;times[16]=fall;
  if(path)for(unsigned i=1;i<16;++i){
@@ -137,6 +184,7 @@ void solve(EDPARAM& p,double request_sequence) {
   put(p,"F22_AG_BOMB_POINT_COUNT",17);put(p,"F22_AG_BOMB_TRAJECTORY_READY",1);
  }
  if(!solution_valid){put(p,"F22_AG_BOMB_NATIVE_REASON",3);return;}
+ if(!publish_envelope(p,envelope,request.epoch,request_sequence))return;
  put(p,"F22_AG_BOMB_IMPACT_N",point.n);put(p,"F22_AG_BOMB_IMPACT_U",point.u);put(p,"F22_AG_BOMB_IMPACT_E",point.e);
  put(p,"F22_AG_BOMB_FALL_TIME",fall);put(p,"F22_AG_BOMB_RESULT_TIME",now);
  put(p,"F22_AG_BOMB_NATIVE_REASON",0);put(p,"F22_AG_BOMB_NATIVE_VALID",1);

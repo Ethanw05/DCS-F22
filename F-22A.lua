@@ -417,7 +417,9 @@ F_22A =
                       { station = 4, loadout = {"{AIM-260A}"}},
                       { station = 4, loadout = {"{MAKO_A2G_C}"}}
                   } },
-                { CLSID = "{F22_BRU61_4X_GBU39}", attach_point_position = {0.12, -0.10, -0.13},
+                -- Explicit model-space carriage translation; see flight/SDB_GEOMETRY.md.
+                { CLSID = "{F22_BRU61_4X_GBU39}", connector = "Pylon5",
+                  attach_point_position = {-0.012, 0.060, -0.100},
                   Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,
                   forbidden = {
                       { station = 4, loadout = {"{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"}},
@@ -482,7 +484,9 @@ F_22A =
                       { station = 8, loadout = {"{AIM-260A}"}},
                       { station = 8, loadout = {"{MAKO_A2G_C}"}}
                   } },
-                { CLSID = "{F22_BRU61_4X_GBU39}", attach_point_position = {0.12, -0.10, 0.13},
+                -- Internal carrier mount meets the bay support structure.
+                { CLSID = "{F22_BRU61_4X_GBU39}", connector = "Pylon7",
+                  attach_point_position = {-0.012, 0.060, 0.100},
                   Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,
                   forbidden = {
                       { station = 8, loadout = {"{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"}},

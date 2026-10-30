@@ -69,6 +69,7 @@ struct SurfaceRequest {
     bool valid{}, point{}, routine{};
     Vector direction{};
     double range_m{}, center_elevation{}, half_elevation{};
+    std::uint32_t routine_token{}; // Owned measured token for completed maintenance accounting.
 };
 struct Controls {
     bool enabled{}, surface{}, emit = true;

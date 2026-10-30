@@ -109,9 +109,11 @@ struct Controls {
   bool active{},array_active{},search{},request{},sea{},ranging{},fan{},illuminated{},map{};
   double resource{},elevation{},stamp=-100,range{},az{},request_sequence{};
   Vec request_point{};
+  unsigned request_token{};
   std::uint64_t source_epoch{};
 };
 struct Output {
+  unsigned routine_after{}; // Last completed maintenance attempt, not an observation.
   bool ready{},map{},sea{};int reason=4;double stamp{};std::uint64_t generation{};unsigned queries{},candidates{},terrain_rejects{},object_rejects{},speed_rejects{},ground_candidates{},truncated{};
   unsigned motion_unavailable{},slow_rejects{},fast_rejects{};
   Vec origin{};double heading{},az{},dt{},aspect{};Contacts contacts;
@@ -286,32 +288,49 @@ void retire_source(double now, int reason) {
   std::lock_guard<std::mutex> lock(state_mutex);
   controls={};output=unavailable;
 }
+void refresh_selected(RequestIdentity request, double now) {
+  const auto* measured=measurements.find(selected.id);
+  if (measured && measurements.belongs_to(selected.id,request) &&
+      now>=measured->stamp && now-measured->stamp<=5) {
+    selected=*measured;
+    if(selected.association_valid && selected.velocity_valid && length(selected.velocity)>3)selected_type=2;
+  }
+}
+bool acquisition_report(const Controls& c, const Contact& measured, RequestIdentity request, double now) {
+  if (c.request_token && measured.id != c.request_token) return false;
+  if (!measured.association_valid || !measurements.belongs_to(measured.id,request) ||
+      measured.stamp<acquisition_time || measured.stamp>now) return false;
+  const auto delta=measured.point-acquisition_point;
+  return std::abs(delta.n)<=500 && std::abs(delta.u)<=500 && std::abs(delta.e)<=500;
+}
 void accept_reports(const Controls& c, double now) {
   measurements.release(now);
   const RequestIdentity request{c.source_epoch,c.request_sequence};
-  if (selected.id) {
-    const auto* measured=measurements.find(selected.id);
-    if (measured && measurements.belongs_to(selected.id,request) &&
-        now>=measured->stamp && now-measured->stamp<=5) {
-      selected=*measured;
-      if(selected.association_valid)selected_type=selected.velocity_valid&&length(selected.velocity)>3?2:1;
-    }
-    return;
-  }
+  if (selected.id) { refresh_selected(request,now); return; }
   if (!acquiring || !c.request) return;
   const auto values=measurements.contacts(true);
   const Contact* candidate=nullptr;
   for (const auto& measured:values) {
-    if (!measured.association_valid || !measurements.belongs_to(measured.id,request) ||
-        measured.stamp<acquisition_time || measured.stamp>now) continue;
-    const auto delta=measured.point-acquisition_point;
-    if (std::abs(delta.n)>500 || std::abs(delta.u)>500 || std::abs(delta.e)>500) continue;
+    if (!acquisition_report(c,measured,request,now)) continue;
     if (candidate) return; // Competing measured candidates do not grant perfect identity.
     candidate=&measured;
   }
   if (!candidate) return;
   selected=*candidate;acquiring=false;fixed=false;
-  selected_type=selected.velocity_valid&&length(selected.velocity)>3?2:1;
+  selected_type=!c.map || (selected.velocity_valid&&length(selected.velocity)>3)?2:1;
+}
+void synchronize_request(const Controls& c, double now) {
+  if (c.request_sequence == request_sequence) return;
+  measurements.retarget();
+  request_sequence=c.request_sequence;
+  selected={};selected_type=0;fixed=false;acquiring=c.request;
+  acquisition_point=c.request_point;acquisition_time=now;
+}
+void service_request(const Controls& c, Output& stats, const ArrayService& service, double now) {
+  if(c.request || c.illuminated || request_sequence>=0)synchronize_request(c,now);
+  stats.request_sequence=request_sequence;
+  if(c.illuminated&&!service.beam.surface_search&&service.beam.task_source)
+    stats.routine_after=service.beam.task_source;
 }
 bool pointing_clock(const Controls& c,double now) {
   return api.ready&&c.array_active&&c.source_epoch==epoch.load()&&std::isfinite(now)&&now>=c.stamp&&now-c.stamp<=.5;
@@ -331,6 +350,10 @@ Vec selected_point(const Controls& c,const Output& observed,double now) {
   const bool current=observed.ready&&now>=observed.stamp&&now-observed.stamp<=.5;
   if(current&&observed.request_sequence==c.request_sequence&&(observed.selected.id||observed.fixed))
     return predicted_point(observed.selected,now);
+  if(current&&c.request_token)
+    for(const auto& contact:observed.contacts)
+      if(contact.id==c.request_token&&now>=contact.stamp&&now-contact.stamp<=5)
+        return predicted_point(contact,now);
   return c.request_point;
 }
 bool aim_at(AesaRadar::SurfaceRequest& request,Vec target,const AesaRadar::Pose& pose) {
@@ -341,12 +364,27 @@ bool aim_at(AesaRadar::SurfaceRequest& request,Vec target,const AesaRadar::Pose&
   request.range_m=std::min(160*1852.,std::max(request.range_m,distance*1.1));
   return true;
 }
+bool routine_candidate(AesaRadar::SurfaceRequest request,const Contact& contact,double now,const AesaRadar::Pose& pose) {
+  if(!contact.id||now-contact.stamp<.75||now-contact.stamp>5)return false;
+  if(!aim_at(request,predicted_point(contact,now),pose))return false;
+  const auto ray=request.direction;
+  const double forward=ray.n*pose.forward.n+ray.u*pose.forward.u+ray.e*pose.forward.e;
+  const double right=ray.n*pose.right.n+ray.u*pose.right.u+ray.e*pose.right.e;
+  const double up=ray.n*pose.up.n+ray.u*pose.up.u+ray.e*pose.up.e;
+  return std::abs(std::atan2(right,forward))<=pi/3&&std::abs(std::atan2(up,std::hypot(forward,right)))<=pi/3;
+}
 void routine_request(AesaRadar::SurfaceRequest& request,const Output& observed,double now,const AesaRadar::Pose& pose) {
-  const Contact* oldest=nullptr;
-  for(const auto& contact:observed.contacts)
-    if(contact.id&&now-contact.stamp>=.75&&now-contact.stamp<=30
-       &&(!oldest||contact.stamp<oldest->stamp))oldest=&contact;
-  if(oldest&&aim_at(request,predicted_point(*oldest,now),pose))request.routine=true;
+  const Contact* next=nullptr;
+  const Contact* first=nullptr;
+  for(const auto& contact:observed.contacts) {
+    if(!routine_candidate(request,contact,now,pose))continue;
+    if(!first||contact.id<first->id)first=&contact;
+    if(contact.id>observed.routine_after&&(!next||contact.id<next->id))next=&contact;
+  }
+  if(!next)next=first;
+  if(next&&aim_at(request,predicted_point(*next,now),pose)) {
+    request.routine=true;request.routine_token=next->id;
+  }
 }
 bool job_geometry(const AesaRadar::Beam& b) {
   const double norm=std::hypot(b.direction.n,b.direction.u,b.direction.e);
@@ -417,7 +455,7 @@ void sample(void *owned_radar, const ArrayService& service) {
     // Search returns belong to their detection mode. A MAP stationary hit
     // cannot become a GMT mover merely by changing the page. Keep acquired
     // track measurements and their filter across that same view change.
-    measurements.discard_search();stats.contacts.clear();
+    measurements.discard_search();stats.contacts.clear();stats.routine_after=0;
   }
   stats.map=c.map;stats.sea=c.sea;
   // FRZ holds pixels, not the transmitter. MAP uses the same beam-gated
@@ -431,6 +469,7 @@ void sample(void *owned_radar, const ArrayService& service) {
   if(c.illuminated){last_job_started=service.beam.started;last_job_completed=service.beam.completes;}
   const double dt=last_query<0?.02:std::clamp(now-last_query,0.,.1);
   last_query=now;
+  service_request(c,stats,service,now);
   accept_reports(c,now);
   for(auto& report:range_pending)if(report.valid&&now>=report.release){range_report=report;report.valid=false;}
   stats.agr_valid=c.ranging&&range_report.valid&&now>=range_report.stamp&&now-range_report.stamp<=.5;
@@ -479,11 +518,6 @@ void sample(void *owned_radar, const ArrayService& service) {
 
   using ID=unsigned(__fastcall*)(void*);void *own_vi=static_cast<std::byte*>(own)+120;
   auto own_id_get=method<ID>(own_vi,1);const unsigned own_id=own_id_get?own_id_get(own_vi):0;
-  if(c.request_sequence!=request_sequence){
-    request_sequence=c.request_sequence;measurements.clear();selected={};selected_type=0;fixed=false;acquiring=c.request;
-    acquisition_point=c.request_point;acquisition_time=now;
-  }
-  stats.request_sequence=request_sequence;
   if(fixed){
     const auto relative=selected.point-origin;
     const bool measured=in_job(origin,selected.point,service.beam)&&
@@ -544,7 +578,7 @@ void sample(void *owned_radar, const ArrayService& service) {
     if((acquiring||tracking)&&!positive_response(unit)){++stats.rcs_rejects;return 0;}
     const RawReturn hit{object_id,point,velocity,now};
     const RequestIdentity request{c.source_epoch,c.request_sequence};
-    if(measurements.queue(hit,origin,heading,c.resource,acquiring||tracking,state->own_velocity,request))++state->returns;
+    if(measurements.queue(hit,origin,heading,c.resource,acquiring||tracking,state->own_velocity,request,c.request_token))++state->returns;
     return 0;
   };
   using VolumeQuery=int(__fastcall*)(void*,const void*,unsigned,Query);
@@ -554,7 +588,7 @@ void sample(void *owned_radar, const ArrayService& service) {
   // 4A4B80 initializes the acquisition timer to 3 seconds; 4A02E0 falls
   // back to a fixed terrain designation only if the same terrain LOS passes.
   if(acquiring&&now-acquisition_time>=3){
-    acquiring=false;fixed=in_job(origin,acquisition_point,service.beam)&&terrain_visible(origin,acquisition_point);
+    acquiring=false;fixed=!c.request_token&&in_job(origin,acquisition_point,service.beam)&&terrain_visible(origin,acquisition_point);
     if(fixed){selected={0,acquisition_point,{},now};selected_type=3;}
   }
   stats.origin=origin;stats.heading=heading;stats.az=az;stats.dt=dt;stats.contacts=measurements.contacts();
@@ -570,6 +604,12 @@ bool flag(EDPARAM& p,const char* name,bool& value) {
   const double raw=get(p,name);
   if(raw!=0&&raw!=1)return false;
   value=raw==1;return true;
+}
+bool request_token(EDPARAM& p,unsigned& value) {
+  const double token=get(p,"F22_AG_TRACK_REQUEST_ID");
+  if(!std::isfinite(token)||token<0||token>=maximum_token||std::floor(token)!=token)return false;
+  value=static_cast<unsigned>(token);
+  return true;
 }
 Controls read_controls(EDPARAM& p,double now) {
   Controls c;
@@ -591,6 +631,7 @@ Controls read_controls(EDPARAM& p,double now) {
   c.active=c.array_active&&(c.search||c.request||c.ranging);
   c.range=get(p,"F22_AG_RADAR_RANGE_NM")*1852;
   c.request_sequence=get(p,"F22_AG_TRACK_REQUEST_SEQUENCE");
+  if(!request_token(p,c.request_token))return {};
   c.request_point={get(p,"F22_AG_TRACK_REQUEST_NORTH"),get(p,"F22_AG_TRACK_REQUEST_ALTITUDE"),get(p,"F22_AG_TRACK_REQUEST_EAST")};
   const bool source_known=std::isfinite(source_epoch)&&source_epoch>=1&&source_epoch<=16777215&&std::floor(source_epoch)==source_epoch;
   const bool request_known=std::isfinite(c.request_sequence)&&c.request_sequence>=0&&c.request_sequence<=16777215&&std::floor(c.request_sequence)==c.request_sequence;

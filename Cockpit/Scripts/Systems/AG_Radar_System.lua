@@ -240,8 +240,8 @@ function M:begin_track(candidate, now)
     end
     self:cancel_preview()
     self:hold_image(false)
-    -- Acquisition cues the sensor to a coordinate. It must detect an object
-    -- there before reporting a track.
+    -- A displayed contact cues its measured token, never a simulator object ID.
+    -- Native sensing must confirm it with a fresh observation for this request.
     -- Keep the expanded patch while the native acquisition completes.
     self:cancel_track()
     if self.get("F22_AG_DESIGNATION_VALID") > 0.5 then
@@ -254,6 +254,7 @@ function M:begin_track(candidate, now)
     self.put("F22_AG_TRACK_REQUEST_NORTH", candidate.north)
     self.put("F22_AG_TRACK_REQUEST_ALTITUDE", candidate.altitude)
     self.put("F22_AG_TRACK_REQUEST_EAST", candidate.east)
+    self.put("F22_AG_TRACK_REQUEST_ID", hit and hit.id or 0)
     self.put("F22_AG_TRACK_REQUEST_ACTIVE", 1)
     self.put("F22_AG_TRACK_REQUEST_SEQUENCE", self.track_sequence)
 end

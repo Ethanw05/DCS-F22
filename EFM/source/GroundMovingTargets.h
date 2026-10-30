@@ -79,11 +79,15 @@ class Measurements {
         unsigned private_source{};
         double release{};
         RequestIdentity request{};
+        unsigned requested_token{};
         bool tracking{}, occupied{};
     };
     struct Track {
         Contact value{};
-        AesaTrackFilter::Filter filter;
+        // Ground-speed admission bounds the initial component prior. A road
+        // vehicle does not inherit the observing fighter's tangential speed.
+        // This is simulation policy; retain the shared filter/process owner.
+        AesaTrackFilter::Filter filter{{55/knot/std::sqrt(3.0), 100, true}};
         RequestIdentity request{};
         bool tracking{};
     };
@@ -154,7 +158,7 @@ class Measurements {
         value.rate_sigma_mps = report.sample.rate_sigma;
         value.association_valid = true;
         track.value = value;
-        track.tracking = report.tracking;
+        track.tracking = report.tracking && (!report.requested_token || report.requested_token == value.id);
         track.request = report.request;
         return true;
     }
@@ -210,6 +214,13 @@ class Measurements {
         return count;
     }
 public:
+    void retarget() noexcept {
+        // Preserve measured identity/kinematics, but no delayed report may
+        // satisfy a replacement request. Only a new observation grants it.
+        pending_ = {};
+        for (auto& track : tracks_) { track.request = {}; track.tracking = false; }
+        refresh_statistics();
+    }
     void clear() noexcept {
         pending_ = {};
         for(auto& track:tracks_) {
@@ -240,7 +251,7 @@ public:
         refresh_statistics();
     }
     bool queue(RawReturn raw, Vec origin, double heading, double resource, bool tracking,
-               Vec own_velocity = {}, RequestIdentity request = {}) noexcept {
+               Vec own_velocity = {}, RequestIdentity request = {}, unsigned requested_token = 0) noexcept {
         if (!std::isfinite(resource) || resource < .1 || resource > 1 || !raw.private_source) return false;
         if (tracking && (request.epoch != epoch_ || !std::isfinite(request.sequence)
             || request.sequence < 0 || request.sequence > 16777215
@@ -261,7 +272,7 @@ public:
         if (!available || same_dwell >= maximum_returns) { ++stats_.dropped; return false; }
         const auto measured = sample(raw, origin, own_velocity, heading);
         if (!AesaTrackFilter::valid_sample(measured)) return false;
-        *available = {measured, raw.private_source, raw.stamp+.06/resource, request, tracking, true};
+        *available = {measured, raw.private_source, raw.stamp+.06/resource, request, requested_token, tracking, true};
         refresh_statistics();
         return true;
     }

@@ -15,3 +15,5 @@ foreach(radar_ground_case IN ITEMS tracks callbacks)
     add_test(NAME replacement_radar_ground_${radar_ground_case}
         COMMAND f22_radar_ground_${radar_ground_case})
 endforeach()
+
+target_sources(f22_radar_ground_callbacks PRIVATE "${PROJECT_SOURCE_DIR}/EFM/source/AesaRadar.cpp")

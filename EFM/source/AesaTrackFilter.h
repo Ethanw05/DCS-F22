@@ -60,21 +60,36 @@ inline bool valid_sample(const Sample& s) noexcept {
         && s.range_sigma >= .01 && s.range_sigma <= 10000 && s.angle_sigma >= 1e-7 && s.angle_sigma <= .1
         && s.rate_sigma >= .01 && s.rate_sigma <= 1000 && (!s.rate_valid || std::abs(s.range_rate) <= 4000);
 }
+// Air defaults are unchanged. Ground tracks select a world-frame velocity prior
+// bounded by their admitted speed domain; this is estimated model policy.
+struct Policy {
+    double initial_velocity_sigma_mps = 500;
+    double acceleration_intensity = acceleration_spectral_density; // m^2/s^3
+
+    bool world_velocity_prior = false;
+};
 class Filter {
     struct Linearization { Jacobian h{};double residual{}, variance{};bool valid{}; };
     Estimate state_{};
+    Policy policy_{};
     void initialize(const Sample& s) noexcept {
         const auto u = measured_direction(s);
         state_ = {};state_.time = s.time;state_.hits = 1;state_.valid = true;
         const double transverse = s.range * s.angle_sigma;
+        const double velocity_variance = policy_.initial_velocity_sigma_mps * policy_.initial_velocity_sigma_mps;
+        // Doppler measures relative LOS speed. Only its radial own-motion
+        // component is removed; unknown target tangent speed is never truth.
+        const double absolute_rate = s.range_rate + dot(s.own_velocity, u);
         for (std::size_t i = 0; i < 3; ++i) {
             state_.position[i] = s.origin[i] + u[i] * s.range;
-            state_.velocity[i] = s.own_velocity[i] + (s.rate_valid ? u[i] * s.range_rate : 0);
+            state_.velocity[i] = policy_.world_velocity_prior
+                ? (s.rate_valid ? u[i] * absolute_rate : 0)
+                : s.own_velocity[i] + (s.rate_valid ? u[i] * s.range_rate : 0);
             for (std::size_t j = 0; j < 3; ++j) {
                 const double radial = u[i] * u[j], tangent = (i == j ? 1.0 : 0.0) - radial;
                 state_.covariance[i][j] = s.range_sigma * s.range_sigma * radial + transverse * transverse * tangent;
                 state_.covariance[i+3][j+3] = s.rate_valid
-                    ? s.rate_sigma * s.rate_sigma * radial + 250000 * tangent : (i == j ? 250000 : 0);
+                    ? s.rate_sigma * s.rate_sigma * radial + velocity_variance * tangent : (i == j ? velocity_variance : 0);
             }
         }
     }
@@ -85,7 +100,7 @@ class Filter {
             p.position[i] += p.velocity[i] * dt;
             for (std::size_t j = 0; j < 3; ++j) {
                 const auto& c = state_.covariance;
-                const double q = i == j ? acceleration_spectral_density : 0;
+                const double q = i == j ? policy_.acceleration_intensity : 0;
                 p.covariance[i][j] = c[i][j] + dt*(c[i][j+3]+c[i+3][j]) + dt2*c[i+3][j+3] + q*dt3/3;
                 p.covariance[i][j+3] = c[i][j+3] + dt*c[i+3][j+3] + q*dt2/2;
                 p.covariance[i+3][j] = c[i+3][j] + dt*c[i+3][j+3] + q*dt2/2;
@@ -181,6 +196,15 @@ class Filter {
         return true;
     }
 public:
+    Filter() noexcept = default;
+    explicit Filter(Policy policy) noexcept : policy_(policy) {
+        if (!std::isfinite(policy_.initial_velocity_sigma_mps)
+            || policy_.initial_velocity_sigma_mps < 1 || policy_.initial_velocity_sigma_mps > 1500)
+            policy_.initial_velocity_sigma_mps = 500;
+        if (!std::isfinite(policy_.acceleration_intensity)
+            || policy_.acceleration_intensity < .01 || policy_.acceleration_intensity > 10000)
+            policy_.acceleration_intensity = acceleration_spectral_density;
+    }
     void reset() noexcept {state_={};}
     const Estimate& state() const noexcept {return state_;}
     // Non-mutating validation in measurement space; no scene object identity.

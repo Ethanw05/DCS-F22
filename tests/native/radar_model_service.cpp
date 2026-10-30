@@ -245,6 +245,41 @@ void failure_and_surface() {
     require(surface==20&&air==10&&radar->status().surface_discovery_work>0,"bounded air/surface retained service ratio failed");
     std::cout<<"PASS receiver/control failure recovery and actual air/surface RF-only collection\n";
 }
+void maintenance_completion_identity() {
+    auto radar=std::make_unique<Model>(policy());
+    auto empty=std::make_unique<Port>(); empty->supply=false;
+    auto command=controls(); command.surface=true;
+    command.surface_request={true,true,true,{1,0,0},20000,-30*degree,29*degree,41};
+    const auto aircraft=pose();
+    (void)radar->update(0,command,aircraft,*empty);
+    unsigned maintained=0,search=0;
+    for(unsigned job=0;job<60;++job) {
+        const auto issued=radar->status().beam;
+        const double now=issued.completes;
+        // A replacement cue while a dwell is in flight cannot rewrite the
+        // identity of the job that actually completed.
+        command.surface_request.routine_token=command.surface_request.routine_token==41?42:41;
+        (void)radar->update(now,command,aircraft,*empty);
+        if(!issued.surface)continue;
+        const auto completed=radar->status().surface_beam;
+        require(completed.task_source==issued.task_source,"replacement maintenance cue relabelled completed token");
+        if(completed.surface_search) {
+            ++search;require(completed.task_source==0,"discovery beam acquired maintenance token");
+        } else {
+            ++maintained;require(completed.task_source==41||completed.task_source==42,"completed maintenance lost issued token");
+        }
+    }
+    require(maintained==10&&search==30,"maintenance changed shared-array discovery quota");
+    command.surface_request.routine=false;
+    for(unsigned job=0;job<3;++job) {
+        const double now=radar->status().beam.completes;
+        (void)radar->update(now,command,aircraft,*empty);
+        const auto& next=radar->status().beam;
+        if(next.surface)require(next.task_source==0,"direct selection inherited routine accounting token");
+    }
+    std::cout<<"PASS actual completed routine token, in-flight replacement and unchanged discovery quota\n";
+}
+
 void receiver() {
     Pose aircraft;Beam beam;double measured{};
     require(AesaReceiver::noise_ratio(aircraft,beam,{80000,0,0},1,measured)&&std::abs(measured-4)<1e-12,
@@ -263,4 +298,4 @@ void receiver() {
     std::cout<<"PASS receiver analytic game ratios, legitimate zero, domain and survey limits\n";
 }
 }
-int main(){service_time_and_silence();capacity_and_cadence();measured_identity_and_priority();lifecycle_and_memory();failure_and_surface();receiver();}
+int main(){service_time_and_silence();capacity_and_cadence();measured_identity_and_priority();lifecycle_and_memory();failure_and_surface();maintenance_completion_identity();receiver();}

@@ -281,6 +281,7 @@ void Model::start_surface(double now, const Controls& c, const Pose& pose) noexc
     }
     const double range=qualified ? requested.range_m : c.range_m;
     status_.beam={ray,policy_.beam_half_angle,range,now,now+policy_.dwell_s/c.resource,azimuth,elevation,0,false,true};
+    status_.beam.task_source = pointed && requested.routine ? requested.routine_token : 0;
     status_.beam.surface_search=!pointed;status_.beam.surface_cells=cells;
     status_.dwelling=true;
 }
@@ -516,7 +517,7 @@ bool Model::prepare(double now, const Controls& c) noexcept {
     if (generation_ != c.generation || (clock_ >= 0 && (now < clock_ || now - clock_ > .5))) reset(c.generation);
     if (clock_ == now) { status_.surface_service = false; return false; }
     if (configuration_changed(c)) {
-        // R101 pp. 833–834 separates search tasking from track measurements.
+        // R101 pp. 833-834 separates search tasking from track measurements.
         // Retarget at the next finite dwell boundary. Repeated cursor changes
         // must not cancel either track work or the discovery look reserved
         // between priority runs. SIL/power/epoch still retire both immediately.

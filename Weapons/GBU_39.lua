@@ -106,6 +106,11 @@ declare_loadout({
 	ejectImpulse    = 140,
     ejectDirection   = {0, -1, 0},
 	Elements = {
+		-- Explicit inverse of the folded bomb's EDM AttachPoint below makes
+		-- Position the carriage mount, independent of the animated pivot.
+		-- Argument 2=1 folds the wings. The forward pair sits 30 mm lower
+		-- to clear this airframe's forward bay structure; all eight bombs
+		-- retain >=14 mm closed-door clearance in the offline mesh check.
 
 		{
 			ShapeName	=	"jas39_bru_61",
@@ -115,6 +120,7 @@ declare_loadout({
 		{
 			DrawArgs = {[1] = {1,1},[2] = {2,1},},
 			Position	=	{-0.7,	-0.06,	-0.11}, --1
+			attach_point_position = {-0.001100123, -0.22940309, 0.0006794},
 			ShapeName	=	"jas39_gbu-39",
 			Rotation = {0,0,0},
 		},
@@ -122,20 +128,23 @@ declare_loadout({
 		{
 			DrawArgs = {[1] = {1,1},[2] = {2,1},},
 			Position	=	{-0.7,	-0.06, 0.11}, --2
+			attach_point_position = {-0.001100123, -0.22940309, 0.0006794},
 			ShapeName	=	"jas39_gbu-39",
 			Rotation = {0,0,0},
 		},
 
 		{
 			DrawArgs = {[1] = {1,1},[2] = {2,1},},
-			Position	=	{1.2,	-0.06, -0.11}, --3
+			Position	=	{1.2,	-0.09, -0.11}, --3
+			attach_point_position = {-0.001100123, -0.22940309, 0.0006794},
 			ShapeName	=	"jas39_gbu-39",
 			Rotation = {0,0,0},
 		},
 
 		{
 			DrawArgs = {[1] = {1,1},[2] = {2,1},},
-			Position	=	{1.2,	-0.06, 0.11}, --4
+			Position	=	{1.2,	-0.09, 0.11}, --4
+			attach_point_position = {-0.001100123, -0.22940309, 0.0006794},
 			ShapeName	=	"jas39_gbu-39",
 			Rotation = {0,0,0},
 		},
