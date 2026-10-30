@@ -133,6 +133,31 @@ void velocity_prior() {
     std::cout<<"PASS Doppler world prior, unchanged air uncertainty, reset persistence and malformed policy\n";
 }
 
+void likelihood_cost() {
+    Filter filter;
+    const auto sample=observe({10000,0,0},{},{},{},0,0);
+    require(filter.observe(sample),"likelihood fixture birth");
+    const auto before=filter.state();
+    const auto cost=filter.association_cost(sample);
+    // P equals measurement R at birth: S_position=diag(2,2,2),
+    // S_Doppler=.02. No residual, cross-covariance or tangent own motion.
+    require(cost.innovation==0&&std::abs(cost.likelihood-std::log(.16))<1e-10,
+            "Gaussian cost lost full correlated innovation determinant");
+    require(filter.state().covariance==before.covariance&&filter.state().time==before.time,
+            "likelihood calculation mutated measured state");
+    const auto later=observe({10000,0,0},{},{},{},2,0);
+    const auto coast=filter.association_cost(later);
+    require(coast.innovation==0&&coast.likelihood>cost.likelihood,
+            "zero-residual expanding uncertainty became a better association");
+    require(filter.association_score(later)==coast.innovation,"air NIS score changed under likelihood extension");
+    AesaAssociation::Assignment assignment;
+    assignment.offer(0,0,1,100);assignment.offer(0,1,37,-100);
+    require(assignment.selected(0)==0,"innovation gating incorrectly used likelihood scale");
+    assignment.offer(0,1,1,101);
+    require(assignment.selected(0)==AesaAssociation::none,"close likelihood alternatives gained identity");
+    std::cout<<"PASS analytic Gaussian determinant, coast uncertainty, immutable score and independent NIS gate\n";
+}
+
 void ambiguity() {
     using namespace AesaAssociation;
     Assignment unique;
@@ -159,4 +184,4 @@ void ambiguity() {
     std::cout<<"PASS mutual assignment, declared estimate boundaries and measured covariance ambiguity\n";
 }
 }
-int main(){constant_velocity();failure_recovery();angular_wrap_transition();velocity_prior();ambiguity();}
+int main(){constant_velocity();failure_recovery();angular_wrap_transition();velocity_prior();likelihood_cost();ambiguity();}

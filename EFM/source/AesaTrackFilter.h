@@ -60,6 +60,11 @@ inline bool valid_sample(const Sample& s) noexcept {
         && s.range_sigma >= .01 && s.range_sigma <= 10000 && s.angle_sigma >= 1e-7 && s.angle_sigma <= .1
         && s.rate_sigma >= .01 && s.rate_sigma <= 1000 && (!s.rate_valid || std::abs(s.range_rate) <= 4000);
 }
+// Separate admissibility from probabilistic ranking; neither is a scene identity.
+struct AssociationCost {
+    double innovation = std::numeric_limits<double>::infinity();
+    double likelihood = std::numeric_limits<double>::infinity();
+};
 // Air defaults are unchanged. Ground tracks select a world-frame velocity prior
 // bounded by their admitted speed domain; this is estimated model policy.
 struct Policy {
@@ -139,9 +144,11 @@ class Filter {
         }
         return true;
     }
-    static bool position_update(Estimate& p,const Sample& s,double& score) noexcept {
+    static bool position_update(Estimate& p,const Sample& s,double& score,double* log_volume = nullptr) noexcept {
         PositionMatrix inverse{};
         if (!whiten(position_noise(s),inverse)) return false;
+        if (log_volume)
+            for (std::size_t i=0;i<3;++i) *log_volume-=2*std::log(inverse[i][i]);
         auto measured=measured_direction(s);
         for (std::size_t i=0;i<3;++i) measured[i]=s.origin[i]+s.range*measured[i];
         // Convert the measured angles, not the uncertain prediction. Whiten
@@ -153,7 +160,7 @@ class Filter {
                 m.h[i]=inverse[row][i];
                 m.residual+=m.h[i]*(measured[i]-p.position[i]);
             }
-            if (!correct(p,m,score)) return false;
+            if (!correct(p,m,score,log_volume)) return false;
         }
         return true;
     }
@@ -166,7 +173,7 @@ class Filter {
         for(std::size_t i=0;i<3;++i){m.h[i]=(v[i]-d[i]*rate/range)/range;m.h[i+3]=d[i]/range;}
         return m;
     }
-    static bool correct(Estimate& p,const Linearization& m,double& score) noexcept {
+    static bool correct(Estimate& p,const Linearization& m,double& score,double* log_volume = nullptr) noexcept {
         if (!m.valid) return false;
         Jacobian ph{};
         for(std::size_t i=0;i<6;++i) for(std::size_t j=0;j<6;++j) ph[i]+=p.covariance[i][j]*m.h[j];
@@ -174,6 +181,7 @@ class Filter {
         for(std::size_t i=0;i<6;++i) variance+=m.h[i]*ph[i];
         if (!std::isfinite(variance) || variance<=0) return false;
         score+=m.residual*m.residual/variance;
+        if (log_volume) *log_volume+=std::log(variance);
         Jacobian gain{};
         for(std::size_t i=0;i<6;++i) gain[i]=ph[i]/variance;
         for(std::size_t i=0;i<3;++i){p.position[i]+=gain[i]*m.residual;p.velocity[i]+=gain[i+3]*m.residual;}
@@ -185,9 +193,9 @@ class Filter {
             p.covariance[i][j]=.5*(next[i][j]+next[j][i]);
         return true;
     }
-    bool update(Estimate& p,const Sample& s,double& score) const noexcept {
-        if (!position_update(p,s,score)) return false;
-        return !s.rate_valid || correct(p,doppler(p,s),score);
+    bool update(Estimate& p,const Sample& s,double& score,double* log_volume = nullptr) const noexcept {
+        if (!position_update(p,s,score,log_volume)) return false;
+        return !s.rate_valid || correct(p,doppler(p,s),score,log_volume);
     }
     static bool usable(const Estimate& p) noexcept {
         if (!finite(p.position) || !finite(p.velocity)) return false;
@@ -216,6 +224,19 @@ public:
         auto predicted = predict(dt);
         double score = 0;
         return update(predicted,s,score) && usable(predicted) && std::isfinite(score) ? score : unavailable;
+    }
+    // Gaussian negative twice log likelihood, apart from the common constant.
+    // NIS alone rewards a stale track's expanding covariance; determinant cost
+    // retains that uncertainty instead of allowing it to engulf healthy peers.
+    AssociationCost association_cost(const Sample& s) const noexcept {
+        if (!state_.valid || !valid_sample(s)) return {};
+        const double dt=s.time-state_.time;
+        if (dt<0 || dt>maximum_memory_s) return {};
+        auto predicted=predict(dt);
+        double score=0,log_volume=0;
+        if (!update(predicted,s,score,&log_volume) || !usable(predicted)
+            || !std::isfinite(score) || !std::isfinite(log_volume)) return {};
+        return {score,score+log_volume};
     }
     bool observe(const Sample& s) noexcept {
         if (!valid_sample(s)) return false;

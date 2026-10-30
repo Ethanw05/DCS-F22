@@ -135,6 +135,7 @@ local trigger_input =
 local air_oride = 0
 local detent_pos = 0
 local pickle_pos = 0
+local release_runtime = { input_down = false, checks = {} }
 local hud_radar_request = 1 -- 1 RWS, 2 TWS request, 3 VS, 4 ACM, 5 FLOOD
 local ag_submode = 2 -- 1 ground gun, 2 CCIP, 3 AUTO
 local ccip_target = dofile(LockOn_Options.script_path .. "Systems/AG_CCIP_Target.lua")
@@ -370,6 +371,8 @@ local empty_ground_target = { n = 0, u = 0, e = 0, source = 0, sequence = 0 }
 local function ground_output(name, value)
     get_param_handle(name):set(value)
 end
+local release_status_module = dofile(LockOn_Options.script_path .. "Systems/AG_Release_Status.lua")
+release_runtime.status = release_status_module.new(ground_parameter, ground_output)
 local target_display = dofile(LockOn_Options.script_path .. "Systems/Store_Target_Display.lua").new(ground_output)
 local function delivery_output(name, value)
     ground_output("F22_AG_DELIVERY_TARGET_" .. name, value)
@@ -514,6 +517,9 @@ local function publish_stores()
     if status == 7 and ag_stores.last_outcome and ag_stores.last_outcome.outcome == "late_confirmed" then
         text[7] = "LATE RELEASE CONFIRMED"
     end
+    if status == 1 or status == 5 and release_runtime.input_down then
+        text[status] = release_status_module.label(ground_parameter("F22_AG_RELEASE_INHIBIT_REASON")) or text[status]
+    end
     put("STATUS", status)
     put("STATUS_TEXT", text[status])
     put("AVAILABLE", g and g.count or 0)
@@ -622,7 +628,8 @@ local function acknowledge_release(now)
             "F22_AG_RELEASE_ACK",
             log.INFO,
             string.format(
-                "t=%.3f accepted=%s station=%d requested=%.3f sequence=%d evidence=%d native_id=%d native_sequence=%d native_time=%.3f complete=%s",
+                "t=%.3f accepted=%s station=%d requested=%.3f sequence=%d evidence=%d "
+                .. "native_id=%d native_sequence=%d native_time=%.3f complete=%s count_before=%d count_now=%d",
                 now,
                 tostring(accepted),
                 q.station,
@@ -632,7 +639,9 @@ local function acknowledge_release(now)
                 q.native_id or 0,
                 q.native_sequence or 0,
                 q.native_time or 0,
-                tostring(complete)
+                tostring(complete),
+                q.count,
+                station_infos[q.station] and station_infos[q.station].count or -1
             )
         )
     end
@@ -786,6 +795,7 @@ function post_initialize()
     fire_z_weapons, first_state, weapon_release_state, air_oride = 0, 0, 0, 0
     detent_pos, pickle_pos, release_baseline = 0, 0, 0
     ag_consent_target, pickle_consumed = nil, false
+    release_runtime.input_down = false
     caged, gun_command_active, native_pickle_active = true, false, false
     selected_station, ag_program_station, station_refresh = -1, -1, 0
     physical_supply:update()
@@ -1302,24 +1312,15 @@ local function handle_command(command, value)
         master_arm_state = 0
     end
 
-    if command == 10026 then
-        -- Value-based press/release for a real momentary input. Nil remains a
-        -- backwards-compatible toggle for a legacy action with no value.
-        local requested = (value == nil) and (weapon_release_state == 0) or (value ~= nil and value > 0)
-        if not requested then
-            pickle_consumed = false
-        end
-        local permitted = native_ready
-            and not pickle_consumed
-            and master_arm_state == 1
-            and physical_supply.mission
-            and parameters.WoW:get() < 0.5
-        weapon_release_state = (requested and permitted) and 1 or 0
-        pickle_pos = weapon_release_state
-    end
 end
 
 function SetCommand(command, value)
+    local received_command = command
+    if command == 10026 then
+        command = 10803 -- Saved legacy release input enters the same program owner.
+        if value == nil then value = release_runtime.input_down and 0 or 1 end
+    end
+    if command == 10803 then release_runtime.input_down = value > 0 end
     refresh_physical_supply()
     native_device()
     if not native_ready and (command == 10803 or command == 10026) and (value == nil or value > 0) then
@@ -1352,6 +1353,9 @@ function SetCommand(command, value)
         ag_stores.entry = entry
     end
     publish_control_state()
+    if command == 10803 then
+        release_runtime.status.input(target_clock(), received_command, value, weapon_release_state == 1, pickle_consumed)
+    end
 end
 
 function update()
@@ -1596,15 +1600,18 @@ function update()
     if mode_state == 7 then
         local target_time = target_clock()
         local live = target_snapshot.read(ground_parameter, target_time)
-        local live_sequence = live and live.sequence
         local program = ag_stores.program
         local chosen = program and (program.targets[selected_station] or program.live_target)
         local source_current = not chosen or target_snapshot.current(chosen, ground_parameter, target_time)
-        if program and (not source_current or not ag_stores:consent_current(selected_station, live_sequence)) then
+        if program and (not source_current or not ag_stores:consent_current(selected_station, live)) then
             ag_stores:cancel()
             weapon_release_state = 0
             pickle_pos = 0
             pickle_consumed = true
+        elseif ag_stores:refresh_live_target(selected_station, live) then
+            -- Publish the current observation before checking native guidance;
+            -- a cache for the previous coordinates cannot authorize this release.
+            publish_delivery_target()
         end
         local now = type(get_model_time) == "function" and get_model_time() or diagnostic_clock
         if ag_stores.pending and native_ready then
@@ -1620,6 +1627,7 @@ function update()
         local auto_ready = ag_submode == 3 and get_param_handle("F22_AG_AUTO_RELEASE"):get() > 0.5
         local delivery_target = target_snapshot.read_delivery(ground_parameter, now)
         local permitted = solution and (ag_submode == 2 or auto_ready)
+        local cache_current = not guided
         if ag_submode == 3 then
             permitted = permitted and delivery_target ~= nil
         end
@@ -1635,8 +1643,20 @@ function update()
                 and r("F22_AG_SOLUTION_SEQUENCE") > 0
                 and r("F22_AG_GUIDANCE_CACHE_SOLUTION_SEQUENCE") == r("F22_AG_SOLUTION_SEQUENCE")
             cached = cached and guidance_target_matches(r, delivery_target)
+            cache_current = cached
             permitted = permitted and cached and delivery_target ~= nil and r("F22_AG_GUIDANCE_BACKEND_READY") > 0.5
         end
+        release_runtime.checks.input, release_runtime.checks.consent = release_runtime.input_down, not pickle_consumed
+        release_runtime.checks.native, release_runtime.checks.power = native_ready, missionPower
+        release_runtime.checks.airborne, release_runtime.checks.armed = not groundContact, master_arm_state == 1
+        release_runtime.checks.store = selected_station >= 0 and ground_parameter("F22_WEAPON_SUPPORTED") > .5
+        release_runtime.checks.program = ag_stores.program ~= nil
+        release_runtime.checks.target = ag_submode ~= 3 or delivery_target ~= nil
+        release_runtime.checks.bay, release_runtime.checks.solution = chosenBayReady, solution
+        release_runtime.checks.envelope = ag_submode ~= 3 or auto_ready
+        release_runtime.checks.backend = not guided or ground_parameter("F22_AG_GUIDANCE_BACKEND_READY") > .5
+        release_runtime.checks.cache = cache_current
+        release_runtime.status:sample(now, release_runtime.checks)
         local impact = {
             n = get_param_handle("F22_AG_SOLUTION_IMPACT_N"):get(),
             e = get_param_handle("F22_AG_SOLUTION_IMPACT_E"):get(),
@@ -1881,7 +1901,8 @@ function update()
                 "F22_FIRE_CONTROL",
                 log.INFO,
                 string.format(
-                    "mode=%d stt=%d range=%.1f los=(%.5f,%.5f) pipper=(%.5f,%.5f) ir=%.0f seeker=(%.5f,%.5f) desired=(%.5f,%.5f) stores=%.0f gun_ammo=%.0f ammo_valid=%.0f",
+                    "mode=%d stt=%d range=%.1f los=(%.5f,%.5f) pipper=(%.5f,%.5f) ir=%.0f "
+                    .. "seeker=(%.5f,%.5f) desired=(%.5f,%.5f) stores=%.0f gun_ammo=%.0f ammo_valid=%.0f",
                     mode_state,
                     get_param_handle("F22_RADAR_STT_VALID"):get(),
                     get_param_handle("F22N_RADAR_STT_RANGE"):get(),

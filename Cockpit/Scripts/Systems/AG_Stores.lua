@@ -354,7 +354,19 @@ function M:select_mission(station, slot)
     return true
 end
 
-function M:consent_current(station, live_sequence)
+local function same_live_association(previous, current)
+    if not previous or not current or previous.source ~= 2 or current.source ~= 2
+        or not previous.live or not current.live
+        or not previous.observation_known or not current.observation_known then
+        return false
+    end
+    for _, field in ipairs({ "epoch", "request", "kind", "packet_epoch" }) do
+        if previous[field] ~= current[field] then return false end
+    end
+    return finite(previous.time) and finite(current.time) and current.time >= previous.time
+end
+
+function M:consent_current(station, live_point)
     local program = self.program
     if not program or program.generations[station] ~= self:generation(station) then
         return false
@@ -366,7 +378,27 @@ function M:consent_current(station, live_sequence)
     if mission then
         return self:target(station) == mission
     end
-    return program.target == nil or program.target == live_sequence
+    if program.target == nil then return true end
+    if same_live_association(program.live_target, live_point) then return true end
+    local previous = program.live_target
+    if not previous or not live_point or previous.live or live_point.live then return false end
+    for _, field in ipairs({ "sequence", "source", "n", "u", "e", "epoch", "request", "kind", "packet_epoch" }) do
+        if previous[field] ~= live_point[field] then return false end
+    end
+    return true
+end
+
+function M:refresh_live_target(station, live_point)
+    local program = self.program
+    if not program or program.targets[station]
+        or not same_live_association(program.live_target, live_point) then return false end
+    local previous = program.live_target
+    if previous.sequence == live_point.sequence and previous.time == live_point.time then return false end
+    -- A new observation of the consented association, never a new target or
+    -- receipt-time renewal. Delivery/cache matching still uses its exact tuple.
+    program.live_target = target_snapshot.copy(live_point)
+    program.target = live_point.sequence
+    return true
 end
 
 function M:due(now, impact)

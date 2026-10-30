@@ -1,6 +1,7 @@
 // GPL-3.0-or-later. Bounded measurement-space mutual-neighbour association.
 #pragma once
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <limits>
 namespace AesaAssociation {
@@ -12,7 +13,10 @@ struct Choice {
     double best = std::numeric_limits<double>::infinity();
     double second = std::numeric_limits<double>::infinity();
     void offer(std::size_t candidate, double score) noexcept {
-        if (score > gate) return;
+        offer(candidate,score,score);
+    }
+    void offer(std::size_t candidate, double innovation, double score) noexcept {
+        if (!std::isfinite(innovation) || innovation > gate || !std::isfinite(score)) return;
         if (score < best) { second = best; best = score; index = candidate; }
         else if (score < second) second = score;
     }
@@ -24,6 +28,10 @@ struct Assignment {
     void offer(std::size_t report, std::size_t track, double score) noexcept {
         reports[report].offer(track,score);
         tracks[track].offer(report,score);
+    }
+    void offer(std::size_t report, std::size_t track, double innovation, double likelihood) noexcept {
+        reports[report].offer(track,innovation,likelihood);
+        tracks[track].offer(report,innovation,likelihood);
     }
     std::size_t selected(std::size_t report) const noexcept {
         const auto& row = reports[report];

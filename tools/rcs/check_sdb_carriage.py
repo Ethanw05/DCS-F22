@@ -89,10 +89,12 @@ def main():
                 assert np.max(np.abs(ep[mount.parent][:3, 3] + element["offset"])) < 2e-7
             ev = transform(ev + element["position"] + np.array(element["offset"]), matrix)
             et = tree(ev, ef)
+            closed_hits = len(et.overlap(doors))
+            assert closed_hits == 0, "Carried geometry intersects the closed doors"
             distance, seam_samples = clearance(ev, doors)
             row = dict(station=station["number"], element=index,
                        adapter=element["adapter"], bounds=[ev.min(0).tolist(), ev.max(0).tolist()],
-                       closed_door_intersections=len(et.overlap(doors)),
+                       closed_door_intersections=closed_hits,
                        open_door_intersections=len(et.overlap(open_doors)),
                        body_intersections=len(et.overlap(body)),
                        minimum_vertical_door_clearance_m=distance,
@@ -116,6 +118,7 @@ def main():
                   model_sha256={n: geo.sha256(ROOT / "Shapes" / (n + ".edm")) for n in models},
                   parser_manifest_sha256=geo.sha256(args.manifest),
                   limitations="Render-mesh pose candidate; DCS attachment/release host check still required. "
+                  "Body check covers static owner0, not unqualified sidebay rail animation transforms. "
                   "Upper adapter structure meets/penetrates modeled roof; bomb meshes do not.")
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
@@ -123,7 +126,7 @@ def main():
         np.savez_compressed(args.output / (str(index) + ".npz"), vertices=ev, triangles=ef)
     for name, av, af in (("closed", points, faces), ("open", op, of)):
         np.savez_compressed(args.output / (name + ".npz"), vertices=av, triangles=af)
-    print("PASS: eight bombs clear airframe, each other, closed/open doors and initial release samples.")
+    print("PASS: eight bombs clear static bay, each other, main doors and initial release samples.")
     print("Minimum vertical closed-door clearance (m):", min(
         r["minimum_vertical_door_clearance_m"] for r in rows if not r["adapter"]))
 

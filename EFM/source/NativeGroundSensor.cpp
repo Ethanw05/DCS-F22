@@ -116,6 +116,8 @@ struct Output {
   unsigned routine_after{}; // Last completed maintenance attempt, not an observation.
   bool ready{},map{},sea{};int reason=4;double stamp{};std::uint64_t generation{};unsigned queries{},candidates{},terrain_rejects{},object_rejects{},speed_rejects{},ground_candidates{},truncated{};
   unsigned motion_unavailable{},slow_rejects{},fast_rejects{};
+  unsigned motion_samples{},association_rejects{};
+  double minimum_speed_kt{},maximum_speed_kt{};
   Vec origin{};double heading{},az{},dt{},aspect{};Contacts contacts;
   bool agr_valid{};double agr_range{},agr_rate{},agr_stamp=-100;Vec agr_point{};
   Contact selected{};bool acquiring{},memory{},fixed{};unsigned rcs_rejects{},selected_type{};double request_sequence=-1;
@@ -201,6 +203,15 @@ bool motion(void *unit, Vec& result) {
   if (!value || !readable(reinterpret_cast<std::uintptr_t>(value),sizeof(VecF))) return false;
   result = {value->n,value->u,value->e};
   return std::isfinite(length(result)) && length(result)<=1500;
+}
+void record_motion(Output& stats, const Vec& velocity) {
+  const double speed=length(velocity)*knot;
+  if(!stats.motion_samples)stats.minimum_speed_kt=stats.maximum_speed_kt=speed;
+  else {
+    stats.minimum_speed_kt=std::min(stats.minimum_speed_kt,speed);
+    stats.maximum_speed_kt=std::max(stats.maximum_speed_kt,speed);
+  }
+  ++stats.motion_samples;
 }
 bool terrain_visible(const Vec&from,const Vec&to) {
   // FA18C 4A12B0 -> globalLand virtual+104: intersect a normalized ray,
@@ -471,6 +482,7 @@ void sample(void *owned_radar, const ArrayService& service) {
   last_query=now;
   service_request(c,stats,service,now);
   accept_reports(c,now);
+  stats.association_rejects=measurements.statistics().ambiguous;
   for(auto& report:range_pending)if(report.valid&&now>=report.release){range_report=report;report.valid=false;}
   stats.agr_valid=c.ranging&&range_report.valid&&now>=range_report.stamp&&now-range_report.stamp<=.5;
   stats.agr_stamp=range_report.stamp;stats.agr_range=range_report.range;stats.agr_rate=range_report.rate;
@@ -541,6 +553,7 @@ void sample(void *owned_radar, const ArrayService& service) {
   const double half=service.beam.half_angle;
   const void *clip=volume(origin,beam_heading,elevation,half,half,service.beam.range_m);
   if(!clip)return;
+  stats.motion_samples=0;stats.minimum_speed_kt=0;stats.maximum_speed_kt=0;
   struct SearchState { Controls* controls;Output* stats;Vec origin,own_velocity;double heading{};unsigned own_id{},visited{},visibility{};double now{};bool tracking{};
     unsigned returns{};const AesaRadar::Beam* beam{}; };
   SearchState context{&c,&stats,origin,own_velocity,heading,own_id,0,0,now,tracking,0,&service.beam};
@@ -560,6 +573,7 @@ void sample(void *owned_radar, const ArrayService& service) {
     ++stats.ground_candidates;
     Vec velocity{};
     if(!motion(unit,velocity)){++stats.motion_unavailable;return 0;}
+    record_motion(stats,velocity);
     if(!c.map&&!acquiring&&!tracking&&!GroundMovingTargets::moving(velocity)){
       ++stats.speed_rejects;
       if(length(velocity)*knot<8)++stats.slow_rejects;else ++stats.fast_rejects;
@@ -681,6 +695,10 @@ void update(EDPARAM &p) {
   publication.put("F22_AG_GMT_TERRAIN_REJECTS",result.terrain_rejects);publication.put("F22_AG_GMT_OBJECT_REJECTS",result.object_rejects);publication.put("F22_AG_GMT_SPEED_REJECTS",result.speed_rejects);
   publication.put("F22_AG_GMT_MOTION_UNAVAILABLE",result.motion_unavailable);
   publication.put("F22_AG_GMT_SLOW_REJECTS",result.slow_rejects);publication.put("F22_AG_GMT_FAST_REJECTS",result.fast_rejects);
+  publication.put("F22_AG_GMT_MOTION_SAMPLES",result.motion_samples);
+  publication.put("F22_AG_GMT_MIN_SPEED_KT",result.minimum_speed_kt);
+  publication.put("F22_AG_GMT_MAX_SPEED_KT",result.maximum_speed_kt);
+  publication.put("F22_AG_GMT_ASSOCIATION_REJECTS",result.association_rejects);
   publication.put("F22_AG_GMT_RCS_REJECTS",result.rcs_rejects);publication.put("F22_AG_GMT_ACTIVITY_DT",result.dt);
   const auto&t=result.selected;const bool measured_age=std::isfinite(t.stamp)&&now>=t.stamp&&now-t.stamp<=5;
   const bool tracked=fresh&&c.active&&measured_age&&(t.id||result.fixed);

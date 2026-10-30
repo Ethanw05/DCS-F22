@@ -174,8 +174,52 @@ void dense_convoy() {
     std::cout<<"PASS eight mission speeds, 55m arc-road spacing, .75s cadence and private-ID permutations\n";
 }
 
+// The flight log showed close pairs freezing first, then separated neighbors.
+// Collapse one pair after stable acquisition: uncertainty may grow, but it must
+// not become artificially more probable merely because its NIS denominator grew.
+void clustered_coast() {
+    static Measurements ordinary, permuted;
+    ordinary.reset(101);permuted.reset(101);
+    for(unsigned step=0;step<=600;++step) {
+        const double now=step*.035;
+        const Vec own{332,-90,0},origin{332*now,7500-90*now,0};
+        if(step==60){ordinary.retarget();permuted.retarget();}
+        require(ordinary.advance(now)==ClockState::current&&permuted.advance(now)==ClockState::current,
+                "cluster clock");
+        for(unsigned vehicle=0;vehicle<5;++vehicle) {
+            const double closing=vehicle==4?5*std::min(now,10.4):0;
+            const double along=55.0*vehicle-closing;
+            const Vec point{16000-.85*along,75,.53*along};
+            const Vec velocity=vehicle==4&&now<10.4?Vec{4.25,0,-2.65}:Vec{};
+            auto report=raw(vehicle+1,point,velocity,now);
+            require(ordinary.queue(report,origin,0,1,step>=60,own,{101,1},step>=60?1:0),"cluster return");
+            report.private_source=100+(vehicle+step)%5;
+            require(permuted.queue(report,origin,0,1,step>=60,own,{101,1},step>=60?1:0),"permuted cluster return");
+        }
+        ordinary.release(now+.03);permuted.release(now+.03);
+        if(step<2)continue;
+        for(unsigned token=1;token<=3;++token) {
+            const auto* a=ordinary.find(token);const auto* b=permuted.find(token);
+            require(a&&b&&a->stamp>=now-.15,
+                    "uncertain close pair starved a separable measured neighbor");
+            require(a->id==b->id&&a->stamp==b->stamp&&a->point.n==b->point.n&&a->point.e==b->point.e,
+                    "cluster likelihood association depended on private callback identity");
+            const Vec expected{16000-.85*55*(token-1),75,.53*55*(token-1)};
+            require(length(a->point-expected)<20,"separated token jumped to the merged pair");
+        }
+        if(step>=63)require(ordinary.belongs_to(1,{101,1}),"cluster replaced selected measured-token ownership");
+        if(now>11)for(unsigned token=4;token<=5;++token) {
+            const auto* track=ordinary.find(token);
+            require(track&&!track->association_valid&&track->stamp<10.5,
+                    "indistinguishable merged pair gained false identity or renewed source time");
+        }
+    }
+    require(ordinary.statistics().ambiguous>0,"cluster never exercised ambiguity");
+    std::cout<<"PASS clustered-pair ambiguity cannot spread into three separable neighboring tracks\n";
+}
+
 }
 int main() {
-    permutation(); ambiguity(); rollback(); limits(); jump_and_capacity(); dense_convoy();
+    permutation(); ambiguity(); rollback(); limits(); jump_and_capacity(); dense_convoy(); clustered_coast();
     std::cout << "Measured ground owner cases pass; native/DCS qualification remains separate.\n";
 }

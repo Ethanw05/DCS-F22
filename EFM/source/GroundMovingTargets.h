@@ -183,8 +183,10 @@ class Measurements {
         std::array<bool, maximum_tracks> assigned{};
         for (std::size_t row = 0; row < count; ++row)
             for (std::size_t column = 0; column < tracks_.size(); ++column)
-                if (tracks_[column].value.id)
-                    match.offer(row, column, tracks_[column].filter.association_score(reports[row]->sample));
+                if (tracks_[column].value.id) {
+                    const auto cost=tracks_[column].filter.association_cost(reports[row]->sample);
+                    match.offer(row,column,cost.innovation,cost.likelihood);
+                }
         for (std::size_t row = 0; row < count; ++row) {
             const auto selected = match.selected(row);
             if (selected == AesaAssociation::none) continue;
