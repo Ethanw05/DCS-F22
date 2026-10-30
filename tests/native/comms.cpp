@@ -232,6 +232,25 @@ void down(EDPARAM &p) {
   ++values["F22_COM_PTT_SEQUENCE"];
   update(p);
 }
+void verify_detuned_channels(EDPARAM &p) {
+  CHECK(RadioRequests::tuned_channel(306000000, 306000011));
+  CHECK(RadioRequests::tuned_channel(128000000, 128000387));
+  CHECK(RadioRequests::tuned_channel(252000000, 252000310));
+  CHECK(!RadioRequests::tuned_channel(305001000, 305001000));
+  CHECK(!RadioRequests::tuned_channel(305000000, NAN));
+  CHECK(!RadioRequests::tuned_channel(INFINITY, 305000000));
+  for (const int offset : {-1001, -1000, 0, 461, 1000, 1001, 25000}) {
+    actual[0] = commanded[0] + offset;
+    update(p);
+    const bool expected = std::abs(offset) <= 1000;
+    CHECK(values["F22_COM1_NOMINAL_HZ"] == commanded[0]);
+    CHECK(values["F22_COM1_TUNED_HZ"] == actual[0]);
+    CHECK(values["F22_COM1_READBACK_VALID"] == (expected ? 1 : 0));
+    CHECK(values["F22_COM_DIRECT_PTT_AVAILABLE"] == (expected ? 1 : 0));
+  }
+  actual[0] = commanded[0];
+  update(p);
+}
 } // namespace
 int main() {
   try {
@@ -242,6 +261,7 @@ int main() {
           on_state[2]);
     CHECK(menus == 0 && selections == 1 && volumes[2] == .8f);
     CHECK(electrical_on[0] && electrical_on[1] && electrical_on[2]);
+    verify_detuned_channels(p);
     damaged[1] = true;
     update(p);
     CHECK(!on_state[1] && values["F22_COM2_ACTUAL_ON"] == 0);
@@ -257,6 +277,9 @@ int main() {
     update(p);
     update(p);
     CHECK(menus == 1);
+    // A physically detuned but qualified native channel can actually acquire
+    // a PTT lease; requested-only or merely nominal readiness is insufficient.
+    actual[0] = commanded[0] + 461;
     // Same pilot edge causes exactly one native start; retained identity
     // survives repeated callbacks.
     up(p);
@@ -268,6 +291,7 @@ int main() {
     CHECK(refs == 2);
     up(p);
     CHECK(stops == 1 && deleted == 1 && !permissions[0]);
+    actual[0] = commanded[0];
     // Current same-channel global message replacement must never be stopped by
     // the old lease.
     down(p);

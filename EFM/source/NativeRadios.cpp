@@ -239,12 +239,13 @@ enum Channel {
   Registry,
   NativeTransmitting,
   ActualVolume,
+  Nominal,
   ChannelCount
 };
 constexpr std::array<const char *, ChannelCount> channel_names{
     {"REQUEST_HZ", "REQUEST_ON", "REQUEST_VOLUME", "GENERATION", "TUNED_HZ",
      "ACTUAL_ON", "TRANSMITTER_ON", "READBACK_VALID", "VOIP_ID",
-     "NATIVE_TRANSMITTING_FLAG", "ACTUAL_VOLUME"}};
+     "NATIVE_TRANSMITTING_FLAG", "ACTUAL_VOLUME", "NOMINAL_HZ"}};
 struct Parameters {
   std::array<void *, CommonCount> common{};
   std::array<std::array<void *, ChannelCount>, count> radio{};
@@ -512,15 +513,38 @@ void apply(const Request &r, const RadioPTT::Identity &d) {
   }
   last_menu = r.menu;
 }
+bool publish_channel(EDPARAM &p, const RadioPTT::Identity &d, unsigned i) {
+  bool ok = true;
+  const auto &h = parameters.radio[i];
+  const auto nominal = api.commanded(d.radio[i]);
+  const auto hz = api.tuned(d.radio[i]);
+  ok &= p.setParamNumber(h[Tuned], hz);
+  ok &= p.setParamNumber(h[Nominal], nominal);
+  ok &= p.setParamNumber(h[ActualOn], api.on(d.communicator[i]) ? 1 : 0);
+  ok &= p.setParamNumber(h[TxOn], api.tx(d.communicator[i]) ? 1 : 0);
+  const auto gain = api.gain(d.radio[i]);
+  const bool gain_valid = std::isfinite(gain) && gain >= 0 && gain <= 1;
+  ok &= p.setParamNumber(h[ActualVolume], gain_valid ? gain : 0);
+  const bool achieved = RadioRequests::tuned_channel(nominal, hz) &&
+                        api.commanded(d.radio[i]) == nominal;
+  ok &= p.setParamNumber(h[Readback], achieved && gain_valid ? 1 : 0);
+  ok &= p.setParamNumber(h[Registry], d.registry[i]);
+  ok &= p.setParamNumber(h[NativeTransmitting],
+                        api.voip_ready && d.unique() &&
+                                api.transmitting(d.registry[i])
+                            ? 1
+                            : 0);
+  return ok;
+}
 void publish(EDPARAM &p, const RadioPTT::Identity &d, const Request &r,
              double now, bool ptt, int reason) {
   bool ok = put(p, ResultSequence, result_sequence + 1);
-  ok = put(p, Ready, 0) && ok;
-  ok = put(p, ResultGeneration, r.generation) && ok;
-  ok = put(p, ResultTime, now) && ok;
-  ok = put(p, Reason, reason) && ok;
-  ok = put(p, PttAvailable, ptt ? 1 : 0) && ok;
-  ok = put(p, TxIntent, lease.active() ? 1 : 0) && ok;
+  ok &= put(p, Ready, 0);
+  ok &= put(p, ResultGeneration, r.generation);
+  ok &= put(p, ResultTime, now);
+  ok &= put(p, Reason, reason);
+  ok &= put(p, PttAvailable, ptt ? 1 : 0);
+  ok &= put(p, TxIntent, lease.active() ? 1 : 0);
   void *linked{};
   const bool link_read = load(static_cast<char *>(d.intercom) +
                                   RaptorRadioHost::intercom_link_offset,
@@ -529,35 +553,16 @@ void publish(EDPARAM &p, const RadioPTT::Identity &d, const Request &r,
   for (unsigned i = 0; i < count; ++i)
     if (linked == d.communicator[i])
       link = static_cast<int>(i) + 1;
-  ok =
-      put(p, LinkKnown, link_read && (link > 0 || linked == nullptr) ? 1 : 0) &&
-      ok;
-  ok = put(p, LinkId, link) && ok;
-  for (unsigned i = 0; i < count; ++i) {
-    const auto &h = parameters.radio[i];
-    const auto hz = api.tuned(d.radio[i]);
-    ok = p.setParamNumber(h[Tuned], hz) && ok;
-    ok = p.setParamNumber(h[ActualOn], api.on(d.communicator[i]) ? 1 : 0) && ok;
-    ok = p.setParamNumber(h[TxOn], api.tx(d.communicator[i]) ? 1 : 0) && ok;
-    const auto gain = api.gain(d.radio[i]);
-    const bool gain_valid = std::isfinite(gain) && gain >= 0 && gain <= 1;
-    ok = p.setParamNumber(h[ActualVolume], gain_valid ? gain : 0) && ok;
-    ok = p.setParamNumber(h[Readback], frequency(hz) && gain_valid ? 1 : 0) &&
-         ok;
-    ok = p.setParamNumber(h[Registry], d.registry[i]) && ok;
-    ok = p.setParamNumber(h[NativeTransmitting],
-                          api.voip_ready && d.unique() &&
-                                  api.transmitting(d.registry[i])
-                              ? 1
-                              : 0) &&
-         ok;
-  }
+  ok &= put(p, LinkKnown, link_read && (link > 0 || linked == nullptr) ? 1 : 0);
+  ok &= put(p, LinkId, link);
+  for (unsigned i = 0; i < count; ++i)
+    ok &= publish_channel(p, d, i);
   result_sequence += 2;
   if (result_sequence > 4294967294.) {
     failed = true;
     return;
   }
-  ok = put(p, ResultSequence, result_sequence) && ok;
+  ok &= put(p, ResultSequence, result_sequence);
   if (ok)
     (void)put(p, Ready, 1);
 }
@@ -641,18 +646,29 @@ bool accept_identity(EDPARAM &p, const Request &r,
   last_generation = r.generation;
   return true;
 }
+bool channel_ready(void *radio, double requested) {
+  const auto nominal = api.commanded(radio);
+  return nominal == requested &&
+         RadioRequests::tuned_channel(nominal, api.tuned(radio)) &&
+         api.commanded(radio) == nominal;
+}
+bool transmit_route(const Request &r, const RadioPTT::Identity &d,
+                    unsigned index) {
+  return r.powered == 1 && api.voip_ready && d.unique() &&
+         r.radio[index].on == 1;
+}
+bool exclusive_message() {
+  void *message{};
+  return current_message(message) && (!message || message == lease.message);
+}
 void operate(EDPARAM &p, const Request &r, const RadioPTT::Identity &d,
              double now) {
   const auto selected = static_cast<int>(r.selected) - 1;
   const auto index = static_cast<unsigned>(selected);
-  const bool route =
-      r.powered == 1 && api.voip_ready && d.unique() && r.radio[index].on == 1;
-  const bool unchanged = api.commanded(d.radio[index]) == r.radio[index].hz &&
-                         api.tuned(d.radio[index]) == r.radio[index].hz &&
+  const bool route = transmit_route(r, d, index);
+  const bool unchanged = channel_ready(d.radio[index], r.radio[index].hz) &&
                          api.on(d.communicator[index]);
-  void *message{};
-  const bool exclusive =
-      current_message(message) && (!message || message == lease.message);
+  const bool exclusive = exclusive_message();
   if (lease.release_needed(route && unchanged && exclusive, r.ptt == 1,
                            selected, d)) {
     release_ptt();
@@ -669,7 +685,7 @@ void operate(EDPARAM &p, const Request &r, const RadioPTT::Identity &d,
   } else
     apply(r, d);
   const bool available = route && exclusive && api.on(d.communicator[index]) &&
-                         api.tuned(d.radio[index]) == r.radio[index].hz;
+                         channel_ready(d.radio[index], r.radio[index].hz);
   if (lease.start_needed(available, r.ptt == 1, r.ptt_sequence))
     start_ptt(d, selected);
   if (cleanup_pending) {

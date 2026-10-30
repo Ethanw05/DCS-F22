@@ -1,5 +1,9 @@
--- luacheck: globals GUI F22_COM_INDEX
+-- luacheck: globals GUI F22_COM_INDEX frequency_accuracy
 -- GPL-3.0-or-later. Factory-owned clear AM receiver and transmitter.
+-- DCS receiver policy: explicit 1000 Hz accuracy, as used by the installed
+-- TF-51D AN_ARA8_params.lua receiver. ARC-210 scripts also declare this setting.
+-- Matched by RadioRequests::receiver_accuracy_hz; not an F-22 specification.
+frequency_accuracy = 1000.0
 local dev = GetSelf()
 local Lifecycle = dofile(LockOn_Options.script_path .. "Systems/COM_Lifecycle.lua")
 GUI = { displayName = "F-22 COM" .. tostring(F22_COM_INDEX), AM = true, FM = false }

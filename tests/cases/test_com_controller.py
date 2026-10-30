@@ -13,7 +13,7 @@ def result(h, time=0, sequence=2, generation=1, ptt=1):
             'F22_COM_RESULT_TIME':time,'F22_COM_NATIVE_READY':1,'F22_COM_DIRECT_PTT_AVAILABLE':ptt,
             'F22_COM_INTERCOM_LINK_KNOWN':1,'F22_COM_INTERCOM_LINK_ID':1})
     for i,hz in enumerate((305000000,127500000,251000000),1):
-        h.seed({f'F22_COM{i}_TUNED_HZ':hz,f'F22_COM{i}_ACTUAL_ON':1,f'F22_COM{i}_READBACK_VALID':1,f'F22_COM{i}_ACTUAL_VOLUME':.8})
+        h.seed({f'F22_COM{i}_TUNED_HZ':hz,f'F22_COM{i}_NOMINAL_HZ':hz,f'F22_COM{i}_ACTUAL_ON':1,f'F22_COM{i}_READBACK_VALID':1,f'F22_COM{i}_ACTUAL_VOLUME':.8})
 
 
 class ComController(unittest.TestCase):
@@ -112,12 +112,24 @@ class ComController(unittest.TestCase):
         self.assertEqual(h.get('F22_COM_REQUEST_PTT'),0)
         for i in range(1,4):self.assertEqual(h.get(f'F22_COM{i}_UI_VALID'),0)
 
+    def test_observed_detuning_keeps_raw_frequency_and_qualified_nominal_ui_separate(self):
+        h=controller();result(h)
+        for offset,valid in [(-1001,0),(-1000,1),(461,1),(1000,1),(1001,0),(25000,0)]:
+            h.seed({'F22_COM1_TUNED_HZ':305000000+offset})
+            h.update()
+            self.assertEqual(h.get('F22_COM1_UI_VALID'),valid)
+            self.assertEqual(h.get('F22_COM1_UI_HZ'),305000000 if valid else 0)
+            self.assertEqual(h.get('F22_COM1_TUNED_HZ'),305000000+offset)
+        h.seed({'F22_COM1_TUNED_HZ':305000461,'F22_COM1_NOMINAL_HZ':305000461})
+        h.update();self.assertEqual(h.get('F22_COM1_UI_VALID'),0)
+
     def test_native_config_schedules_native_receiver_without_lua_update_owner(self):
         for i in range(1,4):
             h=Host()
             h.execute("ranges={};local dev=GetSelf();function dev:push_frequency_range(a,b,c) ranges[#ranges+1]={a,b,c} end")
             h.load(f'Systems/COM{i}_Native.lua')
             self.assertEqual(h.state.period,.02)
+            self.assertEqual(h.env.frequency_accuracy,1000)
             self.assertEqual(h.get(f'F22_COM{i}_GENERATION'),1)
             self.assertEqual(len(h.env.ranges),2)
             self.assertIsNone(h.env.update)

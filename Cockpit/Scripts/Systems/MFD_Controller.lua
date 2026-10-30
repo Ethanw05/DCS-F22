@@ -27,11 +27,29 @@ function M.new(param,send,ground_override)
    if owner then send(owner.device,owner.command,0);self.forwarded[key]=nil end
   end
  end
+ local function data_view()
+  if get('HUD_MODE')~=7 then return false end
+  for panel=1,4 do
+   local p=s.panels[panel]
+   if p.page==R.pages.tsd and p.view==2 then return true end
+  end
+  return false
+ end
+ local function data_view_changed(previous)
+  local requested=data_view()
+  -- Only a pilot page transition issues control intent. Publish/update must
+  -- not undo the saved DATA key by repeatedly enforcing display page state.
+  if previous~=requested and get('F22_AG_GAIN_INDEX')>=1
+   and (get('F22_AG_DATA')>.5)~=requested then
+   send('RADAR_COMPUTER',10640,1);send('RADAR_COMPUTER',10640,0)
+  end
+ end
  function s:select(panel,page)
   local p=self.panels[panel];if not R.suffix[page]then return end
+  local previous=data_view()
   if p.page~=page or p.view~=0 then self:release_panel(panel)end
   if page==R.pages.menu and p.page~=R.pages.menu then p.last=p.page end
-  p.page=page;p.view=0;self:publish()
+  p.page=page;p.view=0;data_view_changed(previous);self:publish()
   if log and log.write then log.write('F22_MFD_ROUTE',log.INFO,'panel='..R.panels[panel]..' format='..R.names[page])end
  end
  function s:cycle(panel)
@@ -43,7 +61,11 @@ function M.new(param,send,ground_override)
  actions.menu=function(panel) s:select(panel,R.pages.menu)end
  actions['return']=function(panel,p) s:select(panel,p.last)end
  actions.page=function(panel,_,a) s:select(panel,a.value)end
- actions.view=function(panel,p,a) s:release_panel(panel);p.view=a.view or a.value;s:publish()end
+ actions.view=function(panel,p,a)
+  local previous=data_view()
+  s:release_panel(panel);p.view=a.view or a.value
+  data_view_changed(previous);s:publish()
+ end
  actions.ground_override=function()ground_override()end
  actions.def_range=function(_,_,a)
   local ranges={5,10,20,40,80,160};local value=get('F22_DEF_DISPLAY_RANGE_NM');local index=4
@@ -93,52 +115,72 @@ function M.new(param,send,ground_override)
   execute(panel,p,a,key)
   self:publish()
  end
+ local function publish_format(index,name,p)
+  local presented=-1
+  if s.powered then presented=p.page
+  elseif s.limited and index==1 then presented=R.pages.eng end
+  put('F22_'..name..'_PRESENTED_FORMAT',presented)
+  put(name..'_BLANK_PAGE',s.limited and index~=1 and 1 or 0)
+  put('F22_'..name..'_FORMAT',p.page);put('F22_'..name..'_VIEW',p.view)
+  if name=='PMFD' then put('F22_PMFD_PAGE',p.page)
+  else put(name..'_PAGE',R.legacy[p.page])end
+  for page in pairs(R.suffix)do put(R.flag(name,page),presented==page and 1 or 0)end
+ end
+ local function publish_subpages(name,p)
+  put(name..'_HSI_PAGE_DATA',p.page==R.pages.nav and p.view or 0)
+  put('F22_SMS_UI_PAGE_'..name,p.page==R.pages.stores and p.view or 0)
+  put('F22_DEF_DETAIL_'..name,p.page==R.pages.def and p.view or 0)
+  put(name..'_MASK',s.powered and p.page==R.pages.tsd and 1 or 0)
+ end
+ local function button_label(a)
+  if not s.powered or not a then return ''end
+  if a.condition and get(a.condition)<.5 then return ''end
+  local label=a.label
+  if not label and a.parameter then label=get(a.parameter)end
+  return type(label)=='string'and label or''
+ end
+ local function button_selected(a)
+  if not a then return false end
+  if a.selected_parameter then
+   local value=get(a.selected_parameter)
+   if a.selected_value~=nil then return value==a.selected_value end
+   return value>.5
+  end
+  return a.selected or false
+ end
+ local function publish_controls(name,p)
+  local controls=C.for_page(p.page,p.view,get)
+  local track_pair=controls[4] and controls[4].track_step==-1
+   and controls[5] and controls[5].track_step==1
+  put('F22_MFD_'..name..'_TRACK_PAIR',s.powered and track_pair and 1 or 0)
+  for b=1,20 do
+   local a=controls[b];local label=button_label(a)
+   put('F22_MFD_'..name..'_KEY_'..b,label)
+   put('F22_MFD_'..name..'_SPAN_'..b,layout.label_span(label))
+   put('F22_MFD_'..name..'_SEL_'..b,button_selected(a)and 1 or 0)
+  end
+ end
  function s:publish()
   put('F22_MFD_LIMITED_SUPPLY',self.limited and 1 or 0)
-  local any_stores=false;local ground_data=false
+  local any_stores=false
   for i,name in ipairs(R.panels)do
    local p=self.panels[i]
-   local presented=self.powered and p.page or self.limited and i==1 and R.pages.eng or -1
-   put('F22_'..name..'_PRESENTED_FORMAT',presented)
-   put(name..'_BLANK_PAGE',self.limited and i~=1 and 1 or 0)
-   put('F22_'..name..'_FORMAT',p.page);put('F22_'..name..'_VIEW',p.view)
-   put(name=='PMFD'and'F22_PMFD_PAGE'or name..'_PAGE',name=='PMFD'and p.page or R.legacy[p.page])
-   put(name..'_HSI_PAGE_DATA',p.page==R.pages.nav and p.view or 0)
-   put('F22_SMS_UI_PAGE_'..name,p.page==R.pages.stores and p.view or 0)
-   put('F22_DEF_DETAIL_'..name,p.page==R.pages.def and p.view or 0)
-   put(name..'_MASK',self.powered and p.page==R.pages.tsd and 1 or 0)
-   for page in pairs(R.suffix)do put(R.flag(name,page),presented==page and 1 or 0)end
+   publish_format(i,name,p);publish_subpages(name,p);publish_controls(name,p)
    if self.powered and p.page==R.pages.stores then any_stores=true end
-   if self.powered and p.page==R.pages.tsd and get('HUD_MODE')==7 and p.view==2 then ground_data=true end
-   local controls=C.for_page(p.page,p.view,get)
-   local track_pair=controls[4] and controls[4].track_step==-1
-    and controls[5] and controls[5].track_step==1
-   put('F22_MFD_'..name..'_TRACK_PAIR',self.powered and track_pair and 1 or 0)
-   for b=1,20 do
-    local a=controls[b];local label=a and(a.label or(a.parameter and get(a.parameter)))or''
-    if not self.powered then label=''end
-    if a and a.condition and get(a.condition)<.5 then label=''end
-    label=type(label)=='string'and label or''
-    put('F22_MFD_'..name..'_KEY_'..b,label)
-    put('F22_MFD_'..name..'_SPAN_'..b,layout.label_span(label))
-    local selected=a and a.selected or false
-    if a and a.selected_parameter then
-     local value=get(a.selected_parameter)
-     selected=a.selected_value~=nil and value==a.selected_value or a.selected_value==nil and value>.5
-    end
-    put('F22_MFD_'..name..'_SEL_'..b,selected and 1 or 0)
-   end
   end
   local aa=get('HUD_MODE')>=2 and get('HUD_MODE')<=6
   put('F22_SMS_PROGRAM_PAGE',any_stores and not aa and 1 or 0);put('F22_SMS_AA_CONTEXT',aa and 1 or 0)
-  if get('F22_AG_GAIN_INDEX')>=1 then
-   local actual=get('F22_AG_DATA')>.5
-   if self.ag_data_request~=nil and actual==self.ag_data_request then self.ag_data_request=nil end
-   if actual~=ground_data and self.ag_data_request==nil then
-    self.ag_data_request=ground_data;send('RADAR_COMPUTER',10640,1)
-   end
-  end
   for _,k in ipairs({'LMFD_SMS_PAGE','PMFD_MAP_PAGE','PMFD_SYS_PAGE','PMFD_CONFIG_PAGE','PMFD_SFM_PAGE'})do put(k,0)end
+ end
+ local function sync_role()
+  local role=get('HUD_MODE')==7 and'AG'or'AA'
+  if s.role==role then return end
+  for panel=1,4 do s:release_panel(panel)end
+  for _,p in ipairs(s.panels)do
+   if p.page==R.pages.tsd then p.view=0
+   elseif p.page==R.pages.stores and role=='AA'and p.view~=2 and p.view~=5 then p.view=0 end
+  end
+  s.role=role
  end
  function s:update(powered,limited)
   if self.powered and not powered then
@@ -150,15 +192,7 @@ function M.new(param,send,ground_override)
    for panel=1,4 do self:release_panel(panel)end
   end
   self.focus=focus
-  local role=get('HUD_MODE')==7 and'AG'or'AA'
-  if self.role~=role then
-   for panel=1,4 do self:release_panel(panel)end
-   for _,p in ipairs(self.panels)do
-    if p.page==R.pages.tsd then p.view=0
-    elseif p.page==R.pages.stores and role=='AA'and p.view~=2 and p.view~=5 then p.view=0 end
-   end
-   self.role=role
-  end
+  sync_role()
   self.powered=powered==true;self.limited=limited==true and not self.powered;self:publish()
  end
  return s

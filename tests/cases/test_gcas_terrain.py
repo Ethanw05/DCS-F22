@@ -75,7 +75,7 @@ class GcasTerrain(unittest.TestCase):
         h.env.SetCommand(11760, 1)
         h.env.SetCommand(11760, 0)
         self.assertEqual(len(h.state.actions), 1)
-        self.assertEqual(h.state.actions[1].command, 11760)
+        self.assertEqual(h.state.actions[1].command, 11761)
         self.assertEqual(h.state.actions[1].value, 1)
 
     def test_actual_mfd_bezel_routes_one_press_through_warning_owner(self):
@@ -93,11 +93,25 @@ class GcasTerrain(unittest.TestCase):
         for command, value in [(11221, 1), (11221, 0), (11207, 1), (11207, 0),
                                (11206, 1), (11206, 1), (11206, 0)]:
             h.env.SetCommand(command, value)
-        toggles = [row for _, row in h.state.actions.items() if row.command == 11760]
+        toggles = [row for _, row in h.state.actions.items() if row.command == 11761]
         self.assertEqual(len(toggles), 1)
         self.assertEqual(toggles[0].value, 1)
         self.assertEqual(h.get('PMFD_FCS_PAGE'), 1)
         self.assertEqual(h.get('F22_MFD_PMFD_KEY_6'), 'GCAS')
+
+    def test_delayed_host_bus_delivery_cannot_reenter_released_pilot_button(self):
+        h = warning_host()
+        h.env.SetCommand(11760, 1)
+        h.env.SetCommand(11760, 0)
+        queued = [row for _, row in h.state.actions.items()]
+        # Native dispatch can be delivered after release to registered listeners.
+        # Only subscriptions are invoked; the native command must be distinct.
+        for row in queued:
+            if h.state.commands[row.command]:
+                h.env.SetCommand(row.command, row.value)
+        self.assertEqual(len(h.state.actions), 1)
+        self.assertEqual(queued[0].command, 11761)
+        self.assertFalse(h.state.commands[11761])
 
 
 if __name__ == '__main__':

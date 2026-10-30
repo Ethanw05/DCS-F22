@@ -25,7 +25,7 @@ local radios = {}
 for i, hz in ipairs({305e6, 127500000, 251e6}) do
     local r = { hz = hz, on = true, volume = .8, presets = {}, keys = {}, preset = 1 }
     for n = 1, 20 do r.presets[n] = hz end
-    for _, suffix in ipairs({"REQUEST_HZ", "REQUEST_ON", "REQUEST_VOLUME", "TUNED_HZ", "ACTUAL_ON",
+    for _, suffix in ipairs({"REQUEST_HZ", "REQUEST_ON", "REQUEST_VOLUME", "TUNED_HZ", "NOMINAL_HZ", "ACTUAL_ON",
         "READBACK_VALID", "ACTUAL_VOLUME", "UI_HZ", "UI_ON", "UI_VOLUME", "UI_VALID", "PRESET"}) do
         r.keys[suffix] = "F22_COM" .. i .. "_" .. suffix
         bind(r.keys[suffix])
@@ -36,7 +36,7 @@ local selected, sequence, menu_sequence, ptt_sequence = 1, 0, 0, 0
 local generation = Lifecycle.begin("F22_COM_REQUEST_GENERATION")
 local ptt_down, held, last_clock = false, false, nil
 local switch_held = {}
-local result = { hz = {}, on = {}, valid = {}, volume = {} }
+local result = { hz = {}, physical = {}, on = {}, valid = {}, volume = {} }
 local function fresh(now)
     result.available, result.ptt, result.link = false, false, 0
     local seq, gen = get("F22_COM_RESULT_SEQUENCE"), get("F22_COM_RESULT_GENERATION")
@@ -47,7 +47,8 @@ local function fresh(now)
     local link = get("F22_COM_INTERCOM_LINK_KNOWN") == 1 and get("F22_COM_INTERCOM_LINK_ID") or 0
     for i = 1, 3 do
         local key = radios[i].keys
-        result.hz[i], result.on[i], result.valid[i] = get(key.TUNED_HZ), get(key.ACTUAL_ON), get(key.READBACK_VALID)
+        result.hz[i], result.physical[i] = get(key.NOMINAL_HZ), get(key.TUNED_HZ)
+        result.on[i], result.valid[i] = get(key.ACTUAL_ON), get(key.READBACK_VALID)
         result.volume[i] = get(key.ACTUAL_VOLUME)
     end
     if seq ~= get("F22_COM_RESULT_SEQUENCE") or gen ~= get("F22_COM_RESULT_GENERATION")
@@ -120,6 +121,12 @@ function release()
         put(radios[i].keys.UI_HZ, 0)
     end
 end
+local function received_channel(index)
+    -- Validate both native observations. READBACK_VALID alone cannot turn a
+    -- malformed rawRF sample into a valid pilot channel. Bound matches config.
+    return frequency(result.hz[index]) and finite(result.physical[index])
+        and math.abs(result.physical[index] - result.hz[index]) <= 1000
+end
 function update()
     local ok, now = pcall(get_model_time)
     if not ok or not finite(now) or now < 0 then release(); return end
@@ -146,7 +153,7 @@ function update()
     for i = 1, 3 do
         local r, key = radios[i], radios[i].keys
         put(key.REQUEST_HZ, r.hz); put(key.REQUEST_ON, r.on and 1 or 0); put(key.REQUEST_VOLUME, r.volume)
-        local valid = powered and result.available and result.valid[i] == 1 and frequency(result.hz[i])
+        local valid = powered and result.available and result.valid[i] == 1 and received_channel(i)
             and (result.on[i] == 0 or result.on[i] == 1)
             and finite(result.volume[i]) and result.volume[i] >= 0 and result.volume[i] <= 1
         put(key.UI_VALID, valid and 1 or 0)

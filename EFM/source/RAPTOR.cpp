@@ -999,7 +999,7 @@ void ed_fm_set_current_state_body_axis(double ax, double ay, double az, double v
 
 void ed_fm_set_command(int command, float value) {
     if (!std::isfinite(value) || !vehicle.alive) return;
-    if (command == 11760) {
+    if (command == 11761) {
         if (value == 1.0f) gcas.select(!gcas.output.enabled);
         return;
     }

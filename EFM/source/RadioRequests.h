@@ -17,6 +17,13 @@ inline bool frequency(double hz) noexcept {
          ((hz >= 118000000 && hz <= 151975000) ||
           (hz >= 225000000 && hz <= 399975000));
 }
+// DCS receiver accuracy policy, matched by COM_Radio_Config.lua. This is
+// simulator RF tolerance, not an authenticated F-22 oscillator specification.
+inline constexpr double receiver_accuracy_hz = 1000.;
+inline bool tuned_channel(double nominal, double physical) noexcept {
+  return frequency(nominal) && std::isfinite(physical) &&
+         std::abs(physical - nominal) <= receiver_accuracy_hz;
+}
 struct Radio {
   double hz{}, volume{}, on{}, generation{};
 };

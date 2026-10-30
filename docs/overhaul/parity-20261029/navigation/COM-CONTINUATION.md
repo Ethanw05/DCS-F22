@@ -165,3 +165,36 @@ would obscure the complete snapshot contract. The independent review and tests
 cover the consequential accepted/rejected paths; no exhaustive branch-coverage or
 native scheduling proof is claimed. Uncovered real host qualification is listed
 above, rather than hidden behind the mock suite.
+
+## 30 October live frequency qualification correction
+
+The 021701 all-systems flight exposed an incorrect exact-grid assumption in the
+adapter: native `get_tuned_frequency` returned 305000461, 127500831 and 251000690
+Hz at default nominal settings; tuning COM1 to 306 MHz returned 306000011 Hz.
+Fresh native packets consequently set READBACK_VALID=0, the UFC showed FREQ --- /
+NO RESPONSE, and the same exact equality prevented PTT eligibility. This was an
+aircraft runtime defect; the live diagnostic correctly failed.
+
+COM_Radio_Config now explicitly declares `frequency_accuracy=1000.0` Hz. This
+DCS receiver policy uses the installed primary example
+`D:/DCS/Mods/aircraft/TF-51D/Cockpit/Scripts/HomingAdapter_AN_ARA8/AN_ARA8_params.lua`.
+The installed FA-18C ARC_210_UHF1.lua also declares this common receiver setting
+(40 Hz). The chosen1000 Hz retains the observed default accuracy envelope; it is
+not an authenticated F-22 oscillator parameter. It is4% of the25 kHz channel
+spacing and cannot admit a neighboring channel.
+
+`F22_COMn_TUNED_HZ` remains unmodified raw physical frequency.
+`F22_COMn_NOMINAL_HZ` is independently read from the already-qualified native
+`get_set_frequency` export, not copied from Lua intent. READBACK_VALID requires a
+valid nominal channel, finite physical frequency within1000 Hz, stable native
+nominal readback and valid volume. The UI validates both observations and shows
+the nominal pilot channel only with that qualification. PTT uses the same
+nominal/physical predicate, plus the existing requested-channel identity,
+power, unique ownership and exact-message lease gates. Changed nominal settings
+with an old receiver frequency remain unavailable until native tuning completes.
+
+Native adapter tests cover recorded offsets, both tolerance boundaries, adjacent
+channels, malformed nominal values, delayed tuning and actual PTT lease acquisition
+with detuned RF. Lua/controller/UFC and persisted-evidence report tests keep
+nominal and raw observations separate. The old failed flight is not reclassified;
+a rebuilt DLL and the changed Lua files require a new live acceptance run.

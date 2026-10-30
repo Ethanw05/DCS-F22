@@ -204,7 +204,9 @@ function SetCommand(c, v)
     if c == 11760 then
         if down and not old then
             -- Toggle at the native owner; stale display state cannot reverse OFF.
-            dispatch_action(nil, 11760, 1)
+            -- A distinct native command cannot re-enter this pilot listener
+            -- after DCS delivers a queued dispatch following button release.
+            dispatch_action(nil, 11761, 1)
         end
         return
     end

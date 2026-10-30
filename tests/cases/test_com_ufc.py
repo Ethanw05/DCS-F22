@@ -31,7 +31,7 @@ class ComUfc(unittest.TestCase):
         self.assertEqual(c.h.get('F22_COM1_UI_HZ'),305000000)
         self.assertEqual(sum(command==11461 for _,command,_ in c.trace),1)
         self.assertNotEqual(c.h.get('F22_UFC_SCRATCH'),'ENTERED')
-        result(c.h,sequence=4);c.h.seed({'F22_COM1_TUNED_HZ':306000000});c.com_update();c.icp_update()
+        result(c.h,sequence=4);c.h.seed({'F22_COM1_TUNED_HZ':306000011,'F22_COM1_NOMINAL_HZ':306000000});c.com_update();c.icp_update()
         self.assertEqual(c.h.get('F22_UFC_SCRATCH'),'ENTERED')
         self.assertIn('306.000',c.h.get('F22_UFC_ROW_1'))
 
