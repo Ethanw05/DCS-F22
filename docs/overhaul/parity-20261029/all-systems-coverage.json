@@ -4,9 +4,9 @@
   "semantics": "Mapped means an explicit disposition exists, not full conversion or a live PASS. Partial and offline-only cases remain separate. No flight verdict is inferred.",
   "inventory_scope": "Every AST test_* method/function in tests/**/test_*.py; files without such methods/functions are standalone script entries. C++ mapping records are supplementary.",
   "totals": {
-    "python_entries": 857,
-    "python_files": 216,
-    "mapped_offline_only": 630,
+    "python_entries": 860,
+    "python_files": 217,
+    "mapped_offline_only": 633,
     "mapped_partial": 197,
     "mapped_review_required": 30,
     "unmapped_files": 0
@@ -19,7 +19,7 @@
     },
     {
       "file": "docs/overhaul/parity-20261029/nav-offline-to-live.json",
-      "entries": 136
+      "entries": 139
     },
     {
       "file": "docs/overhaul/parity-20261029/other-offline-to-live.json",
@@ -7404,6 +7404,51 @@
           ],
           "related_live_case_ids": [],
           "limitation": "Exact assertion exercises controlled invalidity, lifetime, internal geometry, capacity, or rendering boundaries. Ordinary mission commands cannot inject those source records or private host failures; related live cases are context only."
+        }
+      ]
+    },
+    {
+      "id": "tests/cases/test_iff_ufc.py::IffUfc::test_physical_other_menu_preserves_existing_rows_and_opens_iff",
+      "kind": "python_test_method",
+      "line": 17,
+      "status": "mapped_offline_only",
+      "dispositions": [
+        {
+          "source": "docs/overhaul/parity-20261029/nav-offline-to-live.json",
+          "disposition": "offline-only-behavioral-transport",
+          "live_case_ids": [],
+          "related_live_case_ids": [],
+          "limitation": "Offline actual clickable declarations and ICP transport verify OTHR/Option5 reaches the existing IFF page while retaining existing OTHR rows. Live session053021 verifies the healthy OTHR/Option5 route; see COCKPIT-LIVE-RESULTS.md. This remains a partial workflow observation, not full offline equivalence or native RF qualification."
+        }
+      ]
+    },
+    {
+      "id": "tests/cases/test_iff_ufc.py::IffUfc::test_existing_iff_options_dispatch_once_to_their_existing_owners",
+      "kind": "python_test_method",
+      "line": 31,
+      "status": "mapped_offline_only",
+      "dispositions": [
+        {
+          "source": "docs/overhaul/parity-20261029/nav-offline-to-live.json",
+          "disposition": "offline-only-behavioral-transport",
+          "live_case_ids": [],
+          "related_live_case_ids": [],
+          "limitation": "Offline actual UFC actions dispatch AUTO/SCAN/LOS/XPDR intent to the existing owners without fabricating status. Live session053021 verifies local AUTO/SCAN/LOS/XPDR controls and native lifecycle readback; see COCKPIT-LIVE-RESULTS.md. Peer interrogation/reply receipt and target classification remain unverified; exact offline equivalence is not claimed."
+        }
+      ]
+    },
+    {
+      "id": "tests/cases/test_iff_ufc.py::IffUfc::test_power_loss_prevents_menu_selection_and_iff_requests",
+      "kind": "python_test_method",
+      "line": 54,
+      "status": "mapped_offline_only",
+      "dispositions": [
+        {
+          "source": "docs/overhaul/parity-20261029/nav-offline-to-live.json",
+          "disposition": "offline-only-behavioral-transport",
+          "live_case_ids": [],
+          "related_live_case_ids": [],
+          "limitation": "Offline controlled power-loss boundary verifies menu and IFF intent suppression. A healthy live menu/toggle workflow does not reproduce this fault boundary or qualify native IFF."
         }
       ]
     },

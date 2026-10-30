@@ -31,7 +31,8 @@
     "tests/test_nav_geometry.py",
     "tests/cases/test_altitude_admission.py",
     "tests/cases/test_altitude_owners.py",
-    "tests/cases/test_all_systems_nav_report.py"
+    "tests/cases/test_all_systems_nav_report.py",
+    "tests/cases/test_iff_ufc.py"
   ],
   "methods": [
     {
@@ -1113,6 +1114,33 @@
       "case_ids": [],
       "exact_live_equivalence": false,
       "limitation": "Read-only replay predicate qualification uses explicit evidence ports and tampered records. This validates acceptance logic, not aircraft behavior or a new in-DCS execution."
+    },
+    {
+      "test": "tests/cases/test_iff_ufc.py::IffUfc.test_physical_other_menu_preserves_existing_rows_and_opens_iff",
+      "source_line": 17,
+      "source_sha256": "5d80d004ed312e65cb68531ac419e458e721c650ca826e44af1957bbf9412042",
+      "disposition": "offline-only-behavioral-transport",
+      "case_ids": [],
+      "exact_live_equivalence": false,
+      "limitation": "Offline actual clickable declarations and ICP transport verify OTHR/Option5 reaches the existing IFF page while retaining existing OTHR rows. Live session053021 verifies the healthy OTHR/Option5 route; see COCKPIT-LIVE-RESULTS.md. This remains a partial workflow observation, not full offline equivalence or native RF qualification."
+    },
+    {
+      "test": "tests/cases/test_iff_ufc.py::IffUfc.test_existing_iff_options_dispatch_once_to_their_existing_owners",
+      "source_line": 31,
+      "source_sha256": "5d80d004ed312e65cb68531ac419e458e721c650ca826e44af1957bbf9412042",
+      "disposition": "offline-only-behavioral-transport",
+      "case_ids": [],
+      "exact_live_equivalence": false,
+      "limitation": "Offline actual UFC actions dispatch AUTO/SCAN/LOS/XPDR intent to the existing owners without fabricating status. Live session053021 verifies local AUTO/SCAN/LOS/XPDR controls and native lifecycle readback; see COCKPIT-LIVE-RESULTS.md. Peer interrogation/reply receipt and target classification remain unverified; exact offline equivalence is not claimed."
+    },
+    {
+      "test": "tests/cases/test_iff_ufc.py::IffUfc.test_power_loss_prevents_menu_selection_and_iff_requests",
+      "source_line": 54,
+      "source_sha256": "5d80d004ed312e65cb68531ac419e458e721c650ca826e44af1957bbf9412042",
+      "disposition": "offline-only-behavioral-transport",
+      "case_ids": [],
+      "exact_live_equivalence": false,
+      "limitation": "Offline controlled power-loss boundary verifies menu and IFF intent suppression. A healthy live menu/toggle workflow does not reproduce this fault boundary or qualify native IFF."
     }
   ],
   "live_case_ids": [

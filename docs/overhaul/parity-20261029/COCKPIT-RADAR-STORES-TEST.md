@@ -15,8 +15,8 @@ The current cockpit has these route gaps:
 | Select A/A, A/G, SRM, MRM, or A/A gun master mode | Normal HOTAS/input actions exist, but no clickable master-mode selector was found. A/G STORES GUN changes the submode only when already in A/G. A mouse-only run cannot silently supply the missing mode transition. |
 | Slew radar cursor; designate/acquire/STT; radar undesignate | Normal HOTAS actions; no corresponding common MFD/UFC click route. Track arrows select a track and do not themselves establish STT. |
 | Pickle, gun trigger, missile cage/uncage | Normal HOTAS actions; no clickable cockpit equivalent found. Emergency Jettison is not a substitute. |
-| IFF page | Logical UFC IFF controls exist, but no physical IFF button or OTHR route exists. UFC rocker only cycles NAV/NAV SETUP and ALT/ALT DISPLAY. |
-| TSD DONOR page | Defined in the control table, but its home OSB11 is overwritten by VSR. No alternative common MFD route was found. |
+| IFF page | OTHR → option5 IFF opens the existing page. This route is implemented; see the live-results ledger for installation and host qualification. |
+| TSD DONOR page | A/A TSD OSB2 opens DONOR; OSB11 remains VSR. Both routes were exercised in session045542. |
 
 Mark the affected end-to-end test **BLOCKED: missing cockpit route** under strict mouse-only operation. Do not mark it passed because its preparation or an offline test passed. If the user operates the actual HOTAS, record that separately from the mouse test. The physical ICP MRK tooltip says “MARK / A-G Designate”, but its handler captures an **ownship navigation mark**; it cannot replace radar designation.
 
@@ -28,13 +28,13 @@ Run the following in an already qualified A/A or A/G master mode; the mode prere
 | --- | --- | --- |
 | A/A search | MENU → TSD; EMIT (6), RWS/TWS (7); RNG+ (14)/RNG− (15), AZ (20), HT (19), EL UP/DN (18/17), CNTR (16) | Verify mode, scale, scan geometry and return freshness. Exercise available scales through both endpoints. Restore range, width/height, elevation and emission state. |
 | A/A tracking modes | SAM (10), VSR (11); ACM (8) → BORE (1), VACQ (2), WIDE (3), RWS (4), TWS (5); RTN (12) when present | Verify selected mode/pattern, then actual contact/lock evidence where acquisition is automatic. Track arrows (4/5) and SWAP (3) test selection only. Manual STT/TWS designation remains blocked without actual HOTAS. Require continuing native updates, not a retained symbol, for lock persistence. |
-| Datalink | A/A TSD DL (1), off then on | Verify enable indication and fresh externally sourced reports. A local ownship submission acknowledgement does not prove another peer received it. Restore initial enable state. DONOR selection/cue workflow is blocked by its missing route. |
+| Datalink | A/A TSD DL (1), off then on; DONOR (2), RTN (12) | Verify enable indication and fresh externally sourced reports. A local ownship submission acknowledgement does not prove another peer received it. Restore initial enable state. Qualify donor selection and handoff separately from opening its page. |
 | Ground modes | A/G TSD MAP (1), GMT (2); MODES (12) → SEA (8), TA (9), AGR (10); return with RTN (12) where shown | Verify mode/allowed ranges and native observations. SEA needs water/ships; GMT needs genuinely moving land vehicles. Empty fixture coverage is not an avionics failure or a sensor pass. Restore MAP. |
 | Ground options | RNG±, AZ, EL UP/DN, CNTR; DATA (11) → GAIN± (18/17), DCLTR (16), RTN (12); FRZ (9), SIL (7), ACTIVE (8 when offered), FAN/PEN (8 when offered), INTL/FAST (19 when offered), RSET (10) | Verify state persists across page refresh; DATA must not fight another display's selection. FRZ freezes video, not the world. ACTIVE requires an actual completed scan and return to silence; elapsed time alone is insufficient. Restore with RSET and original emission intent. |
 | Expansion and GMT tracking | Select GMT and a real moving vehicle; EXP1/2/3 (3/4/5) when available | Expansion selection may remain pending until a valid designated point exists. Manual point selection/designation is blocked without HOTAS. With actual designation, require stable identity, fresh association and live target updates over the tracking interval. Expansion labels alone do not prove SAR imagery. |
 | IRST | MENU → IRST; POWER (1), SCAN (2), NEXT (3), TRACK (4), DROP (5), AZ R/L (14/15), EL UP/DN (18/17), CNTR (16), RAD CUE (6 when available) | Require fresh native bearing observations. Do not infer range from a bearing-only sensor. RAD CUE passes only as a cue request until radar produces its own return. Drop track and restore power/scan/angles. |
 
-IFF interrogation/responder checks must remain blocked until the physical route is available; native service availability alone is not a cockpit workflow pass. Outgoing LPI effects on enemy RWR and operational SAR imagery require separate qualified evidence.
+IFF workflow: OTHR → option5 IFF; U1 AUTO, U2 SCAN, U3 LOS, U4 XPDR. Verify each result against controlled mission actors and native state; native service availability or a page label alone is not an interrogation/responder pass. Outgoing LPI effects on enemy RWR and operational SAR imagery require separate qualified evidence.
 
 ## Stores programming by mouse
 

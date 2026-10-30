@@ -220,3 +220,168 @@ From1776.801 through1833.555, all553 samples (56.754s) retained those frequencie
 UFC U2 power cycling produced actual native power0 first at1790.882 and restored1 at1802.825;116 scoped samples recorded off. Tuning remained unchanged during the cycle and after restoration. Actual volume remained approximately0.800000012, with COM1 selected throughout. The operator visually observed PTT unavailable/ready alongside off/on; no PTT fields are present in this recording, so that UI observation is not independently rechecked as a transmission state. The final frequency was251.025MHz, not restored to initial305MHz. No RF audio reception, transmitted speech, other-radio tuning, presets, encryption or voice interoperability is established by this case.
 
 The final SKIP records inaccessible/obscured controls, unassigned OSB/master-A/G/release bindings and keyboard actions without observed DCS response. It explicitly leaves GMT acquisition, physical weapon release, IFF, full datalink send/receive, remaining AP modes and all page paths unverified. It also records a DONOR/VSR routing conflict under separate repair; this ledger does not turn a proposed repair into a live pass. Normal mouse interaction and read-only telemetry produced useful bounded evidence, but **all-system acceptance remains incomplete**.
+
+## DONOR/VSR routing and local datalink follow-up (`045542`)
+
+Session `F22-All-Systems-20261030-045542` closed **INCOMPLETE:2 PASS,1 SKIP,0 FAIL,0 ERROR,0 NOT_RUN** in its durable report. The final remaining-controls SKIP spans466.602–486.699 and expressly excludes full IFF, remote datalink receipt, GMT lock, weapon release and remaining AP acceptance. This session correctly labels the inspected cases `air`; every sampled case row has weight-on-wheels0. This does not repair the earlier `041453` phase labels. All times below are model seconds, filtered by matching case ID and the closed journal interval. Actual mouse interactions and visible symbology are operator observations; no screenshots are implied by telemetry alone.
+
+| Closed case | Journal interval | Scoped sample interval/count | Largest gap |
+| --- | --- | --- | ---: |
+| `cockpit.radar.donor_menu` | 69.341–321.119 | 69.446–321.119;2436 samples | 0.117s |
+| `cockpit.datalink.enable` | 354.527–453.298 | 354.632–453.298;957 samples | 0.117s |
+
+The operator clicked LMFD MENU13, TSD1, DONOR2, RTN12, VSR11 and RWS/TWS7. The selected/presented format changed from MENU0 to TSD1 at83.525; DONOR/view6 appeared99.561 and RTN restored view0 at116.602. Radar stayed RWS/mode2 during this menu visit. VSR was selected separately at282.772: mode11, VSR active1/ready1 and range260nm. RWS/TWS restored TWS/mode3, VSR active0/ready0 and range80nm at293.354. The operator saw the VSR grid. Final TWS differs from initial RWS; this is not complete initial-mode restoration. This case verifies that the two physical routes reach distinct menu/radar functions; it does not demonstrate donor network performance, target acquisition or VSR detection accuracy.
+
+For the datalink case, the air fixture had been activated separately. Physical TSD DL/OSB1 changed the enable state, with the following independently observed native counters:
+
+| Observation | Model time/window | Evidence |
+| --- | --- | --- |
+| Initial enabled | 354.632 | Enable1, native TX enabled1/ready1; PPLI submitted355; RX messages0, accepted reports0. |
+| First local received report | 358.566 | RX messages1, accepted reports1 and current received-report count1. |
+| DL off | 363.509–386.235;221 samples;22.726s | Enable0/TX enabled0 throughout; PPLI count remains exactly364. Last-submit age grows0.500→23.221s; current received-report count withdraws to0. Native TX capability ready remains1, not actual transmission activity. |
+| DL restored | 386.340 | Enable1/TX enabled1; PPLI count resumes365 and last-submit age0.041s. |
+| Enabled after restoration | 386.340–453.298;650 samples;66.958s | PPLI submitted365→431; RX messages1→18 and accepted reports1→12. Final current received-report count2. |
+| DONOR page | 414.765 | LMFD view6; operator then used NEXT and saw a selected donor cue. No selected-donor identity or handoff-result field is recorded in this sample schema. |
+
+Across the complete datalink case, native datalink ready and TX capability ready remained1, TX failures remained0, RX schema remained2 and epoch3, RX sequence advanced17732→22665, and maximum native RX snapshot observation age was0.019s. Received/accepted counters were monotonic. Source inspection distinguishes their meanings: `NativeDatalink.cpp` increments PPLI submissions after the local native `send_msg` call; it is not remote acknowledgement. `RX_MESSAGES` counts qualifying decoded incoming messages, while `ACCEPTED_REPORTS` increments only when a report passes identity/clock/kinematic/storage admission. Their increase supplies evidence of local native receive processing and acceptance, without authenticating each report's donor identity, geometry, original observation time, tactical fusion or display fidelity. The snapshot schema in this run lacks individual report payloads needed for those further checks.
+
+Native IFF count was3 at the first datalink sample and1 at the last; intermediate changes are not counted as an IFF acceptance test. The case neither performs a controlled friend/foe challenge nor qualifies responder/transponder behavior. The observed donor cue is likewise not a completed donor-to-radar handoff. The run ended with DL enabled, matching its initial enable state. A separate restart to improve cockpit access is planned; its future interactions are not part of these closed results.
+
+## CMFD stores-programming access (`050603`, ongoing session)
+
+The durable journal for `F22-All-Systems-20261030-050603` acknowledges `cockpit.stores.cmfd_programming` **PASS**, BEGIN73.542/END475.334 (operator END request2). The session is not closed: `cockpit.mfd.system_pages` subsequently began495.998. The inspected case has3889 matching samples from73.647 through475.334, maximum adjacent gap0.118s; all are airborne with weight-on-wheels0, matching the `air` label.
+
+For cockpit access, the operator reports a temporary installed-only startup camera entry `SnapViews[1][13]` with FOV110degrees/vertical angle-28degrees, which exposed all MFDs. Source `Views.lua` was not edited; the installed original was restored byte-for-byte after the view loaded. Independent SHA-256 comparison at this checkpoint confirms installed and repository `Views.lua` are identical. This was a camera setup change, not an avionics parameter write or hidden command. Mouse hit-testing and visible labels remain the operator's UI observations.
+
+The physical path was CMFD MENU13 → STORES3 → EDIT8 → QTY14, physical UFC digit4, CMFD ENTER18, DONE12; reopen EDIT8/QTY14, digit9/ENTER18, CLEAR19, digit1/ENTER18, DONE12. The recorded owner/display transitions independently support the programming transaction:
+
+| Model time | Observed state |
+| ---: | --- |
+| 87.546 | CMFD selected/presented STORES format6; initial quantity1. |
+| 104.784 | EDIT/view1 and UFC STORES page. |
+| 117.857 | Quantity entry field1; empty draft. |
+| 133.187 | Draft4 / scratch `4_`; committed quantity still1. |
+| 149.370 | Committed quantity4, field0/error0, scratch **ENTERED**. |
+| 171.288 | DONE/view0 closes UFC entry while preserving quantity4. |
+| 191.732 | EDIT/view1 reopens, quantity4 retained. |
+| 236.784 | Draft9 / scratch `9_`; committed quantity still4. |
+| 255.952 | ENTER rejects9: error1, **QTY 1-8**, committed quantity4 unchanged. |
+| 275.040 | CLEAR removes draft/error, quantity4 remains committed. |
+| 427.187 | Replacement draft1 / scratch `1_`; committed quantity still4. |
+| 435.733 | ENTER commits original quantity1 with error0 and **ENTERED**. |
+| 462.269 | DONE returns view0 and closes UFC; quantity1 remains through case end. |
+
+Quantity4 persisted across2771 samples from149.370–435.630 (286.260s), including the rejection and correction workflow. All185 samples from255.952–274.937 retained error1/**QTY 1-8** and committed quantity4. All385 samples from435.733–475.334 retained restored quantity1/error0. Throughout the complete case, committed quantity was only1 or4, available stores remained8, master arm remained0 and HUD master mode remained1/NAV. This demonstrates actual CMFD/UFC entry, commit, in-session reopen persistence, invalid-value rejection and recovery/restoration. It does not establish weapon release, firing quantity, inventory decrement or persistence across aircraft reload/power cycle.
+
+### CMFD system pages and GCAS enable (`050603`)
+
+`cockpit.mfd.system_pages` has a closed PASS record, BEGIN495.998/END805.630. Independently scoped3015 samples cover496.102–805.630 with maximum gap0.118s. Selected and presented CMFD format matched at every observed page transition. The operator used physical CMFD MENU and page bezels; reported rendering is a UI observation, while the following page/owner states are independently recorded:
+
+| Model time | Physical path / observed state |
+| ---: | --- |
+| 509.417 | ENG selected/presented format8. |
+| 522.477 | MENU format0. |
+| 534.090 | FCS format9. |
+| 582.687 | FCS GCAS6 enables native `EFM_GCAS_ENABLED=1`, state2/Armed; displayed state remains0 for this observation. |
+| 582.787 | Displayed GCAS state becomes2 with display valid1. |
+| 597.666 | Second GCAS6 press restores native enable0/state0; display remains2 for this observation. |
+| 597.770 | Displayed state returns0, validity1. |
+| 610.068 / 621.642 | MENU, then FUEL format10. |
+| 635.008 / 647.689 | MENU, then CHECKS format12/view0. |
+| 688.337 | FAULTS6 selects CHECKS view5. |
+| 701.275 | REF10 selects view6. |
+| 714.633 | RTN12 returns view5. |
+| 728.497 / 746.548 | MENU, then ADI5 selects/presents format11, retained through case end. |
+
+The GCAS native and display transitions are separated by observed0.100s on/0.104s off propagation. Display validity remained1, and the enable/state returned to original0/0. This verifies the physical enable request reaching the native GCAS state and its displayed acknowledgement at this airborne condition. It does not demonstrate automatic roll/pull recovery, pilot override, terrain-clearance performance, injected damage, correct generation of system faults or accuracy of every ENG/FUEL/ADI readout. CHECKS navigation proves these view routes; the contents are not independently validated as fault diagnoses. The case ended on ADI rather than the initial MENU. This is a bounded closed case within the continuing `050603` session, not session or all-system completion.
+
+### NAV coupling convergence and final closure (`050603`)
+
+The durable journal closes `cockpit.ap.navigation_coupling` PASS at1210.404 (BEGIN823.570; operator END request6). Its3760 scoped samples span823.675–1210.404, maximum gap0.119s. The final durable session report is **INCOMPLETE:3 PASS,1 SKIP,0 FAIL,0 ERROR,0 NOT_RUN**. Remaining-controls SKIP spans1225.748–1245.771 and preserves the exclusions for full AP/RALT/AT/VS, complete navigation, GMT tracking, release/impact, IFF and peer datalink receipt. This closes the observer run; it does not establish all-system acceptance or acceptance of a subsequent IFF-menu repair/restart.
+
+Physical UFC AP NAV CPL first appears as active roll3/pitch2 at840.983. The complete continuous NAV-coupled segment ends1168.021:3182 samples over327.038s, with WP2/sourceWYPT0 unchanged and target coordinates north-350000m/east624000m. Export attitude, barometric altitude and physical validity remained1; physical and altitude snapshot generations both remained1. The independently calculated direct bearing uses `atan2(targetEast-ownEast,targetNorth-ownNorth)` and exported true yaw. It is a geometric comparison, not a claim that route-intercept steering always commands the direct bearing.
+
+| Observation | First NAV-coupled sample840.983 | Last NAV-coupled sample1168.021 |
+| --- | ---: | ---: |
+| Exported true heading | 332.880110degrees | 145.821697degrees |
+| Direct bearing to selected WP2 | 157.483909degrees | 144.615442degrees |
+| Signed circular bearing-minus-heading error | -175.396201degrees | -1.206255degrees |
+| Exported bank | -1.156468degrees | -1.755087degrees |
+| Horizontal waypoint distance | 315222.034191m | 281858.014844m |
+
+The waypoint began almost behind the aircraft. The native controller turned left, bank reached approximately-30.320degrees, and heading error decreased. Range initially increased to348794.217451m at965.652 while the aircraft turned away from its initial heading; this is not itself a divergence. In the last19.980s of NAV coupling (1148.041–1168.021), the absolute direct-bearing error improved2.178236→1.206255degrees and distance fell290601.053638→281858.014844m. These observations support turn direction and convergence at this flight condition, not waypoint passage, leg sequencing, a full route or disturbed-envelope performance.
+
+BALT remained pitch2 throughout the NAV-coupled segment, with target27043.860539ft. Its observed barometric error ranged-144.947635 to+38.377071ft during the long turn; exported geometric altitude ranged8356.828205–8413.903687m. The scoped NAV PASS does not imply zero altitude transient or a separate tight-altitude-hold tolerance pass.
+
+At1168.122, physical ATTH selected roll1/pitch1 and ended the NAV-coupled segment. During1168.122–1187.393, barometric altitude fell27044.989543→26856.338900ft. ATTH is attitude hold, so the retained old altitude-target scalar does not indicate continued BALT control. Physical BALT at1187.497 restored roll1/pitch2 but captured a **new26855.978297ft target**, not the earlier27043.860539ft NAV-segment target or the initial-case27044.030514ft value. Across222 samples through1210.404, the new target stayed fixed; final barometric altitude was26825.624035ft (30.354262ft below the new capture), with geometric altitude8334.038265m. This last22.907-second interval records mode reselection/new capture and its transient, not completed settling or restoration of the original altitude. The operator's earlier error estimate1.33degrees at1164.730 is consistent with, and bounded by, the final coupled sample above.
+
+## Physical UFC IFF and airborne INS controls (`053021`)
+
+Two cases are closed PASS in `F22-All-Systems-20261030-053021.jsonl`: `cockpit.iff.ufc_controls` (39.995–164.020) and `cockpit.navigation.ins_controls` (215.938–649.243). Independent checks used matching case IDs and inclusive journal bounds. IFF contains1201 samples from40.099–164.020, maximum gap0.117s; INS contains4208 from216.039–649.243, maximum gap0.118s. Both cases are labelled `air`, with weight-on-wheels0 throughout. These are closed case results, not a session-wide completion claim. Physical controls and visible labels are the operator's UI observations.
+
+### IFF controls: local owner/native state only
+
+Physical OTHR→IFF opened the actual UFC IFF page at50.853. The following samples corroborate AUTO, timed SCAN/LOS and responder control behavior:
+
+| Model time | Observed transition |
+| ---: | --- |
+| 63.767 | AUTO1→0; interrogation ON and native ACTIVE become0; native result count becomes0. |
+| 75.653 | SCAN request1, native request token2, ON/ACTIVE1; remaining7.941s, native count3. |
+| 83.699 | SCAN expires: request0, ON/ACTIVE0, count0. Last active sample83.595 had0.002s remaining. |
+| 91.239 | LOS request2, native token3, ON/ACTIVE1; remaining7.898s; count0. |
+| 99.196 | LOS expires: request0, ON/ACTIVE0. Last active sample99.092 had0.061s remaining. |
+| 103.444 | Responder requested/ready/status change1→0. |
+| 116.373 | Responder requested/ready/status restored1. |
+| 131.391 | AUTO restored1, ON/ACTIVE1, native token4 and count2; remains enabled through case end. |
+
+SCAN has78 active-request samples over75.653–83.595; LOS has77 over91.239–99.092. These sampled countdowns and expiry edges agree with the implemented approximately8-second timed requests. Native IFF availability remained1, schema2/epoch3; sequence advanced4010→16402 and maximum native observation age was0.020s. Responder host-ready, supply-valid and physical-owner flags remained1 even while the pilot disabled the responder, distinguishing explicit selection from loss of its prerequisites. AUTO and responder selection were restored to their initial enabled state.
+
+This verifies the physical UFC route and local request/native-status lifecycle. A nonzero native result count does not establish correct target classification, successful identification of a controlled friendly/hostile peer, remote interrogation receipt or reception of this aircraft's reply. LOS returned no results in its observed window; it is a successful timed control request, not a positive identification. No peer IFF response/classification acceptance is claimed.
+
+### INS/GINS selections, airborne alignment rejection and GPS aiding
+
+The operator used physical NAV, rockerUp and U3 **GINS REFERENCES**, followed by the three reference rows. Sampled NAV/HUD/SFG selections changed in this order:
+
+| Model time | NAV / HUD / SFG selected sources |
+| ---: | --- |
+| 216.039 | 1 / 1 / 2, initial |
+| 248.311 | 2 / 1 / 2 |
+| 266.376 | 2 / 2 / 2 |
+| 282.538 | 2 / 2 / 1 |
+| 298.841 | 1 / 2 / 1 |
+| 314.305 | 1 / 1 / 1 |
+| 332.632 | 1 / 1 / 2, restored |
+
+GINS ALIGN opened351.686. The attempted airborne alignment was rejected at371.577 with command result2 and **ALIGN NEEDS STATIONARY GROUND**. Across every one of the4208 case samples, both channels retained kind0, total/progress480 and position-ready1; INS readiness and estimate-valid remained1. Thus this request did not reset either healthy aligned reference. GINS valid stayed1 with schema2, generation1 matching physical generation1, and maximum world-observation age0.009s.
+
+Back on NAV SETUP, GPS aiding switched off at425.452: `F22_GPS_AID=0`, `F22_INS_COASTING=1`, with INS estimate-valid/readiness retained. All587 off-aiding samples through485.729 (60.277s) had that consistent state. NAV QUALITY opened446.843 and returned to NAV SETUP465.265; its page visit does not independently authenticate displayed uncertainty accuracy. At485.829 GPS aiding restored1 and coasting0, retained through case end. Throughout the case, coasting exactly matched1-minus-GPS-aid.
+
+This demonstrates independent healthy reference selection and restoration, rejection of an inappropriate airborne alignment request, and aiding/coasting control. The two modeled references share healthy host observations; switching them does not prove independent sensor-failure isolation. No ground alignment, in-flight alignment recovery, power-failure recovery, injected faults, long-duration inertial accuracy or authenticated F-22 alignment timing was tested in this case.
+
+### Remaining stores program fields and final closure (`053021`)
+
+`cockpit.stores.program_fields` closed PASS, BEGIN696.249/END955.834. Its2533 independently scoped samples span696.350–955.834 with maximum gap0.118s. The operator used physical CMFD MENU→STORES→EDIT, MULT/INTVL/ENTER/CLEAR/UNITS/DONE bezels and the physical UFC digits; the following owner states corroborate the transaction:
+
+| Model time | Independently recorded result |
+| ---: | --- |
+| 718.870 | STORES EDIT/view1; initial QTY1, MULT1, interval200ms, spacing200ft, MS mode0. |
+| 736.886 | MULT draft2 while committed multiplier remains1. |
+| 747.152 | ENTER rejects2: error6/**MULT 1 FOR ODD QTY**; quantity and multiplier remain1. |
+| 769.000 | CLEAR removes draft/error without changing the committed program. |
+| 778.328 / 802.035 | INTVL field2 selected, then draft50. |
+| 814.289 | ENTER commits50ms, field/error0, scratch **ENTERED**. |
+| 825.558 | UNITS switches to FT/mode1; stored spacing remains200ft and stored time remains50ms. |
+| 840.088 | UNITS restores MS/mode0; both stored values preserved. |
+| 852.926 / 867.287 | DONE closes view1→0; EDIT reopens view1 with50ms retained. |
+| 917.439 / 935.340 | Draft200, then ENTER restores committed200ms with error0/**ENTERED**. |
+| 955.118 | DONE returns view0; original QTY1/MULT1/MS200ms/FT200ft retained through955.834. |
+
+Every scoped sample retained committed QTY1/MULT1, spacing200ft, eight available stores, master-arm0 and HUD mode1/NAV. MULT2 was never committed. The MS/FT switch selects independently stored interval representations; this test does not establish physical distance/time conversion, paired-release performance, actual release timing or impact spacing. Persistence is in-session across editor close/reopen, not a power-cycle or reload guarantee.
+
+The durable final report confirms **INCOMPLETE:3 PASS,1 SKIP,0 FAIL,0 ERROR,0 NOT_RUN**. The operator confirms FINISH request10 acknowledged at model time1017.800; the terminal remaining-acceptance SKIP is976.332–1001.285. That disposition preserves unverified GMT tracking/release/impact, remaining AP envelope and navigation cases, full ECM effects, peer IFF and remote datalink receipt. It records keyboard actions without observed DCS response and inaccessible HOTAS-only master-mode/cursor/pickle actions; no hidden-device substitute was counted as pilot acceptance. The three scoped passes in this session are IFF controls, INS controls and these stores program fields. Session closure is not an all-systems pass.
+
+### Host log findings and installation (`053021`)
+
+The captured `../F22-Build/convoy-retest-20261029/cockpit-053021-dcs.log` still contains the F22_BRU61_4X_GBU39 negative-payload-drag diagnostic, missing damage property/segment records, and the F-22A corrupt-damage-model diagnostic. The same diagnostics exist in the captured050603 log, before this IFF-menu change. Their effect is not qualified by the scoped cockpit cases; this is not a clean whole-aircraft health result.
+
+The installed UFC and read-only observer hashes match the source identities in `../F22-Build/parity-20261029/cockpit-iff-install.json`. The temporary installed camera configuration was restored from the source `Views.lua`; both SHA256 hashes are `1FDB4391C2685A6B43A003CA81849489B4EA227F763C4EAF8B01ED4766C574CD`. The already-loaded wide view remains visible for this mission. No saved keyboard bindings were changed.
