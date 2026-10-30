@@ -4,6 +4,9 @@ The 29 October user flight disproved the previous offline-only acceptance.
 Its original DCS log and track are preserved. This correction is installed;
 successful physical release and sustained radar tracking in DCS remain unverified.
 
+The opt-in [automated flight test](CONVOY-AUTOMATION.md) now drives ordinary
+cockpit inputs and records an independent physical-release verdict in DCS.
+
 ## Reproduced defects and corrections
 
 - [Release consent](navigation/CONVOY-RELEASE.md): updates to one moving radar
