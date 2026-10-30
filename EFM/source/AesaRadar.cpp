@@ -307,6 +307,11 @@ Model::Task Model::priority_task(double now, const Controls& c, const Pose& pose
     for (std::size_t priority = 0; priority < c.priority_ids.size(); ++priority) {
         auto* target = c.priority_ids[priority] ? find(c.priority_ids[priority]) : nullptr;
         if (!target) continue;
+        // Reject unreachable candidates before choosing the earliest deadline.
+        // Otherwise an old off-array selection blocks every reachable request,
+        // including the maintenance fallback, until its track memory expires.
+        double azimuth = 0, elevation = 0;
+        if (!priority_angles(*target, pose, now, azimuth, elevation)) continue;
         const auto index = static_cast<std::size_t>(target - tracks_.data());
         const double last = std::max(target->time, last_priority_look_[index]);
         const double deadline = last + revisit(target->id, priority, c);
@@ -510,7 +515,13 @@ void Model::reduce_resource(double now, const Controls& c) noexcept {
 bool Model::prepare(double now, const Controls& c) noexcept {
     if (generation_ != c.generation || (clock_ >= 0 && (now < clock_ || now - clock_ > .5))) reset(c.generation);
     if (clock_ == now) { status_.surface_service = false; return false; }
-    if (configuration_changed(c)) { status_.dwelling = false; cell_ = 0; next_start_ = now; }
+    if (configuration_changed(c)) {
+        // R101 pp. 833–834 separates search tasking from track measurements.
+        // Retarget at the next finite dwell boundary. Repeated cursor changes
+        // must not cancel either track work or the discovery look reserved
+        // between priority runs. SIL/power/epoch still retire both immediately.
+        cell_ = 0;
+    }
     reduce_resource(now, c);
     if (c.cue_request != previous_.cue_request) cue_cell_ = 0;
     clock_ = now; previous_ = c;

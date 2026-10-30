@@ -1,5 +1,10 @@
 # Radar parity work — 29 October 2026
 
+Subsequent installed [research-backed scheduler update](../../research-20261029/README.md):
+search changes apply at dwell boundaries, and unreachable priority tracks no
+longer block reachable priority/maintenance work. Its evidence and flight-test
+procedure supplement the original integration record below.
+
 The completed change extends selectable A/A search to 210 and 260 nautical
 miles. The saved range controls, Lua search admission, native control/cue
 validation, priority track revisit, donor search cue, STT contract and HUD

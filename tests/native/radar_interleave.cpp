@@ -70,11 +70,13 @@ void priority_before_surface() {
             latest_look = std::max(latest_look, report->time);
             const auto& before = radar->status();
             if (before.beam.priority) latest_look = std::max(latest_look, before.beam.completes);
-            // Force a role transition when a measured support task is due and
-            // the old job-count policy would otherwise choose a surface job.
+            // At a completed dwell boundary, a due support task precedes new
+            // surface discovery. Role selection must not abort in-flight RF
+            // work merely to force an immediate scheduling opportunity.
             const double deadline = latest_look + .05;
             const bool due = now + .02 >= deadline - .004;
-            if (now > .5 && due && (before.dwells + 1) % 3 != 0) {
+            if (now > .5 && due && now >= before.beam.completes &&
+                (before.dwells + 1) % 3 != 0) {
                 controls.surface = true;
                 (void)radar->update(now, controls, pose, scene);
                 require(radar->status().beam.priority && !radar->status().beam.surface,
