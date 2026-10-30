@@ -1,10 +1,11 @@
 # Opt-in DCS convoy flight test
 
 `tools/convoy_flight_test.py --install <Saved Games profile>` installs a dedicated
-`Missions/F22-Convoy-AutoTest.miz`, one hook and two hook helpers. It derives the
+`Missions/F22-Convoy-AutoTest.miz` and the [systems test](SYSTEMS-AUTOMATION.md),
+one shared hook and five scenario helpers. It derives the
 mission from the corrected convoy mission and adds an independent DCS weapon
 event observer. Existing cockpit/native code and existing hooks are untouched.
-The hook is inert for every other mission filename and requires an F-22A player.
+The hook is inert outside these two mission filenames and requires an F-22A player.
 Restart DCS after installing the hook, then open the automation mission and Fly.
 
 The test pilot sends the ordinary HOTAS, MFD, radar cursor, master-arm and

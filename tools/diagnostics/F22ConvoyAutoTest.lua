@@ -6,15 +6,35 @@ local function read(path)
 end
 local Driver=dofile(root.."ConvoyTestDriver.lua")
 local expression=read(root.."ConvoyTestRead.lua")
-local names={"time","epoch","track_valid","association","live","target_valid",
+local convoy_names={"time","epoch","track_valid","association","live","target_valid",
     "track_id","track_time","request","stores","armed","cursor_x","cursor_y",
     "count","queries","slow_rejects","association_rejects","release_reason",
     "solution","auto","cache","bay","mode","autopilot","speed_min","speed_max",
     "fresh_count","candidate","target_x","target_y"}
 local cb={}
 local driver,csv,base,active,last,errors,reported
+local names,scenario=convoy_names,"convoy"
+local function configure(filename)
+    local name=filename:gsub("\\","/"):match("([^/]+)$")
+    if name=="F22-Convoy-AutoTest.miz" then
+        scenario,names="convoy",convoy_names
+        Driver=dofile(root.."ConvoyTestDriver.lua")
+        expression=read(root.."ConvoyTestRead.lua")
+    elseif name=="F22-Systems-AutoTest.miz" then
+        scenario="systems"
+        Driver=dofile(root.."SystemsTestDriver.lua")
+        local schema=dofile(root.."SystemsTestSchema.lua")
+        names={"time","export_n","export_e","export_alt"}
+        for i=1,#schema do names[#names+1]=schema[i][1] end
+        names[#names+1]="export_flare"; names[#names+1]="export_chaff"
+        expression="local schema=(function()\n"..read(root.."SystemsTestSchema.lua").."\nend)()\n"
+            ..read(root.."SystemsTestRead.lua")
+    else return false end
+    return true
+end
 local function emit(kind,message)
-    log.write("F22_CONVOY_AUTOTEST",log.INFO,kind.." "..message)
+    log.write(scenario=="systems" and "F22_SYSTEMS_AUTOTEST" or "F22_CONVOY_AUTOTEST",
+        log.INFO,kind.." "..message)
 end
 local function remote(context,code)
     local ok,value,err=pcall(net.dostring_in,context,code)
@@ -38,9 +58,12 @@ local function sample()
     assert(#values==#names,"Incomplete sample")
     local result={}
     for i=1,#names do result[names[i]]=values[i] end
-    assert(result.stores>=0 and result.stores<=8 and result.stores%1==0,"Invalid SDB inventory")
-    result.shots=tonumber(remote("mission","return tostring(F22ConvoyTestShots or -1)"))
-    assert(result.shots and result.shots>=0 and result.shots<=8,"Mission observer unavailable")
+    result.shots=0
+    if scenario=="convoy" then
+        assert(result.stores>=0 and result.stores<=8 and result.stores%1==0,"Invalid SDB inventory")
+        result.shots=tonumber(remote("mission","return tostring(F22ConvoyTestShots or -1)"))
+        assert(result.shots and result.shots>=0 and result.shots<=8,"Mission observer unavailable")
+    end
     assert(csv:write(text..","..result.shots..","..driver.stage.."\n"),"CSV write failed")
     return result
 end
@@ -49,15 +72,20 @@ local function report()
     reported=true
     local f=assert(io.open(base..".json","w"),"Cannot write test result")
     -- Result/reason are fixed driver labels, not arbitrary exception strings.
-    assert(f:write(string.format('{"status":"%s","reason":"%s","max_fresh_contacts":%d,'..
-        '"tracking_seconds":%.3f,"observation_updates":%d}\n',
-        driver.result,driver.reason,driver.max_count,driver.streak,driver.updates)))
+    local details=driver.summary and driver:summary() or string.format('"max_fresh_contacts":%d,'..
+        '"tracking_seconds":%.3f,"observation_updates":%d',driver.max_count,driver.streak,driver.updates)
+    assert(f:write(string.format('{"status":"%s","reason":"%s","scenario":"%s",%s}\n',
+        driver.result,driver.reason,scenario,details)))
     f:close()
     csv:flush(); csv:close(); csv=nil
     emit("REPORT",base..".json")
 end
 local function abort(reason,detail)
     emit("ERROR",tostring(detail))
+    if scenario=="systems" then
+        local ok,err=pcall(driver.stop_inputs,driver)
+        if not ok then emit("CLEANUP_ERROR",tostring(err)) end
+    end
     -- Attempt every input release even if one unavailable device rejects it.
     for _,input in ipairs({{16,10718,0},{14,10620,0},{14,10621,0},{4,10806,0}}) do
         local ok,err=pcall(command,unpack(input))
@@ -67,7 +95,8 @@ local function abort(reason,detail)
     report()
 end
 local function output_path()
-    local prefix=lfs.writedir().."Logs/F22-Convoy-AutoTest-"..os.date("%Y%m%d-%H%M%S")
+    local prefix=lfs.writedir().."Logs/F22-"..(scenario=="systems" and "Systems" or "Convoy")
+        .."-AutoTest-"..os.date("%Y%m%d-%H%M%S")
     for i=1,100 do
         local path=prefix.."-"..i
         local old=io.open(path..".csv","r")
@@ -78,7 +107,7 @@ local function output_path()
 end
 function cb.onSimulationStart()
     if csv then csv:close(); csv=nil end
-    active=(DCS.getMissionFilename() or ""):gsub("\\","/"):match("/F22%-Convoy%-AutoTest%.miz$")~=nil
+    active=configure(DCS.getMissionFilename() or "")
     if not active then return end
     last,errors,reported=-1,0,false
     driver=Driver.new(command,emit)

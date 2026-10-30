@@ -16,7 +16,7 @@ DIAGNOSTICS = ROOT / "tools/diagnostics"
 MISSION_NAME = "F22-Convoy-AutoTest.miz"
 
 
-def build(destination):
+def build(destination, scenario="convoy"):
     source = ROOT / "Missions/QuickStart/F-22A_Convoy_Stress_40.miz"
     with ZipFile(source) as archive:
         entries = {n: archive.read(n) for n in archive.namelist()}
@@ -24,7 +24,8 @@ def build(destination):
     script = (DIAGNOSTICS / "ConvoyTestMission.lua").read_text(encoding="utf-8")
     rule = mission["trigrules"][1]["actions"][1]
     assert rule["predicate"] == "a_do_script"
-    rule["text"] += "\n" + script
+    rule["text"] = (rule["text"] + "\n" + script if scenario == "convoy"
+                    else "env.info('F22_SYSTEMS_AUTOTEST mission ready')")
     mission["trig"]["actions"][1] = "a_do_script(" + lua(rule["text"]) + ");"
     entries["mission"] = ("mission = " + lua(mission) + "\n").encode("utf-8")
     assert read_mission(entries["mission"]) == mission
@@ -38,7 +39,8 @@ def install(profile):
     profile = profile.resolve()
     assert profile.is_dir(), "Use an existing DCS Saved Games profile"
     targets = {}
-    for name in ("ConvoyTestDriver.lua", "ConvoyTestRead.lua"):
+    for name in ("ConvoyTestDriver.lua", "ConvoyTestRead.lua", "SystemsTestDriver.lua",
+                 "SystemsTestRead.lua", "SystemsTestSchema.lua"):
         targets[DIAGNOSTICS / name] = profile / "Scripts/F22ConvoyTest" / name
     targets[DIAGNOSTICS / "F22ConvoyAutoTest.lua"] = profile / "Scripts/Hooks/F22ConvoyAutoTest.lua"
     for source, target in targets.items():
@@ -47,20 +49,28 @@ def install(profile):
         assert source.read_bytes() == target.read_bytes()
     mission = profile / "Missions" / MISSION_NAME
     build(mission)
-    files = list(targets.values()) + [mission]
+    systems = profile / "Missions/F22-Systems-AutoTest.miz"
+    build(systems, "systems")
+    files = list(targets.values()) + [mission, systems]
     mod = profile / "Mods/aircraft/F-22A"
     files += [mod / name for name in (
         "bin/F22.dll", "Cockpit/Scripts/Systems/AG_Radar_System.lua",
         "Cockpit/Scripts/Systems/Weapon_System.lua", "Cockpit/Scripts/Systems/AG_Stores.lua",
-        "Cockpit/Scripts/Systems/AG_Release_Status.lua")]
+        "Cockpit/Scripts/Systems/AG_Release_Status.lua", "Cockpit/Scripts/Systems/Navigation_System.lua",
+        "Cockpit/Scripts/Systems/COM_Controller.lua", "Cockpit/Scripts/Systems/EW_System.lua",
+        "Cockpit/Scripts/Systems/Flight_Guidance.lua")]
     manifest = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
     manifest_path = profile / "Scripts/F22ConvoyTest/installation.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    return {"mission": str(mission), "manifest": str(manifest_path), "files": manifest}
+    return {"mission": str(mission), "systems_mission": str(systems),
+            "manifest": str(manifest_path), "files": manifest}
 
 
 def analyze(result):
     report = json.loads(result.read_text(encoding="utf-8"))
+    if report.get("scenario") == "systems":
+        from systems_flight_report import analyze_systems
+        return analyze_systems(result, report)
     with result.with_suffix(".csv").open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
     reasons = []

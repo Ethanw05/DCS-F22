@@ -1,0 +1,23 @@
+-- Test observation contract: field name, existing parameter, native units.
+return {
+    {"nav_valid","F22_NAV_VALID"},{"own_valid","F22_NAV_OWN_VALID"},
+    {"own_n","F22_NAV_OWN_N"},{"own_e","F22_NAV_OWN_E"},
+    {"target_n","F22_NAV_TARGET_N"},{"target_e","F22_NAV_TARGET_E"},
+    {"waypoint","HUD_WP_INDEX"},{"range_nm","HUD_WP_RANGE_NM"},
+    {"nav_auto","F22_NAV_AUTO"},{"route_count","F22_NAV_ROUTE_COUNT"},
+    {"ap_active","F22_AP_ACTIVE"},{"ap_mode","F22_AP_PITCH_MODE"},
+    {"ap_clock","F22_AP_CLOCK"},{"ap_alt_ft","F22_AP_ALT"},
+    {"physical_valid","EFM_PHYSICAL_VALID"},{"physical_stamp","EFM_PHYSICAL_STAMP"},
+    {"physical_owner","EFM_POWER_OWNER"},{"physical_clock_kind","EFM_PHYSICAL_CLOCK_KIND"},
+    {"generation","EFM_PHYSICAL_GENERATION"},{"fcs_valid","EFM_FCS_VALID"},
+    {"fcs_mode","EFM_FCS_MODE"},{"fcs_display_valid","F22_FCS_DISPLAY_VALID"},
+    {"fcs_display_mode","F22_FCS_MODE_VALUE"},
+    {"cm_valid","F22_CM_INVENTORY_VALID"},{"flare","F22_FLARE_COUNT"},{"chaff","F22_CHAFF_COUNT"},
+    {"com_ready","F22_COM_NATIVE_READY"},{"com_time","F22_COM_RESULT_TIME"},
+    {"com_sequence","F22_COM_RESULT_SEQUENCE"},{"com_generation","F22_COM_RESULT_GENERATION"},
+    {"com_request_generation","F22_COM_REQUEST_GENERATION"},
+    {"com_selected","F22_COM_SELECTED"},
+    {"com1_valid","F22_COM1_READBACK_VALID"},{"com1_hz","F22_COM1_TUNED_HZ"},
+    {"com2_valid","F22_COM2_READBACK_VALID"},{"com2_hz","F22_COM2_TUNED_HZ"},
+    {"com3_valid","F22_COM3_READBACK_VALID"},{"com3_hz","F22_COM3_TUNED_HZ"},
+}
