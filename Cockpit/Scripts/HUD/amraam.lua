@@ -27,24 +27,39 @@ local function steering_symbols(api, gate, valid)
 
 end
 
-local function data_rows(api, gate, rows, targeted)
-    local label, static = api.label, api.static
-    local pre = gate("HUD_AAM_PRE", "F22_AAM_PRE_VALID", 1, targeted)
-    label(rows.aam_prediction_x, rows.aam_tof, "F22_AAM_PRE_TOF", "TOF E%.0f", 0.019, pre, "LeftCenter")
-    local act = gate("HUD_AAM_PRE_ACT", "F22_AAM_PRE_ACT_VALID", 1, pre)
-    label(rows.aam_prediction_x, rows.aam_activation, "F22_AAM_PRE_ACT", "ACT E%.0f", 0.019, act, "LeftCenter")
-    local shot = gate("HUD_AAM_SHOT", "F22_FC_TIMER_VALID", 1, "HUD_AAM")
-    shot = gate("HUD_AAM_SHOT_MRM", "F22_FC_TIMER_MODE", 2, shot)
-    for _, row in ipairs({{ 0, "OTHER TGT" }, { 1, "THIS TGT" }}) do
-        local parent = gate("HUD_AAM_SHOT_MATCH_" .. row[1], "F22_FC_TIMER_TARGETMATCH", row[1], shot)
-        parent = gate("HUD_AAM_SHOT_CUED_" .. row[1], "F22_FC_TIMER_VISUAL", 0, parent)
-        static(rows.right, rows.aam_association, row[2], 0.019, parent, "RightCenter")
+local function missile_row(api, gate, prefix, x, y, parent, numbered)
+    local name = parent .. "_TIMER"
+    local visible = gate(name, prefix .. "VALID", 1, parent)
+    if numbered then
+        api.label(x, y, prefix .. "SEQUENCE", "M%.0f:", 0.019, visible, "LeftCenter")
+        x = x + 0.14
     end
-    local uncued = gate("HUD_AAM_SHOT_VISUAL", "F22_FC_TIMER_VISUAL", 1, shot)
-    static(rows.right, rows.aam_association, "VISUAL SHOT", 0.019, uncued, "RightCenter")
+    local alignment = numbered and "LeftCenter" or "RightCenter"
+    for phase, text in ipairs({ "ACT", "TTA", "TTG" }) do
+        local state = gate(name .. "_" .. text, prefix .. "PHASE", phase, visible)
+        local timed = gate(name .. "_" .. text .. "_TIME", prefix .. "TIME_VALID", 1, state)
+        api.label(x, y, prefix .. "SECONDS", text .. " %.0f", 0.019, timed, alignment)
+        local unknown = gate(name .. "_" .. text .. "_UNKNOWN", prefix .. "TIME_VALID", 0, state)
+        api.static(x, y, text .. " --", 0.019, unknown, alignment)
+    end
+end
+
+local function data_rows(api, gate, rows, targeted)
+    -- Predictions and the newest launch share one slot. Older shots stay left.
+    local pre = gate("HUD_AAM_PRE", "F22_AAM_PRE_VALID", 1, targeted)
+    pre = gate("HUD_AAM_PRE_NO_SHOT", "F22_AAM_SHOT_00_VALID", 0, pre)
+    local act = gate("HUD_AAM_PRE_ACT", "F22_AAM_PRE_ACT_VALID", 1, pre)
+    api.label(rows.right, rows.weapon_state, "F22_AAM_PRE_ACT", "ACT %.0f", 0.019, act, "RightCenter")
+    missile_row(api, gate, "F22_AAM_SHOT_00_", rows.right, rows.weapon_state, "HUD_AAM", false)
+    for index = 1, 7 do
+        local name = "HUD_AAM_OLDER_" .. index
+        api.group(name, 0, 0, {}, {}, "HUD_AAM")
+        missile_row(api, gate, string.format("F22_AAM_SHOT_%02d_", index),
+            rows.aam_prediction_x, rows.aam_older_top - (index - 1) * rows.aam_older_step, name, true)
+    end
     for code, text in ipairs({ "SAFE", "POWER", "ON GROUND", "NO STORE", "BAY", "NO TRACK", "BACKEND" }) do
         local held = gate("HUD_AAM_HELD_" .. code, "F22_MRM_HOLD_REASON", code, "HUD_AAM")
-        static(rows.right, rows.aam_hold, "HOLD " .. text, 0.019, held, "RightCenter")
+        api.static(rows.right, rows.aam_hold, "HOLD " .. text, 0.019, held, "RightCenter")
     end
 end
 

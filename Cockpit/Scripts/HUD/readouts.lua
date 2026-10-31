@@ -15,9 +15,8 @@ return {
     aam_inner = .32,
     aam_hold = -.70,
     aam_prediction_x = -.72,
-    aam_tof = -.55,
-    aam_activation = -.65,
-    aam_support = -.75,
-    aam_association = -.80,
+    aam_older_top = -.50,
+    aam_older_step = .05,
+    aam_support = -.88,
     envelope = {x = .36, bottom = -.53, height = .55, source_height = .46},
 }

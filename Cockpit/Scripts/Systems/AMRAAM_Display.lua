@@ -65,4 +65,47 @@ function M.update(get, put, now, track, pose, display)
     put("F22_AAM_SHOOT_BLINK", shoot and (get("F22_FC_TURN_WINDOW") ~= 1 or now % 0.5 < 0.25) and 1 or 0)
 end
 
+local shot_rows = {}
+for index = 0, 7 do
+    shot_rows[index] = string.format("F22_AAM_SHOT_%02d_", index)
+end
+
+local function publish_shot(put, row, missile)
+    local p = shot_rows[row]
+    local phase = missile and (missile.seeker_acquired and 3 or missile.seeker_emitting and 2 or 1) or 0
+    -- Activation prediction is not a prediction of seeker acquisition latency.
+    local seconds = missile and not missile.visual and (phase == 1 and missile.tta or phase == 3 and missile.ttg) or nil
+    local timed = finite(seconds) and seconds >= 0 and seconds <= 1000
+    put(p .. "VALID", missile and 1 or 0)
+    put(p .. "SEQUENCE", missile and missile.sequence or 0)
+    put(p .. "PHASE", phase)
+    put(p .. "TIME_VALID", timed and 1 or 0)
+    put(p .. "SECONDS", timed and seconds or 0)
+end
+
+function M.update_shots(put, missiles)
+    local newest
+    for index = 1, 8 do
+        local missile = missiles[index]
+        if missile and missile.mode == 2 and (not newest or missile.sequence > newest.sequence) then
+            newest = missile
+        end
+    end
+    -- A completed newest shot does not promote an older shot to the right.
+    publish_shot(put, 0, newest and newest.alive and newest or nil)
+    local previous = 0
+    for row = 1, 7 do
+        local next_shot
+        for index = 1, 8 do
+            local missile = missiles[index]
+            if missile and missile.mode == 2 and missile.alive and missile ~= newest
+                and missile.sequence > previous and (not next_shot or missile.sequence < next_shot.sequence) then
+                next_shot = missile
+            end
+        end
+        publish_shot(put, row, next_shot)
+        previous = next_shot and next_shot.sequence or math.huge
+    end
+end
+
 return M
