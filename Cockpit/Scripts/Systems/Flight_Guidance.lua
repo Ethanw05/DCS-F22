@@ -2,6 +2,7 @@
 local dev = GetSelf()
 dofile(LockOn_Options.script_path .. "devices.lua")
 local decode = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
+local Preload = dofile(LockOn_Options.script_path .. "Systems/CNI_Preload.lua")
 -- Selected pose feeds the 50Hz HUD/ADIs; keep their observation cadence compatible.
 -- Requested 100Hz is a mod scheduling policy, not an F-22 gyro specification.
 make_default_activity(0.01)
@@ -158,9 +159,10 @@ function post_initialize()
     hud_status:invalidate()
     set("F22_ENTRY_GUIDANCE_ACTIVE", 0)
     set("F22_NAV_CONFIG_PATH", LockOn_Options.script_path .. "Systems/TACAN_Native.lua")
-    set("F22_TCN_CHANNEL", 1)
-    set("F22_TCN_BAND", 0)
-    set("F22_TCN_MODE", 2)
+    local channel, band, mode = Preload.tacan()
+    set("F22_TCN_CHANNEL", channel)
+    set("F22_TCN_BAND", band)
+    set("F22_TCN_MODE", mode)
     set("F22_ILS_FREQ_KHZ", frequencies[frequency_index])
     set("F22_NAV_SOURCE", 0)
     course_true = 0

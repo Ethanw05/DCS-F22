@@ -3,6 +3,7 @@
 local dev = GetSelf()
 local Lifecycle = dofile(LockOn_Options.script_path .. "Systems/COM_Lifecycle.lua")
 local decode = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
+local Preload = dofile(LockOn_Options.script_path .. "Systems/CNI_Preload.lua")
 local handles = {}
 local function bind(name) handles[name] = get_param_handle(name) end
 local function get(name) return handles[name]:get() end
@@ -106,6 +107,12 @@ function SetCommand(command, value)
  end
 end
 function post_initialize()
+    for i = 1, 3 do
+        local radio = radios[i]
+        radio.hz = Preload.radio(i, radio.hz)
+        radio.presets[1] = radio.hz
+        radio.preset = 1
+    end
     ptt_down, held, last_clock, switch_held = false, false, nil, {}
     put("F22_COM_REQUEST_VALID", 0)
     put("F22_COM_UI_VALID", 0)
