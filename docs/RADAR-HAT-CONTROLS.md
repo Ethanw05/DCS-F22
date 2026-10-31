@@ -5,14 +5,19 @@ not a claimed reproduction of F-22 HOTAS assignments. Saved bindings are unchang
 
 In DCS Controls, select **F-22 HOTAS - Throttle** and bind:
 
-| Suggested input | Control name | Device 16 command |
+| Existing binding name | Separate function binding | Device 16 commands (hat / function) |
 | --- | --- | --- |
-| Radar hat up | Radar Hat Up - Cycle Range | 10743 |
-| Radar hat right | Radar Hat Right - Cycle HT 10 / 20 / 40 (A/A Only) | 10744 |
-| Radar hat down | Radar Hat Down - Cycle Azimuth | 10745 |
-| Radar hat left | Radar Hat Left - RWS / TWS (A/A), MAP / GMT (A/G) | 10746 |
-| Radar hat inward | Radar Hat Press - Toggle A/A / A/G | 10747 |
-| Weapon hat fourth direction | Master Mode - Navigation | 10721, existing |
+| Radar Hat - UP | Cycle Radar Range | 10743 / 15043 |
+| Radar Hat - RIGHT | Cycle Radar HT 10 / 20 / 40 (A/A Only) | 10744 / 15044 |
+| Radar Hat - DOWN | Cycle Radar Azimuth | 10745 / 15045 |
+| Radar Hat - LEFT | Toggle RWS / TWS (A/A), MAP / GMT (A/G) | 10746 / 15046 |
+| Radar Hat - DEPRESS | Toggle A/A / A/G | 10747 / 15047 |
+| Weapon Hat - DOWN | Return to NAV | 10721 / 15021 |
+
+The existing binding IDs now display hat names. Separate function rows perform
+the same actions and start unassigned. The same naming convention covers the
+weapon, TMS, sensor and countermeasure hats, plus radar cursor depress. See
+[HOTAS binding names](HOTAS-BINDING-NAMES.md) for the full mapping and ownership.
 
 Each acts once on press regardless of display focus. Repeated down events and
 release do not repeat the action. Power restoration requires release and a new

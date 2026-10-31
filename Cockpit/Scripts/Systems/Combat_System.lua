@@ -2,6 +2,8 @@
 dofile(LockOn_Options.script_path .. "devices.lua")
 local input_value = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
 local commands = dofile(LockOn_Options.script_path .. "Systems/Combat_Commands.lua")
+local hotas = dofile(LockOn_Options.script_path .. "Systems/HOTAS_Controls.lua")
+local route_input = hotas.new_router()
 local radar = dofile(LockOn_Options.script_path .. "Systems/Radar_Commands.lua")
 local navigation = dofile(LockOn_Options.script_path .. "Systems/Nav_Commands.lua")
 local dev = GetSelf()
@@ -39,6 +41,7 @@ for n, id in pairs(commands) do
 	by_id[id] = n
 	dev:listen_command(id)
 end
+for alias in pairs(hotas.aliases) do dev:listen_command(alias) end
 local function send(id, c, v)
 	dispatch_action(id, c, v or 1)
 end
@@ -145,6 +148,7 @@ function post_initialize()
 	publish_display_control()
 end
 function SetCommand(c, v)
+	if type(v) ~= "number" or v ~= v or math.abs(v) == math.huge then return end
 	if c == 10742 then
 		v = input_value(v, devices.COMBAT_SYSTEM)
 		if get("MAIN_POWER") > 0.5 and v == math.floor(v) and v >= 1 and v <= 5 then
@@ -153,9 +157,10 @@ function SetCommand(c, v)
 		end
 		return
 	end
-	local n = by_id[c]
+	local decoded
+	c, decoded = route_input(c, input_value(v, devices.COMBAT_SYSTEM))
+	local n = c and by_id[c]
 	if n then
-		local decoded = input_value(v, devices.COMBAT_SYSTEM)
 		if decoded > 0 then
 			physical_down[n] = true
 			if get('MAIN_POWER') < .5 then power_blocked[n] = true end
