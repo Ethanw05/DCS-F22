@@ -12,10 +12,10 @@ end
 local function steering_symbols(api, gate, valid)
     local group, line = api.group, api.line
     group("HUD_AAM_ASE", 0, api.boresight_y, {}, {}, valid)
-    ring(api, 0.23, "HUD_AAM_ASE")
+    ring(api, 0.17, "HUD_AAM_ASE")
     local aspect = gate("HUD_AAM_ASPECT", "F22_AAM_ASPECT_VALID", 1, "HUD_AAM_ASE")
     group("HUD_AAM_ASPECT_ROTATION", 0, 0, { "F22_AAM_ASPECT_ANGLE" }, {{ "rotate_using_parameter", 0, 1 }}, aspect)
-    line(0, 0.28, 0, 0.305, 0.003, "HUD_AAM_ASPECT_ROTATION")
+    line(0, 0.18, 0, 0.195, 0.003, "HUD_AAM_ASPECT_ROTATION")
     local far = gate("HUD_AAM_NOT_CLOSE", "F22_FC_TOO_CLOSE", 0, "HUD_AAM_ASE")
     local steer = gate("HUD_AAM_STEER", "F22_AAM_STEER_VALID", 1, far)
     group("HUD_AAM_STEER_DOT", 0, 0, { "F22_AAM_STEER_X", "F22_AAM_STEER_Y" },
@@ -60,7 +60,7 @@ return function(api)
     local visual = gate("HUD_AAM_VISUAL", "F22_MRM_VISUAL", 1, "HUD_AAM")
     group("HUD_AAM_VISUAL_REFERENCE", 0, api.boresight_y, {}, {}, visual)
     -- A boresight reference, not a claim about the stock missile's seeker FOV.
-    ring(api, 0.27, "HUD_AAM_VISUAL_REFERENCE", true)
+    ring(api, 0.17, "HUD_AAM_VISUAL_REFERENCE", true)
     static(0, -0.93, "VISUAL", 0.023, visual)
     local targeted = gate("HUD_AAM_TARGETED", "F22_MRM_VISUAL", 0, "HUD_AAM")
     local valid = gate("HUD_AAM_ASE_VALID", "F22_AAM_VISIBLE", 1, targeted)

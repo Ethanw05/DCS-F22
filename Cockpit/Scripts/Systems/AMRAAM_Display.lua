@@ -28,13 +28,13 @@ local function steering(put, track, pose, seconds, display)
     if not finite(az) or not finite(el) then return end
     -- Display gain only: this estimate never changes launch permission or SHOOT.
     -- Radial saturation keeps the marker away from the existing range scale.
-    local x, y = az / math.rad(30) * 0.23, el / math.rad(30) * 0.23
+    local x, y = az / math.rad(30) * 0.17, el / math.rad(30) * 0.17
     local radius = math.sqrt(x * x + y * y)
-    local gain = radius > 0.29 and 0.29 / radius or 1
+    local gain = radius > 0.185 and 0.185 / radius or 1
     put("F22_AAM_STEER_X", x * gain)
     put("F22_AAM_STEER_Y", y * gain)
     put("F22_AAM_STEER_VALID", 1)
-    put("F22_AAM_STEER_INSIDE", radius <= 0.23 and 1 or 0)
+    put("F22_AAM_STEER_INSIDE", radius <= 0.17 and 1 or 0)
 end
 
 function M.update(get, put, now, track, pose, display)

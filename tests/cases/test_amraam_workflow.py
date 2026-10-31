@@ -102,7 +102,7 @@ class AmraamWorkflow(unittest.TestCase):
         h.execute('track.velocity={0,500,1000}')
         h.update()
         x,y=h.get('F22_AAM_STEER_X'),h.get('F22_AAM_STEER_Y')
-        self.assertAlmostEqual(math.hypot(x,y),.29)
+        self.assertAlmostEqual(math.hypot(x,y),.185)
         self.assertEqual(h.get('F22_AAM_STEER_INSIDE'),0)
         self.assertGreater(x,0); self.assertGreater(y,0)
 
