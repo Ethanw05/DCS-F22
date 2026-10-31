@@ -30,7 +30,7 @@ local function ground_submenu(view,get)
  end
  return c
 end
-function M.for_page(page,view,get)
+local function legacy_for_page(page,view,get)
  local c={[13]=row('MENU','menu')}
  if page==P.menu then
   c[13]=row('MENU','none');c[13].selected=true;c[12]=row('RTN','return')
@@ -182,5 +182,10 @@ function M.for_page(page,view,get)
   return defensive.for_page(view,get)
  end
  return c
+end
+local reference = dofile(LockOn_Options.script_path .. 'Systems/MFD_Reference_Controls.lua')
+function M.for_page(page,view,get,panel)
+ local controls = legacy_for_page(page,view==9 and 0 or view,get)
+ return reference.apply(page,view,get,controls,panel)
 end
 return M

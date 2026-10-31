@@ -6,6 +6,8 @@ local specifications = {
     {'oil', 'OIL_', 'OIL', 1}, {'nozzle', '_NOZZLE_POS', 'NOZZLE', 1},
     {'flow', '_FF_VALUE', 'FLOW', 2.20462 * 3600},
     {'hydraulic', '_HYD_VALUE', 'HYD', 1},
+    {'thrust', '_THRUST_KLBF', 'THRUST', 0.00022480894387},
+    {'thrust_percent', '_THRUST_PCT', 'THRUST_PERCENT', 1},
 }
 
 -- Retained mod display thresholds; these are not production engine limits.

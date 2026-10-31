@@ -8,7 +8,8 @@ local identity=dofile(LockOn_Options.script_path..'Systems/Tactical_Identity.lua
 SetScale(FOV)
 local native_page_scale = GetScale()
 local aspect = GetAspect and GetAspect() or 1
-local content_scale = 0.82 * math.min(1, aspect)
+local content_scale = 0.95 * math.min(1, aspect)
+local art = dofile(LockOn_Options.script_path .. "MFD_COMMON/texture_art.lua")
 local draw_level = 20
 if get_param_handle then
 	get_param_handle("F22_RADAR_PAGE_SCALE"):set(native_page_scale)
@@ -93,7 +94,7 @@ local function line(x1, y1, x2, y2, color, parent, width)
 end
 local function text(value, x, y, param, color, parent, size, alignment)
 	seq = seq + 1
-	local e = CreateElement("ceStringSLine")
+	local e = CreateElement("ceStringPoly")
 	e.material = fonts[color or "white"]
 	e.init_pos = { x * content_scale, y * content_scale, 0 }
 	e.alignment = alignment or "CenterCenter"
@@ -108,33 +109,7 @@ local function text(value, x, y, param, color, parent, size, alignment)
 	end
 	add(e, "F22_RDR_TEXT_" .. seq, parent or default_parent)
 end
--- Segment clipping keeps the partial circles/rays inside the flat LCD window.
-local function clipped(x1, y1, x2, y2, color, width)
-	local dx, dy = x2 - x1, y2 - y1
-	local lo, hi = 0, 1
-	local p = { -dx, dx, -dy, dy }
-	local q = { x1 + 0.965, 0.965 - x1, y1 + 0.925, 0.985 - y1 }
-	for i = 1, 4 do
-		if math.abs(p[i]) < 1e-10 then
-			if q[i] < 0 then
-				return
-			end
-		elseif p[i] < 0 then
-			lo = math.max(lo, q[i] / p[i])
-		else
-			hi = math.min(hi, q[i] / p[i])
-		end
-	end
-	if lo <= hi then
-		line(x1 + lo * dx, y1 + lo * dy, x1 + hi * dx, y1 + hi * dy, color, nil, width)
-	end
-end
-local bg = CreateElement("ceMeshPoly")
-bg.material = materials.background
-bg.primitivetype = "triangles"
-bg.vertices = { { -1, -aspect }, { 1, -aspect }, { 1, aspect }, { -1, aspect } }
-bg.indices = { 0, 1, 2, 2, 3, 0 }
-add(bg, "F22_RDR_BACKGROUND", root)
+add(art.quad("background",0,0,2,2*aspect), "F22_RDR_BACKGROUND", root)
 group("F22_RDR_POLAR", { "F22_RADAR_VSR_ACTIVE" }, { { "parameter_in_range", 0, -.1, .1 } })
 group("F22_RDR_VELOCITY", { "F22_RADAR_VSR_ACTIVE" }, { { "parameter_in_range", 0, .9, 1.1 } })
 for _, y in ipairs({-.58, -.26, .06, .38, .70}) do line(-.8, y, .8, y, "blue", "F22_RDR_VELOCITY") end
@@ -152,25 +127,8 @@ group("F22_RDR_VELOCITY_UNAVAILABLE", {"F22_RADAR_VSR_READY"},
     {{"parameter_in_range", 0, -.1, .1}}, "F22_RDR_VELOCITY")
 text("VELOCITY UNAV", 0, .15, nil, "yellow", "F22_RDR_VELOCITY_UNAVAILABLE", .0052)
 default_parent = "F22_RDR_POLAR"
--- The manual uses a forward compass arc and a half-range ring, not a B-scope grid.
-for _, spec in ipairs({ { layout.radius, -48, 48 }, { layout.half_radius, -180, 180 } }) do
-	for a = spec[2], spec[3] - 1 do
-		local p, q = math.rad(a), math.rad(a + 1)
-		local r = spec[1]
-		local gap = (spec[1] == layout.radius and a >= 26 and a <= 34)
-			or (spec[1] == layout.half_radius and a >= 27 and a <= 41)
-		if not gap then
-			clipped(
-				r * math.sin(p),
-				layout.origin_y + r * math.cos(p),
-				r * math.sin(q),
-				layout.origin_y + r * math.cos(q),
-				"blue",
-				0.0028
-			)
-		end
-	end
-end
+-- Antialiased original static range geometry; no baked measurements.
+add(art.quad("aa_grid",0,0,2*content_scale,2*content_scale,"blue"),"F22_RDR_GRID","F22_RDR_POLAR")
 for i = 1, 19 do
 	local p = string.format("F22_COMPASS_%02d_", i)
 	local name = "F22_RDR_COMPASS_" .. i
@@ -209,6 +167,8 @@ line(-0.092, 0.885, 0, 0.844, "blue")
 line(0.092, 0.885, 0, 0.844, "blue")
 line(0, 0.844, 0, 0.79, "blue")
 default_parent = root
+group("F22_NCTR_UNAVAILABLE", {"F22_MFD_NCTR_UNAVAILABLE"}, {{"parameter_in_range",0,.9,1.1}})
+text("NCTR UNAV",-.70,-.67,nil,"yellow","F22_NCTR_UNAVAILABLE",.0030)
 for code, value in ipairs({ "OFF", "STBY", "RWS", "TWS", "ACQ", "STT",
     "BORE", "VACQ", "WIDE", "SENSOR N/A", "SAM", "VSR" }) do
 	local name = "F22_RDR_MODE_" .. code
@@ -223,7 +183,7 @@ group("F22_RDR_IFF_UNAVAILABLE", { "F22_RADAR_IFF_REQUESTED", "F22_RADAR_IFF_UNA
 text("IFF UNAV", 0.79, 0.875, nil, "white", "F22_RDR_IFF_UNAVAILABLE")
 group("F22_RDR_IFF_PENDING", { "F22_RADAR_IFF_PENDING" }, { { "parameter_in_range", 0, 0.9, 1.1 } })
 text("IFF WAIT", 0.79, 0.875, nil, "white", "F22_RDR_IFF_PENDING")
-text("%.0f", 0.72, 0.59, "F22_RADAR_RANGE_NM", "white", "F22_RDR_POLAR", 0.006)
+text("%.0f", 0.68, 0.75, "F22_RADAR_RANGE_NM", "white", "F22_RDR_POLAR", 0.006)
 text("%.0f", 0.41, -0.065, "F22_RADAR_HALF_RANGE_NM", "blue", "F22_RDR_POLAR", 0.0055)
 -- Coverage rays originate at ownship; width follows the selected search sector.
 group("F22_RDR_COVERAGE_CENTER", { "F22_RADAR_COVERAGE_CENTER_ROT", "F22_RADAR_COVERAGE_VALID" }, {
@@ -240,37 +200,8 @@ for _, side in ipairs({ -1, 1 }) do
 end
 -- A track symbol has its own measured position. A missing weapon envelope
 -- does not create a full-scale forward ray.
--- White own-aircraft glyph, deliberately distinct from traffic and steerpoints.
-local ship = {
-	{ 0, 0.058 },
-	{ -0.015, 0.018 },
-	{ -0.055, -0.017 },
-	{ -0.055, -0.031 },
-	{ -0.015, -0.019 },
-	{ -0.014, -0.057 },
-	{ -0.030, -0.073 },
-	{ -0.025, -0.083 },
-	{ 0, -0.073 },
-	{ 0.025, -0.083 },
-	{ 0.030, -0.073 },
-	{ 0.014, -0.057 },
-	{ 0.015, -0.019 },
-	{ 0.055, -0.031 },
-	{ 0.055, -0.017 },
-	{ 0.015, 0.018 },
-	{ 0, 0.058 },
-}
-for i = 1, #ship - 1 do
-	line(
-		ship[i][1] * 0.8,
-		ship[i][2] * 0.8 + layout.origin_y,
-		ship[i + 1][1] * 0.8,
-		ship[i + 1][2] * 0.8 + layout.origin_y,
-		"white",
-		"F22_RDR_POLAR",
-		0.0025
-	)
-end
+add(art.quad("ownship",0,layout.origin_y*content_scale,.085*content_scale,.11*content_scale,"white"),
+    "F22_RDR_OWNSHIP","F22_RDR_POLAR")
 group(
 	"F22_RDR_CURSOR",
 	{ "F22_RADAR_CURSOR_X", "F22_RADAR_CURSOR_Y", "RADAR_PWR" },
@@ -285,8 +216,8 @@ group(
 		},
 	}
 )
-line(-0.025, -0.025, -0.025, 0.025, "white", "F22_RDR_CURSOR")
-line(0.025, -0.025, 0.025, 0.025, "white", "F22_RDR_CURSOR")
+add(art.quad("cursor",0,0,.085*content_scale,.085*content_scale,"green"),
+    "F22_RDR_CURSOR_ICON","F22_RDR_CURSOR")
 for i = 1, 24 do
 	local p = string.format("F22_SCOPE_%02d_", i)
 	local name = "F22_RDR_TRACK_" .. i
@@ -301,35 +232,9 @@ for i = 1, 24 do
 		local code, color = spec[1], spec[2]
 		local symbol = name .. "_IFF_" .. code
 		group(symbol, { p .. "AFFILIATION" }, { { "parameter_in_range", 0, code - 0.1, code + 0.1 } }, name)
-		if code == 0 then
-			for _, v in ipairs({
-				{ 0, 0.029, 0.029, 0 },
-				{ 0.029, 0, 0, -0.029 },
-				{ 0, -0.029, -0.029, 0 },
-				{
-					-0.029,
-					0,
-					0,
-					0.029,
-				},
-			}) do
-				line(v[1], v[2], v[3], v[4], color, symbol, 0.002)
-			end
-		else
-			for a = -90, ((code == 1 or code==3)and 255 or 75), 15 do
-				local x, y = math.rad(a), math.rad(a + 15)
-				line(
-					0.029 * math.sin(x),
-					0.029 * math.cos(x),
-					0.029 * math.sin(y),
-					0.029 * math.cos(y),
-					color,
-					symbol,
-					0.002
-				)
-			end
-			if code==3 then line(0,.03,0,.055,color,symbol)end
-		end
+        group(symbol .. "_BODY", {p .. "VECTOR_ROT"}, {{"rotate_using_parameter",0,1}}, symbol)
+        add(art.quad("aircraft",0,0,.14*content_scale,.14*content_scale,color),
+            symbol .. "_ICON", symbol .. "_BODY")
 		group(symbol .. "_ALT", { p .. "ALT_VALID" }, { { "parameter_in_range", 0, 0.9, 1.1 } }, symbol)
         dofile(LockOn_Options.script_path..'Systems/Contact_Label_Indicator.lua')(
             {group=group,text=text},p,-.065,0,symbol,symbol..'_TYPE',color,.0032)
@@ -343,10 +248,8 @@ for i = 1, 24 do
 		line(0, (step - 1) / 30, 0, step / 30, "white", n, 0.0009)
 	end
 	group(name .. "_BUG", { p .. "SELECTED" }, { { "parameter_in_range", 0, 0.9, 1.1 } }, name)
-	line(0, 0.047, 0.047, 0, "white", name .. "_BUG")
-	line(0.047, 0, 0, -0.047, "white", name .. "_BUG")
-	line(0, -0.047, -0.047, 0, "white", name .. "_BUG")
-	line(-0.047, 0, 0, 0.047, "white", name .. "_BUG")
+    add(art.quad("box",0,0,.13*content_scale,.13*content_scale,"yellow"),name.."_SELECT_BOX",name.."_BUG")
+
 	group(
 		name .. "_RETAINED",
 		{ p .. "DESIGNATED", p .. "SELECTED" },

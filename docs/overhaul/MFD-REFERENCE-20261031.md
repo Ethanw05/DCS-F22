@@ -1,0 +1,63 @@
+# Screenshot MFD artwork correction — 31 October 2026
+
+The user's October 30 cockpit screenshots are the visual reference. They are
+not evidence of production F-22 avionics behavior. The previous generic aircraft
+outline did not match the supplied contact symbol and has been replaced.
+
+`tools/build_mfd_textures.py` extracts coverage from the supplied aircraft,
+SAM launcher, ship, ownship and stores crops in `tools/assets/mfd-reference`.
+Source hashes are recorded in the generated texture manifest. The red contact
+contour is retained, with a canonical nose-up version for live orientation and
+an unrotated comparison asset. Rebuilding no longer draws a substitute aircraft.
+RGBA8 DDS files include full mip chains and white transparent gutters. Font
+glyphs come from the existing project font, rasterized with supersampling;
+HUD and UFC stroke resources remain independent.
+
+The background is a reconstructed neutral black surface. Blue compass/range
+geometry is rasterized separately, so heading, range, contacts and selections
+remain live. The stores frame comes from the screenshot while quantities,
+selection and achieved thrust come from existing validated system owners.
+Thrust converts the existing EFM newton publication to thousands of pounds
+force; unavailable/stale fields withdraw the readout. Gauge sweep is an adopted
+display convention, not an authenticated F119 instrument calibration.
+
+## Controls and content
+
+- MENU uses top key 1 on every format. Existing physical button connectors stay
+  unchanged; labels and actions move together.
+- A/A uses the reference bottom controls and left NCTR position. NCTR reports
+  unavailable because there is no NCTR provider. A/A or A/G opens the remaining
+  radar options. Numeric-looking bezel values include the degree glyph code so
+  native parameter coercion cannot send a number to a `%s` text controller.
+- Center TSD uses the circular tactical picture with DCLTR. DATA opens its
+  options; ground DATA/MODES and selected VSR display their actual radar pages.
+- Stores has WPN, DESG, GUN, PRE, DOOR, EXCM ARM and EXCM PROG in the pictured
+  positions. WPN exposes existing store selection/programming. EXCM PROG opens
+  the actual defensive programming page; neither labels nor screenshots create
+  new weapon or ECM capabilities.
+- DEF uses circular reference symbology and lower-right expendable counts.
+  Its ECM label reports the implemented manual state instead of claiming AUTO.
+
+## Verification and remaining differences
+
+The focused suite passes 18 MFD tests and 9 VSR tests, including the existing
+native interleave fixture. It covers input press/release, DATA ownership, supply
+loss, source-icon coverage, texture/font registration, complete DDS mip chains,
+thrust unit conversion and stale/nonfinite withdrawal. Changed cockpit Lua parses
+with Lua 5.1. Luacheck 1.2.0 compares changed files with their HEAD baseline using
+an explicit indicator-global allowlist. Existing legacy warnings remain.
+
+`tools/render_mfd_reference.py` renders actual Lua declarations, DDS assets and
+font glyphs with synthetic data. Its outputs are layout evidence, not DCS/VR
+screenshots. Some older standalone typography/native-text tests cannot run in
+this checkout because their `test_display_startup`/`cockpit_fixture` dependencies
+are absent; their obsolete stroke-only expectations are not acceptance gates.
+
+This is not a complete pixel-for-pixel recreation: source crops have limited
+resolution, the exact source font/background texture is unavailable, and the
+yellow SAM engagement circles need a qualified range provider. No fixed circle
+has been painted in as a live threat envelope. A/G retains actual native video;
+the screenshot's ground imagery is not baked into a display. Post-load DCS
+appearance, filtering and bitmap-font behavior still require host observation.
+Installation copies only this change's Lua/DDS files; a new DCS session is
+needed to establish loaded identity. The running DCS process is not stopped.

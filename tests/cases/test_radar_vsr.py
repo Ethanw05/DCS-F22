@@ -51,6 +51,7 @@ class RadarVSR(unittest.TestCase):
         self.assertEqual(h.get('F22_RADAR_VSR_MAX_KTS'),3600)
         self.assertEqual(h.get('F22_RADAR_EXPANDED'),0)
         b=controller_host();b.execute("computer.velocity_view=dofile(LockOn_Options.script_path..'Systems/Radar_Velocity_View.lua').new()")
+        b.execute('controller:button(4,15,true);controller:button(4,15,false)')
         self.assertEqual(b.get('F22_MFD_PMFD_KEY_11'),'VSR')
         b.execute('controller:button(4,11,true)')
         self.assertEqual(b.env.computer.mode,'VSR')

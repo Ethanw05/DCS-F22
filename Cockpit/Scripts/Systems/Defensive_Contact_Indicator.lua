@@ -1,5 +1,14 @@
 -- GPL-3.0-or-later. One small class marker; no alert/selection brackets or stems.
 return function(api,parent,name,parameter,color)
+    if api.icon then
+        local assets={'aircraft','sam','aaa','ship','missile'}
+        for kind=1,5 do
+            local at=name..'_'..kind
+            at=api.group(at,{parameter},{{'parameter_in_range',0,kind-.1,kind+.1}},parent)or at
+            api.icon(assets[kind],0,0,.14,.14,color,at)
+        end
+        return
+    end
     local shapes={
         [2]={{-.025,-.018,0,.028},{0,.028,.025,-.018},{.025,-.018,-.025,-.018}},
         [3]={{-.022,-.022,-.022,.022},{-.022,.022,.022,.022},{.022,.022,.022,-.022},{.022,-.022,-.022,-.022}},

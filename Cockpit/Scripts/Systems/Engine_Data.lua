@@ -6,6 +6,7 @@ local specifications = {
     {'rpm', 'RPM_PCT', 0, 120}, {'temperature', 'TEMP_C', -273.15, 4000},
     {'oil', 'OIL_PSI', 0, 400}, {'nozzle', 'NOZZLE_PCT', 0, 100},
     {'flow', 'FLOW_KG_S', 0, 1000}, {'hydraulic', nil, 0, 3950},
+    {'thrust', 'THRUST_N', 0, 1000000}, {'thrust_percent', 'THRUST_PCT', 0, 100},
 }
 
 local function update_side(side, frame)

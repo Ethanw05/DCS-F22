@@ -16,10 +16,10 @@ local colors = {
 	blue = MakeMaterial(nil, { 113, 188, 240, 255 }),
 	background = MakeMaterial(nil, {3,3,3,255}),
 	grid = MakeMaterial(nil, { 0, 105, 48, 170 }),
-	video = MakeMaterial("mfd8", {0,255,0,255}), -- Same owned target; local green presentation.
+	video = MakeMaterial("mfd8", {255,255,255,255}), -- Same owned target; reference grayscale presentation.
 }
-local fonts = { green = "F22_LCD_FONT_GREEN", white = "F22_LCD_FONT_WHITE", blue = "F22_LCD_FONT_BLUE",
-    yellow = "F22_LCD_FONT_YELLOW", red = "F22_LCD_FONT_RED" }
+local fonts = { green = "F22_MFD_FONT_GREEN", white = "F22_MFD_FONT_WHITE", blue = "F22_MFD_FONT_BLUE",
+    yellow = "F22_MFD_FONT_YELLOW", red = "F22_MFD_FONT_RED" }
 local root = "F22_AG_RADAR_FORMAT"
 local seq = 0
 local function add(e, parent, name)
@@ -41,12 +41,8 @@ base.collimated = false
 base.h_clip_relation = h_clip_relations.COMPARE
 base.level = 20
 Add(base)
-local bg = CreateElement("ceMeshPoly")
-bg.material = colors.background
-bg.primitivetype = "triangles"
-bg.vertices = { { -1, -aspect }, { 1, -aspect }, { 1, aspect }, { -1, aspect } }
-bg.indices = { 0, 1, 2, 2, 3, 0 }
-add(bg)
+local art = dofile(LockOn_Options.script_path .. "MFD_COMMON/texture_art.lua")
+add(art.quad("background",0,0,2,2*aspect))
 local function group(name, params, controllers, parent)
 	local e = CreateElement("ceSimple")
 	e.element_params = params
@@ -75,7 +71,7 @@ local function line(x1, y1, x2, y2, color, parent)
 	add(e, parent)
 end
 local function text(value, x, y, param, color, parent, size, alignment, screen)
-	local e = CreateElement("ceStringSLine")
+	local e = CreateElement("ceStringPoly")
 	e.material = fonts[color or "white"]
 	e.init_pos = { screen and x or x * content_x, screen and y or y * content_y, 0 }
 	e.alignment = alignment or "CenterCenter"
@@ -94,7 +90,7 @@ local function gate(name, param, value, parent)
 	group(name, { param }, { { "parameter_in_range", 0, value - 0.1, value + 0.1 } }, parent)
 	return name
 end
-local view_parameter = detail_parameter or ('F22_' .. page_parameter:gsub('_RDR_PAGE$','') .. '_VIEW')
+local view_parameter = detail_parameter or ('F22_' .. page_parameter:gsub('_RDR_PAGE$','') .. '_CONTENT_VIEW')
 local main = gate('F22_AG_MAIN',view_parameter,0)
 -- Native RBM uses an orthographic square one selected range wide and deep.
 -- Its mapping matches Model.project: x=right/range*1.65, y=-.76+forward/range*1.52.
@@ -255,7 +251,7 @@ group("F22_AG_GMT_VECTOR",{"F22_AG_TRACK_VECTOR_ROT"},{{"rotate_using_parameter"
 line(0,0,0,20/840*1.52,"white","F22_AG_GMT_VECTOR")
 local tracked=gate("F22_AG_GMT_DATA","F22_AG_TRACK_VALID",1,live)
 text("%.0f",-.05,0,"F22_AG_TRACK_SPEED","white","F22_AG_GMT_MOTION",.0037,"RightCenter")
-text("%03.0f°",.05,0,"F22_AG_TRACK_HEADING","white","F22_AG_GMT_MOTION",.0037,"LeftCenter")
+text("%03.0fÂ°",.05,0,"F22_AG_TRACK_HEADING","white","F22_AG_GMT_MOTION",.0037,"LeftCenter")
 status("MEM",gate("F22_AG_GMT_COAST_LABEL","F22_AG_TRACK_COAST",1,tracked))
 status("TRACK",gate("F22_AG_GMT_TRACK_LABEL","F22_AG_TRACK_COAST",0,tracked))
 group("F22_AG_RDR_TARGET", { "F22_AG_MAP_TARGET_X", "F22_AG_MAP_TARGET_Y", "F22_AG_MAP_TARGET_VALID" }, {

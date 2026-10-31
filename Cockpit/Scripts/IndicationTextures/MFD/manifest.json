@@ -1,0 +1,34 @@
+{
+  "authoring": "source-extracted symbols, authored range geometry and project glyphs",
+  "source_sha256": {
+    "air-contact.png": "5c454bf0903304494e1669410d9e66166be98803200c866aebb3d19160a2f4d0",
+    "ownship.png": "80eed0ff295d1b6a69cd8c9dae5598e9b5f1b94d032f1599e4f90eb2004afec2",
+    "sam.png": "d092206e86dc3f20d154ebea7f535095ce71218ea9f7b6a9dd035c05df048888",
+    "ship.png": "613e0dca709f666caa34b78416964cb5001c20a9a6dec75dbb1d8e0c4b818425",
+    "stores.png": "94a36ce0d96bf6283afeff20490631fb405357dac62b79fe1c69606f3a8e7606"
+  },
+  "reference": "user screenshots dated 2026-10-30",
+  "mipmaps": "full RGBA8 chains",
+  "source": "tools/build_mfd_textures.py",
+  "assets": [
+    "aa_grid.dds",
+    "aaa.dds",
+    "aircraft.dds",
+    "aircraft_reference.dds",
+    "background.dds",
+    "box.dds",
+    "compass.dds",
+    "cursor.dds",
+    "font.dds",
+    "gauge.dds",
+    "missile.dds",
+    "ownship.dds",
+    "ring.dds",
+    "sam.dds",
+    "ship.dds",
+    "station.dds",
+    "station_loaded.dds",
+    "stores_frame.dds",
+    "unknown.dds"
+  ]
+}

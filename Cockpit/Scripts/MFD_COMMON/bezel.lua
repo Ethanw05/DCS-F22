@@ -8,8 +8,8 @@ local function track_pair(panel,layout,prefix,root,native_scale,green,h)
  group.controllers={{'parameter_in_range',0,.9,1.1}}
  group.level=28;group.h_clip_relation=h_clip_relations.COMPARE;group.collimated=false;Add(group)
  local left,right=layout.keys[4],layout.keys[5]
- local caption=CreateElement('ceStringSLine');caption.name=prefix..'TRACK_CAPTION';caption.parent_element=pair
- caption.material='F22_LCD_FONT_WHITE';caption.value='TRACK';caption.alignment='CenterCenter'
+ local caption=CreateElement('ceStringPoly');caption.name=prefix..'TRACK_CAPTION';caption.parent_element=pair
+ caption.material='F22_MFD_FONT_WHITE';caption.value='TRACK';caption.alignment='CenterCenter'
  caption.init_pos={(left.x+right.x)/2,(left.y+right.y)/2,0};caption.stringdefs={h,h*.6,h*.06,0}
  caption.level=28;caption.h_clip_relation=h_clip_relations.COMPARE;caption.collimated=false;Add(caption)
  local y=math.min(left.y,right.y)-1.15*h/native_scale
@@ -39,8 +39,8 @@ return function(panel)
  e.controllers={{'opacity_using_parameter',0}};e.level=28;e.h_clip_relation=h_clip_relations.COMPARE;e.collimated=false;Add(e)
  for button=1,20 do
   local key=layout.keys[button]
-  local t=CreateElement('ceStringSLine');t.name=prefix..button;t.parent_element=root
-  t.material='F22_LCD_FONT_WHITE';t.init_pos={key.x,key.y,0};t.alignment=key.alignment
+  local t=CreateElement('ceStringPoly');t.name=prefix..button;t.parent_element=root
+  t.material='F22_MFD_FONT_WHITE';t.init_pos={key.x,key.y,0};t.alignment=key.alignment
   t.stringdefs={h,h*.6,h*.06,0}
   t.element_params={'F22_MFD_'..panel..'_KEY_'..button};t.formats={'%s'}
   t.controllers={{'text_using_parameter',0,0}};t.level=28;t.h_clip_relation=h_clip_relations.COMPARE;t.collimated=false;Add(t)
@@ -62,7 +62,7 @@ return function(panel)
    box.vertices={{0,0},{.001,0}};box.primitivetype='lines';box.width=.00014
    box.material=green;box.thickness=1.4;box.fuzziness=.2;box.level=28;box.h_clip_relation=h_clip_relations.COMPARE
    box.collimated=false;box.additive_alpha=false
-   box.element_params={'F22_MFD_'..panel..'_SPAN_'..button,'F22_MFD_LABEL_ONE'}
+   box.element_params={'F22_MFD_'..panel..'_SPAN_'..button,'F22_MFD_'..panel..'_LINES_'..button}
    box.controllers={{'line_object_set_point_using_parameters',0,0,1,a[1]*h,a[2]*h},
     {'line_object_set_point_using_parameters',1,0,1,b[1]*h,b[2]*h}}
    Add(box)

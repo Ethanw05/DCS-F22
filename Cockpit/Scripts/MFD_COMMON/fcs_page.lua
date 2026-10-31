@@ -362,9 +362,9 @@ Add(FCS_R_LEF)
 
 --------------------------------88888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888
 --------------------------------------------------------------------------------------------------- AUTO
--- AUTO_FCS 					        = CreateElement "ceStringSLine"
+-- AUTO_FCS 					        = CreateElement "ceStringPoly"
 -- AUTO_FCS.name 				        = "menu"
--- AUTO_FCS.material 			        = "F22_LCD_FONT_RED"
+-- AUTO_FCS.material 			        = "F22_MFD_FONT_RED"
 -- AUTO_FCS.value 				        = "ORIDE"
 -- AUTO_FCS.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 -- AUTO_FCS.alignment 			        = "CenterCenter"
@@ -377,9 +377,9 @@ Add(FCS_R_LEF)
 -- AUTO_FCS.controllers		        =   {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1},{"parameter_in_range",2,0.9,1.1}}
 -- Add(AUTO_FCS)
 --------------------------------------------------------------------------------------------------- ORIDE
--- ORIDE_FCS 					        = CreateElement "ceStringSLine"
+-- ORIDE_FCS 					        = CreateElement "ceStringPoly"
 -- ORIDE_FCS.name 				        = "menu"
--- ORIDE_FCS.material 			        = "F22_LCD_FONT_GREEN"
+-- ORIDE_FCS.material 			        = "F22_MFD_FONT_GREEN"
 -- ORIDE_FCS.value 				    = "AUTO"
 -- ORIDE_FCS.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 -- ORIDE_FCS.alignment 			        = "CenterCenter"
@@ -392,9 +392,9 @@ Add(FCS_R_LEF)
 -- ORIDE_FCS.controllers		        =   {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1},{"parameter_in_range",2,-0.1,0.1}}
 -- Add(ORIDE_FCS)
 --------------------------------------------------------------------------------------------------- G MODE
--- G_FCS 					        = CreateElement "ceStringSLine"
+-- G_FCS 					        = CreateElement "ceStringPoly"
 -- G_FCS.name 				        = "menu"
--- G_FCS.material 			        = "F22_LCD_FONT_GREEN"
+-- G_FCS.material 			        = "F22_MFD_FONT_GREEN"
 -- G_FCS.value 				    = "ACL"
 -- G_FCS.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 -- G_FCS.alignment 			        = "CenterCenter"
@@ -407,9 +407,9 @@ Add(FCS_R_LEF)
 -- G_FCS.controllers		        =   {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}
 -- Add(G_FCS)
 -- --------------------------------AOA
--- A_FCS 					        = CreateElement "ceStringSLine"
+-- A_FCS 					        = CreateElement "ceStringPoly"
 -- A_FCS.name 				        = "menu"
--- A_FCS.material 			        = "F22_LCD_FONT_GREEN"
+-- A_FCS.material 			        = "F22_MFD_FONT_GREEN"
 -- A_FCS.value 				    = "AOA"
 -- A_FCS.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 -- A_FCS.alignment 			        = "CenterCenter"
@@ -426,9 +426,9 @@ Add(FCS_R_LEF)
 -- --888888888888888888888888888888888888888888888888888888
 -- --888888888888888888888888888888888888888888888888888888
 -- --------------------------------------------------------------------------------------------------- AUTO
--- INFO_FCS_AUTO 					        = CreateElement "ceStringSLine"
+-- INFO_FCS_AUTO 					        = CreateElement "ceStringPoly"
 -- INFO_FCS_AUTO.name 				        = "menu"
--- INFO_FCS_AUTO.material 			        = "F22_LCD_FONT_GREEN"
+-- INFO_FCS_AUTO.material 			        = "F22_MFD_FONT_GREEN"
 -- INFO_FCS_AUTO.value 				    = "FCS AUTO"
 -- INFO_FCS_AUTO.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 -- INFO_FCS_AUTO.alignment 			    = "CenterCenter"
@@ -441,9 +441,9 @@ Add(FCS_R_LEF)
 -- INFO_FCS_AUTO.controllers		        =   {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1},{"parameter_in_range",2,-0.1,0.1}}
 -- Add(INFO_FCS_AUTO)
 -- --------------------------------------------------------------------------------------------------- AUTO G
--- INFO_FCS_AUTO 					        = CreateElement "ceStringSLine"
+-- INFO_FCS_AUTO 					        = CreateElement "ceStringPoly"
 -- INFO_FCS_AUTO.name 				        = "menu"
--- INFO_FCS_AUTO.material 			        = "F22_LCD_FONT_WHITE"
+-- INFO_FCS_AUTO.material 			        = "F22_MFD_FONT_WHITE"
 -- INFO_FCS_AUTO.value 				    = "G"
 -- INFO_FCS_AUTO.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 -- INFO_FCS_AUTO.alignment 			    = "CenterCenter"
@@ -456,9 +456,9 @@ Add(FCS_R_LEF)
 -- INFO_FCS_AUTO.controllers		        =   {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1},{"parameter_in_range",2,0.9,1.1},{"parameter_in_range",3,-0.1,0.1}}
 -- Add(INFO_FCS_AUTO)
 -- --------------------------------------------------------------------------------------------------- AUTO G
--- INFO_FCS_AUTO 					        = CreateElement "ceStringSLine"
+-- INFO_FCS_AUTO 					        = CreateElement "ceStringPoly"
 -- INFO_FCS_AUTO.name 				        = "menu"
--- INFO_FCS_AUTO.material 			        = "F22_LCD_FONT_WHITE"
+-- INFO_FCS_AUTO.material 			        = "F22_MFD_FONT_WHITE"
 -- INFO_FCS_AUTO.value 				    = "AOA"
 -- INFO_FCS_AUTO.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 -- INFO_FCS_AUTO.alignment 			    = "CenterCenter"
@@ -472,9 +472,9 @@ Add(FCS_R_LEF)
 -- Add(INFO_FCS_AUTO)
 
 -- --------------------------------------------------------------------------------------------------- ORIDE
--- INFO_FCS_ORIDE 					        = CreateElement "ceStringSLine"
+-- INFO_FCS_ORIDE 					        = CreateElement "ceStringPoly"
 -- INFO_FCS_ORIDE.name 				    = "menu"
--- INFO_FCS_ORIDE.material 			    = "F22_LCD_FONT_RED"
+-- INFO_FCS_ORIDE.material 			    = "F22_MFD_FONT_RED"
 -- INFO_FCS_ORIDE.value 				    = "FCS OVERRIDE"
 -- INFO_FCS_ORIDE.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 -- INFO_FCS_ORIDE.alignment 			    = "CenterCenter"
@@ -487,9 +487,9 @@ Add(FCS_R_LEF)
 -- INFO_FCS_ORIDE.controllers		        =   {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1},{"parameter_in_range",2,2.9,3.1}}
 -- Add(INFO_FCS_ORIDE)
 -- --------------------------------------------------------------------------------------------------- AOA
--- INFO_FCS_G 					        = CreateElement "ceStringSLine"
+-- INFO_FCS_G 					        = CreateElement "ceStringPoly"
 -- INFO_FCS_G.name 				    = "menu"
--- INFO_FCS_G.material 			    = "F22_LCD_FONT_YELLOW"
+-- INFO_FCS_G.material 			    = "F22_MFD_FONT_YELLOW"
 -- INFO_FCS_G.value 				    = "FCS AOA OVRD"
 -- INFO_FCS_G.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 -- INFO_FCS_G.alignment 			    = "CenterCenter"
@@ -502,9 +502,9 @@ Add(FCS_R_LEF)
 -- INFO_FCS_G.controllers		        =   {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1},{"parameter_in_range",2,0.9,1.1}}
 -- Add(INFO_FCS_G)
 -- --------------------------------------------------------------------------------------------------- ACL
--- INFO_FCS_A 					        = CreateElement "ceStringSLine"
+-- INFO_FCS_A 					        = CreateElement "ceStringPoly"
 -- INFO_FCS_A.name 				    = "menu"
--- INFO_FCS_A.material 			    = "F22_LCD_FONT_YELLOW"
+-- INFO_FCS_A.material 			    = "F22_MFD_FONT_YELLOW"
 -- INFO_FCS_A.value 				    = "FCS G OVRD"
 -- INFO_FCS_A.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 -- INFO_FCS_A.alignment 			    = "CenterCenter"
@@ -520,9 +520,9 @@ Add(FCS_R_LEF)
 
 --local fcs_mode = 0 -- 0 = AUTO - 1 = AOA ORIDE - 2 = G ORIDE - 3 = OFF
 ----------------------------------
-AOA_NUM				    = CreateElement "ceStringSLine"
+AOA_NUM				    = CreateElement "ceStringPoly"
 AOA_NUM.name				= "AOA_NUM"
-AOA_NUM.material			= "F22_LCD_FONT_WHITE"
+AOA_NUM.material			= "F22_MFD_FONT_WHITE"
 AOA_NUM.init_pos			= {-0.42, 0.1, 0} --L-R,U-D,F-B
 AOA_NUM.alignment			= "RightCenter"
 AOA_NUM.stringdefs			= {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
@@ -543,9 +543,9 @@ AOA_NUM.controllers		    =   {
                                 
 Add(AOA_NUM)
 ------
-AOA_TXT 					    = CreateElement "ceStringSLine"
+AOA_TXT 					    = CreateElement "ceStringPoly"
 AOA_TXT.name 				    = "pitch"
-AOA_TXT.material 			    = "F22_LCD_FONT_GREEN"
+AOA_TXT.material 			    = "F22_MFD_FONT_GREEN"
 AOA_TXT.value 				    = "AOA:"
 AOA_TXT.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 AOA_TXT.alignment 			    = "CenterCenter"
@@ -559,9 +559,9 @@ AOA_TXT.controllers		        = {{"opacity_using_parameter",0},{"parameter_in_ran
 --AOA_TXT.parent_element            = G_TXT.name
 Add(AOA_TXT)
 --------------
-G_NUM				    = CreateElement "ceStringSLine"
+G_NUM				    = CreateElement "ceStringPoly"
 G_NUM.name				= "G_NUM"
-G_NUM.material			= "F22_LCD_FONT_WHITE"
+G_NUM.material			= "F22_MFD_FONT_WHITE"
 G_NUM.init_pos			= {-0.42, 0.2, 0} --L-R,U-D,F-B
 G_NUM.alignment			= "RightCenter"
 G_NUM.stringdefs		= {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
@@ -581,9 +581,9 @@ G_NUM.controllers		=   {
                                 
 Add(G_NUM)
 ---------------------------------------------------------------------
-G_TXT 					    = CreateElement "ceStringSLine"
+G_TXT 					    = CreateElement "ceStringPoly"
 G_TXT.name 				    = "G_TXT"
-G_TXT.material 			    = "F22_LCD_FONT_GREEN"
+G_TXT.material 			    = "F22_MFD_FONT_GREEN"
 G_TXT.value 				    = "G:"
 G_TXT.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 G_TXT.alignment 			    = "CenterCenter"
@@ -599,10 +599,10 @@ Add(G_TXT)
 -- Static labels avoid native numeric-string formatting ambiguity. The Lua
 -- adapter checks both physical coherence and independent World-clock age.
 local function law_label(name, value, y, field, selection, valid, validity)
-    local element = CreateElement "ceStringSLine"
+    local element = CreateElement "ceStringPoly"
     element.name = 'F22_FCS_' .. name .. '_' .. page_parameter
     local caution = name:find('LIMIT') or selection == 3 and name:find('MODE')
-    element.material = caution and 'F22_LCD_FONT_YELLOW' or 'F22_LCD_FONT_GREEN'
+    element.material = caution and 'F22_MFD_FONT_YELLOW' or 'F22_MFD_FONT_GREEN'
     element.value = value
     element.stringdefs = {0.0050, 0.0030, 0.0004, 0.001}
     element.alignment = 'CenterCenter'

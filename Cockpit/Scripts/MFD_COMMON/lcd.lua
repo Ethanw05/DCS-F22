@@ -9,9 +9,13 @@ return function(page_parameter,prefix,context_parameter,context_low,context_high
  local colors={white={240,247,246,255},blue={113,188,240,255},green={0,255,0,255},
   yellow={255,220,40,255},red={255,35,20,255},cyan={0,255,255,255},magenta={235,80,211,255},background={3,3,3,255}}
  local material={};for k,v in pairs(colors)do material[k]=MakeMaterial(nil,v)end
- local fonts={white="F22_LCD_FONT_WHITE",blue="F22_LCD_FONT_BLUE",green="F22_LCD_FONT_GREEN",yellow="F22_LCD_FONT_YELLOW",
-  red="F22_LCD_FONT_RED",cyan="F22_LCD_FONT_TEAL",magenta="F22_LCD_FONT_MAGENTA"}
+ local fonts={white="F22_MFD_FONT_WHITE",blue="F22_MFD_FONT_BLUE",green="F22_MFD_FONT_GREEN",yellow="F22_MFD_FONT_YELLOW",
+  red="F22_MFD_FONT_RED",cyan="F22_MFD_FONT_TEAL",magenta="F22_MFD_FONT_MAGENTA"}
+ local art=dofile(LockOn_Options.script_path..'MFD_COMMON/texture_art.lua')
  local D={scale=scale,colors=colors,materials=material,fonts=fonts}
+ function D.art(asset,x,y,w,h,color,parent,name)
+  return D.add(art.quad(asset,x*scale,y*scale,w*scale,h*scale,color),parent or D.root,name)
+ end
  function D.add(e,parent,name)
   sequence=sequence+1;local identifier=prefix..'_'..(name or sequence);e.name=identifier;e.parent_element=parent
   e.h_clip_relation=h_clip_relations.COMPARE;e.level=2;e.collimated=false;e.additive_alpha=false;e.use_mipfilter=true
@@ -30,16 +34,15 @@ return function(page_parameter,prefix,context_parameter,context_low,context_high
  end
  r.controllers=root_controllers
  D.root=D.add(r,nil,'ROOT')
- local bg=CreateElement('ceMeshPoly');bg.material=material.background;bg.primitivetype='triangles'
- bg.vertices={{-1,-aspect},{1,-aspect},{1,aspect},{-1,aspect}};bg.indices={0,1,2,2,3,0};D.add(bg,D.root,'BACKGROUND')
+ D.add(art.quad('background',0,0,2,2*aspect),D.root,'BACKGROUND')
  function D.group(parameter,low,high,parent)
   local e=CreateElement('ceSimple');e.element_params={parameter};e.controllers={{'parameter_in_range',0,low,high}}
   return D.add(e,parent or D.root)
  end
  function D.choice(parameter,code,parent)return D.group(parameter,code-.1,code+.1,parent)end
  function D.text(value,x,y,param,color,size,parent,alignment)
-  local e=CreateElement('ceStringSLine');e.material=fonts[color or 'white'];e.init_pos={x*scale,y*scale,0};e.alignment=alignment or 'CenterCenter'
-  local h=math.max(size or .0043,.0036)*scale;e.stringdefs={h, (h) * 0.60,h*.08,0}
+  local e=CreateElement('ceStringPoly');e.material=fonts[color or 'white'];e.init_pos={x*scale,y*scale,0};e.alignment=alignment or 'CenterCenter'
+  local h=math.max(size or .0043,.0025)*scale;e.stringdefs={h, (h) * 0.60,h*.08,0}
   if param then e.element_params={param};e.formats={value};e.controllers={{'text_using_parameter',0,0}}else e.value=value end
   return D.add(e,parent or D.root)
  end

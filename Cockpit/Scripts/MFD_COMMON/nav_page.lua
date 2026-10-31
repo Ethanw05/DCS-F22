@@ -6,7 +6,7 @@ SetScale(FOV)
 local physical=GetScale();local aspect=GetAspect and GetAspect() or 1
 local scale=.95*math.min(1,aspect);local seq=0;local prefix='F22_NAV_'..page_parameter
 local material={white=MakeMaterial(nil,{240,247,246,255}),blue=MakeMaterial(nil,{113,188,240,255}),green=MakeMaterial(nil,{0,255,0,255}),background=MakeMaterial(nil,{3,3,3,255})}
-local fonts={white="F22_LCD_FONT_WHITE",blue="F22_LCD_FONT_BLUE",green="F22_LCD_FONT_GREEN",yellow="F22_LCD_FONT_YELLOW"}
+local fonts={white="F22_MFD_FONT_WHITE",blue="F22_MFD_FONT_BLUE",green="F22_MFD_FONT_GREEN",yellow="F22_MFD_FONT_YELLOW"}
 local function add(e,name,parent)
     seq=seq+1;local full_name=prefix..'_'..(name or seq);e.name=full_name
     if parent then e.parent_element=parent end
@@ -34,7 +34,7 @@ local function group(name,x,y,params,controllers,parent)
     e.controllers=converted;return add(e,name,parent or main)
 end
 local function text(value,x,y,param,color,parent,size)
-    local e=CreateElement('ceStringSLine');e.material=fonts[color or 'white'];e.init_pos={x*scale,y*scale,0}
+    local e=CreateElement('ceStringPoly');e.material=fonts[color or 'white'];e.init_pos={x*scale,y*scale,0}
     local h=(size or .0047)*scale;e.stringdefs={h, (h) * 0.60,h*.08,0};e.alignment='CenterCenter'
     if param then e.element_params={param};e.formats={value};e.controllers={{'text_using_parameter',0,0}} else e.value=value end
     return add(e,nil,parent or main)
@@ -43,8 +43,8 @@ local function line(x1,y1,x2,y2,color,parent)
     local e=CreateElement('ceSMultiLine');e.material=material[color or 'white'];e.vertices={{x1*scale,y1*scale},{x2*scale,y2*scale}};e.indices={0,1}
     e.thickness=1.6;e.fuzziness=.25;add(e,nil,parent or main)
 end
-local bg=CreateElement('ceMeshPoly');bg.material=material.background;bg.primitivetype='triangles'
-bg.vertices={{-1,-aspect},{1,-aspect},{1,aspect},{-1,aspect}};bg.indices={0,1,2,2,3,0};add(bg,'BACKGROUND',main)
+local art=dofile(LockOn_Options.script_path..'MFD_COMMON/texture_art.lua')
+add(art.quad('background',0,0,2,2*aspect),'BACKGROUND',main)
 local page_key=page_parameter..'_DATA'
 local format_root=main
 main=group('STEERING',0,0,{page_key},{{'parameter_in_range',0,-.1,.1}},format_root)
