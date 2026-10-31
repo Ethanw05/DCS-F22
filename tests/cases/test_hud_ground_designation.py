@@ -69,7 +69,7 @@ def marker_vertices(h,elements,name):
 
 
 class HudGroundDesignation(unittest.TestCase):
-    def test_actual_indicator_registration_keeps_the_existing_viewport(self):
+    def test_actual_indicator_registration_covers_the_combiner_projection(self):
         h=Host();h.execute('function mount_vfs_texture_archives()end;'
             'function MakeFont(name)return name end;function MakeMaterial(path,color)return path or color end')
         original=h.env.dofile
@@ -78,7 +78,7 @@ class HudGroundDesignation(unittest.TestCase):
         registrations=[v for _,v in h.env.indicators.items() if 'HUD/init.lua' in str(v[2])]
         self.assertEqual(len(registrations),1)
         viewport=registrations[0][4][2]
-        self.assertEqual((viewport['sw'],viewport['sh']),(.14,.12))
+        self.assertEqual((viewport['sw'],viewport['sh']),(.24,.36))
 
     def test_actual_nav_command_acknowledgement_and_undesignate_reach_actual_hud(self):
         h=marker();mark_command,mark_update=h.env.SetCommand,h.env.update
@@ -89,7 +89,7 @@ function put(k,v)get_param_handle(k):set(v)end
 local gins=dofile(LockOn_Options.script_path..'Systems/Gins_References.lua').new(read,put,get_base_data())
 gins:reset(true);gins:update()
 function get_mission_route()
- return {{x=0,y=0,alt=1000},{x=5000,y=0,alt=0,alt_type='BARO',name='TARGET'}}
+ return {{x=0,y=0,alt=1000},{x=1000,y=0,alt=0,alt_type='BARO',name='TARGET'}}
 end
 ''')
         h.seed({'F22_GPS_AID':1,'F22_NAV_SOURCE':0})
@@ -116,8 +116,8 @@ end
         self.assertTrue(shown(h,elements,'HUD_GROUND_TARGET_EDGE'))
         points=marker_vertices(h,elements,'HUD_GROUND_TARGET_EDGE')
         self.assertGreater(len(points),0)
-        # Existing device_init geometry is 0.14m wide, 0.12m high.
-        self.assertTrue(all(-.07<=x<=.07 and -.06<=y<=.06 for x,y in points),points)
+        # Expanded indicator plane covers the entire combiner projection.
+        self.assertTrue(all(-.12<=x<=.12 and -.18<=y<=.18 for x,y in points),points)
 
     def test_radar_designation_is_accepted_while_hud_is_in_nav_mode(self):
         h=marker();radar_designate(h)
@@ -148,9 +148,10 @@ end
         for pitch,roll,alt in [(0,0,3000),(.5,1.2,0),(-.8,-1.5,0),(0,math.pi,0)]:
             h=marker();h.sensor('getPitch',pitch);h.sensor('getRoll',roll)
             radar_designate(h,1000,300,alt);elements=hud(h)
-            self.assertEqual(h.get('HUD_AG_EDGE_VALID'),1)
-            points=marker_vertices(h,elements,'HUD_GROUND_TARGET_EDGE')
-            self.assertTrue(all(-.07<=x<=.07 and -.06<=y<=.06 for x,y in points),points)
+            self.assertEqual(h.get('HUD_AG_EDGE_VALID')+h.get('HUD_AG_CUE_VALID'),1)
+            name='HUD_GROUND_TARGET_EDGE' if h.get('HUD_AG_EDGE_VALID') else 'HUD_NAV_STEERING'
+            points=marker_vertices(h,elements,name)
+            self.assertTrue(all(-.12<=x<=.12 and -.18<=y<=.18 for x,y in points),points)
 
     def test_projection_rejects_nonfinite_and_out_of_domain_angles(self):
         h=Host();project=h.load('Systems/HUD_Designation_Projection.lua').new(
@@ -165,7 +166,7 @@ end
             self.assertTrue(shown(h,elements,'HUD_GROUND_TARGET_EDGE'),now)
 
     def test_conformal_target_outside_viewport_uses_edge_square(self):
-        h=marker();nav_designate(h,5000)
+        h=marker();nav_designate(h,5000,5000)
         self.assertEqual(h.get('HUD_AG_CUE_VALID'),0)
         self.assertEqual(h.get('HUD_AG_EDGE_VALID'),1)
 
@@ -175,7 +176,7 @@ end
             self.assertEqual(h.get('HUD_AG_EDGE_VALID'),1,(n,e))
             if e:self.assertGreater(h.get('HUD_AG_EDGE_X')*e,0)
             points=marker_vertices(h,elements,'HUD_GROUND_TARGET_EDGE')
-            self.assertTrue(all(-.07<=x<=.07 and -.06<=y<=.06 for x,y in points),(n,e,points))
+            self.assertTrue(all(-.12<=x<=.12 and -.18<=y<=.18 for x,y in points),(n,e,points))
 
     def test_in_view_diamond_and_edge_are_exclusive_and_clear_with_target(self):
         h=marker();nav_designate(h,50000);elements=hud(h)

@@ -6,6 +6,7 @@ local geom = dofile(LockOn_Options.script_path .. "Systems/NavGeometry.lua")
 local target_snapshot = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Snapshot.lua")
 local delivery = dofile(LockOn_Options.script_path .. "Systems/AG_Delivery.lua")
 local sdb_delivery = dofile(LockOn_Options.script_path .. "Systems/SDB_Delivery.lua")
+local sdb_hud = dofile(LockOn_Options.script_path .. "Systems/SDB_HUD.lua")
 local ballistic_height = dofile(LockOn_Options.script_path .. "Systems/AG_Ballistic_Height.lua")
 local handles = {}
 local function h(n)
@@ -69,6 +70,7 @@ local function height(n, e)
 end
 
 local function clear()
+    sdb_hud.clear(put)
     for _, name in ipairs({
         "F22_AG_SOLUTION_VALID",
         "F22_AG_SOLUTION_SCHEMA",
@@ -170,6 +172,9 @@ function update()
         return
     end
     local selected_target = target_snapshot.read_delivery(get, now)
+    if mode == 3 and get("F22_AG_GUIDANCE_PROFILE") == 2 then
+        sdb_hud.target(put, selected_target, n, e)
+    end
     local changed = mode ~= last_mode
         or get("F22_AG_WEAPON_TYPE4") ~= last_type
         or get("F22_AG_WEAPON_TYPE3") ~= last_type3
@@ -515,6 +520,9 @@ function update()
             end
             put("F22_AG_LAR_ESTIMATED", 1)
             if solution then
+                if get("F22_AG_GUIDANCE_PROFILE") == 2 then
+                    sdb_hud.envelope(put, solution, base.getRoll())
+                end
                 put("F22_AG_LAR_MIN_M", solution.minimum)
                 put("F22_AG_LAR_MAX_M", solution.maximum)
                 put("F22_AG_LAR_RANGE_M", solution.range)
