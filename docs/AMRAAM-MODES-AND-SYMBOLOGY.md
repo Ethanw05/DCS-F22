@@ -8,6 +8,61 @@ The mod has a target-cued AIM-120 workflow, launch-zone presentation and post-la
 
 Public sources establish broad AMRAAM capabilities and useful simulator cockpit analogues. They do not establish the F-22's exact mode names, selector behavior, reticle dimensions, seeker schedules or annunciations. Proposed F-22 UI below is a mod design recommendation, not an authenticated Raptor cockpit reproduction.
 
+## F-22-specific follow-up research
+
+Expanded on 31 October 2026 to distinguish actual F-22 evidence from other aircraft's display implementations.
+
+| Public primary source | What is documented | Consequence for the mod |
+|---|---|---|
+| [FAAC: ZAP / Common Weapon Engagement Zone](https://www.faac.com/military/air/zap-missile-launch-envelope/) | The supplier lists the F-22 among integrated platforms. Its software provides dynamic launch zones, launch acceptability regions, steering-error/shoot information and updated post-launch time-to-impact/shot assessment. | A richer engagement computer has a direct F-22 capability basis. This does not authenticate a particular Raptor circle, acronym, range definition or our estimates as equivalent to ZAP. |
+| [Lockheed Martin: F-22 Block 3.0, 5 January 2001](https://news.lockheedmartin.com/2001-01-05-F-22-Raptor-Achieves-Key-Program-Criteria-First-Flight-of-Raptor-4005-Armed-With-Block-3-0-Avionics) | Integrated sensor fusion supports acquisition, tracking, identification and engagement of multiple targets. | Develop a coherent target/weapon picture across HUD and head-down displays. The release does not supply detailed shoot-list mechanics. |
+| [Chief test pilot Paul Metz interview, September 1998](https://www.ausairpower.net/API-Metz-Interview.html) | Firsthand account of automatic sensor tasking and presentation of a consolidated tactical picture. Metz gives an identified hostile displayed as a red triangle as an example. | Useful evidence for presentation philosophy and one head-down identity example. It is a developmental-era interview, not a complete current symbol specification. The monochrome HUD cannot convey identity by color alone. |
+| [Lockheed Martin F-22 Fast Facts, December 2019](https://www.lockheedmartin.com/content/dam/lockheed-martin/aero/documents/F-22/F-22FastFacts_12-19.pdf) | Increment 3.2B integrates AIM-120D/AIM-9X and expands IFDL functionality. | Name the aircraft configuration being approximated. A C-model stock missile and its estimator must not be renamed D or assigned invented D performance. |
+| [USAF missile-test account, May 2017](https://www.afmc.af.mil/News/Article-Display/Article/1218782/raptors-take-out-aerial-targets-in-milestone-missile-tests/) | F-22 developmental missile tests against multiple aerial targets during 3.2B testing. | Corroborates weapon-integration work; does not reveal launch-mode controls or cue geometry. |
+
+No F-22-specific MADDOG selector or complete AMRAAM HUD page was authenticated in this search. Visual launch remains a supported AMRAAM/DCS analogue to adopt explicitly. This is a distinction about provenance, not a reason to omit the feature from the mod.
+
+The existing [historical HUD ledger](resources/research/HUD_SYMBOL_LEDGER.md) remains useful for the flight instrument styling. Its USAF flight-display illustration does not establish missile symbology. Manuals for *iF-22*, *F-22 Lightning 3*, and *Total Air War* surfaced in searches but were excluded as evidence for real F-22 behavior. The ANG's 2017 HMD document describes a requirement; it is not proof that an HMD was operational in that configuration.
+
+## Comparison with DCS aircraft
+
+| DCS aircraft | Documented A/A display/workflow examples | What is worth adopting |
+|---|---|---|
+| F-15C | VISUAL launch; ASE circle/steering dot; aspect; RMIN/RTR/RPI; pre/post-launch timers; TWS target ordering; bearing-only HOJ. [Official manual](https://www.digitalcombatsimulator.com/upload/iblock/1ad/F-15C%20DCS%20Flaming%20Cliffs%20Flight%20Manual%20EN.pdf), pp. 58–61, 69–71. | A clear visual-launch state, readable linear range presentation and identifiable missile assignments. Do not transfer its numeric seeker/ACM limits to the F-22. |
+| F-16C | SLAVE/BORE, ASEC/attack steering cue, DLZ and activation/impact timing. [Official Steam-distributed guide](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1090850/manuals/DCS_F-16C_Early_Access_Guide_EN.pdf?t=1766159706), pp. 182–185. | Separate weapon mode from radar mode; distinguish line-of-sight designation from missile steering. The downloaded 232-page guide is an early edition, not evidence of every current feature. |
+| F-16C, later update | Eagle Dynamics explicitly added AIM-120 M/F-pole HUD indications in [DCS 2.7.18.30765](https://www.digitalcombatsimulator.com/en/news/changelog/release/2.7.18.30765/). | A possible later estimated separation-at-event display. Not part of the first pass; a validated event/trajectory prediction must precede it. |
+| F/A-18C | VISUAL reticle; NIRD/ASE, aspect/steering, launch limits, ACT/TTG, stores programming and flyout indications. [Official guide](https://www.digitalcombatsimulator.com/upload/iblock/8d7/2s3e89jqknz7xmti8hrhe1bjt2uw1s3e/DCS%20FA-18C%20Early%20Access%20Guide%20EN.pdf). | A complete sequence from selection through post-launch. Retain our HUD layout rather than adding a second redundant circular range display. |
+| F/A-18C, MSI updates | ED added designation of AWACS SURV tracks as L&S/DT2 in [2.9.19.13478](https://www.digitalcombatsimulator.com/en/news/changelog/release/2.9.19.13478/), and subsequently described source-dependent memory/ranking in its [MSI progress notes](https://www.digitalcombatsimulator.com/en/news/changelog/release/?PAGEN_2=2). | Show track source, age and memory state consistently. Display designation does not automatically establish weapon-quality targeting through our adapter. |
+
+F-15C pages 59–60 and F-16C page 184 were also rendered and visually inspected. Their steering cues are separate from the target designator; their range information has distinct limits, not a single in-range flag. BMS remains a separate simulation reference and is not used as proof that DCS currently implements its detailed loft or seeker-phase presentation.
+
+## Proposed fuller AIM-120 A/A mode
+
+This is the recommended feature set, not an assertion that these exact labels or shapes are in an operational F-22. Preserve the existing flight dials, typography and optical alignment. Give detailed weapon setup and engagement history to the head-down display; reserve the HUD for immediate launch/steering/support information.
+
+| Feature | Pilot-visible result | Existing implementation to use / work required |
+|---|---|---|
+| 1. TARGET and VISUAL weapon selection | A clear selected mode on the weapon page and HUD; VISUAL gets its own launcher-aligned aiming reference. | New AMRAAM state, command routing and qualified uncued launch path. Keep aircraft-radar BORE independent. MADDOG can be the explanatory/control name; the final legend is a mod UI choice. |
+| 2. Attack steering | Distinct target box and steering marker, with an allowable-steering reference where the solver supports one. | Existing target/ownship geometry is available. A fixed target-angle threshold is not an ASE solution. Requires a validated native or explicitly estimated steering calculation; no hardcoded circle masquerading as shot quality. |
+| 3. More useful range scale | Actual target range plus visually distinct minimum, turn-away, maximum and aerodynamic limits where valid. | MIN/MAX/TURN already exist; `F22_DLZ_RAERO` is published but unused by the reviewed cockpit. Review semantics and validity before exposing the fourth limit. Keep current nautical-mile readouts and avoid replacing them with binary IN/OUT text. |
+| 4. Pre-launch timing | Estimated activation and intercept times for the currently selected target/weapon, distinguished from a missile already airborne. | `NativeSidewinder.cpp` already publishes `F22_TOF_NATIVE_VALID`, `F22_TOF_TARGET_ID`, `F22_TOF_TYPE`, `F22_TOF_TIME`, `F22_TOF_SECONDS`, `F22_TOF_SOURCE`, `F22_TOF_ACT_VALID` and `F22_TOF_ACT_SECONDS`. Check identity, freshness and source before display; these estimates are not seeker telemetry. |
+| 5. Target aspect | A small, readable aspect indication alongside existing range/closure information. | Derive from the owned track velocity and relative geometry, not world truth; blank when velocity is invalid. Exact cue shape remains an analogue/design choice. |
+| 6. Shot association | Identify which target has a missile assigned, how many actual launches occurred against it, and which shot's timer is displayed. | Reuse `F22_MSL_nn_TARGET`, sequence/validity/support records and existing primary/secondary designation/target swapping. Add presentation without claiming the currently existing DT2 behavior is missing. |
+| 7. Clear support state | Per-shot support/coast/lost presentation and an estimated activation transition with understandable provenance. | Extend the current state model to distinguish target-cued from visual launches. Keep emission, predicted activation and confirmed simulated acquisition distinct. Neither a countdown nor a disappearing missile is proof of a kill. |
+| 8. Release readiness | Concise explanation when a pilot's release request is held by arm, power, bay, store or target requirements. | Reuse actual release gates. Keep launch permission separate from recommended shot geometry: an absent SHOOT cue must not silently imply the trigger is mechanically inhibited. |
+| Later: HOJ, loft, poles, donor-only employment | Additional functions with actual supporting behavior rather than labels alone. | Require validated native handoff or prediction support. Reuse existing bindings where possible; document every new private dependency in the hooks inventory. |
+
+The first implementation should deliver 1, 3, 4, 6, 7 and 8 together as an intelligible weapon workflow, with 2 and 5 added as their calculations are validated. Detailed loft/pole and HOJ work should follow separately. The existing native pre-launch estimates mean timing is not a new solver project, although publishing them on the HUD still requires matching and freshness checks.
+
+Proposed display states:
+
+- **TARGET, no valid designated track:** show selected weapon and the missing-target condition; suppress target-specific predictions. Do not silently switch to VISUAL because a track dropped.
+- **TARGET, valid solution:** show the designation, steering when available, range scale, aspect and pre-launch estimates. Keep previous missiles' support status available when selecting another target.
+- **VISUAL:** show a distinct acquisition reference and mode legend, retain actual weapon/arm/bay status, and suppress target-derived launch-range or impact claims.
+- **After launch:** retain immutable shot type and target association. Estimated progress can be shown, but a visual shot with no known target cannot acquire a fabricated target-specific impact time.
+
+These recommendations build on the documented F-22 emphasis on integrated information. They do not call for copying every teen-series sensor switch into the Raptor or replacing the stock DCS missile simulation.
+
 ## Launch modes, search modes and guidance phases
 
 | Item | What the sources support | Relevance to this mod |
