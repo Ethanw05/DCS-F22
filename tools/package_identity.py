@@ -26,6 +26,7 @@ def native_source_digest(root=ROOT):
     inputs = set((native / 'source').rglob('*.cpp'))
     inputs.update((native / 'source').rglob('*.h'))
     inputs.update((native / 'include').rglob('*.h'))
+    inputs.update((native / 'shaders').rglob('*.hlsl'))
     names = sorted(path.relative_to(native).as_posix() for path in inputs)
     material = ''.join(f'{name}={digest(native / name)}\n' for name in names)
     material += f'cmake={digest(native / "CMakeLists.txt")}\n'

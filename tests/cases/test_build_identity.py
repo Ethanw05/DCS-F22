@@ -55,7 +55,15 @@ class BuildIdentity(unittest.TestCase):
                 return text
             first = generate()
             source.write_bytes(b'int changed;\n')
-            self.assertNotEqual(generate(), first)
+            changed = generate()
+            self.assertNotEqual(changed, first)
+            (root / 'EFM/shaders').mkdir()
+            shader = root / 'EFM/shaders/sar.hlsl'
+            shader.write_bytes(b'float coefficient = 1;\n')
+            with_shader = generate()
+            self.assertNotEqual(with_shader, changed)
+            shader.write_bytes(b'float coefficient = 2;\n')
+            self.assertNotEqual(generate(), with_shader)
 
     def read(self, data):
         with tempfile.TemporaryDirectory() as directory:

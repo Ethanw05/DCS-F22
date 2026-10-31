@@ -8,7 +8,8 @@ foreach(value IN ITEMS COMPILER CONFIGURATION)
     endif()
 endforeach()
 file(GLOB_RECURSE inputs RELATIVE "${NATIVE_ROOT}"
-    "${NATIVE_ROOT}/source/*.cpp" "${NATIVE_ROOT}/source/*.h" "${NATIVE_ROOT}/include/*.h")
+    "${NATIVE_ROOT}/source/*.cpp" "${NATIVE_ROOT}/source/*.h" "${NATIVE_ROOT}/include/*.h"
+    "${NATIVE_ROOT}/shaders/*.hlsl")
 list(SORT inputs)
 set(material "")
 foreach(input IN LISTS inputs)
