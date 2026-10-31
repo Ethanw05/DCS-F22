@@ -1,5 +1,23 @@
 # Screenshot MFD artwork correction — 31 October 2026
 
+## Radar setup cleanup
+
+The user removed the acquisition screen and ACM bezel button. Radar key 8 now
+opens SETUP, containing DL, DONOR, NAV and SAM with their existing command
+owners and selection indicators. Those four controls are absent from the main
+radar page. SETUP RTN returns to radar; DONOR RTN returns to SETUP. The redundant
+DONOR self-link is removed. RWS/TWS, VSR and scan controls remain on the main
+page. This changes bezel navigation only; dedicated HOTAS acquisition commands
+and ground-radar controls are retained.
+
+The gallery replaces its acquisition preview with radar setup and refreshes
+the affected air-radar views. Verification: 32 tests pass across the MFD,
+radar geometry/controls and SAM suites. Three broader failures (two legacy
+scope-scale expectations and a saved HOTAS acquisition expectation) also
+reproduce with the unmodified HEAD controls. Lua 5.1 syntax and Luacheck 1.2.0
+show no new findings. Only MFD_Controls.lua is installed for this change;
+native in-flight navigation requires reloading DCS.
+
 ## Layout and readability correction
 
 The user rejected the added screenshot-style option wrapper. The original

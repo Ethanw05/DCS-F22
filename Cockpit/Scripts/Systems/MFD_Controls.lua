@@ -6,6 +6,14 @@ local nav=dofile(LockOn_Options.script_path..'Systems/Nav_Display_Controls.lua')
 local defensive=dofile(LockOn_Options.script_path..'Systems/Defensive_Controls.lua')
 local M={}
 local function row(label,action,value)return {label=label,action=action,value=value}end
+local function radar_setup(get)
+ local c={[13]=row('MENU','menu'),[12]=row('RTN','view',0)}
+ c[1]={label='DL',device='RWR_SYSTEM',command=10917,selected=get('F22_DATALINK_ENABLE')==1}
+ c[2]=row('DONOR','view',6)
+ c[9]={label='NAV',device='RWR_SYSTEM',command=10915,selected=get('F22_TSD_NAV_LAYER')>.5}
+ c[10]={label='SAM',device='RADAR_COMPUTER',command=10654,selected=get('F22_RADAR_SAM_SELECTED')==1}
+ return c
+end
 local function ground_submenu(view,get)
  if view~=2 and view~=3 then return end
  local c={[13]=row('MENU','menu'),[12]=row('RTN','view',0)}
@@ -91,12 +99,12 @@ function M.for_page(page,view,get)
   end
  elseif page==P.tsd then
   local ag=get('HUD_MODE')==7
+  if not ag and view==1 then return radar_setup(get)end
   local function radar(b,label,command)c[b]={label=label,device='RADAR_COMPUTER',command=command}end
   radar(15,'RNG-',10608);radar(14,'RNG+',10607);radar(6,'EMIT',10600)
   radar(20,string.format('AZ %.0f',get(ag and 'F22_AG_RADAR_WIDTH_DEG'or'F22_RADAR_SEARCH_WIDTH_DEG')),10616)
   radar(16,'CNTR',10617)
   if not ag and view==6 then
-   c[11]=row('DONOR','view',6)
    c[6]={label='NEXT',device='RWR_SYSTEM',command=11140}
    c[7]={label='PREV',device='RWR_SYSTEM',command=11141}
    c[8]={label='FOLLOW',device='RWR_SYSTEM',command=11144}
@@ -104,7 +112,7 @@ function M.for_page(page,view,get)
    if get('F22_DONOR_HANDOFF_AVAILABLE')==1 then
     c[10]={label='CUE',device='RWR_SYSTEM',command=11143,selected=get('F22_RADAR_DONOR_STATUS')>0}
    end
-   c[12]=row('RTN','view',0)
+   c[12]=row('RTN','view',1)
    return c
   end
   if ag and get('F22_AG_GAIN_INDEX')>=1 then
@@ -138,21 +146,12 @@ function M.for_page(page,view,get)
   elseif ag then
    radar(1,'MAP',10601);radar(2,'GMT',10602);radar(3,'EXP1',10646);radar(4,'EXP2',10647);radar(5,'EXP3',10648)
    radar(18,'GAIN+',10614);radar(17,'GAIN-',10615)
-  elseif view==1 then
-   c[12]=row('RTN','view',0)
-   radar(11,'VSR',10655);c[11].home=true;c[11].selected=get('F22_RADAR_VSR_SELECTED')==1
-   radar(10,'SAM',10654);c[10].home=true;c[10].selected=get('F22_RADAR_SAM_SELECTED')==1
-   for b,spec in ipairs({{'BORE',10605},{'VACQ',10604},{'WIDE',10622},{'RWS',10601},{'TWS',10602}})do radar(b,spec[1],spec[2]);c[b].home=true end
   else
-   c[1]={label='DL',device='RWR_SYSTEM',command=10917,selected=get('F22_DATALINK_ENABLE')==1}
-   c[2]=row('DONOR','view',6)
    radar(3,'SWAP',10629)
    radar(4,'',10653);c[4].track_step=-1
    radar(5,'',10618);c[5].track_step=1
-   radar(7,'RWS/TWS',10603);c[8]=row('ACM','view',1)
+   radar(7,'RWS/TWS',10603);c[8]=row('SETUP','view',1)
    radar(11,'VSR',10655);c[11].selected=get('F22_RADAR_VSR_SELECTED')==1
-   radar(10,'SAM',10654);c[10].selected=get('F22_RADAR_SAM_SELECTED')==1
-   c[9]={label='NAV',device='RWR_SYSTEM',command=10915,selected=get('F22_TSD_NAV_LAYER')>.5}
    radar(19,string.format('HT %.0f',get('F22_RADAR_SEARCH_HEIGHT_DEG')),10623)
    radar(18,'EL UP',10614);radar(17,'EL DN',10615)
   end

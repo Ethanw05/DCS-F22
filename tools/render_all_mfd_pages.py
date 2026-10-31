@@ -30,7 +30,7 @@ def cases():
     add('Air radar', 'Velocity search', 1, F22_RADAR_VSR_ACTIVE=1, F22_RADAR_VSR_SELECTED=1,
         F22_RADAR_VSR_READY=1, F22_RADAR_VSR_MAX_KTS=1200, F22_RADAR_VSR_MIN_KTS=-600,
         F22_RADAR_VSR_MID_KTS=300, F22_RADAR_VSR_UPPER_KTS=750, F22_RADAR_VSR_CURSOR_KTS=520)
-    add('Air radar', 'Acquisition modes', 1, 1)
+    add('Air radar', 'Radar setup', 1, 1)
     add('Air radar', 'Donor controls', 1, 6)
     ground = dict(HUD_MODE=7, F22_AG_RADAR_PAGE=1, F22_AG_GAIN_INDEX=5,
         F22_AG_RADAR_OPERATING=1, F22_AG_RADAR_RANGE_NM=40, F22_AG_RADAR_WIDTH_DEG=120,
