@@ -82,7 +82,8 @@ class SdbHud(unittest.TestCase):
             self.assertEqual(h.get('F22_AG_AUTO_RELEASE'), 0)
             self.assertEqual(h.get('HUD_SDB_TARGET_VALID'), 1)
             text = visible_text(h, hud(h))
-            self.assertNotIn('OUT OF RANGE', text)
+            self.assertIn('TURN TO TARGET' if east else 'OUT OF RANGE', text)
+            self.assertNotIn('LAR READY', text)
             nodes = hud(h)
             for field in ['MIN', 'MAX']:
                 rows = [n for n in nodes.values() if n['formats'] and
@@ -107,6 +108,22 @@ class SdbHud(unittest.TestCase):
         h.seed({'MAIN_POWER': 0})
         h.update()
         self.assertEqual(h.get('HUD_SDB_TARGET_VALID'), 0)
+
+    def test_held_release_shows_actual_gate_instead_of_generic_consent(self):
+        cockpit = solution_host()
+        native_response(cockpit)
+        h = cockpit.h
+        nodes = hud(h)
+        h.seed({'F22_AG_RELEASE_CONSENT': 1})
+        for reason, label in [(10, 'OPENING BAY'), (14, 'WAIT GUIDANCE'),
+                              (12, 'OUTSIDE LAR'), (0, 'RELEASE ENABLED')]:
+            h.seed({'F22_AG_RELEASE_INHIBIT_REASON': reason})
+            text = visible_text(h, nodes)
+            self.assertIn(label, text)
+            self.assertNotIn('CONSENT', text)
+            self.assertNotIn('RELEASING', text)
+        h.seed({'F22_AG_AUTO_RELEASE': 0, 'F22_AG_LAR_REASON': 0})
+        self.assertIn('LEVEL WINGS', visible_text(h, nodes))
 
     def test_selected_rack_coordinates_own_range_even_when_live_mark_changes(self):
         cockpit = solution_host()

@@ -138,7 +138,7 @@ return function(api)
     )
     line(-0.10, 0, 0.10, 0, 1 * unit, "HUD_AG_AUTO_RELEASE_CUE")
     label(readouts.right, readouts.weapon_timer, "HUD_AG_CCRP_TIME_SEC", "REL %+.1f", 0.021, steer, "RightCenter")
-    static(0, -0.66, "CONSENT", 0.021, gate("HUD_AG_CONSENT", "F22_AG_RELEASE_CONSENT", 0.9, 1.1, auto))
+    static(0, -0.66, "CONSENT", 0.021, gate("HUD_AG_CONSENT", "F22_AG_RELEASE_CONSENT", 0.9, 1.1, ballistic_auto))
     static(0, -0.61, "RELEASE", 0.021, gate("HUD_AG_RELEASE_WINDOW", "F22_AG_AUTO_RELEASE", 0.9, 1.1, ballistic_auto))
     local ccip = gate("HUD_AG_GUIDED_CCIP", "HUD_AG_SUBMODE", 1.9, 2.1, root)
     static(

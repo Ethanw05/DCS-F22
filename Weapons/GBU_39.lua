@@ -46,6 +46,11 @@ local f22_sdb_bomb =
 		Ma_x			= 9.5,
 		Mw_x			= 3.5,
 		model_roll 		= math.rad(-45),
+        -- FM deployment controls used by AircraftWeaponPack. These request
+        -- delayed deployment; bomb_jdam/Gripen visual linkage needs flight
+        -- verification. Estimates, not recovered F-22 separation timings.
+        wingsDeplDelay = 1.0,
+        wingsDeplProcTime = 0.5,
     },
 
 	seeker = {
@@ -55,7 +60,7 @@ local f22_sdb_bomb =
 	},
 
 	autopilot = {
-		delay				= 1.0,
+		delay				= 1.5,
 		op_time				= 9000,
 		Tf					= 0.05,
 		Knav				= 3.0,

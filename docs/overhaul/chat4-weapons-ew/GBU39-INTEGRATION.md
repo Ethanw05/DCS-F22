@@ -40,6 +40,9 @@ this does not add moving-target homing or an in-flight target update link.
 
 ## Integration and limits
 
+Follow-up: [bay clearance and release-blocker feedback](../parity-20261029/weapons/SDB-SEPARATION-20261030.md).
+This changes bay timing and HUD feedback; wing animation remains pending live verification.
+
 Follow-up: [30 October native release repair and live verification](../parity-20261029/weapons/SDB-RELEASE-20261030.md)
 corrects the imported rack category and supersedes the release-only verification
 status below. Target accuracy and the remaining workflows still need their own evidence.

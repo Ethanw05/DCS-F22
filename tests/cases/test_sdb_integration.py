@@ -223,6 +223,67 @@ CAP=1;Escort=2;FighterSweep=3;Intercept=4;Reconnaissance=5;GroundAttack=6
         for _ in range(50): c.tick(cache=False)
         self.assertEqual(h.env.launches, 0)
 
+    def test_main_bay_clearance_survives_button_up_and_acknowledgement(self):
+        c = SdbCockpit(); h = c.h; c.waypoint(); h.command(10803, 1)
+        for _ in range(80):
+            c.tick()
+            if h.env.launches: break
+        self.assertEqual(h.env.launches, 1)
+        station = h.env.launched_station
+        h.command(10803, 0)
+        # Protect separation before the native acknowledgement arrives.
+        for _ in range(5):
+            c.tick()
+            self.assertEqual(h.get('BAY_C_ARG'), 1)
+        h.shot(station=station, kind=902)
+        h.env.payload[station].count -= 1
+        c.tick()
+        # Late shot reconciles history without reactivating cancelled consent.
+        self.assertEqual(h.get('F22_AG_RELEASE_SEQUENCE'), 0)
+        # Master-safe must not slam doors onto an already ejected bomb.
+        h.command(10007, 0)
+        for _ in range(70):
+            c.tick()
+            self.assertEqual(h.get('BAY_C_ARG'), 1)
+        for _ in range(40): c.tick()
+        self.assertEqual(h.get('BAY_C_ARG'), 0)
+        self.assertEqual(h.env.launches, 1)
+
+    def test_uncertain_launch_keeps_bay_open_but_never_retries(self):
+        c = SdbCockpit(); h = c.h; c.waypoint()
+        h.env.launch_state = 'throw'
+        h.command(10803, 1)
+        for _ in range(80):
+            c.tick()
+            if h.env.launches: break
+        self.assertEqual(h.env.launches, 1)
+        h.command(10803, 0)
+        for _ in range(60):
+            c.tick()
+            self.assertEqual(h.get('BAY_C_ARG'), 1)
+        for _ in range(60): c.tick()
+        self.assertEqual(h.get('BAY_C_ARG'), 0)
+        self.assertEqual(h.get('F22_AG_RELEASE_SEQUENCE'), 0)
+        self.assertEqual(h.env.launches, 1)
+
+    def test_completed_single_bomb_program_holds_then_closes_main_bay(self):
+        c = SdbCockpit(); h = c.h; c.waypoint(); h.command(10803, 1)
+        for _ in range(80):
+            c.tick()
+            if h.env.launches: break
+        self.assertEqual(h.env.launches, 1)
+        station = h.env.launched_station
+        h.shot(station=station, kind=902)
+        h.env.payload[station].count -= 1
+        c.tick()
+        self.assertEqual(h.get('F22_AG_RELEASE_SEQUENCE'), 1)
+        for _ in range(70):
+            c.tick()
+            self.assertEqual(h.get('BAY_C_ARG'), 1)
+        for _ in range(40): c.tick()
+        self.assertEqual(h.get('BAY_C_ARG'), 0)
+        self.assertEqual(h.env.launches, 1)
+
     def test_ballistic_owner_routes_sdb_to_glide_envelope_after_matching_native_response(self):
         c = SdbCockpit(); h = c.h; c.waypoint()
         h.seed(dict(EFM_HUD_VALID=1, EFM_HUD_VN=250, EFM_HUD_VU=0,

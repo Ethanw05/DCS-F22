@@ -135,7 +135,17 @@ local trigger_input =
 local air_oride = 0
 local detent_pos = 0
 local pickle_pos = 0
-local release_runtime = { input_down = false, checks = {} }
+local release_runtime = { input_down = false, checks = {}, main_clear_until = 0 }
+function release_runtime.hold_clearance(station, now)
+    if type(now) ~= "number" or now ~= now or math.abs(now) >= 1e9 then
+        return
+    end
+    if station == 4 or station == 6 then
+        -- Estimated internal-bay separation dwell, measured in model seconds.
+        release_runtime.main_clear_until = math.max(release_runtime.main_clear_until, now + 1.5)
+    end
+end
+
 local hud_radar_request = 1 -- 1 RWS, 2 TWS request, 3 VS, 4 ACM, 5 FLOOD
 local ag_submode = 2 -- 1 ground gun, 2 CCIP, 3 AUTO
 local ccip_target = dofile(LockOn_Options.script_path .. "Systems/AG_CCIP_Target.lua")
@@ -607,7 +617,9 @@ local function acknowledge_release(now)
     for station = 0, 10 do
         local request = ag_stores.history[station]
         if request and request.outcome == "unresolved" then
-            ag_stores:reconcile(newest_ground_shot(request), now)
+            if ag_stores:reconcile(newest_ground_shot(request), now) then
+                release_runtime.hold_clearance(station, now)
+            end
         end
     end
     local accepted, complete, q = ag_stores:acknowledge(station_infos, now, newest_ground_shot(ag_stores.pending))
@@ -617,6 +629,7 @@ local function acknowledge_release(now)
     if accepted then
         ag_release_sequence = ag_release_sequence + 1
         get_param_handle("F22_AG_RELEASE_SEQUENCE"):set(ag_release_sequence)
+        release_runtime.hold_clearance(q.station, now)
     end
     if not accepted or complete then
         pickle_consumed = true
@@ -796,6 +809,8 @@ function post_initialize()
     detent_pos, pickle_pos, release_baseline = 0, 0, 0
     ag_consent_target, pickle_consumed = nil, false
     release_runtime.input_down = false
+    release_runtime.main_clear_until = 0
+    release_runtime.bay_clock = nil
     caged, gun_command_active, native_pickle_active = true, false, false
     selected_station, ag_program_station, station_refresh = -1, -1, 0
     physical_supply:update()
@@ -1530,7 +1545,13 @@ function update()
         and master_arm_state == 1
         and (weapon_release_state == 1 or air_oride == 1 or irPreparation)
     local openAll = groundOverride or (bayRequest and selected == 4)
-    local openMain = openAll or (bayRequest and selected == 2)
+    local separation_time = target_clock()
+    if separation_time and release_runtime.bay_clock and separation_time < release_runtime.bay_clock then
+        release_runtime.main_clear_until = 0
+    end
+    release_runtime.bay_clock = separation_time
+    local clearingMain = separation_time and not groundContact and separation_time < release_runtime.main_clear_until
+    local openMain = openAll or (bayRequest and selected == 2) or clearingMain
     local openLeft = openAll or groundCrewLeft or (bayRequest and selected == 1)
     local openRight = openAll or (bayRequest and selected == 3)
 
@@ -1731,6 +1752,9 @@ function update()
                 -- Guided permission above requires an actual native cache
                 -- acknowledgement. dispatch_action is queued, so an immediate
                 -- refresh call cannot establish readiness before launch_station.
+                -- Even an uncertain host call may have ejected a store. Keep
+                -- clearance through request/ack latency and pilot button-up.
+                release_runtime.hold_clearance(selected_station, now)
                 local ok, result = pcall(native.launch_station, native, selected_station)
                 if not ok or result == false or result == 0 then
                     withdraw_native()
