@@ -2,6 +2,19 @@
 
 Researched 31 October 2026. Source checkout baseline: `776e5146aba4076411d6dc74fc1ff5256e33fae8`, with concurrent local changes. This is a source review and public-documentation comparison, not an in-game test or an implementation change.
 
+## Implemented scope, 31 October 2026
+
+The user's final direction is to keep the existing launch envelope, range and velocity symbology and add the new modes/associated symbols. The broader research proposals below are not implementation claims.
+
+- Restored the original vertical MIN/MAX/TURN scale, range pointer, scaling and RNG/VC readouts after checking GitHub `main`. The reviewed HUD blobs are `e232018e68461a3c6163ef525a73854b3f1b485d` (`engagement.lua`) and `ed66fc020bee8e4800424f12981e7db0c8175e2e` (`readouts.lua`). The GitHub engagement computer was also reviewed; its range/closure and launch-zone computations are retained. No circular range display, new aerodynamic range scale or altered SHOOT eligibility is installed.
+- Added deliberate TARGET/VISUAL selection through **AIM-120 - Toggle Target / VISUAL (MADDOG)**, command 10814 on weapon device 4. The new action is unassigned by default; saved bindings are unchanged. Changing selection cancels held release consent; leaving A/A resets VISUAL. This deliberate selector is a mod choice, not an exact Hornet control reproduction.
+- VISUAL uses the existing native payload callback with target zero and no target point, retains arm/power/ground/bay interlocks, and records an immutable visual-shot flag. It requires a fresh acknowledged selection lease and supports stock AIM-120B/C types 24/106. No additional private DCS hook or missile-flight/seeker model was introduced.
+- Added visual boresight reference, estimated lead dot/reference circle, target aspect, breakaway X and turn-zone SHOOT flashing. The lead display uses current matched native TOF plus constant target velocity; it cannot alter the existing launch envelope, launch permission or SHOOT computation. Circle sizes and steering display gain are mod presentation choices; the visual circle does not establish an authenticated seeker FOV.
+- Pre-launch estimates, selected-shot association and release-hold reasons occupy separate rows. Visual shots have no fabricated target timing or support obligation. Existing entry/minimum-range messages use a lower status row to clear missile warnings; the original range scale and RNG/VC positions are unchanged.
+- Validation: 58 focused Lua cases, including original HUD geometry, release interlocks, stale prediction rejection, support ownership and 192 fixed-text state combinations; three native test executables passed, including the actual payload callback with a recording launch port. Lua 5.1 compilation and scoped baseline-relative luacheck passed with zero new diagnostics. Five actual-Lua/stroke-font previews inspected. DCS acquisition, internal-bay launch geometry and in-cockpit optical appearance still require flight verification.
+
+Build, preview and installation evidence: `../F22-Build/amraam-20261031` beside the checkout. Sources below retain the original research snapshot for provenance.
+
 ## Finding
 
 The mod has a target-cued AIM-120 workflow, launch-zone presentation and post-launch bookkeeping. It does not have an explicit visual/MADDOG launch workflow. Its normal MRM release path requires a radar weapon target and guidance backend, so adding a HUD label alone would not enable the mode.

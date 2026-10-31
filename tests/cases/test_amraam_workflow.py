@@ -1,0 +1,214 @@
+"""Hornet analogue: actual Lua owners, release ports and native HUD geometry."""
+import itertools
+import math
+import unittest
+from host import Host
+from weapon_ports import WeaponHost
+from test_hud_ground_designation import marker, hud, shown
+
+
+def display_host():
+    h = Host()
+    h.seed(dict(HUD_MODE=2, F22_FC_TARGET_VALID=1, F22_FC_DLZ_VALID=1,
+        F22_FC_DLZ_DYNAMIC=1, F22_FC_RANGE_NM=15, F22_FC_MIN_NM=1,
+        F22_FC_TURN_NM=12, F22_FC_MAX_NM=25, F22_DLZ_RAERO=30*1852,
+        F22_TOF_NATIVE_VALID=1, F22_TOF_TARGET_ID=101, F22_TOF_TYPE=106,
+        F22_WEAPON_TYPE4=106, F22_TOF_TIME=10, F22_TOF_SECONDS=30,
+        F22_TOF_SOURCE=1, F22_TOF_ACT_VALID=1, F22_TOF_ACT_SECONDS=20))
+    h.execute('''
+local computer=dofile(LockOn_Options.script_path..'Systems/AMRAAM_Display.lua')
+local display=dofile(LockOn_Options.script_path..'Systems/Radar_Display.lua')
+track={id=101,position={15000,5000,0},velocity={-200,0,100}}
+pose={north=0,altitude=5000,east=0,pitch=0,roll=0,heading=0}
+function update()
+ computer.update(function(k)return get_param_handle(k):get()end,
+  function(k,v)get_param_handle(k):set(v)end,get_model_time(),track,pose,display)
+end
+''')
+    h.state.time = 10
+    return h
+
+
+def weapon_host():
+    h = WeaponHost()
+    h.execute("payload={[3]={count=2,CLSID='{AIM-120C}',weapon={level1=4,level2=4,level3=7,level4=106}}}")
+    h.command(10800, 2)
+    for _ in range(15): h.tick()
+    return h
+
+
+def visual_ack(h):
+    h.seed({'F22_MRM_VISUAL_READY': 1, 'F22_MRM_MODE_ACK': h.get('F22_MRM_MODE_SEQUENCE'),
+        'F22_MRM_MODE_ACK_TIME': h.state.time})
+
+
+def hud_state(**overrides):
+    state = dict(HUD_POWER=1, HUD_MODE=2, HUD_ARMED=1, HUD_TD_VALID=1,
+        F22_AAM_VISIBLE=1, F22_FC_TARGET_VALID=1, F22_FC_DLZ_VALID=1,
+        F22_FC_DLZ_DYNAMIC=1, F22_WEAPON_NAME='AIM-120C', F22_WEAPON_COUNT=6,
+        F22_RADAR_MODE_CODE=5, F22_FC_RANGE_NM=199.9, F22_FC_CLOSURE_KTS=-1999,
+        F22_FC_MIN_NM=9.9, F22_FC_TURN_NM=99.9, F22_FC_MAX_NM=199.9,
+        F22_AAM_AERO_VALID=1, F22_AAM_AERO_NM=299.9,
+        F22_AAM_PRE_VALID=1, F22_AAM_PRE_TOF=999, F22_AAM_PRE_ACT_VALID=1,
+        F22_AAM_PRE_ACT=999, F22_FC_TIMER_MODE=2, F22_FC_TIMER_SEQUENCE=999,
+        F22_FC_TTA_VALID=1, F22_FC_TTA=999, F22_FC_TTG_VALID=1, F22_FC_TTG=999,
+        F22_AP_STATUS_TEXT='AP HDG LOST', HUD_ALT_FT=99999, IAS=999,
+        HUD_ALT_VALID=1, HUD_AIRDATA_VALID=1, F22_SIDE_VS_VALID=1,
+        F22_SIDE_RADAR_VALID=1, VV=-30000, RADALT=99999,
+        HUD_AOA_VALID=1, HUD_AOA_DEG=99.9, F22_SIDE_G_VALID=1, GFORCE=9.9,
+        F22_SIDE_MACH_VALID=1, MACH=2.99, HUD_G_MAX_VALID=1, HUD_G_MAX=9.9)
+    state.update(overrides)
+    return state
+
+
+def fixed_bounds(h, nodes, node):
+    text = node['value']
+    if text is None:
+        parameter = node['element_params'][1]
+        text = node['formats'][1] % (h.get(parameter) or 0)
+    if not text: return None
+    x, y = node['init_pos'][1], node['init_pos'][2]
+    parent = nodes.get(node['parent_element'])
+    while parent:
+        for control in (parent['controllers'].values() if parent['controllers'] else []):
+            if control[1] in ('move_left_right_using_parameter', 'move_up_down_using_parameter',
+                              'rotate_using_parameter'): return None
+        if parent['init_pos']:
+            x += parent['init_pos'][1]; y += parent['init_pos'][2]
+        parent = nodes.get(parent['parent_element'])
+    metrics = node['stringdefs']
+    height = metrics[1] / .00055
+    width = (len(text)*metrics[2] + max(0, len(text)-1)*metrics[3]) / .00055
+    left = x - width if node['alignment']=='RightCenter' else x if node['alignment']=='LeftCenter' else x-width/2
+    pad = height*.1
+    return left-pad, y-height/2-pad, left+width+pad, y+height/2+pad, text
+
+
+class AmraamWorkflow(unittest.TestCase):
+    def test_prediction_identity_age_and_type_before_steering(self):
+        for key, value in [('F22_TOF_TIME',9), ('F22_TOF_TIME',11), ('F22_TOF_TYPE',24),
+            ('F22_TOF_TARGET_ID',202), ('F22_TOF_NATIVE_VALID',0), ('F22_TOF_SECONDS',float('nan')),
+            ('F22_TOF_SOURCE',0), ('F22_MRM_VISUAL',1), ('F22_FC_TARGET_VALID',0)]:
+            h=display_host(); h.update()
+            self.assertEqual(h.get('F22_AAM_PRE_VALID'),1)
+            h.seed({key:value}); h.update()
+            self.assertEqual(h.get('F22_AAM_PRE_VALID'),0,key)
+            self.assertEqual(h.get('F22_AAM_STEER_VALID'),0,key)
+
+    def test_lead_uses_target_motion_and_saturates_without_losing_direction(self):
+        h=display_host(); h.update()
+        self.assertGreater(h.get('F22_AAM_STEER_X'),0)
+        self.assertAlmostEqual(h.get('F22_AAM_STEER_Y'),0)
+        h.execute('track.velocity={0,500,1000}')
+        h.update()
+        x,y=h.get('F22_AAM_STEER_X'),h.get('F22_AAM_STEER_Y')
+        self.assertAlmostEqual(math.hypot(x,y),.29)
+        self.assertEqual(h.get('F22_AAM_STEER_INSIDE'),0)
+        self.assertGreater(x,0); self.assertGreater(y,0)
+
+    def test_display_preserves_existing_envelope_range_closure_and_shoot(self):
+        h=display_host()
+        h.seed({'F22_FC_SHOOT':1,'F22_FC_DLZ_SCALE_NM':50,'F22_FC_CLOSURE_KTS':650})
+        original={k:v for k,v in h.state['values'].items() if k.startswith('F22_FC_')}
+        h.execute('track.velocity={0,500,1000}')
+        h.update()
+        self.assertEqual(h.get('F22_AAM_STEER_INSIDE'),0)
+        for key,value in original.items():self.assertEqual(h.get(key),value,key)
+        self.assertFalse(any(k.endswith('_ANGLE') and k!='F22_AAM_ASPECT_ANGLE'
+                            for k in h.state['values']))
+
+    def test_turn_zone_flashes_shoot_but_does_not_create_it(self):
+        h=display_host();h.seed({'F22_FC_SHOOT':1,'F22_FC_TURN_WINDOW':1})
+        h.update(); self.assertEqual(h.get('F22_AAM_SHOOT_BLINK'),1)
+        h.state.time=10.3;h.update();self.assertEqual(h.get('F22_AAM_SHOOT_BLINK'),0)
+        h.seed({'F22_FC_SHOOT':0});h.state.time=10.5;h.update()
+        self.assertEqual(h.get('F22_AAM_SHOOT_BLINK'),0)
+
+    def test_visual_requires_current_native_ack_and_only_requests_once_per_press(self):
+        h=weapon_host();h.command(10814,1);h.command(10814,0)
+        h.command(10803,1)
+        for _ in range(30):h.tick()
+        self.assertEqual(h.env.launches,0)
+        visual_ack(h);h.tick()
+        self.assertEqual(h.env.launches,1)
+        for _ in range(20):visual_ack(h);h.tick()
+        self.assertEqual(h.env.launches,1)
+        h.command(10803,0);h.command(10803,1);visual_ack(h);h.tick()
+        self.assertEqual(h.env.launches,2)
+
+    def test_visual_keeps_physical_interlocks(self):
+        for key,value in [('MASTER_ARM',0),('WoW',1),('EFM_MISSION_POWER_AVAILABLE',0),
+                          ('EFM_UTILITY_AVAILABLE',0)]:
+            h=weapon_host();h.command(10814,1);h.command(10814,0)
+            if key=='MASTER_ARM':h.command(10007,0)
+            else:h.seed({key:value})
+            h.command(10803,1)
+            for _ in range(30):visual_ack(h);h.tick()
+            self.assertEqual(h.env.launches,0,key)
+
+    def test_mode_change_cancels_held_consent_and_leaving_aa_resets_visual(self):
+        h=weapon_host();h.command(10803,1);h.command(10814,1)
+        sequence=h.get('F22_MRM_MODE_SEQUENCE')
+        h.command(10814,1)
+        self.assertEqual(h.get('F22_MRM_MODE_SEQUENCE'),sequence)
+        for _ in range(30):visual_ack(h);h.tick()
+        self.assertEqual(h.env.launches,0)
+        h.command(10803,0);h.command(10803,1)
+        for _ in range(30):visual_ack(h);h.tick()
+        self.assertEqual(h.env.launches,1)
+        h.command(10800,7);h.tick();self.assertEqual(h.get('F22_MRM_VISUAL'),0)
+
+    def test_visual_shot_never_needs_target_support_or_inherits_target_timing(self):
+        h=Host();h.state.time=10
+        for name in ('getPitch','getRoll','getHeading'):h.sensor(name,0)
+        h.sensor('getSelfCoordinates',(0,5000,0))
+        h.load('Systems/Engagement_System.lua');h.env.post_initialize()
+        h.seed(dict(HUD_MODE=2,F22_MRM_VISUAL=1,F22_LAUNCH_SEQUENCE=1,
+            F22_SHOT_01_SEQUENCE=1,F22_SHOT_01_ID=1001,F22_SHOT_01_MODE=2,
+            F22_SHOT_01_VISUAL=1,F22_SHOT_01_TARGET=0,F22_SHOT_01_TIME=10,
+            F22_SHOT_01_ALIVE=1,F22_SHOT_01_LIFETIME=120))
+        h.update()
+        self.assertEqual(h.get('F22_MSL_01_SUPPORT_REQUIRED'),0)
+        self.assertEqual(h.get('F22_FC_SUPPORT_LOST'),0)
+        self.assertEqual(h.get('F22_FC_TTG_VALID'),0)
+        h.seed({'F22_MRM_VISUAL':0,'F22_RADAR_WEAPON_TARGET_ID':101});h.update()
+        self.assertEqual(h.get('F22_FC_TIMER_VISUAL'),1)
+        self.assertEqual(h.get('F22_FC_TIMER_TARGETMATCH'),0)
+
+    def test_actual_hud_retains_original_scale_and_suppresses_visual_predictions(self):
+        h=marker();h.seed(hud_state());nodes=hud(h)
+        self.assertIn('HUD_ENGAGEMENT_2_RANGE',nodes)
+        self.assertNotIn('HUD_AAM_NIRD',nodes)
+        self.assertTrue(shown(h,nodes,'HUD_AAM_ASE'))
+        h.seed({'F22_MRM_VISUAL':1})
+        self.assertFalse(shown(h,nodes,'HUD_AAM_ASE'))
+        self.assertFalse(shown(h,nodes,'HUD_AAM_PRE'))
+        self.assertTrue(shown(h,nodes,'HUD_AAM_VISUAL_REFERENCE'))
+
+    def test_fixed_text_clearance_with_all_weapon_and_warning_states(self):
+        h=marker();nodes=hud(h)
+        for visual,timer,support,active,hold in itertools.product((0,1),(0,1),(0,1,2),(0,1),range(8)):
+            h.seed(hud_state(F22_MRM_VISUAL=visual,F22_FC_TIMER_VALID=timer,
+                F22_FC_MISSILES=timer,F22_FC_TIMER_VISUAL=visual,F22_FC_TIMER_ACTIVE=active,
+                F22_FC_SUPPORT_DEGRADED=int(support>0),F22_FC_SUPPORT_LOST=int(support==2),
+                F22_MRM_HOLD_REASON=hold,F22_FC_TOO_CLOSE=int(hold==5),
+                F22_FC_WAIT_VALID=int(hold==6),F22_FC_WAIT_SECONDS=999,F22_MWS_BLINK=1,F22_MWS_CLOCK=12,F22_MWS_ELEVATION=1))
+            boxes=[]
+            for node in nodes.values():
+                if node['kind']!='ceStringSLine' or not shown(h,nodes,node['name']):continue
+                bounds=fixed_bounds(h,nodes,node)
+                if bounds:boxes.append((bounds,node['name']))
+            for (a,an),(b,bn) in itertools.combinations(boxes,2):
+                if not (an.startswith('HUD_AAM') or bn.startswith('HUD_AAM')):
+                    # Text element names are generated; identify their owner chain.
+                    def aam(name):
+                        while name:
+                            if name.startswith(('HUD_AAM','HUD_ENGAGEMENT_2','HUD_MISSILE_SUPPORT')):return True
+                            name=nodes[name]['parent_element']
+                        return False
+                    if not (aam(an) or aam(bn)):continue
+                overlap=min(a[2],b[2])>max(a[0],b[0]) and min(a[3],b[3])>max(a[1],b[1])
+                self.assertFalse(overlap,(visual,timer,support,active,hold,a[4],b[4]))
+
+
+if __name__=='__main__':unittest.main()

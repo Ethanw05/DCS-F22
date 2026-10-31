@@ -135,7 +135,8 @@ local trigger_input =
 local air_oride = 0
 local detent_pos = 0
 local pickle_pos = 0
-local release_runtime = { input_down = false, checks = {}, main_clear_until = 0 }
+local release_runtime = { input_down = false, checks = {}, main_clear_until = 0,
+    mrm = { visual = false, held = false, sequence = 2 } }
 function release_runtime.hold_clearance(station, now)
     if type(now) ~= "number" or now ~= now or math.abs(now) >= 1e9 then
         return
@@ -261,6 +262,14 @@ local function native_command(command)
 end
 local withdraw_native
 local function publish_control_state()
+    if mode_state ~= 2 and release_runtime.mrm.visual then
+        release_runtime.mrm.visual = false
+        release_runtime.mrm.sequence = release_runtime.mrm.sequence % 16777214 + 2
+    end
+    get_param_handle("F22_MRM_MODE_SEQUENCE"):set(0)
+    get_param_handle("F22_MRM_VISUAL"):set(release_runtime.mrm.visual and 1 or 0)
+    get_param_handle("F22_MRM_MODE_TIME"):set(type(get_model_time) == "function" and get_model_time() or -100)
+    get_param_handle("F22_MRM_MODE_SEQUENCE"):set(release_runtime.mrm.sequence)
     parameters.MASTER_ARM:set(master_arm_state)
     physical_outputs.OWNER:set(physical_supply.owned and 1 or 0)
     physical_outputs.VALID:set(physical_supply.valid and 1 or 0)
@@ -284,7 +293,7 @@ publish_control_state()
 for _, c in ipairs({ 10800, 10801, 10802, 10803, 10804, 10805, 10806 }) do
     dev:listen_command(c)
 end
-for _, c in ipairs({ 10807, 10808, 10809, 10813 }) do
+for _, c in ipairs({ 10807, 10808, 10809, 10813, 10814 }) do
     dev:listen_command(c)
 end
 local store_caps = dofile(LockOn_Options.script_path .. "Systems/Store_Capabilities.lua")
@@ -797,6 +806,7 @@ for _, name in ipairs({
 end
 
 function post_initialize()
+    release_runtime.mrm.visual, release_runtime.mrm.held, release_runtime.mrm.sequence = false, false, 2
     local old = ground_parameter("F22_AG_DELIVERY_TARGET_PACKET_EPOCH")
     delivery_epoch = type(old) == "number" and old == old and old >= 0 and old < 16777215 and old % 1 == 0 and old + 1
         or 1
@@ -995,6 +1005,18 @@ local function correlated_commit(sequence)
 end
 
 local function handle_command(command, value)
+    if command == 10814 then
+        local down = type(value) == "number" and value > 0.5
+        local pressed = down and not release_runtime.mrm.held
+        release_runtime.mrm.held = down
+        if pressed and mode_state == 2 then
+            cancel_release()
+            release_runtime.mrm.visual = not release_runtime.mrm.visual
+            release_runtime.mrm.sequence = release_runtime.mrm.sequence % 16777214 + 2
+            publish_control_state()
+        end
+        return
+    end
     local trigger_permitted = native_ready
         and not ag_stores.servicing
         and physical_supply.mission
@@ -1616,6 +1638,21 @@ function update()
         and get_param_handle("F22_RADAR_BACKEND_READY"):get() > 0.5
         and get_param_handle("F22_RADAR_WEAPON_TARGET_ID"):get() > 0
         and get_param_handle("F22_TWS_GUIDANCE_BACKEND_READY"):get() > 0.5
+    if release_runtime.mrm.visual then
+        local age = exposure_time - get_param_handle("F22_MRM_MODE_ACK_TIME"):get()
+        local kind = get_param_handle("F22_WEAPON_TYPE4"):get()
+        mrm_supported = (kind == 24 or kind == 106)
+            and get_param_handle("F22_MRM_VISUAL_READY"):get() == 1
+            and get_param_handle("F22_MRM_MODE_ACK"):get() == release_runtime.mrm.sequence
+            and age >= 0 and age <= 0.15
+    end
+    local hold = 0
+    if mode_state == 2 and release_runtime.input_down and not pickle_consumed then
+        hold = master_arm_state ~= 1 and 1 or not missionPower and 2 or groundContact and 3
+            or selected_station < 0 and 4 or not native_ready and 7
+            or not mrm_supported and (release_runtime.mrm.visual and 7 or 6) or not chosenBayReady and 5 or 0
+    end
+    get_param_handle("F22_MRM_HOLD_REASON"):set(hold)
     get_param_handle("F22_MRM_RELEASE_INHIBIT"):set(mode_state == 2 and not mrm_supported and 1 or 0)
     canCommandNativePickle = canCommandNativePickle and mode_state ~= 3 and (mode_state ~= 2 or mrm_supported)
     if mode_state == 7 then
@@ -1768,6 +1805,21 @@ function update()
         canCommandNativePickle = false
     else
         get_param_handle("F22_AG_RELEASE_CONSENT"):set(0)
+    end
+    if mode_state == 2 and release_runtime.mrm.visual then
+        if canCommandNativePickle and not pickle_consumed and type(native.launch_station) == "function" then
+            -- One request per press, including an uncertain host result. Only
+            -- the payload callback can create an actual airborne shot record.
+            pickle_consumed = true
+            release_runtime.hold_clearance(selected_station, exposure_time)
+            local ok, result = pcall(native.launch_station, native, selected_station)
+            if not ok or result == false or result == 0 then
+                withdraw_native()
+            else
+                station_refresh = 0
+            end
+        end
+        canCommandNativePickle = false
     end
     if canCommandNativePickle ~= native_pickle_active then
         native_command(canCommandNativePickle and PickleON or PickleOFF)

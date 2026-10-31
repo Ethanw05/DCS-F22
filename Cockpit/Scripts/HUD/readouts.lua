@@ -12,5 +12,7 @@ return {
     weapon_arm = -.55,
     weapon_state = -.60,
     weapon_timer = -.65,
+    aam_inner = .32,
+    aam_hold = -.70,
     envelope = {x = .36, bottom = -.53, height = .55, source_height = .46},
 }

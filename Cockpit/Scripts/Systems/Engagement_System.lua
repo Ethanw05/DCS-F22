@@ -2,6 +2,7 @@
 -- Target state comes only from our radar observations. Missile state is limited
 -- to actual IDs returned by this aircraft's native payload launch interface.
 local mathlib = dofile(LockOn_Options.script_path .. "Systems/Weapon_Engagement.lua")
+local amraam = dofile(LockOn_Options.script_path .. "Systems/AMRAAM_Display.lua")
 local display = dofile(LockOn_Options.script_path .. "Systems/Radar_Display.lua")
 local launch_zone = dofile(LockOn_Options.script_path .. "Systems/Radar_Launch_Zone.lua")
 local equipment = dofile(LockOn_Options.script_path .. "Systems/Equipment_Profile.lua")
@@ -186,6 +187,7 @@ function update()
     local t = target(id, now)
     local valid = t and t.age <= 6 and get("RADAR_PWR") > 0.5 and physical_supply.mission
     local mode = get("HUD_MODE")
+    if mode == 2 and get("F22_MRM_VISUAL") == 1 then valid = false end
     local missile_mode = mode == 2 or mode == 3
     ir_feedback:update(mode == 3 and physical_supply.mission, now)
     put("F22_FC_TARGET_VALID", valid and 1 or 0)
@@ -280,6 +282,7 @@ function update()
     put("F22_FC_TOO_CLOSE", zone and zone.too_close and 1 or 0)
     put("F22_FC_WAIT_VALID", zone and range > maximum and closure > 5 and 1 or 0)
     put("F22_FC_WAIT_SECONDS", closure > 5 and math.max(0, (range - maximum) / closure) or 0)
+    amraam.update(get, put, now, valid and t or nil, pose, display)
     -- Read only real launch records. Pickle holds, empty stations and denied
     -- releases cannot create a flyout or retarget an existing missile slot.
     local newest = get("F22_LAUNCH_SEQUENCE")
@@ -310,6 +313,7 @@ function update()
                 id = get(p .. "ID"),
                 target = get(p .. "TARGET"),
                 mode = get(p .. "MODE"),
+                visual = get(p .. "VISUAL") == 1,
                 sequence = event.seq,
                 p = p,
                 born = get(p .. "TIME"),
@@ -384,7 +388,7 @@ function update()
             else
                 put(p .. "PLOT_VALID", 0)
             end
-            supported = alive and m.mode == 2 and not m.guiding
+            supported = alive and m.mode == 2 and not m.visual and m.target > 0 and not m.guiding
             if alive then
                 count = count + 1
                 if
@@ -418,6 +422,7 @@ function update()
         put(p .. "ID", m and m.id or 0)
         put(p .. "SEQUENCE", m and m.sequence or 0)
         put(p .. "SUPPORT_REQUIRED", supported and 1 or 0)
+        put(p .. "VISUAL", m and m.visual and 1 or 0)
         put(p .. "ACTIVE", m and m.active and 1 or 0)
         put(p .. "SELF_GUIDING", m and m.guiding and 1 or 0)
         put(p .. "TTA_VALID", m and m.tta and 1 or 0)
@@ -441,7 +446,8 @@ function update()
     put("F22_FC_TIMER_EMITTING", timer and timer.active and 1 or 0)
     put("F22_FC_TIMER_SEQUENCE", timer and timer.sequence or 0)
     put("F22_FC_TIMER_MODE", timer and timer.mode or 0)
-    put("F22_FC_TIMER_TARGETMATCH", timer and timer.target == id and 1 or 0)
+    put("F22_FC_TIMER_VISUAL", timer and timer.visual and 1 or 0)
+    put("F22_FC_TIMER_TARGETMATCH", timer and not timer.visual and id > 0 and timer.target == id and 1 or 0)
     put("F22_FC_TTA_VALID", timer and timer.tta and 1 or 0)
     put("F22_FC_TTA", timer and timer.tta or 0)
     put("F22_FC_TTG_VALID", timer and timer.ttg and 1 or 0)

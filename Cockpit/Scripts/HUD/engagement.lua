@@ -48,7 +48,7 @@ return function(api)
 		{ { "opacity_using_parameter", 0 }, { "parameter_in_range", 1, 0.5, 8.5 } }
 	)
 	local lost = gate("HUD_MISSILE_SUPPORT_LOST", "F22_FC_SUPPORT_LOST", 1, "HUD_MISSILE_SUPPORT")
-	static(envelope.x,readouts.weapon_state,"MSL SUP LOST",0.021,lost,'RightCenter')
+	static(readouts.aam_inner,readouts.weapon_state,"SUP LOST",0.019,lost,'RightCenter')
 	group(
 		"HUD_MISSILE_SUPPORT_COAST",
 		0,
@@ -57,7 +57,7 @@ return function(api)
 		{ { "parameter_in_range", 0, 0.9, 1.1 }, { "parameter_in_range", 1, -0.1, 0.1 } },
 		"HUD_MISSILE_SUPPORT"
 	)
-	static(envelope.x,readouts.weapon_state,"MSL SUP COAST",0.021,"HUD_MISSILE_SUPPORT_COAST",'RightCenter')
+	static(readouts.aam_inner,readouts.weapon_state,"SUP COAST",0.019,"HUD_MISSILE_SUPPORT_COAST",'RightCenter')
 	for _, mode in ipairs({ 2, 3, 4, 5, 6 }) do
 		local root = "HUD_ENGAGEMENT_" .. mode
 		group(
@@ -105,9 +105,9 @@ return function(api)
 			line(0.024, 0.012, 0, 0, 0.003, pointer)
 			line(0, 0, 0.024, -0.012, 0.003, pointer)
 			local wait = gate(root .. "_WAIT", "F22_FC_WAIT_VALID", 1, dlz)
-			label(envelope.x,readouts.weapon_timer,"F22_FC_WAIT_SECONDS","IN %.0f",0.021,wait,"RightCenter")
+			label(readouts.aam_inner,readouts.aam_hold,"F22_FC_WAIT_SECONDS","IN %.0f",0.021,wait,"RightCenter")
 			local close = gate(root .. "_CLOSE", "F22_FC_TOO_CLOSE", 1, dlz)
-			static(envelope.x,readouts.weapon_timer,"MIN RNG",0.021,close,'RightCenter')
+			static(readouts.aam_inner,readouts.aam_hold,"MIN RNG",0.021,close,'RightCenter')
 		end
 		if mode == 3 then
             local timer=gate(root..'_TIMER','F22_FC_TIMER_VALID',1,root)
@@ -118,6 +118,7 @@ return function(api)
 			local timer = gate(root .. "_TIMER", "F22_FC_TIMER_VALID", 1, root)
             timer=gate(root..'_RADAR_TIMER','F22_FC_TIMER_MODE',2,timer)
 			local pre = gate(root .. "_PREACTIVE", "F22_FC_TIMER_ACTIVE", 0, timer)
+			pre = gate(root .. "_CUED", "F22_FC_TIMER_VISUAL", 0, pre)
 			local act = gate(root .. "_ACT", "F22_FC_TTA_VALID", 1, pre)
 			label(readouts.right,readouts.weapon_state,"F22_FC_TTA","ACT E%.0f",0.021,act,"RightCenter")
 			local unknown = gate(root .. "_ACT_UNKNOWN", "F22_FC_TTA_VALID", 0, pre)
@@ -131,4 +132,5 @@ return function(api)
 			label(readouts.right,readouts.weapon_timer,"F22_FC_TIMER_SEQUENCE","MSL %.0f",0.021,timer,"RightCenter")
 		end
 	end
+    dofile(LockOn_Options.script_path .. 'HUD/amraam.lua')(api)
 end

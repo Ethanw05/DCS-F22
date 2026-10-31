@@ -512,6 +512,8 @@ join(res.keyCommands,{
  {down=10715,up=10715,value_down=1,value_up=0,cockpit_device_id=16,name=_('Paddle - Disengage Autopilot'),category=_('F-22 HOTAS - Stick')},
  {down=10713,up=10713,value_down=1,value_up=0,cockpit_device_id=16,name=_('Sensor Display - Expand / Normal'),category=_('F-22 HOTAS - Stick')},
  {combos={{key='2',reformers={'LCtrl','LShift'}}},down=10730,up=10730,value_down=1,value_up=0,cockpit_device_id=16,name=_('Weapon Select - AIM-120 AMRAAM'),category=_('F-22 HOTAS - Throttle')},
+ {down=10814,up=10814,value_down=1,value_up=0,cockpit_device_id=4,
+  name=_('AIM-120 - Toggle Target / VISUAL (MADDOG)'),category=_('F-22 Weapons')},
  {down=10716,up=10716,value_down=1,value_up=0,cockpit_device_id=16,name=_('Trigger - First Stage'),category=_('F-22 HOTAS - Stick')},
  {down=10702,up=10702,value_down=1,value_up=0,cockpit_device_id=16,name=_('Target Management Down - Break Lock; ACM: Vertical Scan'),category=_('F-22 HOTAS - Stick')},
  {down=10700,up=10700,value_down=1,value_up=0,cockpit_device_id=16,name=_('Target Management Up - Designate / STT; ACM: Boresight Scan'),category=_('F-22 HOTAS - Stick')},

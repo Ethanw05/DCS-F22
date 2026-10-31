@@ -6,6 +6,7 @@
 #include "NativeAesaRadar.h"
 #include "WeaponFlightFrame.h"
 #include "GroundTargetPacket.h"
+#include "AmraamLaunch.h"
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <array>
@@ -355,7 +356,7 @@ TimeEstimate launch_time_estimate(unsigned target,unsigned type,unsigned mode,do
     value.stamp=now;
     return value;
 }
-struct LaunchEvent {unsigned sequence=0,id=0,target=0,station=0,type=0,mode=0;double time=0;TimeEstimate estimate{};};
+struct LaunchEvent {unsigned sequence=0,id=0,target=0,station=0,type=0,mode=0;double time=0;TimeEstimate estimate{};bool visual=false;};
 SRWLOCK launch_lock=SRWLOCK_INIT;
 std::array<LaunchEvent,16> launched{};
 unsigned launched_sequence=0;
@@ -377,9 +378,29 @@ unsigned record_attempt(unsigned station, unsigned sub, unsigned mode, unsigned 
     return id;
 }
 std::atomic<unsigned> launch_master_mode{0};
+void** payload_original=nullptr;
+SRWLOCK amraam_selection_lock = SRWLOCK_INIT;
+AmraamLaunch::Selection amraam_selection;
+
+void update_amraam_selection(EDPARAM& p) {
+    double visual = 0, sequence = 0, after = 0, stamp = -100;
+    AmraamLaunch::Selection next;
+    const double now = api.clock ? api.clock() : -100;
+    if (read(p, "F22_MRM_MODE_SEQUENCE", sequence) && read(p, "F22_MRM_VISUAL", visual)
+        && read(p, "F22_MRM_MODE_TIME", stamp) && read(p, "F22_MRM_MODE_SEQUENCE", after)
+        && sequence == after) {
+        next = AmraamLaunch::selection(visual, sequence, stamp, now);
+    }
+    AcquireSRWLockExclusive(&amraam_selection_lock);
+    amraam_selection = next;
+    ReleaseSRWLockExclusive(&amraam_selection_lock);
+    const bool ready = api.profile_valid && payload_original && next.valid && launch_master_mode == 2;
+    write(p, "F22_MRM_VISUAL_READY", ready && next.visual ? 1 : 0);
+    write(p, "F22_MRM_MODE_ACK", ready ? next.sequence : 0);
+    write(p, "F22_MRM_MODE_ACK_TIME", now);
+}
 std::array<void*,193> payload_table{};
 void** payload_slot=nullptr;
-void** payload_original=nullptr;
 using PayloadLaunch=unsigned (__fastcall*)(void*,unsigned,unsigned,unsigned,const float*,bool);
 constexpr std::array<const char*,26> ground_live_names={
     "F22_AG_RELEASE_CONSENT","MAIN_POWER","MASTER_ARM","WoW","HUD_MODE","HUD_AG_SUBMODE","F22_WEAPON_STATION",
@@ -474,6 +495,14 @@ unsigned __fastcall record_payload_launch(void* self,unsigned station,unsigned s
     const auto wt=reinterpret_cast<StoreType>(payload_original[20])(self,station);
     if (readable(reinterpret_cast<std::uintptr_t>(wt),sizeof(WeaponType))) type=wt->level4;
     const unsigned mode=launch_master_mode.load();
+    AcquireSRWLockShared(&amraam_selection_lock);
+    const auto selection = amraam_selection;
+    ReleaseSRWLockShared(&amraam_selection_lock);
+    const bool visual = mode == 2 && selection.visual;
+    if (mode == 2 && ((visual && type != 24 && type != 106)
+        || !AmraamLaunch::prepare(selection, api.clock ? api.clock() : -100, target, point))) {
+        return record_attempt(station, sub, mode, type, armed, 7, 0);
+    }
     AcquireSRWLockShared(&ground_release_lock);const auto ground=ground_release;ReleaseSRWLockShared(&ground_release_lock);
     // The stock guided bomb consumes a real world coordinate at release.
     // Never redirect an AA missile or substitute a fabricated ground point.
@@ -487,15 +516,15 @@ unsigned __fastcall record_payload_launch(void* self,unsigned station,unsigned s
         if(reason)return record_attempt(station,sub,mode,type,armed,reason,0);
         point=ground.point.data();target=0;
     }
-    const unsigned radar_track = (mode==2 || mode==3) ? NativeAesaRadar::track_for_host(target) : 0;
-    auto estimate=launch_time_estimate(radar_track,type,mode,api.clock ? api.clock() : 0);
+    const unsigned radar_track = !visual && (mode==2 || mode==3) ? NativeAesaRadar::track_for_host(target) : 0;
+    auto estimate=visual ? TimeEstimate{} : launch_time_estimate(radar_track,type,mode,api.clock ? api.clock() : 0);
     auto id=reinterpret_cast<PayloadLaunch>(payload_original[50])(self,station,sub,target,point,armed);
     if (id && armed) {
         const double now=api.clock ? api.clock() : 0;
         estimate.stamp=now;
         AcquireSRWLockExclusive(&launch_lock);
         auto seq=++launched_sequence;
-        launched[(seq-1)%launched.size()]={seq,id,radar_track,station,type,mode,now,estimate};
+        launched[(seq-1)%launched.size()]={seq,id,radar_track,station,type,mode,now,estimate,visual};
         ReleaseSRWLockExclusive(&launch_lock);
     }
     return record_attempt(station,sub,mode,type,armed,id?0:6,id);
@@ -542,6 +571,8 @@ void publish_launch_events(EDPARAM& p) {
         const char* fields[]={"SEQUENCE","ID","TARGET","STATION","TIME","TYPE","MODE"};
         double values[]={static_cast<double>(e.sequence),static_cast<double>(e.id),static_cast<double>(e.target),static_cast<double>(e.station),e.time,static_cast<double>(e.type),static_cast<double>(e.mode)};
         for (unsigned j=0;j<7;++j) {std::snprintf(key,sizeof(key),"F22_SHOT_%02u_%s",i+1,fields[j]);write(p,key,values[j]);}
+        std::snprintf(key, sizeof(key), "F22_SHOT_%02u_VISUAL", i + 1);
+        write(p, key, e.visual ? 1 : 0);
         const char* predicted[]={"TOF_VALID","TOF","ACT_VALID","ACT","ESTIMATE_TIME","TOF_SOURCE","LIFETIME"};
         const double prediction[]={e.estimate.valid?1.0:0.0,e.estimate.tof,e.estimate.valid && e.estimate.act_valid?1.0:0.0,e.estimate.act,e.estimate.stamp,static_cast<double>(e.estimate.source),e.estimate.life};
         for (unsigned j=0;j<7;++j) {std::snprintf(key,sizeof(key),"F22_SHOT_%02u_%s",i+1,predicted[j]);write(p,key,prediction[j]);}
@@ -772,6 +803,10 @@ void reset_support() {
     if (payload_slot && readable(reinterpret_cast<std::uintptr_t>(payload_slot),8) && *payload_slot==payload_table.data()+1) *payload_slot=payload_original;
     payload_slot=nullptr;
     AcquireSRWLockExclusive(&launch_lock);launched={};launched_sequence=0;payload_attempt={};ReleaseSRWLockExclusive(&launch_lock);
+    AcquireSRWLockExclusive(&amraam_selection_lock);
+    amraam_selection = {};
+    ReleaseSRWLockExclusive(&amraam_selection_lock);
+    launch_master_mode = 0;
     AcquireSRWLockExclusive(&time_estimate_lock);time_estimate={};ReleaseSRWLockExclusive(&time_estimate_lock);
     last_tof_attempt=-1e9;last_tof_target=last_tof_type=0;
     if (api.tof_constructed) {api.tof_destroy(&api.tof_object);api.tof_constructed=false;api.tof_object=0;}
@@ -860,6 +895,7 @@ void update(EDPARAM& p,double dt) {
     const auto& input=controls.value;
     launch_master_mode=controls_valid ? static_cast<unsigned>(input[IrControls::Mode]) : 0;
     publish_launch_events(p);
+    update_amraam_selection(p);
     update_ground_release(p);
     publish_missile_data(p);
     publish_time_estimate(p);
