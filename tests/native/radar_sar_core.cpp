@@ -349,11 +349,200 @@ void static_geometry_requires_current_visibility() {
     scene={true,dynamic.identity.environment,40,target,dynamic.scene_kind,g.sample_time};
     check(!core->submit(g,scene,context(dynamic,g.end_time)), "old dynamic geometry remains invalid despite fresh provider lease");
 }
+Sar::TiledScene tiled_scene(const Sar::Grant& g, std::uint32_t count) {
+    return {g.identity, g.token, 100 + g.token, count, Sar::SceneKind::dynamic_snapshot,
+        g.sample_time, g.sample_time, true};
+}
+std::unique_ptr<Sar::Core> collect_tiled(const Sar::Config& c, std::span<const Sar::Scatterer> targets,
+                                       std::size_t tile_size) {
+    auto core = std::make_unique<Sar::Core>();
+    check(core->begin(c, context(c, c.start_time)), "tiled collection begins");
+    const auto count = static_cast<std::uint32_t>(std::max<std::size_t>(1, (targets.size() + tile_size - 1)/tile_size));
+    for (unsigned p = 0; p < c.pulses; ++p) {
+        const auto g = grant(c, p);
+        const auto now = context(c, g.end_time);
+        const auto frozen = tiled_scene(g, count);
+        check(core->begin_pulse(g, frozen, now), "one completed grant starts frozen tiled pulse");
+        for (unsigned t = 0; t < count; ++t) {
+            const auto offset = t*tile_size;
+            const auto items = targets.subspan(offset, std::min(tile_size, targets.size() - offset));
+            const Sar::SceneTile tile{frozen, t, true, items};
+            if (core->progress().pending == Sar::max_pending) drain(*core, now, 37);
+            check(core->submit_tile(tile, now), "uniquely numbered tile admitted");
+            check(core->step(now, 17) <= 17, "tile processing obeys small shared work budget");
+        }
+        if (core->progress().pending == Sar::max_pending) drain(*core, now);
+        check(core->finish_pulse(frozen, now), "complete tiled coverage finalizes once");
+        check(core->progress().submitted == p + 1, "tiles earn only one pulse credit");
+        drain(*core, now);
+        const auto* provenance = core->scene_record(p);
+        check(provenance && provenance->snapshot_token == frozen.snapshot_token && provenance->tile_count == count,
+            "completed pulse retains scene snapshot and coverage count");
+    }
+    finish(*core, c);
+    return core;
+}
+void tiled_analytic_reference() {
+    auto c = configuration(3);
+    c.width = 17; c.height = 1; c.frequencies = 16; c.bins = 128;
+    const auto storage = std::make_unique<std::array<Sar::Scatterer, 601>>();
+    auto& objects = *storage;
+    for (unsigned i = 0; i < objects.size(); ++i) {
+        const double x = (static_cast<double>(i % 23) - 11)*.19;
+        const double y = (static_cast<double>(i / 23) - 13)*.13;
+        objects[i] = {{x, 0, 9000 + y}, {std::cos(i*.37)/601, std::sin(i*.23)/601}};
+    }
+    auto tiled = collect_tiled(c, objects, 256);
+    for (unsigned p = 0; p < c.pulses; ++p) {
+        for (unsigned k = 0; k < c.frequencies; ++k)
+            check(std::abs(tiled->history(p)[k] - analytic_sample(c, *tiled->pulse(p), objects, k)) < 3e-8,
+                "601-scatterer tiled history matches independent coherent sum");
+        for (unsigned bin : {0u, 63u, 64u, 127u})
+            check(std::abs(tiled->profile(p)[bin] - direct_bin(tiled->history(p), bin, c.bins)) < 3e-12,
+                "tiled pulse range-compresses the complete coherent sum");
+    }
+    for (unsigned x = 0; x < c.width; ++x) {
+        const Sar::Point at{c.origin[0] + x*c.step_x[0], 0, c.origin[2]};
+        check(std::abs(tiled->last_complete().pixels[x] - independent_pixel(c, *tiled, at)) < 3e-8,
+            "tiled image matches independent DFT/interpolation/backprojection");
+    }
+    const auto small = std::span<const Sar::Scatterer>(objects.data(), 31);
+    auto one_shot = collect(c, small), chunks = collect_tiled(c, small, 7);
+    check(std::equal(one_shot->last_complete().pixels.begin(), one_shot->last_complete().pixels.end(),
+        chunks->last_complete().pixels.begin()), "tile partition preserves one-shot output bits");
+    for (unsigned p = 0; p < c.pulses; ++p)
+        check(std::equal(one_shot->history(p).begin(), one_shot->history(p).end(), chunks->history(p).begin()),
+            "tile partition preserves one-shot phase history bits");
+}
+void tiled_order_and_backpressure() {
+    auto c = configuration(1); c.width = 1; c.frequencies = 2; c.bins = 4;
+    const auto g = grant(c, 0);
+    const auto now = context(c, g.end_time);
+    const auto frozen = tiled_scene(g, 9);
+    auto core = std::make_unique<Sar::Core>();
+    check(core->begin(c, context(c, c.start_time)), "ordered tile case begins");
+    check(core->begin_pulse(g, frozen, now), "RF grant consumed once at pulse start");
+    check(!core->begin_pulse(g, frozen, now) && core->progress().submitted == 1, "open pulse cannot begin again");
+    check(!add(*core, c, g, {}), "whole-scene submission cannot bypass an open tiled pulse");
+    check(!core->finish_pulse(frozen, now) && !core->seal(), "missing coverage cannot finalize or seal");
+    check(!core->submit_tile({frozen, 1, true, {}}, now), "future tile cannot skip missing first tile");
+    for (unsigned i = 0; i < Sar::max_pending; ++i)
+        check(core->submit_tile({frozen, i, true, {}}, now), "bounded tile queue fills");
+    check(!core->submit_tile({frozen, 8, true, {}}, now) && core->progress().reason == Sar::Reason::capacity,
+        "full tile queue reports backpressure");
+    check(core->tile_progress().next_index == 8 && core->progress().submitted == 1,
+        "backpressure consumes neither tile nor another RF grant");
+    drain(*core, now);
+    check(core->progress().completed == 0 && core->history(0).empty() && !core->last_complete().valid,
+        "partial tile sums never expose a complete pulse or image");
+    check(!core->submit_tile({frozen, 7, true, {}}, now) && core->progress().reason == Sar::Reason::tile_order,
+        "duplicate tile cannot enter accumulated history");
+    check(core->submit_tile({frozen, 8, true, {}}, now), "same refused tile succeeds after draining");
+    check(!core->submit_tile({frozen, 9, true, {}}, now), "tile beyond declared coverage rejected");
+    check(core->finish_pulse(frozen, now) && !core->finish_pulse(frozen, now), "finalization is unique");
+    drain(*core, now); finish(*core, c);
+    check(peak(core->last_complete()) == 0, "explicitly known-empty tiled coverage forms healthy zero");
+}
+void tiled_final_marker_and_maximum() {
+    auto c = configuration(1); c.width = 1; c.frequencies = 2; c.bins = 4;
+    const auto g = grant(c, 0);
+    const auto now = context(c, g.end_time);
+    auto frozen = tiled_scene(g, static_cast<unsigned>(Sar::max_pending));
+    auto core = std::make_unique<Sar::Core>();
+    check(core->begin(c, context(c, c.start_time)) && core->begin_pulse(g, frozen, now), "final marker capacity case begins");
+    for (unsigned t = 0; t < frozen.tile_count; ++t)
+        check(core->submit_tile({frozen, t, true, {}}, now), "final marker queue filled with known tiles");
+    check(!core->finish_pulse(frozen, now) && core->tile_progress().open && !core->seal(),
+        "full marker queue cannot silently finalize");
+    drain(*core, now);
+    check(core->finish_pulse(frozen, now), "final marker succeeds after backpressure clears");
+    drain(*core, now); finish(*core, c);
+    ++c.identity.collection;
+    const auto next = grant(c, 0);
+    frozen = tiled_scene(next, Sar::max_scene_tiles);
+    const auto current = context(c, next.end_time);
+    check(core->begin(c, context(c, c.start_time)) && core->begin_pulse(next, frozen, current), "maximum tiled coverage begins");
+    for (unsigned t = 0; t < Sar::max_scene_tiles; ++t) {
+        if (core->progress().pending == Sar::max_pending) drain(*core, current);
+        check(core->submit_tile({frozen, t, true, {}}, current), "bounded 1024-tile scene admitted without extra pulses");
+    }
+    drain(*core, current);
+    check(core->finish_pulse(frozen, current), "exact maximum coverage finalizes");
+    drain(*core, current); finish(*core, c);
+    check(core->progress().completed == 1 && core->scene_record(0)->tile_count == Sar::max_scene_tiles,
+        "maximum coverage remains one RF pulse");
+}
+void tiled_provenance_and_cancellation() {
+    auto c = configuration(1); c.width = 1; c.frequencies = 2; c.bins = 4;
+    auto core = collect(c, {});
+    const auto saved = core->last_complete().config;
+    ++c.identity.collection;
+    const auto g = grant(c, 0);
+    const auto now = context(c, g.end_time);
+    const auto good = tiled_scene(g, 2);
+    std::array<Sar::TiledScene, 12> mutations;
+    mutations.fill(good);
+    ++mutations[0].identity.environment;
+    ++mutations[1].identity.source;
+    ++mutations[2].identity.clock;
+    ++mutations[3].identity.navigation;
+    ++mutations[4].snapshot_token;
+    ++mutations[5].grant_token;
+    mutations[6].geometry_time -= .001;
+    mutations[7].lease_time -= .001;
+    ++mutations[8].tile_count;
+    mutations[9].coverage_known = false;
+    ++mutations[10].identity.collection;
+    mutations[11].kind = Sar::SceneKind::static_terrain;
+    for (const auto& bad : mutations) {
+        check(core->begin(c, context(c, c.start_time)) && core->begin_pulse(g, good, now), "tiled metadata mutation case begins");
+        check(core->submit_tile({good, 0, true, {}}, now), "first tile accepted before metadata challenge");
+        check(!core->submit_tile({bad, 1, true, {}}, now) && core->progress().state == Sar::State::cancelled,
+            "source snapshot times and coverage cannot change between tiles");
+        check(!core->tile_progress().open && !core->progress().pending && core->history(0).empty(),
+            "metadata mismatch retires pending tiles and partial histories");
+        check(core->last_complete().config == saved, "invalid tiled replacement retains previous complete image");
+    }
+    check(core->begin(c, context(c, c.start_time)) && core->begin_pulse(g, good, now), "unknown tile case begins");
+    check(!core->submit_tile({good, 0, false, {}}, now) && core->tile_progress().next_index == 0,
+        "unavailable tile is not accepted as known-empty coverage");
+    check(core->submit_tile({good, 0, true, {}}, now), "known tile accepted after provider recovers");
+    auto invalid = now; invalid.navigation_valid = false;
+    check(!core->step(invalid, 100) && !core->tile_progress().open && !core->progress().pending,
+        "navigation loss cancels open pulse and every queued tile");
+    check(core->last_complete().config == saved, "tile cancellation preserves completed source time and image");
+}
+void tiled_initial_admission() {
+    auto c = configuration(1); c.width = 1;
+    const auto g = grant(c, 0);
+    const auto now = context(c, g.end_time);
+    auto core = std::make_unique<Sar::Core>();
+    std::array<Sar::TiledScene, 11> invalid;
+    invalid.fill(tiled_scene(g, 1));
+    invalid[0].coverage_known = false;
+    invalid[1].snapshot_token = 0;
+    invalid[2].snapshot_token = 16777216;
+    invalid[3].tile_count = 0;
+    invalid[4].tile_count = Sar::max_scene_tiles + 1;
+    ++invalid[5].identity.environment;
+    ++invalid[6].grant_token;
+    invalid[7].geometry_time -= .051;
+    invalid[8].lease_time += .001;
+    invalid[9].geometry_time = std::numeric_limits<double>::quiet_NaN();
+    invalid[10].kind = Sar::SceneKind::static_terrain;
+    for (const auto& scene : invalid) {
+        check(core->begin(c, context(c, c.start_time)), "frozen tile header validation begins");
+        check(!core->begin_pulse(g, scene, now) && core->progress().submitted == 0 && !core->tile_progress().open,
+            "invalid or unknown tile header consumes no grant");
+    }
+}
 } // namespace
 int main() {
     analytic_reference(); resolution_and_motion(); forward_ambiguity_and_blank(); lifecycle_and_admission(); independent_chunking_and_invalid();
     grant_scene_and_capacity_boundaries();
     static_geometry_requires_current_visibility();
+    tiled_analytic_reference(); tiled_order_and_backpressure(); tiled_final_marker_and_maximum();
+    tiled_provenance_and_cancellation(); tiled_initial_admission();
     std::printf("sar core checks=%u failures=%u core_bytes=%zu\n",checks,failures,sizeof(Sar::Core));
     return failures ? 1 : 0;
 }

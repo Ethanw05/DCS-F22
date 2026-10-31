@@ -13,6 +13,7 @@ inline constexpr double light_speed = 299792458.0;
 inline constexpr std::size_t max_pulses = 512, max_frequencies = 256;
 inline constexpr std::size_t max_bins = 1024, max_scatterers = 256;
 inline constexpr std::size_t max_pending = 8, max_pixels = 256 * 256;
+inline constexpr std::uint32_t max_scene_tiles = 1024; // 512x512 samples at 256 per tile.
 inline constexpr unsigned max_work = 4096;
 
 struct Identity {
@@ -56,18 +57,41 @@ struct Scene {
 struct SceneRecord {
     SceneKind kind = SceneKind::dynamic_snapshot;
     double geometry_time{}, lease_time{};
+    std::uint32_t snapshot_token{}, tile_count = 1; // Token zero denotes the legacy one-shot provider.
 };
 struct SceneSummary { double oldest_geometry{}, newest_geometry{}, oldest_lease{}, newest_lease{}; };
+
+// Frozen producer contract for ONE pulse. The provider owns spatial coverage:
+// every declared tile must cover its assigned region, including known-empty
+// regions. Unknown geometry/visibility cannot be represented by an empty tile.
+struct TiledScene {
+    Identity identity{};
+    std::uint32_t grant_token{}, snapshot_token{}, tile_count{};
+    SceneKind kind = SceneKind::dynamic_snapshot;
+    double geometry_time{}, lease_time{};
+    bool coverage_known{};
+    bool operator==(const TiledScene&) const = default;
+};
+struct SceneTile {
+    TiledScene scene{};
+    std::uint32_t index{}; // Contiguous, unique, zero-based producer order.
+    bool available{};
+    std::span<const Scatterer> scatterers{};
+};
+struct TileProgress {
+    bool open{};
+    std::uint32_t grant_token{}, next_index{}, tile_count{};
+};
 enum class State { idle, collecting, sealed, complete, cancelled };
 enum class Reason {
     none, invalid_config, invalid_context, power, navigation, epoch, clock,
     duration, gap, invalid_grant, replay, capacity, unavailable_scene,
-    invalid_scene, range_gate, numeric, incomplete, cancelled
+    invalid_scene, range_gate, numeric, incomplete, cancelled, tile_order
 };
 struct Progress {
     State state{};
     Reason reason{};
-    std::uint32_t submitted{}, completed{}, pending{};
+    std::uint32_t submitted{}, completed{}, pending{}; // Pulses, pulses, queued work items.
     std::uint64_t work_units{};
 };
 struct ImageView {
@@ -86,6 +110,7 @@ class Core {
         Grant grant{};
         SceneRecord scene{};
         std::size_t count{};
+        bool first_tile = true, final_tile = true;
         std::array<Scatterer, max_scatterers> scatterers{};
     };
     struct Image {
@@ -101,6 +126,12 @@ class Core {
     double context_time_{}, first_time_{}, last_time_{};
     std::uint32_t last_token_{};
     SceneSummary scene_summary_{};
+    struct Stream {
+        bool open{};
+        Grant grant{};
+        TiledScene scene{};
+        std::uint32_t accepted{};
+    } stream_;
     std::size_t head_{}, cursor_{}, frequency_{}, scatterer_{}, transform_length_ = 2;
     unsigned working_{}, complete_ = 1;
     std::array<Pending, max_pending> pending_{};
@@ -114,6 +145,12 @@ class Core {
     bool reject(Reason reason) noexcept;
     bool grant_valid(const Grant& grant) noexcept;
     bool scene_valid(const Grant& grant, const Scene& scene) noexcept;
+    bool stream_matches(const TiledScene& scene) noexcept;
+    bool submission_ready(const Context& context) noexcept;
+    void queue_scene(const Grant& grant, const Scene& scene, bool first, bool final,
+        const TiledScene* tiled = nullptr) noexcept;
+    void record_grant(const Grant& grant, const Scene& scene) noexcept;
+    void retire_item() noexcept;
     void record_scene(const Scene& scene) noexcept;
     bool prepare_work() noexcept;
     void synthesize_one() noexcept;
@@ -132,6 +169,10 @@ public:
     bool begin(const Config& config, const Context& context) noexcept;
     bool synchronize(const Context& context) noexcept;
     bool submit(const Grant& grant, const Scene& scene, const Context& context) noexcept;
+    bool begin_pulse(const Grant& grant, const TiledScene& scene, const Context& context) noexcept;
+    bool submit_tile(const SceneTile& tile, const Context& context) noexcept;
+    bool finish_pulse(const TiledScene& scene, const Context& context) noexcept;
+    TileProgress tile_progress() const noexcept;
     bool seal() noexcept;
     unsigned step(const Context& context, unsigned budget) noexcept;
     void cancel(Reason reason = Reason::cancelled) noexcept;

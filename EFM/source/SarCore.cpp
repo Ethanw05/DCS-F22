@@ -86,6 +86,7 @@ std::size_t Core::pixels() const noexcept { return static_cast<std::size_t>(conf
 bool Core::reject(Reason reason) noexcept { progress_.reason = reason; return false; }
 void Core::cancel(Reason reason) noexcept {
     progress_.state = State::cancelled; progress_.reason = reason; progress_.pending = 0;
+    stream_ = {};
     stage_ = Stage::waiting;
 }
 bool Core::begin(const Config& config, const Context& context) noexcept {
@@ -140,22 +141,85 @@ void Core::record_scene(const Scene& scene) noexcept {
         scene_summary_.newest_lease = std::max(scene_summary_.newest_lease, scene.lease_time);
     }
 }
-bool Core::submit(const Grant& grant, const Scene& scene, const Context& context) noexcept {
+bool Core::submission_ready(const Context& context) noexcept {
     if (!synchronize(context)) return false;
     if (progress_.state != State::collecting) return reject(Reason::incomplete);
+    if (stream_.open) return reject(Reason::incomplete);
     if (progress_.pending == max_pending || progress_.submitted >= config_.pulses) return reject(Reason::capacity);
-    if (!grant_valid(grant) || !scene_valid(grant, scene)) return false;
+    return true;
+}
+void Core::queue_scene(const Grant& grant, const Scene& scene, bool first, bool final, const TiledScene* tiled) noexcept {
     auto& slot = pending_[(head_ + progress_.pending) % max_pending];
     slot.grant = grant; slot.scene = {scene.kind, scene.geometry_time, scene.lease_time}; slot.count = scene.scatterers.size();
+    slot.first_tile = first;
+    slot.final_tile = final;
+    if (tiled) {
+        slot.scene.snapshot_token = tiled->snapshot_token;
+        slot.scene.tile_count = tiled->tile_count;
+    }
     std::copy(scene.scatterers.begin(), scene.scatterers.end(), slot.scatterers.begin());
+    ++progress_.pending;
+    progress_.reason = Reason::none;
+}
+void Core::record_grant(const Grant& grant, const Scene& scene) noexcept {
     if (!progress_.submitted) first_time_ = grant.sample_time;
     record_scene(scene);
     last_time_ = grant.sample_time; last_token_ = grant.token;
-    ++progress_.pending; ++progress_.submitted; progress_.reason = Reason::none;
+    ++progress_.submitted;
+    progress_.reason = Reason::none;
+}
+bool Core::submit(const Grant& grant, const Scene& scene, const Context& context) noexcept {
+    if (!submission_ready(context) || !grant_valid(grant) || !scene_valid(grant, scene)) return false;
+    queue_scene(grant, scene, true, true);
+    record_grant(grant, scene);
     return true;
 }
+bool Core::begin_pulse(const Grant& grant, const TiledScene& scene, const Context& context) noexcept {
+    if (!submission_ready(context)) return false;
+    if (scene.identity != grant.identity || scene.grant_token != grant.token) return reject(Reason::invalid_scene);
+    if (!scene.coverage_known) return reject(Reason::unavailable_scene);
+    if (!epoch(scene.snapshot_token) || !scene.tile_count || scene.tile_count > max_scene_tiles)
+        return reject(Reason::invalid_scene);
+    const Scene metadata{true, scene.identity.environment, scene.geometry_time, {}, scene.kind, scene.lease_time};
+    if (!grant_valid(grant) || !scene_valid(grant, metadata)) return false;
+    stream_ = {true, grant, scene, 0};
+    record_grant(grant, metadata);
+    return true;
+}
+bool Core::stream_matches(const TiledScene& scene) noexcept {
+    if (progress_.state != State::collecting || !stream_.open) return reject(Reason::incomplete);
+    if (scene.identity != stream_.scene.identity) { cancel(Reason::epoch); return false; }
+    if (scene != stream_.scene) { cancel(Reason::invalid_scene); return false; }
+    return true;
+}
+bool Core::submit_tile(const SceneTile& tile, const Context& context) noexcept {
+    if (!synchronize(context) || !stream_matches(tile.scene)) return false;
+    if (tile.index != stream_.accepted || tile.index >= stream_.scene.tile_count) return reject(Reason::tile_order);
+    if (progress_.pending == max_pending) return reject(Reason::capacity);
+    const Scene scene{tile.available, tile.scene.identity.environment, tile.scene.geometry_time,
+        tile.scatterers, tile.scene.kind, tile.scene.lease_time};
+    if (!scene_valid(stream_.grant, scene)) return false;
+    queue_scene(stream_.grant, scene, tile.index == 0, false, &tile.scene);
+    ++stream_.accepted;
+    return true;
+}
+bool Core::finish_pulse(const TiledScene& scene, const Context& context) noexcept {
+    if (!synchronize(context) || !stream_matches(scene)) return false;
+    if (stream_.accepted != stream_.scene.tile_count) return reject(Reason::incomplete);
+    if (progress_.pending == max_pending) return reject(Reason::capacity);
+    const Scene metadata{true, scene.identity.environment, scene.geometry_time, {}, scene.kind, scene.lease_time};
+    // Ordered marker: no new RF credit or history reset. Compression can only
+    // start after every preceding tile has finished accumulating its samples.
+    queue_scene(stream_.grant, metadata, false, true, &scene);
+    stream_.open = false;
+    return true;
+}
+TileProgress Core::tile_progress() const noexcept {
+    return {stream_.open, stream_.scene.grant_token, stream_.accepted, stream_.scene.tile_count};
+}
 bool Core::seal() noexcept {
-    if (progress_.state != State::collecting || progress_.submitted != config_.pulses) return reject(Reason::incomplete);
+    if (progress_.state != State::collecting || stream_.open || progress_.submitted != config_.pulses)
+        return reject(Reason::incomplete);
     progress_.state = State::sealed;
     return true;
 }
@@ -163,7 +227,10 @@ bool Core::prepare_work() noexcept {
     if (progress_.state != State::collecting && progress_.state != State::sealed) return false;
     if (stage_ != Stage::waiting) return true;
     cursor_ = frequency_ = scatterer_ = 0;
-    if (progress_.pending) stage_ = Stage::synthesize;
+    if (progress_.pending) {
+        const auto& slot = pending_[head_];
+        stage_ = slot.final_tile && !slot.first_tile ? Stage::seed : Stage::synthesize;
+    }
     else if (progress_.state == State::sealed && progress_.completed == config_.pulses) stage_ = Stage::normalize;
     else return false;
     return true;
@@ -171,7 +238,7 @@ bool Core::prepare_work() noexcept {
 void Core::synthesize_one() noexcept {
     const auto& slot = pending_[head_];
     auto& value = histories_[progress_.completed*max_frequencies + frequency_];
-    if (!scatterer_) value = {};
+    if (!scatterer_ && slot.first_tile) value = {};
     if (slot.count) {
         const auto& item = slot.scatterers[scatterer_];
         const double range = norm(subtract(item.position, slot.grant.actual_position)) - config_.reference_range;
@@ -180,7 +247,15 @@ void Core::synthesize_one() noexcept {
     }
     if (!finite(value)) { cancel(Reason::numeric); return; }
     if (++scatterer_ >= slot.count) { scatterer_ = 0; ++frequency_; }
-    if (frequency_ == config_.frequencies) { stage_ = Stage::seed; cursor_ = 0; }
+    if (frequency_ == config_.frequencies) {
+        if (slot.final_tile) { stage_ = Stage::seed; cursor_ = 0; }
+        else retire_item();
+    }
+}
+void Core::retire_item() noexcept {
+    head_ = (head_ + 1) % max_pending;
+    --progress_.pending;
+    stage_ = Stage::waiting;
 }
 void Core::seed_one() noexcept {
     transform_[cursor_] = cursor_ < config_.frequencies ? histories_[progress_.completed*max_frequencies + cursor_] : Complex{};
@@ -223,7 +298,7 @@ void Core::focus_one() noexcept {
     if (++cursor_ == pixels()) {
         pulses_[progress_.completed] = pending_[head_].grant; scenes_[progress_.completed] = pending_[head_].scene;
         ++progress_.completed;
-        head_ = (head_ + 1) % max_pending; --progress_.pending; stage_ = Stage::waiting;
+        retire_item();
     }
 }
 void Core::normalize_one() noexcept {
