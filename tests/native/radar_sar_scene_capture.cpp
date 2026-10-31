@@ -227,6 +227,15 @@ void copy_and_queue(Fixture& f) {
     check(capture.capture(f.sample, f.access()) == Result::stale, "duplicate source rejected");
     f.drain(capture);
     check(capture.acquire(lease) == Result::ok && capture.current(lease), "immutable completed lease");
+    auto changed = lease;
+    changed.source.frame.scene.world_origin[0] += 1;
+    check(!capture.current(changed), "caller cannot change leased camera metadata");
+    changed = lease; changed.source.source_time += 1;
+    check(!capture.current(changed), "caller cannot renew leased source time");
+    changed = lease; changed.textures[0] = nullptr;
+    check(!capture.current(changed), "caller cannot replace leased texture");
+    changed = lease; changed.views[0] = nullptr;
+    check(!capture.current(changed), "caller cannot replace leased shader view");
     check(lease.source.source_time == 12 && lease.source.frame.scene.model_time_raw == 22, "clocks retained separately");
     check(!lease.source.frame.graph && !lease.source.frame.module && !lease.source.frame.owners[0]
         && !lease.source.frame.descriptors[0], "native borrowed pointers removed");

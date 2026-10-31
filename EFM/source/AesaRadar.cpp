@@ -364,6 +364,20 @@ void Model::retire_sar(SarReason reason) noexcept {
     sar_grants_.fill({}); sar_in_flight_ = {}; sar_head_ = 0;
     status_.sar_pending = 0; status_.sar_epoch = sar_epoch_; status_.sar_reason = reason;
 }
+bool Model::prepare_sar_navigation(double now, const Controls& c) noexcept {
+    if (c.sar_navigation.generation != sar_request_.navigation_generation) {
+        retire_sar(SarReason::navigation); return false;
+    }
+    if (!c.sar_rf_sample_available) {
+        if (status_.dwelling && status_.beam.service == TaskClass::coherent_sar) {
+            status_.dwelling = false; ++status_.sar_rejected;
+        }
+        sar_in_flight_ = {}; status_.sar_reason = SarReason::navigation;
+        return false;
+    }
+    if (!valid_sar_navigation(now, c)) { retire_sar(SarReason::navigation); return false; }
+    return true;
+}
 void Model::prepare_sar(double now, const Controls& c, const Pose& pose) noexcept {
     if (!c.sar_request.enabled) {
         retire_sar(SarReason::disabled); sar_request_ = {};
@@ -374,7 +388,7 @@ void Model::prepare_sar(double now, const Controls& c, const Pose& pose) noexcep
         retire_sar(SarReason::changed);
         sar_request_ = c.sar_request;
     }
-    if (!valid_sar_navigation(now, c)) { retire_sar(SarReason::navigation); return; }
+    if (!prepare_sar_navigation(now, c)) return;
     Beam geometry{};
     if (!sar_geometry(sar_request_, pose, policy_.beam_half_angle, geometry)) {
         retire_sar(SarReason::geometry); return;
@@ -388,6 +402,7 @@ void Model::prepare_sar(double now, const Controls& c, const Pose& pose) noexcep
     status_.sar_reason = SarReason::none;
 }
 bool Model::start_sar(double now, const Controls& c, const Pose& pose) noexcept {
+    if (!c.sar_start_allowed || !c.sar_rf_sample_available) return false;
     if (!c.sar_request.enabled || status_.sar_reason != SarReason::none) return false;
     if (status_.sar_pending == maximum_sar_grants) { status_.sar_reason = SarReason::capacity; return false; }
     if (sar_token_ == std::numeric_limits<std::uint64_t>::max()

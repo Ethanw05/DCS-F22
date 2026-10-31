@@ -1,14 +1,14 @@
 {
   "scope": "Bounded GPU copies; standalone WARP plus actual DCS metadata/capture/depth ground-consistency. Physical RF visibility and operational SAR pending.",
-  "checks": 177,
+  "checks": 181,
   "failures": 0,
   "warp_debug_layer": true,
   "debug_warnings_errors": 0,
   "compiler_static_analysis_diagnostics": 0,
   "hashes": {
     "EFM/source/SarSceneCapture.h": "86746b8a2cb117b7d6d86a56428236da0fabb7adde7a6cd5d1e1b8558e0abc51",
-    "EFM/source/SarSceneCapture.cpp": "77b9b44c52c40544622ea23b74e9251331eb49d97b33147e6b0a5f1c98d17da5",
-    "tests/native/radar_sar_scene_capture.cpp": "2a689af003c101ea1bf56180583cea017e2b56a86256e9094014e16a3555de52",
+    "EFM/source/SarSceneCapture.cpp": "c18805d28dba35dcbeffadaf328d1afcc1837fb5393d53eabecc7b5131231ac4",
+    "tests/native/radar_sar_scene_capture.cpp": "3a55bf5a8c2c330356b849dad6a19a2b86d2b32996d25bf6bdce136b14807e3b",
     "EFM/source/SarD3DState.h": "c44f82ec3e72ed17964eaf6ea1da026b26ea3aa0a0be6100659ed40b7360f5d9"
   },
   "maximum_complexity": {
@@ -200,5 +200,6 @@
     "loaded_identity_evidence": "../F22-Build/sar-phase-20261030/capture-loaded-identity.json",
     "physical_origin_visibility_qualified": false,
     "operational_sar": false
-  }
+  },
+  "latest_live_repeat": "F22-All-Systems-20261030-212407: paired metadata, GPU copy/depth consistency and native grant checks PASS; see NATIVE-BRIDGE-LIVE-20261030.json"
 }

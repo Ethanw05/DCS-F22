@@ -115,6 +115,23 @@ function M:context()
             "get_param_handle('F22_SAR_CAPTURE_DIAGNOSTIC'):set(%d); "
             .. "get_param_handle('F22_SAR_SCENE_READ_INDEX'):set(%d)", enabled and 1 or 0, index)
     end
+    function ctx.sar_request(enabled, north, up, east)
+        assert(owner.scenario == "sar_scene" and type(enabled) == "boolean")
+        for _, value in ipairs({north,up,east}) do
+            assert(type(value) == "number" and value == value and math.abs(value) < 3e7)
+        end
+        assert(#owner.queue < 256, "input capacity exceeded")
+        owner.queue[#owner.queue+1] = string.format([[
+local prefix='F22_SAR_REQUEST_'
+local marker=get_param_handle(prefix..'SEQUENCE')
+local sequence=marker:get(); assert(type(sequence)=='number' and sequence%%2==0 and sequence<16000000)
+marker:set(sequence+1)
+local values={SCHEMA=1,TIME=LoGetModelTime(),ACTIVE=%d,COLLECTION=1,REQUEST=1,GRID=1,WAVEFORM=1,
+ ENVIRONMENT=1,N=%.12g,U=%.12g,E=%.12g,RADIUS_M=181,DWELL_S=.02}
+for name,value in pairs(values) do get_param_handle(prefix..name):set(value) end
+marker:set(sequence+2)
+]], enabled and 1 or 0, north, up, east)
+    end
     function ctx.surface_probe(enabled, bank)
         assert(owner.scenario == "sar_surface" and type(enabled) == "boolean"
             and (bank == 0 or bank == 1), "invalid surface diagnostic request")
@@ -173,7 +190,7 @@ function M.new(kind)
     local module_names = kind == "gmt" and { "GMTDiagnostic" } or kind == "sdb" and { "SDBDiagnostic" }
         or kind == "sar_phase" and { "SarPhaseDiagnostic" }
         or kind == "sar_surface" and { "SarSurfaceDiagnostic" }
-        or kind == "sar_scene" and { "SarSceneDiagnostic" } or
+        or kind == "sar_scene" and { "SarSceneDiagnostic", "SarGrantDiagnostic" } or
         { "AllNavigationCases", "AllInterfaceCases", "AllRadarCases",
           "AllFlightEWCases", "AllWeaponsCases", "AllCockpitObserver" }
     for _, name in ipairs(module_names) do

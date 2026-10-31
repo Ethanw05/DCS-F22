@@ -293,8 +293,12 @@ bool Capture::idle() const noexcept {
 }
 
 bool Capture::current(const Lease& lease) const noexcept {
-    return prepared() && owns(lease) && slots_[lease.slot].state == State::leased
-        && slots_[lease.slot].source.epoch == epoch_;
+    if (!prepared() || !owns(lease)) return false;
+    const auto& slot = slots_[lease.slot];
+    if (slot.state != State::leased || slot.source.epoch != epoch_ || !same_snapshot(lease.source, slot.source)) return false;
+    for (unsigned plane = 0; plane < plane_count; ++plane)
+        if (lease.textures[plane] != slot.textures[plane].Get() || lease.views[plane] != slot.views[plane].Get()) return false;
+    return true;
 }
 
 Result Capture::release(const Lease& lease) noexcept {

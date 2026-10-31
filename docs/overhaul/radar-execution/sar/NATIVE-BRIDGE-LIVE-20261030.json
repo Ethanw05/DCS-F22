@@ -1,0 +1,54 @@
+{
+  "module": {
+    "pid": 22832,
+    "base": 140724969078784,
+    "path": "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Mods\\aircraft\\F-22A\\bin\\F22.dll",
+    "size": 2322432
+  },
+  "expected": {
+    "token": "F22_NATIVE_V1|source=bbbd23ff808d8b08389560cf69d8a9bcfcb6a10fdfe6be0c7ed27117f06e4a72|cache=8aa73d5d651fcbfad21069407a9e3ac2ddb0471225f2164ef86bb61e35679bee|compiler=MSVC-19.51.36252.0|config=Release|cxx=23",
+    "rva": 700736
+  },
+  "actual": "F22_NATIVE_V1|source=bbbd23ff808d8b08389560cf69d8a9bcfcb6a10fdfe6be0c7ed27117f06e4a72|cache=8aa73d5d651fcbfad21069407a9e3ac2ddb0471225f2164ef86bb61e35679bee|compiler=MSVC-19.51.36252.0|config=Release|cxx=23",
+  "verified": true,
+  "report": {
+    "scenario": "sar_scene",
+    "status": "PASS",
+    "counts": {
+      "FAIL": 0,
+      "PASS": 3,
+      "NOT_RUN": 0,
+      "SKIP": 0,
+      "ERROR": 0
+    },
+    "cases": [
+      {
+        "phase": "air",
+        "started": 17.006,
+        "id": "radar.sar_scene_metadata",
+        "ended": 19.587,
+        "status": "PASS",
+        "reason": "eight_paired_metadata_records_no_gpu_capture"
+      },
+      {
+        "phase": "air",
+        "started": 19.692,
+        "id": "radar.sar_scene_copy",
+        "ended": 20.617,
+        "status": "PASS",
+        "reason": "eight_gpu_copies_with_depth_ground_consistency"
+      },
+      {
+        "phase": "air",
+        "started": 20.72,
+        "id": "radar.sar_native_grants",
+        "ended": 32.579,
+        "status": "PASS",
+        "reason": "real_rf_nav_overlap_bounded_queue_and_air_continuity"
+      }
+    ]
+  },
+  "report_path": "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Logs\\F22-All-Systems-20261030-212407.json",
+  "report_sha256": "ea1a2433d0c0ec43838ec18e27460fbd213e81d96559b9e3de2d825bbbc2cf17",
+  "installation_receipt": "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\sar-phase-20261030\\installation-grants.json"
+}

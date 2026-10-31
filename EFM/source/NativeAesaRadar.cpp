@@ -9,6 +9,7 @@
 #include "AesaHostProfile.h"
 #include "NativeGroundSensor.h"
 #include "NativeGroundVideo.h"
+#include "NativeSarBridge.h"
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <algorithm>
@@ -366,7 +367,7 @@ public:
         return !context.blocked;
     }
 };
-struct Request { Controls controls{}; double stamp = -100; };
+struct Request { Controls controls{}; double stamp = -100; NativeSarBridge::Lease sar{}; };
 struct OwnEffect { bool valid{}, active{}; double time = -100; };
 struct Snapshot { Status status{}; std::array<Measurement, maximum_tracks> measurements{}; std::array<Binding, maximum_tracks> bindings{}; std::uint64_t epoch{}; OwnEffect own_effect{}; };
 SRWLOCK state_lock = SRWLOCK_INIT;
@@ -1026,15 +1027,17 @@ void damage(int cell, double integrity) noexcept {
     // a declared game damage policy, not an APG-77 damage law.
     const double next = std::min(array_health.load(std::memory_order_acquire), integrity);
     array_health.store(next, std::memory_order_release);
-    if (next < .1) epoch.fetch_add(1, std::memory_order_acq_rel);
+    if (next < .1) { epoch.fetch_add(1, std::memory_order_acq_rel); NativeSarBridge::reset(); }
 }
 void repair() noexcept {
+    NativeSarBridge::reset();
     array_health.store(1, std::memory_order_release);
     epoch.fetch_add(1, std::memory_order_acq_rel);
     // Spawn/release also call repair: never bind or recreate a native owner here.
 }
 void attach(void* radar) noexcept { owner.store(radar, std::memory_order_release); }
 void reset() noexcept {
+    NativeSarBridge::reset();
     owner.store(nullptr, std::memory_order_release); epoch.fetch_add(1, std::memory_order_acq_rel);
     if (driver_slot && readable(driver_slot, sizeof(void*)) && *driver_slot == driver_table.data() + 1)
         InterlockedCompareExchangePointer(reinterpret_cast<PVOID volatile*>(driver_slot),
@@ -1070,7 +1073,9 @@ void sample(void* radar) noexcept {
     NativeGroundVideo::set_aircraft(pose_valid?&pose:nullptr,now);
     if (!pose_valid) r.controls.enabled = false;
     if(r.controls.surface)r.controls.surface_request=NativeGroundSensor::pointing(now,pose);
+    NativeSarBridge::validate_for_sample(now, r.sar, r.controls, model);
     const bool updated = model.update(now, r.controls, pose, provider);
+    NativeSarBridge::complete(now, r.sar, model);
     // Receiver qualification loss does not stop an otherwise commanded RF dwell.
     api.emitter(model.status().emitting && r.controls.emit);
     auto& next = sensor_scratch;
@@ -1088,6 +1093,7 @@ void sample(void* radar) noexcept {
 }
 void update(EDPARAM& p) noexcept {
     if (!parameters.bind(p)) {
+        NativeSarBridge::reset();
         AcquireSRWLockExclusive(&state_lock);
         request={};snapshot.status.ready=false;
         ReleaseSRWLockExclusive(&state_lock);
@@ -1100,9 +1106,11 @@ void update(EDPARAM& p) noexcept {
     const double now = available ? api.clock() : -100;
     Request next = available ? parameters.controls(p, now) : Request{};
     next.controls.resource = std::min(next.controls.resource, array_health.load(std::memory_order_acquire));
+    NativeSarBridge::read_controls(p, now, next.controls, next.sar);
     AcquireSRWLockExclusive(&state_lock); request = next; publication_scratch = snapshot;
     ReleaseSRWLockExclusive(&state_lock);
     parameters.publish(p, publication_scratch, now, available && next.controls.enabled);
+    NativeSarBridge::publish(p, now);
     // These are shared compatibility endpoints backed entirely by our provider.
     p.setParamNumber(parameters.outputs[17], driver_ready ? 1 : 0);
     p.setParamNumber(parameters.outputs[18], support_ready ? 1 : 0);

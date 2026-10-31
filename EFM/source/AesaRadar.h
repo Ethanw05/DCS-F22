@@ -87,6 +87,8 @@ struct SarNavigation {
     std::uint32_t generation{};
     double time = -1; // Original model-clock sample time; never renewed by copying.
     Vector position{}, velocity{};
+    double velocity_time = -1; // Original velocity observation, independently stamped.
+    double position_uncertainty_m{}, heading_uncertainty_rad{}, time_uncertainty_s{};
 };
 struct SarGrant {
     std::uint64_t token{}, model_generation{}, epoch{};
@@ -118,6 +120,8 @@ struct Controls {
     std::uint64_t generation = 1;
     SarRequest sar_request{};
     SarNavigation sar_navigation{};
+    bool sar_start_allowed = true; // Backpressure inhibits new jobs, not in-flight work or grants.
+    bool sar_rf_sample_available = true; // Qualified source cadence hold; preserve prior completed RF.
 };
 // All numeric performance choices are bounded GAME ESTIMATES, not APG-77 data.
 struct Policy {
@@ -221,6 +225,7 @@ private:
     void start_surface(double, const Controls&, const Pose&, bool force_point = false) noexcept;
     void retire_sar(SarReason) noexcept;
     void prepare_sar(double, const Controls&, const Pose&) noexcept;
+    bool prepare_sar_navigation(double, const Controls&) noexcept;
     bool start_sar(double, const Controls&, const Pose&) noexcept;
     void complete_sar(double, const Controls&, const Pose&) noexcept;
     bool surface_or_sar(double, const Controls&, const Pose&) noexcept;

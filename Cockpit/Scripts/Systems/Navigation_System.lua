@@ -31,6 +31,8 @@ local function set(k, v)
 end
 local received = dofile(LockOn_Options.script_path .. "Systems/Radio_Snapshot.lua").new(get)
 local kinematics = dofile(LockOn_Options.script_path .. "Systems/Navigation_Kinematics.lua").new(get)
+local estimate_publication = dofile(LockOn_Options.script_path .. "Systems/Nav_Estimate_Publication.lua").new(get, set)
+local estimate_currentness = dofile(LockOn_Options.script_path .. "Systems/Cockpit_Currentness.lua")
 local request_sequence = 0
 local function designation_status(code, text)
     set("F22_NAV_DESIGNATE_STATUS", code)
@@ -303,26 +305,28 @@ for _, key in ipairs({
     get(key)
 end
 local own_frame, estimate_input, host_frame = {}, {}, {}
+local function channel_estimate(index, input)
+    local reference = channel_references[index]:update()
+    input.powered = reference.valid and reference.values.POWER == 1
+    input.aligned = reference.valid and reference.values.POSITION_READY == 1
+    input.generation = reference.valid and reference.currentness.generation or nil
+    input.velocity_valid = kinematics.valid and kinematics.generation == input.generation
+    estimates[index]:update(input)
+    local value = estimates[index]
+    estimate_publication:observe(index, value, input, host_frame, kinematics)
+    local valid = reference.valid and reference.values.POSITION_READY == 1 and value.valid
+    set(channel_quality[index].valid, valid and 1 or 0)
+    set(channel_quality[index].error, value.error)
+    local age = value.last_positive_fix
+            and nav.finite(input.now)
+            and math.max(0, input.now - value.last_positive_fix)
+        or -1
+    set(channel_quality[index].age, age)
+end
 local function reference_estimates(input)
     nav_reference:update()
     hud_reference:update()
-    for index = 1, 2 do
-        local reference = channel_references[index]:update()
-        input.powered = reference.valid and reference.values.POWER == 1
-        input.aligned = reference.valid and reference.values.POSITION_READY == 1
-        input.generation = reference.valid and reference.currentness.generation or nil
-        input.velocity_valid = kinematics.valid and kinematics.generation == input.generation
-        estimates[index]:update(input)
-        local value = estimates[index]
-        local valid = reference.valid and reference.values.POSITION_READY == 1 and value.valid
-        set(channel_quality[index].valid, valid and 1 or 0)
-        set(channel_quality[index].error, value.error)
-        local age = value.last_positive_fix
-                and nav.finite(input.now)
-                and math.max(0, input.now - value.last_positive_fix)
-            or -1
-        set(channel_quality[index].age, age)
-    end
+    for index = 1, 2 do channel_estimate(index, input) end
     if not nav_reference.valid then
         return
     end
@@ -334,7 +338,9 @@ local function reference_estimates(input)
 end
 
 local function host_observations()
+    host_frame.world_begin = estimate_currentness.clock()
     local ok, n, a, e = pcall(base.getSelfCoordinates)
+    host_frame.world_end = estimate_currentness.clock()
     host_frame.position_valid = ok and nav.finite(n) and nav.finite(a) and nav.finite(e)
     if host_frame.position_valid then
         host_frame.n, host_frame.e, host_frame.alt = n, e, a
@@ -402,6 +408,7 @@ local function ownship()
     local observed = host_observations()
     estimate_observations(clock, observed)
     local n, e, a = reference_estimates(estimate_input)
+    estimate_publication:publish(nav_reference, kinematics, estimate_currentness.clock())
     local reference_ready = nav_reference.valid and nav_reference.values.POSITION_READY == 1
     quality(reference_ready)
     set("F22_NAV_REFERENCE_STAMP", clock)
@@ -527,6 +534,7 @@ function post_initialize()
     designation_status(0, "")
     estimates = { Ins.new(), Ins.new() }
     estimate = estimates[1]
+    estimate_publication:reset()
     quality()
     local ok, t = pcall(require, "terrain")
     if ok and type(t) == "table" then

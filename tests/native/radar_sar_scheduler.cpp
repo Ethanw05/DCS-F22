@@ -137,6 +137,39 @@ void capacity_and_replay() {
     for (unsigned i = 1400; i < 1500; ++i) r.tick(i * .001);
     check(r.model.pop_sar_grant(grant) && grant.token > token, "consumer drain permits new RF work");
 }
+void start_backpressure() {
+    Rig r{}; check(r.seek_sar(), "backpressure starts with an actual in-flight SAR dwell");
+    r.c.sar_start_allowed = false;
+    r.tick(r.now + .012);
+    const auto completed = r.model.status().sar_dwells;
+    check(completed == 1 && r.model.status().sar_pending == 1, "start inhibition preserves in-flight completion");
+    const auto search = r.model.status().search_dwells;
+    for (unsigned i = 0; i < 200; ++i) r.tick(r.now + .001);
+    check(r.model.status().sar_dwells == completed && r.model.status().sar_pending == 1
+        && r.model.status().search_dwells > search, "inhibited starts preserve unread grants and other RF work");
+    SarGrant grant{};
+    check(r.model.pop_sar_grant(grant), "consumer can drain preserved completion under backpressure");
+    r.c.sar_start_allowed = true;
+    check(r.seek_sar(r.now + .001), "cleared backpressure resumes SAR without source retirement");
+}
+void cadence_hold() {
+    Rig r{}; check(r.seek_sar(), "cadence hold starts an actual RF dwell");
+    r.tick(r.now + .012);
+    const auto epoch = r.model.status().sar_epoch;
+    const auto completed = r.model.status().sar_dwells;
+    check(r.model.status().sar_pending == 1, "cadence hold has an unread completion");
+    r.c.sar_rf_sample_available = false;
+    for (unsigned i = 0; i < 60; ++i) r.tick(r.now + .001);
+    check(r.model.status().sar_pending == 1 && r.model.status().sar_epoch == epoch
+        && r.model.status().sar_dwells == completed, "RF cadence hold preserves model FIFO and epoch without earning new credit");
+    r.c.sar_rf_sample_available = true;
+    check(r.seek_sar(r.now + .001), "fresh sample resumes same collection");
+    check(r.model.status().sar_epoch == epoch, "fresh sample after hold does not change source epoch");
+    ++r.c.sar_request.navigation_generation;
+    r.tick(r.now + .001);
+    check(r.model.status().sar_pending == 0 && r.model.status().sar_epoch > epoch,
+        "real navigation source change retires held old completions");
+}
 void identity_retirement() {
     Rig r{}; check(r.seek_sar(), "SAR starts for retirement test");
     const auto epoch = r.model.status().sar_epoch;
@@ -352,7 +385,7 @@ void air_support_and_maintenance(bool support) {
 }
 }
 int main() {
-    default_off_parity(); normal_grants(); capacity_and_replay(); identity_retirement();
+    default_off_parity(); normal_grants(); capacity_and_replay(); start_backpressure(); cadence_hold(); identity_retirement();
     interruptions(); invalid_inputs(); endpoint_timing(); input_boundaries(); missing_sources_and_geometry();
     request_identity_fields(); ground_obligations(); air_obligations();
     air_support_and_maintenance(false); air_support_and_maintenance(true);

@@ -3,10 +3,11 @@
 This is the implementation route for R-RAD-022, following the user's decision
 that SAR is explicitly selected within MAP. Normal MAP remains the existing
 mapping path; entering A/G or selecting ordinary EXP does not start SAR.
-The standalone foundation is verified, but operational SAR is not installed.
-The runtime CMake glob already compiles `SarCore.cpp`; there is no live core
-instance or SAR scheduler/display call path. Compiling the source does not
-activate the feature.
+The foundation and controlled native integration tests are verified, but
+operational SAR is not installed. The shared AESA now produces typed SAR
+grants under an explicit request, and the existing graphics owner captures
+paired scene textures. Scene conversion, focusing, publication and pilot
+controls still need their complete production connection.
 
 Current-host follow-up: [30 October IDA MCP surface findings](NATIVE-SURFACE-20261030.md)
 maps the texture descriptor, named material lookup and renderer callback events.
@@ -17,11 +18,14 @@ renderer teardown and scene-capture qualification remain open.
 
 The [live paired-metadata result](SCENE-RESULTS-20261030.md) now verifies eight
 distinct native scene records through the owned-camera and final-output chain.
-GPU copying/completion and physical-origin visibility remain separate checks.
-The [typed scheduler](SCHEDULER-20261030.md) has default-off, bounded SAR grants
-inside the existing AESA owner; its native consumer is not connected yet.
-The [range-profile GPU experiment](GPU-PROFILES-20261030.md) supplies a checked
-full-scene synthesis candidate, with asynchronous staging still required.
+The [GPU capture result](SCENE-CAPTURE-20261030.md) now qualifies actual copies
+and a gross terrain/depth consistency check. Visibility comes from the native
+displaced renderer and must remain an explicit game approximation, not a
+physical antenna measurement. The [native grant bridge](NATIVE-BRIDGE-20261030.md)
+passed RF/NAV overlap, queue saturation and air-continuity checks in DCS.
+The [reusable GPU profile stage](GPU-PROFILES-ENGINE-20261030.md) is validated
+against the CPU reference and uses packaged shaders; live scene input remains
+to be connected.
 
 The [scene and queue follow-up](SCENE-AND-QUEUE-20261030.md) identifies the
 paired 512×512 intensity/depth producer, native allocation by name and exact

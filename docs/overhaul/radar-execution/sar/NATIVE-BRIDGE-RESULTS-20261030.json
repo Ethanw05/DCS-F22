@@ -1,0 +1,757 @@
+{
+  "date": "2026-10-30",
+  "scope": "Actual NativeSarBridge, checked EDPARAM ports and AESA Model, plus compile-only actual NativeAesaRadar hook; no DCS or installed identity claim",
+  "checks": 9794,
+  "failures": 0,
+  "scheduler_checks": 30127,
+  "scheduler_failures": 0,
+  "compiler": "MSVC through Visual Studio 18 Community vcvars64; C++20 /W4 /WX /analyze /Zi /Od, fixture /PROFILE; NativeAesaRadar.cpp separately /c /W4 /WX /analyze",
+  "build_directory": "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\sar-bridge-20261030",
+  "source_sha256": {
+    "EFM/source/NativeSarBridge.h": "c08a06e759e315f3349b0f4bf14c6d83f7141d8b021ab9aaa2532bcd76d13a21",
+    "EFM/source/NativeSarBridge.cpp": "ff93ab9a5737e546b233a27902ae308a9ad8d65f3c1131c44c1a1d8ff3faf6a8",
+    "EFM/source/NativeAesaRadar.cpp": "366c4a885e7b92224a149b5c378f678b9a20a0efe90d4b28ace66fae0db35b5e",
+    "EFM/source/AesaRadar.h": "35f9677bdf651a3afabb6e2bc0b3a93dc7fce54c5231befa4296722e6167f718",
+    "EFM/source/AesaRadar.cpp": "9ca068fe4d082b6d31379e00f3040b4ad37b95e0f3d3db463b124ff1929b3668",
+    "tests/native/radar_native_sar_bridge.cpp": "64d5e3f16603727e63d655d4839f89aaadd26d639b03ad8a315e92d6420a9ae9",
+    "tests/native/radar_sar_scheduler.cpp": "b1e9fc5c4ce1285c5b2b5254302e6552a3356c7065d483a53561437d4549d636"
+  },
+  "coverage_kind": "Microsoft native instrumented block/line coverage; not MC/DC or actual host scheduling proof",
+  "coverage_functions": [
+    {
+      "id": "44688",
+      "name": "read_controls",
+      "namespace": "NativeSarBridge",
+      "type_name": "",
+      "block_coverage": "88.64",
+      "line_coverage": "88.89",
+      "blocks_covered": "39",
+      "blocks_not_covered": "5",
+      "lines_covered": "24",
+      "lines_partially_covered": "3",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "47424",
+      "name": "publish",
+      "namespace": "NativeSarBridge",
+      "type_name": "",
+      "block_coverage": "82.19",
+      "line_coverage": "67.74",
+      "blocks_covered": "60",
+      "blocks_not_covered": "13",
+      "lines_covered": "21",
+      "lines_partially_covered": "9",
+      "lines_not_covered": "1"
+    },
+    {
+      "id": "48816",
+      "name": "validate_for_sample",
+      "namespace": "NativeSarBridge",
+      "type_name": "",
+      "block_coverage": "94.59",
+      "line_coverage": "95.24",
+      "blocks_covered": "35",
+      "blocks_not_covered": "2",
+      "lines_covered": "20",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "1"
+    },
+    {
+      "id": "50144",
+      "name": "complete",
+      "namespace": "NativeSarBridge",
+      "type_name": "",
+      "block_coverage": "91.89",
+      "line_coverage": "95.12",
+      "blocks_covered": "34",
+      "blocks_not_covered": "3",
+      "lines_covered": "39",
+      "lines_partially_covered": "2",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "51952",
+      "name": "reset",
+      "namespace": "NativeSarBridge",
+      "type_name": "",
+      "block_coverage": "87.50",
+      "line_coverage": "75.00",
+      "blocks_covered": "7",
+      "blocks_not_covered": "1",
+      "lines_covered": "3",
+      "lines_partially_covered": "1",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "52032",
+      "name": "try_pop",
+      "namespace": "NativeSarBridge",
+      "type_name": "",
+      "block_coverage": "91.67",
+      "line_coverage": "92.31",
+      "blocks_covered": "22",
+      "blocks_not_covered": "2",
+      "lines_covered": "12",
+      "lines_partially_covered": "1",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "55232",
+      "name": "current",
+      "namespace": "NativeSarBridge",
+      "type_name": "",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "8",
+      "blocks_not_covered": "0",
+      "lines_covered": "1",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "55328",
+      "name": "~TryGuard",
+      "namespace": "NativeSarBridge::`anonymous-namespace'",
+      "type_name": "TryGuard",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "5",
+      "blocks_not_covered": "0",
+      "lines_covered": "1",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "55392",
+      "name": "held",
+      "namespace": "NativeSarBridge::`anonymous-namespace'",
+      "type_name": "TryGuard",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "1",
+      "blocks_not_covered": "0",
+      "lines_covered": "1",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "55504",
+      "name": "synchronize_queue",
+      "namespace": "NativeSarBridge::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "7",
+      "blocks_not_covered": "0",
+      "lines_covered": "8",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "58432",
+      "name": "advance",
+      "namespace": "NativeSarBridge::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "71.43",
+      "line_coverage": "50.00",
+      "blocks_covered": "10",
+      "blocks_not_covered": "4",
+      "lines_covered": "4",
+      "lines_partially_covered": "2",
+      "lines_not_covered": "2"
+    },
+    {
+      "id": "58576",
+      "name": "retire",
+      "namespace": "NativeSarBridge::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "84.21",
+      "line_coverage": "77.78",
+      "blocks_covered": "16",
+      "blocks_not_covered": "3",
+      "lines_covered": "7",
+      "lines_partially_covered": "2",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "58768",
+      "name": "fresh",
+      "namespace": "NativeSarBridge::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "13",
+      "blocks_not_covered": "0",
+      "lines_covered": "3",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "58944",
+      "name": "lease_current",
+      "namespace": "NativeSarBridge::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "20",
+      "blocks_not_covered": "0",
+      "lines_covered": "4",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "59216",
+      "name": "current",
+      "namespace": "NativeSarBridge::`anonymous-namespace'",
+      "type_name": "Adapter",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "15",
+      "blocks_not_covered": "0",
+      "lines_covered": "3",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "59392",
+      "name": "bind",
+      "namespace": "NativeSarBridge::`anonymous-namespace'",
+      "type_name": "Adapter",
+      "block_coverage": "90.00",
+      "line_coverage": "75.00",
+      "blocks_covered": "27",
+      "blocks_not_covered": "3",
+      "lines_covered": "9",
+      "lines_partially_covered": "3",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "60176",
+      "name": "physical_sample",
+      "namespace": "NativeSarBridge::`anonymous-namespace'",
+      "type_name": "Adapter",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "33",
+      "blocks_not_covered": "0",
+      "lines_covered": "4",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "60608",
+      "name": "request_identity",
+      "namespace": "NativeSarBridge::`anonymous-namespace'",
+      "type_name": "Adapter",
+      "block_coverage": "90.63",
+      "line_coverage": "57.14",
+      "blocks_covered": "29",
+      "blocks_not_covered": "3",
+      "lines_covered": "4",
+      "lines_partially_covered": "3",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "61104",
+      "name": "request_packet",
+      "namespace": "NativeSarBridge::`anonymous-namespace'",
+      "type_name": "Adapter",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "28",
+      "blocks_not_covered": "0",
+      "lines_covered": "10",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "61552",
+      "name": "request_geometry",
+      "namespace": "NativeSarBridge::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "94.12",
+      "line_coverage": "60.00",
+      "blocks_covered": "32",
+      "blocks_not_covered": "2",
+      "lines_covered": "3",
+      "lines_partially_covered": "2",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "62224",
+      "name": "joined_inputs",
+      "namespace": "NativeSarBridge::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "89.74",
+      "line_coverage": "87.50",
+      "blocks_covered": "35",
+      "blocks_not_covered": "4",
+      "lines_covered": "14",
+      "lines_partially_covered": "2",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "62832",
+      "name": "operator()",
+      "namespace": "NativeSarBridge::`anonymous-namespace'::joined_inputs::__l2",
+      "type_name": "<lambda_1>",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "4",
+      "blocks_not_covered": "0",
+      "lines_covered": "1",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "62928",
+      "name": "<lambda_1>",
+      "namespace": "NativeSarBridge::`anonymous-namespace'::joined_inputs::__l2",
+      "type_name": "<lambda_1>",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "1",
+      "blocks_not_covered": "0",
+      "lines_covered": "1",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "62976",
+      "name": "put_vector",
+      "namespace": "NativeSarBridge::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "6",
+      "blocks_not_covered": "0",
+      "lines_covered": "3",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "63152",
+      "name": "diagnostic_grant",
+      "namespace": "NativeSarBridge::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "86.67",
+      "line_coverage": "80.00",
+      "blocks_covered": "26",
+      "blocks_not_covered": "4",
+      "lines_covered": "8",
+      "lines_partially_covered": "2",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "64080",
+      "name": "admit_context",
+      "namespace": "NativeSarBridge::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "86.96",
+      "line_coverage": "77.78",
+      "blocks_covered": "20",
+      "blocks_not_covered": "3",
+      "lines_covered": "7",
+      "lines_partially_covered": "2",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "66240",
+      "name": "handles<6>",
+      "namespace": "NativeSarBridge::`anonymous-namespace'",
+      "type_name": "Adapter",
+      "block_coverage": "91.67",
+      "line_coverage": "75.00",
+      "blocks_covered": "11",
+      "blocks_not_covered": "1",
+      "lines_covered": "3",
+      "lines_partially_covered": "1",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "66384",
+      "name": "handles<24>",
+      "namespace": "NativeSarBridge::`anonymous-namespace'",
+      "type_name": "Adapter",
+      "block_coverage": "91.67",
+      "line_coverage": "75.00",
+      "blocks_covered": "11",
+      "blocks_not_covered": "1",
+      "lines_covered": "3",
+      "lines_partially_covered": "1",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "66528",
+      "name": "handles<35>",
+      "namespace": "NativeSarBridge::`anonymous-namespace'",
+      "type_name": "Adapter",
+      "block_coverage": "91.67",
+      "line_coverage": "75.00",
+      "blocks_covered": "11",
+      "blocks_not_covered": "1",
+      "lines_covered": "3",
+      "lines_partially_covered": "1",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "66672",
+      "name": "handles<14>",
+      "namespace": "NativeSarBridge::`anonymous-namespace'",
+      "type_name": "Adapter",
+      "block_coverage": "91.67",
+      "line_coverage": "75.00",
+      "blocks_covered": "11",
+      "blocks_not_covered": "1",
+      "lines_covered": "3",
+      "lines_partially_covered": "1",
+      "lines_not_covered": "0"
+    }
+  ],
+  "complexity": [
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::TryGuard::~TryGuard",
+      "line": 60,
+      "ccn": 2,
+      "nloc": 1
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::TryGuard::held",
+      "line": 61,
+      "ccn": 1,
+      "nloc": 1
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::synchronize_queue",
+      "line": 63,
+      "ccn": 2,
+      "nloc": 8
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::advance",
+      "line": 71,
+      "ccn": 4,
+      "nloc": 8
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::retire",
+      "line": 79,
+      "ccn": 6,
+      "nloc": 10
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::fresh",
+      "line": 89,
+      "ccn": 6,
+      "nloc": 3
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::lease_current",
+      "line": 92,
+      "ccn": 7,
+      "nloc": 8
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::Adapter::current",
+      "line": 113,
+      "ccn": 6,
+      "nloc": 4
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::Adapter::handles",
+      "line": 118,
+      "ccn": 3,
+      "nloc": 4
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::Adapter::bind",
+      "line": 122,
+      "ccn": 11,
+      "nloc": 13
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::Adapter::physical_sample",
+      "line": 135,
+      "ccn": 8,
+      "nloc": 6
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::Adapter::request_identity",
+      "line": 141,
+      "ccn": 11,
+      "nloc": 7
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::Adapter::request_packet",
+      "line": 148,
+      "ccn": 9,
+      "nloc": 10
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::request_geometry",
+      "line": 159,
+      "ccn": 9,
+      "nloc": 6
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::joined_inputs",
+      "line": 165,
+      "ccn": 11,
+      "nloc": 20
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::put_vector",
+      "line": 185,
+      "ccn": 1,
+      "nloc": 3
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::diagnostic_grant",
+      "line": 188,
+      "ccn": 1,
+      "nloc": 10
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::admit_context",
+      "line": 199,
+      "ccn": 9,
+      "nloc": 10
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::read_controls",
+      "line": 210,
+      "ccn": 9,
+      "nloc": 26
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::validate_for_sample",
+      "line": 236,
+      "ccn": 11,
+      "nloc": 24
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::complete",
+      "line": 260,
+      "ccn": 9,
+      "nloc": 18
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::reset",
+      "line": 278,
+      "ccn": 2,
+      "nloc": 4
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::current",
+      "line": 282,
+      "ccn": 2,
+      "nloc": 1
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::try_pop",
+      "line": 283,
+      "ccn": 5,
+      "nloc": 13
+    },
+    {
+      "file": "EFM/source/NativeSarBridge.cpp",
+      "name": "NativeSarBridge::publish",
+      "line": 296,
+      "ccn": 14,
+      "nloc": 33
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "check",
+      "line": 15,
+      "ccn": 2,
+      "nloc": 4
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "handle",
+      "line": 23,
+      "ccn": 1,
+      "nloc": 3
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "write",
+      "line": 26,
+      "ccn": 1,
+      "nloc": 1
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "read",
+      "line": 27,
+      "ccn": 5,
+      "nloc": 11
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "set",
+      "line": 38,
+      "ccn": 1,
+      "nloc": 1
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "get",
+      "line": 39,
+      "ccn": 1,
+      "nloc": 1
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "connect",
+      "line": 40,
+      "ccn": 1,
+      "nloc": 5
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "pose",
+      "line": 45,
+      "ccn": 1,
+      "nloc": 3
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "source",
+      "line": 48,
+      "ccn": 1,
+      "nloc": 24
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "Scene::interference",
+      "line": 73,
+      "ccn": 1,
+      "nloc": 3
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "Scene::query",
+      "line": 76,
+      "ccn": 1,
+      "nloc": 1
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "Scene::visible",
+      "line": 77,
+      "ccn": 1,
+      "nloc": 1
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "Rig::Rig",
+      "line": 87,
+      "ccn": 1,
+      "nloc": 4
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "Rig::inputs",
+      "line": 91,
+      "ccn": 1,
+      "nloc": 4
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "Rig::tick",
+      "line": 95,
+      "ccn": 1,
+      "nloc": 6
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "default_off_and_torn",
+      "line": 102,
+      "ccn": 5,
+      "nloc": 18
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "missing_conversion",
+      "line": 120,
+      "ccn": 5,
+      "nloc": 15
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "bounded_handoff",
+      "line": 135,
+      "ccn": 10,
+      "nloc": 28
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "retirement",
+      "line": 163,
+      "ccn": 5,
+      "nloc": 26
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "stopped_sources",
+      "line": 189,
+      "ccn": 3,
+      "nloc": 11
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "clock_and_velocity_provenance",
+      "line": 200,
+      "ccn": 6,
+      "nloc": 22
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "cadence_gap_preserves_history",
+      "line": 222,
+      "ccn": 5,
+      "nloc": 24
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "concurrent_consumer",
+      "line": 246,
+      "ccn": 8,
+      "nloc": 24
+    },
+    {
+      "file": "tests/native/radar_native_sar_bridge.cpp",
+      "name": "main",
+      "line": 273,
+      "ccn": 2,
+      "nloc": 6
+    }
+  ]
+}
