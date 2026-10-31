@@ -44,13 +44,6 @@ for name,color in pairs(lcd_colors)do
  fonts['F22_LCD_FONT_'..name]={dofile(LockOn_Options.script_path..'MFD_COMMON/font.lua'),10,color}
 end
 
--- Upper-display text keeps its original palette with the heavier shared font.
-local ufd_colors={WHITE={255,255,255,255},GREEN={0,255,0,255},RED={255,0,0,255},
- BLUE={0,0,255,255},YELLOW={255,255,0,255},ORANGE={255,102,0,255},TEAL={0,255,255,255}}
-for name,color in pairs(ufd_colors)do
- fonts['F22_UFD_FONT_'..name]={dofile(LockOn_Options.script_path..'MFD_COMMON/font.lua'),10,color}
-end
-
 -- A/A geometry and labels share the same linear color resources. Other
 -- indicators retain their existing palettes and the common neutral background.
 local aa_palette=dofile(LockOn_Options.script_path..'MFD_COMMON/radar_palette.lua')

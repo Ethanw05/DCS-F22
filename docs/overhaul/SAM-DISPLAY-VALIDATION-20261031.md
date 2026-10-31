@@ -18,9 +18,8 @@ hit or seeker acquisition. Target loss is qualified and eventually hidden.
 Incoming emblems retain the existing missile-warning source and its range limits.
 
 Heavier strokes apply to HUD geometry and font, MFD/ICP stroke fonts, common
-lines, radar/DEF overlays, navigation vectors and bezel marks. UFD text uses the
-shared native stroke fonts, retaining text anchors, declared cell sizes and
-numeric validity controls. Page routing is retained. ECM is inset within DEF;
+lines, radar/DEF overlays, navigation vectors and bezel marks. At the user's follow-up request, upper-left and upper-right text uses its original
+bitmap fonts, sizes and spacing. HUD and MFD stroke changes remain installed. Page routing is retained. ECM is inset within DEF;
 the flyout label is offset from ownship. SAM circles use independent two-point
 native lines to avoid unintended joined segments.
 
