@@ -17,6 +17,11 @@ either asset, and both retain their supplied proportions. The launcher is 512px
 with full mip chains. The focused checks verify white RGB, transparency,
 antialiased coverage and material selection for every palette color.
 
+The supplied `Minimalist Modern Warship Silhouette.png` now replaces the ship
+screenshot crop. The original is retained as `warship-symbol.png`; `ship.dds`
+uses its white silhouette with transparent background, preserved aspect ratio,
+512px resolution and full mip chain. The same palette checks cover this asset.
+
 The user's October 30 cockpit screenshots are the visual reference. They are
 not evidence of production F-22 avionics behavior. The previous generic aircraft
 outline did not match the supplied contact symbol and has been replaced.

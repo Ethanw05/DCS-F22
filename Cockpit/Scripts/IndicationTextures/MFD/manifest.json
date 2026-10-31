@@ -7,9 +7,10 @@
     "ownship.png": "80eed0ff295d1b6a69cd8c9dae5598e9b5f1b94d032f1599e4f90eb2004afec2",
     "sam.png": "d092206e86dc3f20d154ebea7f535095ce71218ea9f7b6a9dd035c05df048888",
     "ship.png": "613e0dca709f666caa34b78416964cb5001c20a9a6dec75dbb1d8e0c4b818425",
-    "stores.png": "94a36ce0d96bf6283afeff20490631fb405357dac62b79fe1c69606f3a8e7606"
+    "stores.png": "94a36ce0d96bf6283afeff20490631fb405357dac62b79fe1c69606f3a8e7606",
+    "warship-symbol.png": "46890e5790703e153ec459d34ded6da0adc20ada4e0da0445adf502bcae26f3c"
   },
-  "reference": "user cockpit screenshots, Aircraft Symbol.png and Minimalist White Missile Launcher Icon.png",
+  "reference": "user cockpit screenshots and supplied aircraft, missile launcher and modern warship artwork",
   "mipmaps": "full RGBA8 chains",
   "source": "tools/build_mfd_textures.py",
   "assets": [
