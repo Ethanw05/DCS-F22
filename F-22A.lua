@@ -103,8 +103,8 @@ F_22A =
 		V_max_sea_level				=	403,	-- Max speed at sea level in m/s (for AI)
 		V_max_h						=	736.11,	-- Max speed at max altitude in m/s (for AI)
 		wing_area					=	78.06,	-- m2; same reference area as EFM/source/RAPTOR.h
-		thrust_sum_max 				= 	56800, 	-- ~312 kN in kgf
-		thrust_sum_ab 				= 	70000,  	-- ~444 kN in kgf
+		thrust_sum_max 				= 	22975.02, -- 2 * 112654 N / 9.80665: EFM static dry thrust, kgf
+		thrust_sum_ab 				= 	31751.52, -- 2 * 155688 N / 9.80665: EFM static AB thrust, kgf
 		Vy_max						=	275,	-- Max climb speed in m/s (for AI)
 		flaps_maneuver				=	1,
 		Mach_max					=	2.25,	-- Max speed in Mach (for AI)
@@ -584,103 +584,9 @@ F_22A =
     },	
 	DefaultTask = aircraft_task(CAP),
 
-		--SFM Table Data Notes
-		--Cy0       = zero AoA lift coefficient
-		--Mzalfa    = coefficients for pitch agility --4.355
-		--Mzalfadt  = coefficients for pitch agility
-		--kjx		= Inertia parametre X - Dimension (clean) airframe drag coefficient at X (Top) Simply the wing area in square meters (as that is a major factor in drag calculations) - smaller = massive inertia
-		--kjz		= Inertia parametre Z - Dimension (clean) airframe drag coefficient at Z (Front) Simply the wing area in square meters (as that is a major factor in drag calculations)
-		--Czbe		= coefficient, along Z axis (perpendicular), affects yaw, negative value means force orientation in FC coordinate system
-		--cx_gear	= coefficient, drag, gear ??
-		--cx_flap	= coefficient, drag, full flaps -- 0.006 for first 10 degrees
-		--cy_flap	= coefficient, normal force, lift, flaps -- 0.095 for first 10 degrees
-		--cx_brk	= coefficient, drag speedbrake (0.04 for speedbrake, extra 0.08 to emulate the spoilers (see spoilers.lua and airbrakes.lua))  
-	--SFM DATA
-	SFM_Data = 
-		{
-			aerodynamics = 
-		{
-			Cy0			= 0, -- zero AoA lift coefficient
-			Mzalfa		= 6, -- coefficients for pitch agility --4.355
-			Mzalfadt	= 0.8, -- coefficients for pitch agility
-			kjx			= 2.00, --2.95-- Inertia parametre X - Dimension (clean) airframe drag coefficient at X (Top) Simply the wing area in square meters (as that is a major factor in drag calculations) - smaller = massive inertia
-			kjz			= 0.00125,-- Inertia parametre Z - Dimension (clean) airframe drag coefficient at Z (Front) Simply the wing area in square meters (as that is a major factor in drag calculations)
-			Czbe		= -0.016,-- coefficient, along Z axis (perpendicular), affects yaw, negative value means force orientation in FC coordinate system
-			cx_gear		= 0.0268,-- coefficient, drag, gear ??
-			cx_flap		= 0.06,-- coefficient, drag, full flaps -- 0.006 for first 10 degrees
-			cy_flap		= 0.4,-- coefficient, normal force, lift, flaps -- 0.095 for first 10 degrees
-			cx_brk		= 0.08, -- coefficient, drag speedbrake (0.04 for speedbrake, extra 0.08 to emulate the spoilers (see spoilers.lua and airbrakes.lua))   
-			table_data = 
-			{
-			--    M 	  Cx0		 Cya		 B			 B4	   Omxmax   Aldop  Cymax
-				{0.0,	0.0215,		0.055,		0.08,		0.22,	0.65,	30.0,	1.2 	},
-				{0.2,	0.0215,		0.055,		0.08,		0.22,	1.80,	30.0,	1.2     },
-				{0.4,	0.0215,		0.055,		0.08,	   	0.22,	3.00,	30.0,	1.2     },
-				{0.6,	0.0215,		0.055,		0.05,		0.28,	4.20,	25.0,	1.2     },
-				{0.7,	0.0215,		0.055,		0.05,		0.28,	4.20,	25.0,	1.15    },
-				{0.8,	0.0215,		0.055,		0.05,		0.28,	4.20,	21.7,	1.1     },
-				{0.9,	0.0230,		0.058,		0.09,		0.20,	4.20,	20.1,	1.07    },
-				{1.0,	0.0320,		0.062,		0.17,		0.15,	4.20,	18.9,	1.04    },
-				{1.1,	0.0430,		0.062,	   	0.235,		0.09,	3.78,	17.4,	1.02    },
-				{1.2,	0.0460,		0.062,	   	0.285,		0.08,	2.94,	17.0,	1.00 	},		
-				{1.3,	0.0470,		0.06,	   	0.29,		0.10,	2.10,	16.0,	0.92 	},				
-				{1.4,	0.0470,		0.056,	   	0.3,		0.136,	1.80,	15.0,	0.80 	},					
-				{1.6,	0.0470,		0.052,	   	0.34,		0.21,	1.08,	13.0,	0.7 	},					
-				{1.8,	0.0460,		0.042,	   	0.34,		2.43,	0.96,	12.0,	0.55 	},		
-				{2.2,	0.0420,		0.037,	   	0.49,		3.5,	0.84,	10.0,	0.37 	},					
-				{2.5,	0.0420,		0.033,		0.6,		4.7,	0.84,	9.0,	0.3 	},		
-				{3.9,	0.0400,		0.023,		0.9,		6.0,	0.84,	7.0,	0.2		},
-			},
-		},
-				-- M - Mach number
-				-- Cx0 - Coefficient, drag, profile, of the airplane
-				-- Cya - Normal force coefficient of the wing and body of the aircraft in the normaldirection to that of flight. 
-				-- Cya ctd: Inversely proportional to the available G-loading at any Mach value. (lower the Cya value, higher G available) per 1 degree AOA
-				-- B - Polar quad coeff Coeff
-				-- B4 - Polar 4th power coeff    
-				-- Omxmax - roll rate, rad/s
-				-- Aldop - Alfadop Max AOA at current M - departure threshold
-				-- Cymax - Coefficient, lift, maximum possible (ignores other calculations if current Cy > Cymax)
-			
-			engine = 
-			{
-				Nmg		=	67.5,--Idle thrust RPM
-				MinRUD	=	0,--Always zero for current models
-				MaxRUD	=	1,--Always one for current models
-				MaksRUD	=	0.85,--MIL power setting or 1 for non-afterburning
-				ForsRUD	=	0.91,--Fraction of throttle position for AB start, 1 if non-afterburning
-				type	=	"TurboJet",
-				hMaxEng	=	19.5, -- Max altitude for safe engine operation in km
-				dcx_eng	=	0.0085,--Engine drag coefficient, but the current models use either 0.0085 or 0.0144.  Take your pick.-- 0.0114
-				cemax	=	1.24,-- not used for fuel calulation , only for AI routines to check flight time ( fuel calculation algorithm is built in )
-				cefor	=	2.56,-- not used for fuel calulation , only for AI routines to check flight time ( fuel calculation algorithm is built in )
-				dpdh_m	=	6000, --  altitude coefficient for max thrust
-				dpdh_f	=	14000.0,  --  altitude coefficient for AB thrust
-				table_data = {
-				--    M		 Pmax		 Pfor
-					{0.0,	 130000,	212000},-- Pmax - Engine thrust at military power - kilo Newton
-					{0.2,	 130000,	200000},-- Pfor - Engine thrust at AFB
-					{0.4,	 130000,	205000},
-					{0.6,	 130000,	207000},
-					{0.7,	 130000,	210000},
-					{0.8,	 130000,	220000},
-					{0.9,	 130000,	235000},
-					{1.0,	 130000,	250000},
-					{1.1,	 130000,	258000},
-					{1.2,	 130000,	268000},
-					{1.3,	 130000,	285000},
-					{1.4,	 85000,		300000},
-					{1.6,	 70000,		320000},
-					{1.8,	 60000,		360000},
-					{2.2,	 50000,		370000},
-					{2.5,	 50000,		390000},
-					{3.9,	 82000,		310000},
-				},
-				-- Pmax - Engine thrust at military power - kilo Newton
-        	    -- Pfor - Engine thrust at AFB
-			},
-		},
-		
+		-- Generated from our player EFM. DCS owns AI integration and throttle control.
+	SFM_Data = dofile(current_mod_path .. "/FM/AI_SFM.lua"),
+
 -- index meaning see in  Scripts\Aircrafts\_Common\Damage.lua
 	Damage = {
 		-- NOSE, COCKPIT & AVIONICS
