@@ -14,5 +14,10 @@ return {
     weapon_timer = -.65,
     aam_inner = .32,
     aam_hold = -.70,
+    aam_prediction_x = -.72,
+    aam_tof = -.55,
+    aam_activation = -.65,
+    aam_support = -.75,
+    aam_association = -.80,
     envelope = {x = .36, bottom = -.53, height = .55, source_height = .46},
 }

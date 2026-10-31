@@ -48,7 +48,7 @@ return function(api)
 		{ { "opacity_using_parameter", 0 }, { "parameter_in_range", 1, 0.5, 8.5 } }
 	)
 	local lost = gate("HUD_MISSILE_SUPPORT_LOST", "F22_FC_SUPPORT_LOST", 1, "HUD_MISSILE_SUPPORT")
-	static(readouts.aam_inner,readouts.weapon_state,"SUP LOST",0.019,lost,'RightCenter')
+	static(readouts.aam_prediction_x,readouts.aam_support,"SUP LOST",0.019,lost,'LeftCenter')
 	group(
 		"HUD_MISSILE_SUPPORT_COAST",
 		0,
@@ -57,7 +57,7 @@ return function(api)
 		{ { "parameter_in_range", 0, 0.9, 1.1 }, { "parameter_in_range", 1, -0.1, 0.1 } },
 		"HUD_MISSILE_SUPPORT"
 	)
-	static(readouts.aam_inner,readouts.weapon_state,"SUP COAST",0.019,"HUD_MISSILE_SUPPORT_COAST",'RightCenter')
+	static(readouts.aam_prediction_x,readouts.aam_support,"SUP COAST",0.019,"HUD_MISSILE_SUPPORT_COAST",'LeftCenter')
 	for _, mode in ipairs({ 2, 3, 4, 5, 6 }) do
 		local root = "HUD_ENGAGEMENT_" .. mode
 		group(
