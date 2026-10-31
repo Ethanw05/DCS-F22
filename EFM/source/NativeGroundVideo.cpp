@@ -6,6 +6,7 @@
 #include "AesaRadar.h"
 #include "GroundVideoHostProfile.h"
 #include "GroundVideoProbe.h"
+#include "GroundVideoPhaseProbe.h"
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <atomic>
@@ -148,6 +149,7 @@ struct RenderFrame {
 };
 thread_local RenderFrame render;
 void withdraw_callbacks() {
+  GroundVideoPhaseProbe::stop();
   guard.verify(false);
   epoch.fetch_add(1);
 }
@@ -259,6 +261,7 @@ void __fastcall parameters(void *object,void *buffer) {
   // DynamicParam5 requests DBS work. MAP cache renewal uses parameter0;
   // retain one captured camera/point/parameter set for the entire pipeline.
   if (!submit_parameters(object,params,data,refresh)) {++parameter_rejected;return;}
+  GroundVideoPhaseProbe::note_parameters();
   if(params[5].bits)++dbs_requests;
   if(refresh && render.current.expansion==0)++rbm_restarts;
   render.preset_key=key;
@@ -519,6 +522,20 @@ int availability_reason(bool ready,bool malformed,bool enabled,bool frame_availa
   if (malformed || (enabled && !frame_available)) return 7;
   return 0;
 }
+void phase_diagnostics(EDPARAM& p, bool ready) {
+  const bool requested = ready && get(p,"F22_AG_VIDEO_PHASE_DIAGNOSTIC") == 1;
+  if (!requested && GroundVideoPhaseProbe::status() == 0) return;
+  GroundVideoPhaseProbe::update(requested, epoch.load());
+  put(p,"F22_AG_PHASE_STATUS",GroundVideoPhaseProbe::status());
+  put(p,"F22_AG_PHASE_ENABLED",GroundVideoPhaseProbe::active() ? 1 : 0);
+  put(p,"F22_AG_PHASE_COUNT",static_cast<double>(GroundVideoPhaseProbe::count()));
+  put(p,"F22_AG_PHASE_DROPPED",static_cast<double>(GroundVideoPhaseProbe::dropped()));
+  int first = 0;
+  if (!integer(get(p,"F22_AG_PHASE_READ_INDEX"),0,4096,first)) return;
+  std::array<char,256> page{};
+  GroundVideoPhaseProbe::page(static_cast<unsigned>(first),page.data(),page.size());
+  p.setParamString(p.getParamHandle("F22_AG_PHASE_PAGE"),page.data());
+}
 }
 void reset() {
   withdraw_callbacks();
@@ -554,6 +571,7 @@ void update(EDPARAM &p) {
   }
   guard.verify(ready);
   ready=guard.available();
+  phase_diagnostics(p,ready);
   bool malformed=false;
   const View next=read_view(p,ready,malformed);
   put(p,"F22_AG_VIDEO_RENDER_NORTH",rendered_n);put(p,"F22_AG_VIDEO_RENDER_ALTITUDE",rendered_u);put(p,"F22_AG_VIDEO_RENDER_EAST",rendered_e);

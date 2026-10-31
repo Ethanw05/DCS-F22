@@ -162,6 +162,12 @@ package only after the scene and texture seams pass actual-host qualification.
 
 ## Immediate work and completion boundary
 
+The [render-phase diagnostic](RENDER-PHASE-DIAGNOSTIC.md) now exercises the native
+frame callbacks and the existing ground-map parameter callback in DCS. They
+run on different threads, so GPU work cannot be inserted into the parameter
+callback without a qualified handoff. This observation does not qualify texture
+creation, paired scene freshness or GPU completion.
+
 The next implementation task is the owned texture/calibration publication seam,
 followed by paired scene capture. These two native proofs determine the concrete
 resource and scene adapters before wider scheduler/UI integration. Existing core

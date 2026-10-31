@@ -97,6 +97,14 @@ end
 function M:context()
     local owner = self
     local ctx = { fixture = { tacan_channel = 47, tacan_band = 0, ils_khz = 111500 }, data = {} }
+    function ctx.phase_probe(enabled, first)
+        assert(owner.scenario == "sar_phase" and type(enabled) == "boolean"
+            and type(first) == "number" and first >= 0 and first <= 4096 and first % 1 == 0,
+            "invalid phase diagnostic request")
+        owner.queue[#owner.queue + 1] = string.format(
+            "get_param_handle('F22_AG_VIDEO_PHASE_DIAGNOSTIC'):set(%d); "
+            .. "get_param_handle('F22_AG_PHASE_READ_INDEX'):set(%d)", enabled and 1 or 0, first)
+    end
     function ctx.command(device, id, value)
         assert(type(device) == "number" and device >= 1 and device <= 100 and device % 1 == 0)
         assert(type(id) == "number" and id >= 1 and id <= 50000 and id % 1 == 0)
@@ -126,9 +134,11 @@ function M:context()
 end
 function M.new(kind)
     local self = setmetatable({ queue = {}, last = -1, errors = 0, done = false,
-        require_fixture = true, scenario = (kind == "gmt" or kind == "sdb") and kind or "all" }, { __index = M })
+        require_fixture = true,
+        scenario = (kind == "gmt" or kind == "sdb" or kind == "sar_phase") and kind or "all" }, { __index = M })
     local modules, fields, seen = {}, {}, {}
-    local module_names = kind == "gmt" and { "GMTDiagnostic" } or kind == "sdb" and { "SDBDiagnostic" } or
+    local module_names = kind == "gmt" and { "GMTDiagnostic" } or kind == "sdb" and { "SDBDiagnostic" }
+        or kind == "sar_phase" and { "SarPhaseDiagnostic" } or
         { "AllNavigationCases", "AllInterfaceCases", "AllRadarCases",
           "AllFlightEWCases", "AllWeaponsCases", "AllCockpitObserver" }
     for _, name in ipairs(module_names) do
@@ -162,6 +172,8 @@ function M.new(kind)
         self.driver = driver.new(modules, self:context(), function(v) self:record(v) end)
     end
     self.ready_at = DCS.getModelTime() + 15
+    -- Select the fixture before the first cockpit-dependent export read.
+    self.start_air = kind == "sar_phase"
     return self
 end
 function M:observe(sample, identifier)
@@ -218,6 +230,12 @@ function M:capture()
 end
 function M:frame()
     if self.done then return end
+    if self.start_air then
+        self.start_air = false
+        self.driver.ctx.transition("air")
+        self.driver.phase = "air"
+        return
+    end
     self:resume()
     local now = DCS.getModelTime()
     if now < self.ready_at or (now >= self.last and now - self.last < .1) then return end
