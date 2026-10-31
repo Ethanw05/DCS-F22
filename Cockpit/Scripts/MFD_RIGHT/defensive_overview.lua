@@ -1,4 +1,4 @@
-return function(page_parameter,prefix,detail_parameter,tactical)
+return function(page_parameter,prefix,detail_parameter)
 -- GPL-3.0-or-later. User screenshot layout; measured/source-aware mod data.
 local D=dofile(LockOn_Options.script_path..'MFD_COMMON/lcd.lua')(page_parameter,prefix)
 local physical=GetScale()
@@ -6,7 +6,7 @@ local palette=dofile(LockOn_Options.script_path..'MFD_COMMON/radar_palette.lua')
 D.materials.blue=MakeMaterial(nil,palette.linear.blue)
 D.materials.cyan=MakeMaterial(nil,{0,255,255,255})
 D.materials.red=MakeMaterial(nil,{255,78,78,255})
-D.fonts.cyan="F22_MFD_FONT_TEAL"
+D.fonts.cyan="F22_LCD_FONT_TEAL"
 local page_root=D.root
 local view=detail_parameter or 'F22_DEF_DETAIL_RMFD'
 local primary=D.choice(view,0,page_root)
@@ -31,10 +31,8 @@ local ecm_api={group=function(_,params,controllers,parent)return group(params,co
  line=line,text=function(value,x,y,param,color,parent,size)return D.text(value,x,y,param,color,size,parent)end}
 local coverage=dofile(LockOn_Options.script_path..'Systems/ECM_Coverage_Indicator.lua')
 local contact_label=dofile(LockOn_Options.script_path..'Systems/Contact_Label_Indicator.lua')
-if not tactical then
- dofile(LockOn_Options.script_path..'Systems/ECM_Indicator.lua')(
-  ecm_api,.63,-.43,primary,prefix..'_OWN_ECM',.0032)
-end
+dofile(LockOn_Options.script_path..'Systems/ECM_Indicator.lua')(
+ ecm_api,.63,-.43,primary,prefix..'_OWN_ECM',.0032)
 local function circle(x,y,r,color,parent)
  D.art('ring',x,y,2*r/.98,2*r/.98,color,parent)
 end
@@ -53,14 +51,14 @@ for i,label in ipairs({'N','E','S','W'})do
  local a=(i-1)*math.pi/2
  D.text(label,.76*math.sin(a),.76*math.cos(a),nil,'blue',.0036,compass)
 end
-D.art('ownship',0,cy,.075,.10,'white',D.root,'OWNSHIP_F22')
-D.text('%03.0f',0,.95,'F22_RADAR_HEADING_DEG','white',.0038)
+D.art('ownship',0,cy,.15,.20,'white',D.root,'OWNSHIP_F22')
+D.text('%03.0f',0,.95,'F22_RADAR_HEADING_DEG','white',.0055)
 line(-.07,.99,-.07,.91,'blue');line(-.07,.91,0,.885,'blue')
 line(.07,.99,.07,.91,'blue');line(.07,.91,0,.885,'blue')
 ecm_api.icon=function(asset,x,y,w,h,color,parent)return D.art(asset,x,y,w,h,color,parent)end
 local current=D.choice('F22_DEF_OV_CURRENT',1)
 local ranged=D.choice('F22_DEF_OV_RANGE_VALID',1,current)
-D.text('%.0f',.52,.77,'F22_DEF_OV_RANGE_NM','white',.0034,ranged)
+D.text('%.0f',.52,.77,'F22_DEF_OV_RANGE_NM','white',.0052,ranged)
 D.text('REL RF',-.63,.77,nil,'blue',.0028,D.choice('F22_RWR_FILTER',0,
  group({'F22_DEF_OV_PROXIMITY_COUNT'},{{'parameter_in_range',0,.5,16.5}},current)))
 D.text('THRT',-.63,.77,nil,'white',.0028,D.choice('F22_RWR_FILTER',1,current))
@@ -79,8 +77,7 @@ for i=1,16 do
  local symbol=D.choice(p..'PULSE',1,at)
  for _,aff in ipairs({{-1,'yellow'},{0,'red'},{1,'green'},{3,'cyan'}})do
   local label_color=D.choice(p..'ALERT',0,D.choice(p..'AFFILIATION',aff[1],symbol))
-  local label_parent=tactical and D.choice('F22_TSD_REFERENCE_DECLUTTER',0,label_color) or label_color
-  contact_label(ecm_api,p,.0,-.065,label_parent,prefix..'_CONTACT_'..i..'_ID_'..aff[1],aff[2],.0030)
+  contact_label(ecm_api,p,.0,-.065,label_color,prefix..'_CONTACT_'..i..'_ID_'..aff[1],aff[2],.0030)
   class_marker(ecm_api,label_color,prefix..'_CLASS_'..i..'_'..aff[1],p..'KIND',aff[2],p)
  end
  local warning=D.choice(p..'ALERT',1,symbol)
@@ -98,7 +95,6 @@ for i=1,16 do
  D.text('ID?',.08,.07,nil,'yellow',.0025,D.choice(p..'IDENTITY_CONFLICT',1,symbol))
 end
 
-if not tactical then
 -- Compact expendable readbacks occupy the same lower-right region as the photo.
 local counts=D.choice('F22_EW_BACKEND_READY',1)
 D.text('CHAFF %.0f',.63,-.61,'F22_CHAFF_COUNT','white',.0032,counts)
@@ -121,7 +117,6 @@ D.text('CONSENT?',-.56,-.72,nil,'yellow',.0030,D.choice('F22_CM_AWAITING_CONSENT
 D.text('RUN P%.0f',-.56,-.72,'F22_CM_RUNNING_BANK','white',.0030,D.choice('F22_CM_EXECUTING',1,operating))
 local waiting=D.choice('F22_CM_EXECUTING',0,D.choice('F22_CM_PROGRAM_RUNNING',1,operating))
 D.text('REQUESTED',-.56,-.72,nil,'white',.0030,waiting)
-end
 -- Programming has one explicit entry/return; no draft or IFF table on DEF.
 D.root=setup
 D.text('DEF SETUP',0,.73,nil,'blue',.0048)

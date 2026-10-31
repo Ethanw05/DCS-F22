@@ -1,7 +1,7 @@
 -- GPL-3.0-or-later. Physical LCD/bezel geometry, independent of the selected format.
 -- Generated from Cockpit_F-22A.EDM connector parent chains. x and y_fraction
 -- use each indicator's CENTER / RIGHT / DOWN basis; GetAspect supplies the
--- actual render aperture. Reference MENU occupies the first top key.
+-- actual render aperture. MENU remains exactly at bottom center.
 local profiles={
  LMFD={aspect=0.9916455596,half_width_m=0.0774774849,buttons={
   {-0.56578907,1.14327327},
@@ -101,15 +101,7 @@ function M.panel(identifier)
 end
 -- Text width in glyph heights, including a .2-height selection-box margin
 -- at each end. Matches the common .60 glyph / .06 inter-character metrics.
-function M.label_span(label)
- local longest=0
- for line in string.gmatch(label,'[^\n]+')do longest=math.max(longest,#line)end
- return longest*.66+.34
-end
-function M.label_lines(label)
- local _,count=string.gsub(label,'\n','')
- return count+1
-end
+function M.label_span(label)return #label*.66+.34 end
 function M.for_display(identifier,aspect,native_scale)
  local panel=M.panel(identifier);local p=profiles[panel]
  aspect=aspect or p.aspect;native_scale=native_scale or p.half_width_m

@@ -7,7 +7,7 @@ function M.new(param,send,ground_override)
  local s={panels={},held={},forwarded={},powered=false}
  local function get(k)return param(k):get()end
  local function put(k,v)param(k):set(v)end
- local function control(panel,b)return C.for_page(s.panels[panel].page,s.panels[panel].view,get,R.panels[panel])[b]end
+ local function control(panel,b)return C.for_page(s.panels[panel].page,s.panels[panel].view,get)[b]end
  for i,name in ipairs(R.panels)do
   local p=({R.pages.nav,R.pages.def,R.pages.stores,R.pages.tsd})[i]
   s.panels[i]={page=p,last=p,view=0}
@@ -15,7 +15,6 @@ function M.new(param,send,ground_override)
   for b=1,20 do
    put('F22_MFD_'..name..'_KEY_'..b,'');put('F22_MFD_'..name..'_SEL_'..b,0)
    put('F22_MFD_'..name..'_SPAN_'..b,layout.label_span(''))
-   put('F22_MFD_'..name..'_LINES_'..b,1)
   end
   for page in pairs(R.suffix)do put(R.flag(name,page),0)end
  end
@@ -49,7 +48,6 @@ function M.new(param,send,ground_override)
   local p=self.panels[panel];if not R.suffix[page]then return end
   local previous=data_view()
   if p.page~=page or p.view~=0 then self:release_panel(panel)end
-  put('F22_MFD_NCTR_UNAVAILABLE',0)
   if page==R.pages.menu and p.page~=R.pages.menu then p.last=p.page end
   p.page=page;p.view=0;data_view_changed(previous);self:publish()
   if log and log.write then log.write('F22_MFD_ROUTE',log.INFO,'panel='..R.panels[panel]..' format='..R.names[page])end
@@ -62,22 +60,13 @@ function M.new(param,send,ground_override)
  local actions={}
  actions.menu=function(panel) s:select(panel,R.pages.menu)end
  actions['return']=function(panel,p) s:select(panel,p.last)end
- actions.page=function(panel,_,a)
-  s:select(panel,a.value)
-  if a.target_view then s.panels[panel].view=a.target_view;s:publish()end
- end
+ actions.page=function(panel,_,a) s:select(panel,a.value)end
  actions.view=function(panel,p,a)
   local previous=data_view()
   s:release_panel(panel);p.view=a.view or a.value
   data_view_changed(previous);s:publish()
  end
  actions.ground_override=function()ground_override()end
- actions.tactical_declutter=function()
-  put('F22_TSD_REFERENCE_DECLUTTER',1-get('F22_TSD_REFERENCE_DECLUTTER'))
- end
- actions.reference_unavailable=function()
-  put('F22_MFD_NCTR_UNAVAILABLE',1)
- end
  actions.def_range=function(_,_,a)
   local ranges={5,10,20,40,80,160};local value=get('F22_DEF_DISPLAY_RANGE_NM');local index=4
   for i,n in ipairs(ranges)do if n==value then index=i end end
@@ -133,15 +122,14 @@ function M.new(param,send,ground_override)
   put('F22_'..name..'_PRESENTED_FORMAT',presented)
   put(name..'_BLANK_PAGE',s.limited and index~=1 and 1 or 0)
   put('F22_'..name..'_FORMAT',p.page);put('F22_'..name..'_VIEW',p.view)
-  put('F22_'..name..'_CONTENT_VIEW',p.view==9 and 0 or p.view)
   if name=='PMFD' then put('F22_PMFD_PAGE',p.page)
   else put(name..'_PAGE',R.legacy[p.page])end
   for page in pairs(R.suffix)do put(R.flag(name,page),presented==page and 1 or 0)end
  end
  local function publish_subpages(name,p)
   put(name..'_HSI_PAGE_DATA',p.page==R.pages.nav and p.view or 0)
-  put('F22_SMS_UI_PAGE_'..name,p.page==R.pages.stores and p.view~=9 and p.view or 0)
-  put('F22_DEF_DETAIL_'..name,p.page==R.pages.def and p.view~=9 and p.view or 0)
+  put('F22_SMS_UI_PAGE_'..name,p.page==R.pages.stores and p.view or 0)
+  put('F22_DEF_DETAIL_'..name,p.page==R.pages.def and p.view or 0)
   put(name..'_MASK',s.powered and p.page==R.pages.tsd and 1 or 0)
  end
  local function button_label(a)
@@ -161,7 +149,7 @@ function M.new(param,send,ground_override)
   return a.selected or false
  end
  local function publish_controls(name,p)
-  local controls=C.for_page(p.page,p.view,get,name)
+  local controls=C.for_page(p.page,p.view,get)
   local track_pair=controls[4] and controls[4].track_step==-1
    and controls[5] and controls[5].track_step==1
   put('F22_MFD_'..name..'_TRACK_PAIR',s.powered and track_pair and 1 or 0)
@@ -169,16 +157,8 @@ function M.new(param,send,ground_override)
    local a=controls[b];local label=button_label(a)
    put('F22_MFD_'..name..'_KEY_'..b,label)
    put('F22_MFD_'..name..'_SPAN_'..b,layout.label_span(label))
-   put('F22_MFD_'..name..'_LINES_'..b,layout.label_lines(label))
    put('F22_MFD_'..name..'_SEL_'..b,button_selected(a)and 1 or 0)
   end
- end
- local function publish_center_view()
-  local p=s.panels[4]
-  local active=s.powered and p.page==R.pages.tsd
-  local detail=(p.view~=0 and p.view~=9) or get('F22_RADAR_VSR_SELECTED')==1
-  put('F22_PMFD_TACTICAL_PAGE',active and not detail and 1 or 0)
-  put('F22_PMFD_RADAR_DETAIL_PAGE',active and detail and 1 or 0)
  end
  function s:publish()
   put('F22_MFD_LIMITED_SUPPLY',self.limited and 1 or 0)
@@ -188,7 +168,6 @@ function M.new(param,send,ground_override)
    publish_format(i,name,p);publish_subpages(name,p);publish_controls(name,p)
    if self.powered and p.page==R.pages.stores then any_stores=true end
   end
-  publish_center_view()
   local aa=get('HUD_MODE')>=2 and get('HUD_MODE')<=6
   put('F22_SMS_PROGRAM_PAGE',any_stores and not aa and 1 or 0);put('F22_SMS_AA_CONTEXT',aa and 1 or 0)
   for _,k in ipairs({'LMFD_SMS_PAGE','PMFD_MAP_PAGE','PMFD_SYS_PAGE','PMFD_CONFIG_PAGE','PMFD_SFM_PAGE'})do put(k,0)end

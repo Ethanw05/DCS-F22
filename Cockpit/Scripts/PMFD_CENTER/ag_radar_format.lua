@@ -14,12 +14,12 @@ local colors = {
 	green = MakeMaterial(nil, { 0, 255, 0, 255 }),
 	white = MakeMaterial(nil, { 240, 247, 246, 255 }),
 	blue = MakeMaterial(nil, { 113, 188, 240, 255 }),
-	background = MakeMaterial(nil, {3,3,3,255}),
+	background = MakeMaterial(nil, {0,0,0,255}),
 	grid = MakeMaterial(nil, { 0, 105, 48, 170 }),
 	video = MakeMaterial("mfd8", {255,255,255,255}), -- Same owned target; reference grayscale presentation.
 }
-local fonts = { green = "F22_MFD_FONT_GREEN", white = "F22_MFD_FONT_WHITE", blue = "F22_MFD_FONT_BLUE",
-    yellow = "F22_MFD_FONT_YELLOW", red = "F22_MFD_FONT_RED" }
+local fonts = { green = "F22_LCD_FONT_GREEN", white = "F22_LCD_FONT_WHITE", blue = "F22_LCD_FONT_BLUE",
+    yellow = "F22_LCD_FONT_YELLOW", red = "F22_LCD_FONT_RED" }
 local root = "F22_AG_RADAR_FORMAT"
 local seq = 0
 local function add(e, parent, name)
@@ -71,7 +71,7 @@ local function line(x1, y1, x2, y2, color, parent)
 	add(e, parent)
 end
 local function text(value, x, y, param, color, parent, size, alignment, screen)
-	local e = CreateElement("ceStringPoly")
+	local e = CreateElement("ceStringSLine")
 	e.material = fonts[color or "white"]
 	e.init_pos = { screen and x or x * content_x, screen and y or y * content_y, 0 }
 	e.alignment = alignment or "CenterCenter"
@@ -90,7 +90,7 @@ local function gate(name, param, value, parent)
 	group(name, { param }, { { "parameter_in_range", 0, value - 0.1, value + 0.1 } }, parent)
 	return name
 end
-local view_parameter = detail_parameter or ('F22_' .. page_parameter:gsub('_RDR_PAGE$','') .. '_CONTENT_VIEW')
+local view_parameter = detail_parameter or ('F22_' .. page_parameter:gsub('_RDR_PAGE$','') .. '_VIEW')
 local main = gate('F22_AG_MAIN',view_parameter,0)
 -- Native RBM uses an orthographic square one selected range wide and deep.
 -- Its mapping matches Model.project: x=right/range*1.65, y=-.76+forward/range*1.52.

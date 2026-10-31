@@ -70,7 +70,7 @@ local GreenColor 		    = {0, 255, 0, 255}--RGBA
 local YellowColor 			= {255, 255, 0, 255}--RGBA
 local OrangeColor           = {255, 102, 0, 255}--RGBA
 local RedColor 				= {255, 0, 0, 255}--RGBA
-local ScreenColor			= {3,3,3,255}--RGBA DO NOT TOUCH 3-3-12-255 is good for on screen
+local ScreenColor			= {0,0,0,255}-- Unlit black LCD background.
 --------------------------------------------------------------------------------------------------------------------------------------------
 local FCS_PAGE      = MakeMaterial(LockOn_Options.script_path.."../Scripts/IndicationTextures/fcs_page.dds", GreenColor)
 local ENG_PAGE      = MakeMaterial(LockOn_Options.script_path.."../Scripts/IndicationTextures/engine_page.dds", WhiteColor)
@@ -807,7 +807,7 @@ Add(NOZBOXLL)
 ----------------------------------------------------------------------------------------------------------------FUEL FLOW NUMBERS RIGHT
 local NOZR		                = {}
 NOZR.name				    = "rad Alt"
-NOZR.material			    = "F22_MFD_FONT_GREEN"
+NOZR.material			    = "F22_LCD_FONT_GREEN"
 NOZR.init_pos			    = {0.40,-0.29, 0} --L-R,U-D,F-B
 NOZR.alignment			    = "RightCenter"
 NOZR.stringdefs			    = {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -820,11 +820,11 @@ NOZR.level				    = 2
 NOZR.element_params		    = {"MFD_OPACITY","R_NOZZLE_POS",page_parameter}
 NOZR.formats = {"%02.0f"}
 NOZR.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
-reading.add(NOZR,'F22_ENGINE_R_NOZZLE_VALID','ceStringPoly')
+reading.add(NOZR,'F22_ENGINE_R_NOZZLE_VALID','ceStringSLine')
 ----------------------------------------------------------------------------------------------------------------FUEL FLOW NUMBERS RIGHT
 local NOZL		                = {}
 NOZL.name				    = "rad Alt"
-NOZL.material			    = "F22_MFD_FONT_GREEN"
+NOZL.material			    = "F22_LCD_FONT_GREEN"
 NOZL.init_pos			    = {-0.28,-0.29, 0} --L-R,U-D,F-B
 NOZL.alignment			    = "RightCenter"
 NOZL.stringdefs			    = {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -837,11 +837,11 @@ NOZL.level				    = 2
 NOZL.element_params		    = {"MFD_OPACITY","L_NOZZLE_POS",page_parameter}
 NOZL.formats = {"%02.0f"}
 NOZL.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
-reading.add(NOZL,'F22_ENGINE_L_NOZZLE_VALID','ceStringPoly')
+reading.add(NOZL,'F22_ENGINE_L_NOZZLE_VALID','ceStringSLine')
 ----------------------------------------------------------------------------------------------------------------FUEL FLOW NUMBERS RIGHT
 local FUELFR		                = {}
 FUELFR.name				    = "rad Alt"
-FUELFR.material			    = "F22_MFD_FONT_GREEN"
+FUELFR.material			    = "F22_LCD_FONT_GREEN"
 FUELFR.init_pos			    = {0.34, -0.43, 0} --L-R,U-D,F-B
 FUELFR.alignment			= "CenterCenter"
 FUELFR.stringdefs			= {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -854,11 +854,11 @@ FUELFR.level				= 2
 FUELFR.element_params		= {"MFD_OPACITY","R_FF_VALUE",page_parameter}
 FUELFR.formats = {"%02.0f"}
 FUELFR.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
-reading.add(FUELFR,'F22_ENGINE_R_FLOW_VALID','ceStringPoly')
+reading.add(FUELFR,'F22_ENGINE_R_FLOW_VALID','ceStringSLine')
 ----------------------------------------------------------------------------------------------------------------FUEL FLOW NUMBERS LEFT
 local FUELFL		                = {}
 FUELFL.name				    = "rad Alt"
-FUELFL.material			    = "F22_MFD_FONT_GREEN"
+FUELFL.material			    = "F22_LCD_FONT_GREEN"
 FUELFL.init_pos			    = {-0.34, -0.43, 0} --L-R,U-D,F-B
 FUELFL.alignment			= "CenterCenter"
 FUELFL.stringdefs			= {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -871,12 +871,12 @@ FUELFL.level				= 2
 FUELFL.element_params		= {"MFD_OPACITY","L_FF_VALUE",page_parameter}
 FUELFL.formats = {"%02.0f"}
 FUELFL.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
-reading.add(FUELFL,'F22_ENGINE_L_FLOW_VALID','ceStringPoly')
+reading.add(FUELFL,'F22_ENGINE_L_FLOW_VALID','ceStringSLine')
 ----------------------------------------------------------------------------------------------------------------CHK
 ----RPM YELLOW TEXT
-    --RPM_Y 					    = CreateElement "ceStringPoly"
+    --RPM_Y 					    = CreateElement "ceStringSLine"
     --RPM_Y.name 				    = "menu"
-    --RPM_Y.material 			    = "F22_MFD_FONT_YELLOW"
+    --RPM_Y.material 			    = "F22_LCD_FONT_YELLOW"
     --RPM_Y.value 				= "RPM"
     --RPM_Y.stringdefs 		    = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
     --RPM_Y.alignment 			= "CenterCenter"
@@ -893,9 +893,9 @@ reading.add(FUELFL,'F22_ENGINE_L_FLOW_VALID','ceStringPoly')
     --                                }
     --Add(RPM_Y)
 --RPM ORANGE TEXT
-RPM_O 					    = CreateElement "ceStringPoly"
+RPM_O 					    = CreateElement "ceStringSLine"
 RPM_O.name 				    = "menu"
-RPM_O.material 			    = "F22_MFD_FONT_GREEN"
+RPM_O.material 			    = "F22_LCD_FONT_GREEN"
 RPM_O.value 				= "RPM"
 RPM_O.stringdefs 		    = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 RPM_O.alignment 			= "CenterCenter"
@@ -911,9 +911,9 @@ RPM_O.controllers		    =   {
                                 }
 Add(RPM_O)
 --EGT GREEN TEXT
-EGT_G 					    = CreateElement "ceStringPoly"
+EGT_G 					    = CreateElement "ceStringSLine"
 EGT_G.name 				    = "menu"
-EGT_G.material 			    = "F22_MFD_FONT_GREEN"
+EGT_G.material 			    = "F22_LCD_FONT_GREEN"
 EGT_G.value 				= "EGT"
 EGT_G.stringdefs 		    = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 EGT_G.alignment 			= "CenterCenter"
@@ -929,9 +929,9 @@ EGT_G.controllers		    =   {
                                 }
 Add(EGT_G)
 ----EGT YELLOW TEXT
-    --EGT_Y 					    = CreateElement "ceStringPoly"
+    --EGT_Y 					    = CreateElement "ceStringSLine"
     --EGT_Y.name 				    = "menu"
-    --EGT_Y.material 			    = "F22_MFD_FONT_YELLOW"
+    --EGT_Y.material 			    = "F22_LCD_FONT_YELLOW"
     --EGT_Y.value 				= "EGT"
     --EGT_Y.stringdefs 		    = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
     --EGT_Y.alignment 			= "CenterCenter"
@@ -948,9 +948,9 @@ Add(EGT_G)
     --                                }
     --Add(EGT_Y)
     ----EGT RED TEXT
-    --EGT_R 					    = CreateElement "ceStringPoly"
+    --EGT_R 					    = CreateElement "ceStringSLine"
     --EGT_R.name 				    = "menu"
-    --EGT_R.material 			    = "F22_MFD_FONT_RED"
+    --EGT_R.material 			    = "F22_LCD_FONT_RED"
     --EGT_R.value 				= "EGT"
     --EGT_R.stringdefs 		    = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
     --EGT_R.alignment 			= "CenterCenter"
@@ -967,9 +967,9 @@ Add(EGT_G)
     --                                }
     --Add(EGT_R)
 --OIL GREEN TEXT
-OIL_G_L 					    = CreateElement "ceStringPoly"
+OIL_G_L 					    = CreateElement "ceStringSLine"
 OIL_G_L.name 				    = "menu"
-OIL_G_L.material 			    = "F22_MFD_FONT_GREEN"
+OIL_G_L.material 			    = "F22_LCD_FONT_GREEN"
 OIL_G_L.value 				    = "OIL"
 OIL_G_L.stringdefs 		         = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 OIL_G_L.alignment 			    = "CenterCenter"
@@ -987,9 +987,9 @@ OIL_G_L.controllers		        =   {
 Add(OIL_G_L)
 --[[
     --OIL RED TEXT
-    OIL_R_L 					    = CreateElement "ceStringPoly"
+    OIL_R_L 					    = CreateElement "ceStringSLine"
     OIL_R_L.name 				    = "menu"
-    OIL_R_L.material 			    = "F22_MFD_FONT_RED"
+    OIL_R_L.material 			    = "F22_LCD_FONT_RED"
     OIL_R_L.value 				= "OIL"
     OIL_R_L.stringdefs 		    = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
     OIL_R_L.alignment 			= "CenterCenter"
@@ -1006,9 +1006,9 @@ Add(OIL_G_L)
                                     }
     Add(OIL_R_L)--end left side
     --OIL GREEN TEXT
-    OIL_G_R 					    = CreateElement "ceStringPoly"
+    OIL_G_R 					    = CreateElement "ceStringSLine"
     OIL_G_R.name 				    = "menu"
-    OIL_G_R.material 			    = "F22_MFD_FONT_GREEN"
+    OIL_G_R.material 			    = "F22_LCD_FONT_GREEN"
     OIL_G_R.value 				= "OIL"
     OIL_G_R.stringdefs 		    = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
     OIL_G_R.alignment 			= "CenterCenter"
@@ -1025,9 +1025,9 @@ Add(OIL_G_L)
                                     }
     Add(OIL_G_R)
     --OIL RED TEXT
-    OIL_R_R 					    = CreateElement "ceStringPoly"
+    OIL_R_R 					    = CreateElement "ceStringSLine"
     OIL_R_R.name 				    = "menu"
-    OIL_R_R.material 			    = "F22_MFD_FONT_RED"
+    OIL_R_R.material 			    = "F22_LCD_FONT_RED"
     OIL_R_R.value 				    = "OIL"
     OIL_R_R.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
     OIL_R_R.alignment 			    = "CenterCenter"
@@ -1045,9 +1045,9 @@ Add(OIL_G_L)
     Add(OIL_R_R)
 ]]
 --NOZ TEXT
-NOZ 					    = CreateElement "ceStringPoly"
+NOZ 					    = CreateElement "ceStringSLine"
 NOZ.name 				    = "menu"
-NOZ.material 			    = "F22_MFD_FONT_GREEN"
+NOZ.material 			    = "F22_LCD_FONT_GREEN"
 NOZ.value 				    = "NOZ"
 NOZ.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 NOZ.alignment 			    = "CenterCenter"
@@ -1063,9 +1063,9 @@ NOZ.controllers		        =   {
 						                }
 Add(NOZ)
 --FF TEXT
-FF 					    = CreateElement "ceStringPoly"
+FF 					    = CreateElement "ceStringSLine"
 FF.name 				    = "menu"
-FF.material 			    = "F22_MFD_FONT_GREEN"
+FF.material 			    = "F22_LCD_FONT_GREEN"
 FF.value 				    = "FF"
 FF.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 FF.alignment 			    = "CenterCenter"
@@ -1081,9 +1081,9 @@ FF.controllers		        =   {
 						                }
 Add(FF)
 --CABIN PRESS TEXT
-CABIN 					    = CreateElement "ceStringPoly"
+CABIN 					    = CreateElement "ceStringSLine"
 CABIN.name 				    = "menu"
-CABIN.material 			    = "F22_MFD_FONT_GREEN"
+CABIN.material 			    = "F22_LCD_FONT_GREEN"
 CABIN.value 				    = "CABIN PRESS"
 CABIN.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 CABIN.alignment 			    = "CenterCenter"
@@ -1099,9 +1099,9 @@ CABIN.controllers		        =   {
 						                }
 Add(CABIN)
 --HYD TEXT
-HYD 					    = CreateElement "ceStringPoly"
+HYD 					    = CreateElement "ceStringSLine"
 HYD.name 				    = "menu"
-HYD.material 			    = "F22_MFD_FONT_GREEN"
+HYD.material 			    = "F22_LCD_FONT_GREEN"
 HYD.value 				    = "HYD"
 HYD.stringdefs 		        = {0.0050, (0.0050) * 0.60, 0.0004, 0.001}
 HYD.alignment 			    = "CenterCenter"
@@ -1291,7 +1291,7 @@ Add(R_NEEDLE_HYD_R)
 -----------------------------------------------------------------------------------------------------------TEXT NUMBERS R RPM YEL
 local R_RPM_TEXT_G				    = {}
 R_RPM_TEXT_G.name				= "rad Alt"
-R_RPM_TEXT_G.material			= "F22_MFD_FONT_GREEN"
+R_RPM_TEXT_G.material			= "F22_LCD_FONT_GREEN"
 R_RPM_TEXT_G.init_pos			= {0.28, 0.69, 0} --L-R,U-D,F-B
 R_RPM_TEXT_G.alignment			= "RightCenter"
 R_RPM_TEXT_G.stringdefs			= {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -1310,11 +1310,11 @@ R_RPM_TEXT_G.controllers		=   {
                                         {"parameter_in_range",3,0.4,0.6}
                                     }
                                 
-reading.add(R_RPM_TEXT_G,'F22_ENGINE_R_RPM_VALID','ceStringPoly')
+reading.add(R_RPM_TEXT_G,'F22_ENGINE_R_RPM_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------R RPM ORANGE
 local R_RPM_TEXT_O				    = {}
 R_RPM_TEXT_O.name				= "rad Alt"
-R_RPM_TEXT_O.material			= "F22_MFD_FONT_ORANGE"
+R_RPM_TEXT_O.material			= "F22_LCD_FONT_ORANGE"
 R_RPM_TEXT_O.init_pos			= {0.28, 0.69, 0} --L-R,U-D,F-B
 R_RPM_TEXT_O.alignment			= "RightCenter"
 R_RPM_TEXT_O.stringdefs			= {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -1333,11 +1333,11 @@ R_RPM_TEXT_O.controllers		=   {
                                         {"parameter_in_range",3,0.9,1.1}
                                     }
                                 
-reading.add(R_RPM_TEXT_O,'F22_ENGINE_R_RPM_VALID','ceStringPoly')
+reading.add(R_RPM_TEXT_O,'F22_ENGINE_R_RPM_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------L RPM YEL
 local L_RPM_TEXT_G				    = {}
 L_RPM_TEXT_G.name				= "rad Alt"
-L_RPM_TEXT_G.material			= "F22_MFD_FONT_GREEN"
+L_RPM_TEXT_G.material			= "F22_LCD_FONT_GREEN"
 L_RPM_TEXT_G.init_pos			= {-0.41, 0.69, 0} --L-R,U-D,F-B
 L_RPM_TEXT_G.alignment			= "RightCenter"
 L_RPM_TEXT_G.stringdefs			= {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -1356,11 +1356,11 @@ L_RPM_TEXT_G.controllers		=   {
                                         {"parameter_in_range",3,0.4,0.6}
                                     }
                                 
-reading.add(L_RPM_TEXT_G,'F22_ENGINE_L_RPM_VALID','ceStringPoly')
+reading.add(L_RPM_TEXT_G,'F22_ENGINE_L_RPM_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------L RPM ORANGE
 local L_RPM_TEXT_O				    = {}
 L_RPM_TEXT_O.name				= "rad Alt"
-L_RPM_TEXT_O.material			= "F22_MFD_FONT_ORANGE"
+L_RPM_TEXT_O.material			= "F22_LCD_FONT_ORANGE"
 L_RPM_TEXT_O.init_pos			= {-0.41, 0.69, 0} --L-R,U-D,F-B
 L_RPM_TEXT_O.alignment			= "RightCenter"
 L_RPM_TEXT_O.stringdefs			= {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -1379,11 +1379,11 @@ L_RPM_TEXT_O.controllers		=   {
                                         {"parameter_in_range",3,0.9,1.1}
                                     }
                                 
-reading.add(L_RPM_TEXT_O,'F22_ENGINE_L_RPM_VALID','ceStringPoly')
+reading.add(L_RPM_TEXT_O,'F22_ENGINE_L_RPM_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------TEXT NUMBERS R EGT YEL
 local R_EGT_TEXT_G				    = {}
 R_EGT_TEXT_G.name				= "rad Alt"
-R_EGT_TEXT_G.material			= "F22_MFD_FONT_GREEN"
+R_EGT_TEXT_G.material			= "F22_LCD_FONT_GREEN"
 R_EGT_TEXT_G.init_pos			= {0.28, 0.39, 0} --L-R,U-D,F-B
 R_EGT_TEXT_G.alignment			= "RightCenter"
 R_EGT_TEXT_G.stringdefs			= {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -1402,11 +1402,11 @@ R_EGT_TEXT_G.controllers		=   {
                                         {"parameter_in_range",3,-0.1,0.1}
                                     }
                                 
-reading.add(R_EGT_TEXT_G,'F22_ENGINE_R_EGT_VALID','ceStringPoly')
+reading.add(R_EGT_TEXT_G,'F22_ENGINE_R_EGT_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------R EGT YELLOW
 local R_EGT_TEXT_Y				    = {}
 R_EGT_TEXT_Y.name				= "rad Alt"
-R_EGT_TEXT_Y.material			= "F22_MFD_FONT_YELLOW"
+R_EGT_TEXT_Y.material			= "F22_LCD_FONT_YELLOW"
 R_EGT_TEXT_Y.init_pos			= {0.28, 0.39, 0} --L-R,U-D,F-B
 R_EGT_TEXT_Y.alignment			= "RightCenter"
 R_EGT_TEXT_Y.stringdefs			= {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -1425,11 +1425,11 @@ R_EGT_TEXT_Y.controllers		=   {
                                         {"parameter_in_range",3,0.4,0.6}
                                     }
                                 
-reading.add(R_EGT_TEXT_Y,'F22_ENGINE_R_EGT_VALID','ceStringPoly')
+reading.add(R_EGT_TEXT_Y,'F22_ENGINE_R_EGT_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------R EGT RED
 local R_EGT_TEXT_R				    = {}
 R_EGT_TEXT_R.name				= "rad Alt"
-R_EGT_TEXT_R.material			= "F22_MFD_FONT_RED"
+R_EGT_TEXT_R.material			= "F22_LCD_FONT_RED"
 R_EGT_TEXT_R.init_pos			= {0.28, 0.39, 0} --L-R,U-D,F-B
 R_EGT_TEXT_R.alignment			= "RightCenter"
 R_EGT_TEXT_R.stringdefs			= {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -1448,11 +1448,11 @@ R_EGT_TEXT_R.controllers		=   {
                                         {"parameter_in_range",3,0.9,1.1}
                                     }
                                 
-reading.add(R_EGT_TEXT_R,'F22_ENGINE_R_EGT_VALID','ceStringPoly')
+reading.add(R_EGT_TEXT_R,'F22_ENGINE_R_EGT_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------L EGT YEL
 local L_EGT_TEXT_G				    = {}
 L_EGT_TEXT_G.name				= "rad Alt"
-L_EGT_TEXT_G.material			= "F22_MFD_FONT_GREEN"
+L_EGT_TEXT_G.material			= "F22_LCD_FONT_GREEN"
 L_EGT_TEXT_G.init_pos			= {-0.41, 0.39, 0} --L-R,U-D,F-B
 L_EGT_TEXT_G.alignment			= "RightCenter"
 L_EGT_TEXT_G.stringdefs			= {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -1471,11 +1471,11 @@ L_EGT_TEXT_G.controllers		=   {
                                         {"parameter_in_range",3,-0.1,0.1}
                                     }
                                 
-reading.add(L_EGT_TEXT_G,'F22_ENGINE_L_EGT_VALID','ceStringPoly')
+reading.add(L_EGT_TEXT_G,'F22_ENGINE_L_EGT_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------R EGT YELLOW
 local L_EGT_TEXT_Y				    = {}
 L_EGT_TEXT_Y.name				= "rad Alt"
-L_EGT_TEXT_Y.material			= "F22_MFD_FONT_YELLOW"
+L_EGT_TEXT_Y.material			= "F22_LCD_FONT_YELLOW"
 L_EGT_TEXT_Y.init_pos			= {-0.41, 0.39, 0} --L-R,U-D,F-B
 L_EGT_TEXT_Y.alignment			= "RightCenter"
 L_EGT_TEXT_Y.stringdefs			= {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -1494,11 +1494,11 @@ L_EGT_TEXT_Y.controllers		=   {
                                         {"parameter_in_range",3,0.4,0.6}
                                     }
                                 
-reading.add(L_EGT_TEXT_Y,'F22_ENGINE_L_EGT_VALID','ceStringPoly')
+reading.add(L_EGT_TEXT_Y,'F22_ENGINE_L_EGT_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------L EGT RED
 local L_EGT_TEXT_R				    = {}
 L_EGT_TEXT_R.name				= "rad Alt"
-L_EGT_TEXT_R.material			= "F22_MFD_FONT_RED"
+L_EGT_TEXT_R.material			= "F22_LCD_FONT_RED"
 L_EGT_TEXT_R.init_pos			= {-0.41, 0.39, 0} --L-R,U-D,F-B
 L_EGT_TEXT_R.alignment			= "RightCenter"
 L_EGT_TEXT_R.stringdefs			= {0.005, (0.005) * 0.60, 0, 0.0} --either 004 or 005
@@ -1517,11 +1517,11 @@ L_EGT_TEXT_R.controllers		=   {
                                         {"parameter_in_range",3,0.9,1.1}
                                     }
                                 
-reading.add(L_EGT_TEXT_R,'F22_ENGINE_L_EGT_VALID','ceStringPoly')
+reading.add(L_EGT_TEXT_R,'F22_ENGINE_L_EGT_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------L OIL GRN
 local L_OIL_TEXT_G				    = {}
 L_OIL_TEXT_G.name				= "rad Alt"
-L_OIL_TEXT_G.material			= "F22_MFD_FONT_GREEN"
+L_OIL_TEXT_G.material			= "F22_LCD_FONT_GREEN"
 L_OIL_TEXT_G.init_pos			= {-0.40, 0.10, 0} --L-R,U-D,F-B
 L_OIL_TEXT_G.alignment			= "RightCenter"
 L_OIL_TEXT_G.stringdefs			= {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -1540,11 +1540,11 @@ L_OIL_TEXT_G.controllers		=   {
                                         {"parameter_in_range",3,-0.1,0.1}
                                     }
                                 
-reading.add(L_OIL_TEXT_G,'F22_ENGINE_L_OIL_VALID','ceStringPoly')
+reading.add(L_OIL_TEXT_G,'F22_ENGINE_L_OIL_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------L OIL RED
 local L_OIL_TEXT_R				    = {}
 L_OIL_TEXT_R.name				= "rad Alt"
-L_OIL_TEXT_R.material			= "F22_MFD_FONT_RED"
+L_OIL_TEXT_R.material			= "F22_LCD_FONT_RED"
 L_OIL_TEXT_R.init_pos			= {-0.40, 0.10, 0} --L-R,U-D,F-B
 L_OIL_TEXT_R.alignment			= "RightCenter"
 L_OIL_TEXT_R.stringdefs			= {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -1563,11 +1563,11 @@ L_OIL_TEXT_R.controllers		=   {
                                         {"parameter_in_range",3,0.9,1.1}
                                     }
                                 
-reading.add(L_OIL_TEXT_R,'F22_ENGINE_L_OIL_VALID','ceStringPoly')
+reading.add(L_OIL_TEXT_R,'F22_ENGINE_L_OIL_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------R OIL GRN
 local R_OIL_TEXT_G				    = {}
 R_OIL_TEXT_G.name				= "rad Alt"
-R_OIL_TEXT_G.material			= "F22_MFD_FONT_GREEN"
+R_OIL_TEXT_G.material			= "F22_LCD_FONT_GREEN"
 R_OIL_TEXT_G.init_pos			= {0.26, 0.10, 0} --L-R,U-D,F-B
 R_OIL_TEXT_G.alignment			= "RightCenter"
 R_OIL_TEXT_G.stringdefs			= {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -1586,11 +1586,11 @@ R_OIL_TEXT_G.controllers		=   {
                                         {"parameter_in_range",3,-0.1,0.1}
                                     }
                                 
-reading.add(R_OIL_TEXT_G,'F22_ENGINE_R_OIL_VALID','ceStringPoly')
+reading.add(R_OIL_TEXT_G,'F22_ENGINE_R_OIL_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------R OIL RED
 local R_OIL_TEXT_R				    = {}
 R_OIL_TEXT_R.name				= "rad Alt"
-R_OIL_TEXT_R.material			= "F22_MFD_FONT_RED"
+R_OIL_TEXT_R.material			= "F22_LCD_FONT_RED"
 R_OIL_TEXT_R.init_pos			= {0.26, 0.10, 0} --L-R,U-D,F-B
 R_OIL_TEXT_R.alignment			= "RightCenter"
 R_OIL_TEXT_R.stringdefs			= {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -1609,11 +1609,11 @@ R_OIL_TEXT_R.controllers		=   {
                                         {"parameter_in_range",3,0.9,1.1}
                                     }
                                 
-reading.add(R_OIL_TEXT_R,'F22_ENGINE_R_OIL_VALID','ceStringPoly')
+reading.add(R_OIL_TEXT_R,'F22_ENGINE_R_OIL_VALID','ceStringSLine')
 -------------------------------------------------------------------------------------------------------------L HYD GREEN
 local L_HYD_TEXT_G				    = {}
 L_HYD_TEXT_G.name				= "rad Alt"
-L_HYD_TEXT_G.material			= "F22_MFD_FONT_GREEN"
+L_HYD_TEXT_G.material			= "F22_LCD_FONT_GREEN"
 L_HYD_TEXT_G.init_pos			= {-0.70, -0.61, 0} --L-R,U-D,F-B
 L_HYD_TEXT_G.alignment			= "RightCenter"
 L_HYD_TEXT_G.stringdefs			= {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -1632,11 +1632,11 @@ L_HYD_TEXT_G.controllers		=   {
                                         {"parameter_in_range",3,-0.1,0.1}
                                     }
                                 
-reading.add(L_HYD_TEXT_G,'F22_ENGINE_L_HYD_VALID','ceStringPoly')
+reading.add(L_HYD_TEXT_G,'F22_ENGINE_L_HYD_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------L HYD RED
 local L_HYD_TEXT_R				    = {}
 L_HYD_TEXT_R.name				= "rad Alt"
-L_HYD_TEXT_R.material			= "F22_MFD_FONT_RED"
+L_HYD_TEXT_R.material			= "F22_LCD_FONT_RED"
 L_HYD_TEXT_R.init_pos			= {-0.70, -0.61, 0} --L-R,U-D,F-B
 L_HYD_TEXT_R.alignment			= "RightCenter"
 L_HYD_TEXT_R.stringdefs			= {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -1655,11 +1655,11 @@ L_HYD_TEXT_R.controllers		=   {
                                         {"parameter_in_range",3,0.9,1.1}
                                     }
                                 
-reading.add(L_HYD_TEXT_R,'F22_ENGINE_L_HYD_VALID','ceStringPoly')
+reading.add(L_HYD_TEXT_R,'F22_ENGINE_L_HYD_VALID','ceStringSLine')
 -------------------------------------------------------------------------------------------------------------R HYD GREEN
 local R_HYD_TEXT_G				    = {}
 R_HYD_TEXT_G.name				= "rad Alt"
-R_HYD_TEXT_G.material			= "F22_MFD_FONT_GREEN"
+R_HYD_TEXT_G.material			= "F22_LCD_FONT_GREEN"
 R_HYD_TEXT_G.init_pos			= {-0.25, -0.61, 0} --L-R,U-D,F-B
 R_HYD_TEXT_G.alignment			= "RightCenter"
 R_HYD_TEXT_G.stringdefs			= {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -1678,11 +1678,11 @@ R_HYD_TEXT_G.controllers		=   {
                                         {"parameter_in_range",3,-0.1,0.1}
                                     }
                                 
-reading.add(R_HYD_TEXT_G,'F22_ENGINE_R_HYD_VALID','ceStringPoly')
+reading.add(R_HYD_TEXT_G,'F22_ENGINE_R_HYD_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------------------------R HYD RED
 local R_HYD_TEXT_R				    = {}
 R_HYD_TEXT_R.name				= "rad Alt"
-R_HYD_TEXT_R.material			= "F22_MFD_FONT_RED"
+R_HYD_TEXT_R.material			= "F22_LCD_FONT_RED"
 R_HYD_TEXT_R.init_pos			= {-0.25, -0.61, 0} --L-R,U-D,F-B
 R_HYD_TEXT_R.alignment			= "RightCenter"
 R_HYD_TEXT_R.stringdefs			= {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -1701,7 +1701,7 @@ R_HYD_TEXT_R.controllers		=   {
                                         {"parameter_in_range",3,0.9,1.1}
                                     }
                                 
-reading.add(R_HYD_TEXT_R,'F22_ENGINE_R_HYD_VALID','ceStringPoly')
+reading.add(R_HYD_TEXT_R,'F22_ENGINE_R_HYD_VALID','ceStringSLine')
 
 -------------------------------------------------------------------------CABIN PRESS SLUT
 CABIN_BOX                       = CreateElement "ceTexPoly" --top center box

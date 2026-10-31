@@ -1,7 +1,8 @@
 """Render the actual MFD Lua and DDS assets with explicitly synthetic inputs.
 
 This is an offline layout check, not a DCS/VR or sensor qualification. Draws the
-actual registered bitmap font, texture UVs, parameter gates and button labels.
+texture UVs, parameter gates and button labels. Native stroke glyphs are
+rasterized only for this offline preview; DCS renders them as scalable text.
 """
 from pathlib import Path
 import argparse
@@ -13,6 +14,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tests'))
 from host import Host
+from build_mfd_textures import glyph_masks
 
 
 def plain(value):
@@ -84,9 +86,8 @@ def scenario(h, panel, page, view=0):
     h.load('Systems/Radar_Display.lua').compass(math.radians(8),lambda k,v:h.seed({k:v}))
     h.execute('preview_get=function(k)return get_param_handle(k):get()end')
     route=h.load('Systems/Display_Routing.lua')
-    h.seed({route.flag(panel,page):1,'F22_DEF_DETAIL_'+panel:0,'F22_SMS_UI_PAGE_'+panel:0})
-    if panel=='PMFD' and page==1:
-        h.seed({'F22_PMFD_TACTICAL_PAGE':1})
+    h.seed({route.flag(panel,page):1,'F22_DEF_DETAIL_'+panel:view if page==13 else 0,
+            'F22_SMS_UI_PAGE_'+panel:view if page==6 else 0,'F22_'+panel+'_VIEW':view})
     controls=h.load('Systems/MFD_Controls.lua').for_page(page,view,h.env.preview_get,panel)
     layout=h.load('MFD_COMMON/display_layout.lua')
     for button in range(1,21):
@@ -94,7 +95,6 @@ def scenario(h, panel, page, view=0):
         label=label or ''
         h.seed({f'F22_MFD_{panel}_KEY_{button}':label,
                 f'F22_MFD_{panel}_SEL_{button}':int(bool(a and a['selected'])),
-                f'F22_MFD_{panel}_LINES_{button}':layout.label_lines(label),
                 f'F22_MFD_{panel}_SPAN_{button}':layout.label_span(label)})
     h.load('MFD_COMMON/formats.lua')(panel)
 
@@ -112,7 +112,7 @@ def render(h,size):
     elements=[plain(h.state.elements[h.env.preview_order[i]]) for i in range(1,len(h.env.preview_order)+1)]
     lookup={e['name']:e for e in elements};cache={};textures={};used=set()
     materials=plain(h.env.preview_materials);colors=plain(h.env.materials)
-    fonts=plain(h.env.fonts);params=dict(h.state['values'].items())
+    fonts=plain(h.env.fonts);params=dict(h.state['values'].items());stroke_masks=glyph_masks()
     def resolve(e):
         if e['name'] in cache:return cache[e['name']]
         x,y=(e.get('init_pos')or[0,0])[:2];a=0;opacity=1;value=e.get('value','')
@@ -161,13 +161,16 @@ def render(h,size):
             cy=(max(p[1] for p in vertices)+min(p[1] for p in vertices))/2
             ink=texture.crop(box).resize((width,height),Image.Resampling.LANCZOS)
             paste(ink,x+cx*math.cos(a)-cy*math.sin(a),y+cx*math.sin(a)+cy*math.cos(a),a,opacity,color)
-        elif e['kind']=='ceStringPoly' and value:
+        elif e['kind'] in ('ceStringPoly','ceStringSLine') and value:
             resource=fonts.get(e['material'])
             if not resource:continue
-            descriptor,_,rgb=resource;texture=open_texture(descriptor['texture']);color=srgb(rgb)
-            rows=descriptor['chars'];columns=descriptor['size'][0]
+            descriptor,_,rgb=resource;color=srgb(rgb)
+            stroke=descriptor.get('class')=='ceSLineFont'
+            texture=None if stroke else open_texture(descriptor['texture'])
+            rows=descriptor['chars'];columns=1 if stroke else descriptor['size'][0]
             glyphs={int(row[0]):index for index,row in enumerate(rows)}
-            cellw=texture.width/columns;cellh=texture.height/descriptor['size'][1]
+            if not stroke:
+                cellw=texture.width/columns;cellh=texture.height/descriptor['size'][1]
             height=max(1,round(e['stringdefs'][0]/.08*factor))
             width=max(1,round(e['stringdefs'][1]/.08*factor))
             spacing=max(0,round(e['stringdefs'][2]/.08*factor))
@@ -177,8 +180,14 @@ def render(h,size):
                 for col,ch in enumerate(line):
                     index=glyphs.get(ord(ch))
                     if index is None:continue
-                    gx=index%columns*cellw;gy=index//columns*cellh
-                    ink=texture.crop((gx,gy,gx+cellw,gy+cellh)).resize((width,height),Image.Resampling.LANCZOS)
+                    if stroke:
+                        mask=stroke_masks.get(rows[index][1])
+                        if mask is None:continue
+                        ink=Image.new('RGBA',(width,height),'white')
+                        ink.putalpha(mask.resize((width,height),Image.Resampling.LANCZOS))
+                    else:
+                        gx=index%columns*cellw;gy=index//columns*cellh
+                        ink=texture.crop((gx,gy,gx+cellw,gy+cellh)).resize((width,height),Image.Resampling.LANCZOS)
                     strip.alpha_composite(ink,(col*(width+spacing),row*lineheight))
             paste(strip,x,y,a,opacity,color,e.get('alignment','CenterCenter'))
         elif vertices and e['kind'] in ('ceSMultiLine','ceSimpleLineObject','ceMeshPoly'):
@@ -200,7 +209,7 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
     views=[('AA','LMFD',1,0),('TSD','PMFD',1,0),('DEF','RMFD',13,0),('WPN','CMFD',6,0),
-           ('AA-options','LMFD',1,9),('DEF-options','RMFD',13,9)]
+           ('NAV','LMFD',7,0),('DEF-program','RMFD',13,1)]
     previews=[];records=[]
     for name,panel,page,view in views:
         host=make_host();scenario(host,panel,page,view)

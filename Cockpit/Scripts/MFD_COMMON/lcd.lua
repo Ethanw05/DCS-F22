@@ -7,10 +7,10 @@ return function(page_parameter,prefix,context_parameter,context_low,context_high
  local scale=.95*math.min(1,aspect);local sequence=0
  local layout=dofile(LockOn_Options.script_path..'MFD_COMMON/display_layout.lua').for_display(page_parameter,aspect,GetScale())
  local colors={white={240,247,246,255},blue={113,188,240,255},green={0,255,0,255},
-  yellow={255,220,40,255},red={255,35,20,255},cyan={0,255,255,255},magenta={235,80,211,255},background={3,3,3,255}}
+  yellow={255,220,40,255},red={255,35,20,255},cyan={0,255,255,255},magenta={235,80,211,255},background={0,0,0,255}}
  local material={};for k,v in pairs(colors)do material[k]=MakeMaterial(nil,v)end
- local fonts={white="F22_MFD_FONT_WHITE",blue="F22_MFD_FONT_BLUE",green="F22_MFD_FONT_GREEN",yellow="F22_MFD_FONT_YELLOW",
-  red="F22_MFD_FONT_RED",cyan="F22_MFD_FONT_TEAL",magenta="F22_MFD_FONT_MAGENTA"}
+ local fonts={white="F22_LCD_FONT_WHITE",blue="F22_LCD_FONT_BLUE",green="F22_LCD_FONT_GREEN",yellow="F22_LCD_FONT_YELLOW",
+  red="F22_LCD_FONT_RED",cyan="F22_LCD_FONT_TEAL",magenta="F22_LCD_FONT_MAGENTA"}
  local art=dofile(LockOn_Options.script_path..'MFD_COMMON/texture_art.lua')
  local D={scale=scale,colors=colors,materials=material,fonts=fonts}
  function D.art(asset,x,y,w,h,color,parent,name)
@@ -41,8 +41,8 @@ return function(page_parameter,prefix,context_parameter,context_low,context_high
  end
  function D.choice(parameter,code,parent)return D.group(parameter,code-.1,code+.1,parent)end
  function D.text(value,x,y,param,color,size,parent,alignment)
-  local e=CreateElement('ceStringPoly');e.material=fonts[color or 'white'];e.init_pos={x*scale,y*scale,0};e.alignment=alignment or 'CenterCenter'
-  local h=math.max(size or .0043,.0025)*scale;e.stringdefs={h, (h) * 0.60,h*.08,0}
+  local e=CreateElement('ceStringSLine');e.material=fonts[color or 'white'];e.init_pos={x*scale,y*scale,0};e.alignment=alignment or 'CenterCenter'
+  local h=math.max(size or .0043,.0036)*scale;e.stringdefs={h, (h) * 0.60,h*.08,0}
   if param then e.element_params={param};e.formats={value};e.controllers={{'text_using_parameter',0,0}}else e.value=value end
   return D.add(e,parent or D.root)
  end

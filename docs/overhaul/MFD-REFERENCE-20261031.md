@@ -1,5 +1,27 @@
 # Screenshot MFD artwork correction — 31 October 2026
 
+## Layout and readability correction
+
+The user rejected the added screenshot-style option wrapper. The original
+page routing and controls are restored: left NAV, right DEF, lower STORES,
+center radar/TSD, with MENU on key 13. Radar and RWR controls are available
+directly again. The duplicate view-9 options and center defensive-picture
+substitute are removed; genuine programming and data subpages remain.
+
+MFD text uses the original native scalable stroke font again. Backgrounds are
+black. Ownship is rebuilt at 1024px from the existing FCS F-22 vector contour,
+with full mipmaps, and displayed at .15 by .20. Other aircraft and SAM symbols
+are reduced from .14 to .09; their supplied artwork is preserved. The aircraft
+nose offset follows that scale, while the live 10-second vector retains its
+physical length and direction. Ownship no longer enlarges a tiny screenshot crop.
+
+The center radar page retains its actual powered/valid radar cone and TDC
+cursor. Offline checks exercise those declarations and their gates. The live
+test session was not final visual acceptance: a temporary test hook mistakenly
+toggled the already-powered radar off. That hook is removed. A full DCS restart
+is needed to unload it and load the final display files; the user's flight is
+not interrupted. Mission SAM ring implementation remains paused and uninstalled.
+
 ## Live aircraft direction and 10-second nose vector
 
 The user requested the nose stem become dynamic and the entire aircraft rotate
@@ -54,13 +76,13 @@ not evidence of production F-22 avionics behavior. The previous generic aircraft
 outline did not match the supplied contact symbol and has been replaced.
 
 `tools/build_mfd_textures.py` extracts coverage from the supplied aircraft,
-SAM launcher, ship, ownship and stores crops in `tools/assets/mfd-reference`.
+SAM launcher, ship and stores crops in `tools/assets/mfd-reference`.
 Source hashes are recorded in the generated texture manifest. The red contact
 contour is retained, with a canonical nose-up version for live orientation and
 an unrotated comparison asset. Rebuilding no longer draws a substitute aircraft.
-RGBA8 DDS files include full mip chains and white transparent gutters. Font
-glyphs come from the existing project font, rasterized with supersampling;
-HUD and UFC stroke resources remain independent.
+RGBA8 DDS files include full mip chains and white transparent gutters. Runtime
+text uses the original scalable stroke resources. The offline renderer
+rasterizes those glyphs for layout inspection only.
 
 The background is a reconstructed neutral black surface. Blue compass/range
 geometry is rasterized separately, so heading, range, contacts and selections
@@ -70,43 +92,24 @@ Thrust converts the existing EFM newton publication to thousands of pounds
 force; unavailable/stale fields withdraw the readout. Gauge sweep is an adopted
 display convention, not an authenticated F119 instrument calibration.
 
-## Controls and content
-
-- MENU uses top key 1 on every format. Existing physical button connectors stay
-  unchanged; labels and actions move together.
-- A/A uses the reference bottom controls and left NCTR position. NCTR reports
-  unavailable because there is no NCTR provider. A/A or A/G opens the remaining
-  radar options. Numeric-looking bezel values include the degree glyph code so
-  native parameter coercion cannot send a number to a `%s` text controller.
-- Center TSD uses the circular tactical picture with DCLTR. DATA opens its
-  options; ground DATA/MODES and selected VSR display their actual radar pages.
-- Stores has WPN, DESG, GUN, PRE, DOOR, EXCM ARM and EXCM PROG in the pictured
-  positions. WPN exposes existing store selection/programming. EXCM PROG opens
-  the actual defensive programming page; neither labels nor screenshots create
-  new weapon or ECM capabilities.
-- DEF uses circular reference symbology and lower-right expendable counts.
-  Its ECM label reports the implemented manual state instead of claiming AUTO.
-
 ## Verification and remaining differences
 
-The focused suite passes 18 MFD tests and 9 VSR tests, including the existing
-native interleave fixture. It covers input press/release, DATA ownership, supply
-loss, source-icon coverage, texture/font registration, complete DDS mip chains,
-thrust unit conversion and stale/nonfinite withdrawal. Changed cockpit Lua parses
-with Lua 5.1. Luacheck 1.2.0 compares changed files with their HEAD baseline using
-an explicit indicator-global allowlist. Existing legacy warnings remain.
+The corrective suite passes 16 MFD tests, 5 contact-motion tests and 9 VSR tests,
+including the existing native interleave fixture. It covers restored routing,
+direct controls, absence of the added option layer, cone/cursor gates, DATA
+ownership, supply loss, source artwork, and contact-vector behavior. Changed
+cockpit Lua parses with Lua 5.1; Luacheck 1.2.0 reports no new findings against
+the HEAD baseline with an explicit indicator-global allowlist.
 
 `tools/render_mfd_reference.py` renders actual Lua declarations, DDS assets and
 font glyphs with synthetic data. Its outputs are layout evidence, not DCS/VR
-screenshots. Some older standalone typography/native-text tests cannot run in
-this checkout because their `test_display_startup`/`cockpit_fixture` dependencies
-are absent; their obsolete stroke-only expectations are not acceptance gates.
+screenshots. These checks do not establish final in-flight appearance.
 
 This is not a complete pixel-for-pixel recreation: source crops have limited
 resolution, the exact source font/background texture is unavailable, and the
 yellow SAM engagement circles need a qualified range provider. No fixed circle
 has been painted in as a live threat envelope. A/G retains actual native video;
 the screenshot's ground imagery is not baked into a display. Post-load DCS
-appearance, filtering and bitmap-font behavior still require host observation.
+appearance, filtering and restored stroke text still require host observation.
 Installation copies only this change's Lua/DDS files; a new DCS session is
 needed to establish loaded identity. The running DCS process is not stopped.

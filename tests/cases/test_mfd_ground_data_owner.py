@@ -41,7 +41,7 @@ class MFDGroundDataOwner(unittest.TestCase):
 
     def test_data_bezel_and_return_issue_only_one_control_edge(self):
         h = owners()
-        h.execute('controller:button(4,15,true);controller:button(4,15,false);controller:button(4,11,true);controller:button(4,11,false)')
+        h.execute('controller:button(4,11,true);controller:button(4,11,false)')
         tick(h)
         self.assertEqual(h.get('F22_AG_DATA'), 1)
         self.assertEqual(h.env.data_inputs, 1)
@@ -56,9 +56,9 @@ class MFDGroundDataOwner(unittest.TestCase):
     def test_leaving_one_panel_does_not_cancel_other_data_panel(self):
         h = owners()
         h.execute('controller:select(1,routing.pages.tsd);'
-                  'controller:button(1,5,true);controller:button(1,5,false);controller:button(1,11,true);controller:button(1,11,false)')
+                  'controller:button(1,11,true);controller:button(1,11,false)')
         tick(h)
-        h.execute('controller:button(4,15,true);controller:button(4,15,false);controller:button(4,11,true);controller:button(4,11,false)')
+        h.execute('controller:button(4,11,true);controller:button(4,11,false)')
         tick(h)
         self.assertEqual(h.env.data_inputs, 1)
         h.execute('controller:button(4,12,true);controller:button(4,12,false)')

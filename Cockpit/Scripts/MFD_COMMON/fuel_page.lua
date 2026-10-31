@@ -69,7 +69,7 @@ local YellowColor 			= {255, 255, 0, 255}--RGBA
 local OrangeColor           = {255, 102, 0, 255}--RGBA
 local RedColor 				= {255, 0, 0, 255}--RGBA
 local TealColor 			= {0, 255, 255, 255}--RGBA
-local ScreenColor			= {3,3,3,255}--RGBA DO NOT TOUCH 3-3-12-255 is good for on screen
+local ScreenColor			= {0,0,0,255}-- Unlit black LCD background.
 --------------------------------------------------------------------------------------------------------------------------------------------
 local FUEL_MASK     = MakeMaterial(LockOn_Options.script_path.."../Scripts/IndicationTextures/fuel_mask.dds", BlackColor)--SYSTEM TEST
 local FUEL_BOX      = MakeMaterial(LockOn_Options.script_path.."../Scripts/IndicationTextures/fuel_box.dds", BlackColor)--SYSTEM TEST
@@ -294,9 +294,9 @@ vertices(TINYSHIT,2)
 Add(TINYSHIT)
 --------------------------------------------------------------------------------------------------------------------INTERNAL TEXT
 --INT TEXT
-INTERNAL_TEXT 					    = CreateElement "ceStringPoly"
+INTERNAL_TEXT 					    = CreateElement "ceStringSLine"
 INTERNAL_TEXT.name 				    = "menu"
-INTERNAL_TEXT.material 			    = "F22_MFD_FONT_GREEN"
+INTERNAL_TEXT.material 			    = "F22_LCD_FONT_GREEN"
 INTERNAL_TEXT.value 				= "TOTAL:"
 INTERNAL_TEXT.stringdefs 		    = {0.004, (0.004) * 0.60, 0.0004, 0.001}
 INTERNAL_TEXT.alignment 			= "LeftCenter"
@@ -312,9 +312,9 @@ INTERNAL_TEXT.controllers		    =   {
                                         }
 Add(INTERNAL_TEXT)
 --------------------------------------------------------------------------------------------------------------------INTERNAL NUMBER
-INTERNAL_NUMBER				        = CreateElement "ceStringPoly"
+INTERNAL_NUMBER				        = CreateElement "ceStringSLine"
 INTERNAL_NUMBER.name				= "INT NUM"
-INTERNAL_NUMBER.material			= "F22_MFD_FONT_GREEN"
+INTERNAL_NUMBER.material			= "F22_LCD_FONT_GREEN"
 INTERNAL_NUMBER.init_pos			= {0.80, 0.65, 0} --L-R,U-D,F-B
 INTERNAL_NUMBER.alignment			= "RightCenter"
 INTERNAL_NUMBER.stringdefs			= {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -330,9 +330,9 @@ INTERNAL_NUMBER.controllers			= {{"opacity_using_parameter",0},{"text_using_para
 Add(INTERNAL_NUMBER)
 --------------------------------------------------------------------------------------------------------------------TANK TEXT
 --TANK TEXT
-TANK_TEXT 					        = CreateElement "ceStringPoly"
+TANK_TEXT 					        = CreateElement "ceStringSLine"
 TANK_TEXT.name 				        = "menu"
-TANK_TEXT.material 			        = "F22_MFD_FONT_WHITE"
+TANK_TEXT.material 			        = "F22_LCD_FONT_WHITE"
 TANK_TEXT.value 				    = "TANKS:"
 TANK_TEXT.stringdefs 		        = {0.004, (0.004) * 0.60, 0.0004, 0.001}
 TANK_TEXT.alignment 			    = "LeftCenter"
@@ -348,9 +348,9 @@ TANK_TEXT.controllers		        =   {
                                         }
 Add(TANK_TEXT)
 --------------------------------------------------------------------------------------------------------------------TANK NUMBER
-TANK_NUMBER				        = CreateElement "ceStringPoly"
+TANK_NUMBER				        = CreateElement "ceStringSLine"
 TANK_NUMBER.name				= "INT NUM"
-TANK_NUMBER.material			= "F22_MFD_FONT_WHITE"
+TANK_NUMBER.material			= "F22_LCD_FONT_WHITE"
 TANK_NUMBER.init_pos			= {0.80, 0.58, 0} --L-R,U-D,F-B
 TANK_NUMBER.alignment			= "RightCenter"
 TANK_NUMBER.stringdefs			= {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -365,9 +365,9 @@ TANK_NUMBER.formats				= {"%.0f"}--= {"%02.0f"}
 TANK_NUMBER.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
 Add(TANK_NUMBER)
 --------------------------------------------------------------------------------------------------------------------LEFT FF TEXT
-L_EFF_TEXT 					        = CreateElement "ceStringPoly"
+L_EFF_TEXT 					        = CreateElement "ceStringSLine"
 L_EFF_TEXT.name 				        = "menu"
-L_EFF_TEXT.material 			        = "F22_MFD_FONT_GREEN"
+L_EFF_TEXT.material 			        = "F22_LCD_FONT_GREEN"
 L_EFF_TEXT.value 				    = "L EFF:"
 L_EFF_TEXT.stringdefs 		        = {0.004, (0.004) * 0.60, 0.0004, 0.001}
 L_EFF_TEXT.alignment 			    = "LeftCenter"
@@ -383,9 +383,9 @@ L_EFF_TEXT.controllers		        =   {
                                         }
 Add(L_EFF_TEXT)
 --------------------------------------------------------------------------------------------------------------------LEFT EGT TEXT
-L_EGT_TEXT 					            = CreateElement "ceStringPoly"
+L_EGT_TEXT 					            = CreateElement "ceStringSLine"
 L_EGT_TEXT.name 				        = "menu"
-L_EGT_TEXT.material 			        = "F22_MFD_FONT_GREEN"
+L_EGT_TEXT.material 			        = "F22_LCD_FONT_GREEN"
 L_EGT_TEXT.value 				        = "L EGT:"
 L_EGT_TEXT.stringdefs 		            = {0.004, (0.004) * 0.60, 0.0004, 0.001}
 L_EGT_TEXT.alignment 			        = "LeftCenter"
@@ -403,7 +403,7 @@ Add(L_EGT_TEXT)
 --------------------------------------------------------------------------------------------------------------------LEFT FF NUMBER
 local L_EFF_NUMBER				        = {}
 L_EFF_NUMBER.name				= "INT NUM"
-L_EFF_NUMBER.material			= "F22_MFD_FONT_GREEN"
+L_EFF_NUMBER.material			= "F22_LCD_FONT_GREEN"
 L_EFF_NUMBER.init_pos			= {-0.45, -0.75, 0} --L-R,U-D,F-B
 L_EFF_NUMBER.alignment			= "RightCenter"
 L_EFF_NUMBER.stringdefs			= {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -416,11 +416,11 @@ L_EFF_NUMBER.level				= 2
 L_EFF_NUMBER.element_params		= {"MFD_OPACITY","L_FF_VALUE",page_parameter}
 L_EFF_NUMBER.formats = {"%02.0f"}
 L_EFF_NUMBER.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
-reading.add(L_EFF_NUMBER,'F22_ENGINE_L_FLOW_VALID','ceStringPoly')
+reading.add(L_EFF_NUMBER,'F22_ENGINE_L_FLOW_VALID','ceStringSLine')
 --------------------------------------------------------------------------------------------------------------------LEFT FF NUMBER
 local L_EGT_NUMBER				        = {}
 L_EGT_NUMBER.name				    = "INT NUM"
-L_EGT_NUMBER.material			    = "F22_MFD_FONT_GREEN"
+L_EGT_NUMBER.material			    = "F22_LCD_FONT_GREEN"
 L_EGT_NUMBER.init_pos			    = {-0.45, -0.82, 0} --L-R,U-D,F-B
 L_EGT_NUMBER.alignment			    = "RightCenter"
 L_EGT_NUMBER.stringdefs			    = {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -433,11 +433,11 @@ L_EGT_NUMBER.level				    = 2
 L_EGT_NUMBER.element_params		    = {"MFD_OPACITY","EGT_L",page_parameter}
 L_EGT_NUMBER.formats = {"%.0f"}
 L_EGT_NUMBER.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
-reading.add(L_EGT_NUMBER,'F22_ENGINE_L_EGT_VALID','ceStringPoly')
+reading.add(L_EGT_NUMBER,'F22_ENGINE_L_EGT_VALID','ceStringSLine')
 --------------------------------------------------------------------------------------------------------------------LEFT FF TEXT
-R_EFF_TEXT 					        = CreateElement "ceStringPoly"
+R_EFF_TEXT 					        = CreateElement "ceStringSLine"
 R_EFF_TEXT.name 				        = "menu"
-R_EFF_TEXT.material 			        = "F22_MFD_FONT_GREEN"
+R_EFF_TEXT.material 			        = "F22_LCD_FONT_GREEN"
 R_EFF_TEXT.value 				    = ":R EFF"
 R_EFF_TEXT.stringdefs 		        = {0.004, (0.004) * 0.60, 0.0004, 0.001}
 R_EFF_TEXT.alignment 			    = "RightCenter"
@@ -453,9 +453,9 @@ R_EFF_TEXT.controllers		        =   {
                                         }
 Add(R_EFF_TEXT)
 --------------------------------------------------------------------------------------------------------------------LEFT EGT TEXT
-R_EGT_TEXT 					            = CreateElement "ceStringPoly"
+R_EGT_TEXT 					            = CreateElement "ceStringSLine"
 R_EGT_TEXT.name 				        = "menu"
-R_EGT_TEXT.material 			        = "F22_MFD_FONT_GREEN"
+R_EGT_TEXT.material 			        = "F22_LCD_FONT_GREEN"
 R_EGT_TEXT.value 				        = ":R EGT"
 R_EGT_TEXT.stringdefs 		            = {0.004, (0.004) * 0.60, 0.0004, 0.001}
 R_EGT_TEXT.alignment 			        = "RightCenter"
@@ -473,7 +473,7 @@ Add(R_EGT_TEXT)
 --------------------------------------------------------------------------------------------------------------------LEFT FF NUMBER
 local R_EFF_NUMBER				        = {}
 R_EFF_NUMBER.name				= "INT NUM"
-R_EFF_NUMBER.material			= "F22_MFD_FONT_GREEN"
+R_EFF_NUMBER.material			= "F22_LCD_FONT_GREEN"
 R_EFF_NUMBER.init_pos			= {0.45, -0.75, 0} --L-R,U-D,F-B
 R_EFF_NUMBER.alignment			= "LeftCenter"
 R_EFF_NUMBER.stringdefs			= {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -486,11 +486,11 @@ R_EFF_NUMBER.level				= 2
 R_EFF_NUMBER.element_params		= {"MFD_OPACITY","R_FF_VALUE",page_parameter}
 R_EFF_NUMBER.formats = {"%02.0f"}
 R_EFF_NUMBER.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
-reading.add(R_EFF_NUMBER,'F22_ENGINE_R_FLOW_VALID','ceStringPoly')
+reading.add(R_EFF_NUMBER,'F22_ENGINE_R_FLOW_VALID','ceStringSLine')
 --------------------------------------------------------------------------------------------------------------------LEFT FF NUMBER
 local R_EGT_NUMBER				        = {}
 R_EGT_NUMBER.name				    = "INT NUM"
-R_EGT_NUMBER.material			    = "F22_MFD_FONT_GREEN"
+R_EGT_NUMBER.material			    = "F22_LCD_FONT_GREEN"
 R_EGT_NUMBER.init_pos			    = {0.45, -0.82, 0} --L-R,U-D,F-B
 R_EGT_NUMBER.alignment			    = "LeftCenter"
 R_EGT_NUMBER.stringdefs			    = {0.004, (0.004) * 0.60, 0, 0.0} --either 004 or 005
@@ -503,7 +503,7 @@ R_EGT_NUMBER.level				    = 2
 R_EGT_NUMBER.element_params		    = {"MFD_OPACITY","EGT_R",page_parameter}
 R_EGT_NUMBER.formats = {"%.0f"}
 R_EGT_NUMBER.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
-reading.add(R_EGT_NUMBER,'F22_ENGINE_R_EGT_VALID','ceStringPoly')
+reading.add(R_EGT_NUMBER,'F22_ENGINE_R_EGT_VALID','ceStringSLine')
 --------------------------------------------------------------------------------------------------------------------MENU-BUTTON
 --MENU TEXT
 

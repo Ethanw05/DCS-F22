@@ -44,17 +44,10 @@ for name,color in pairs(lcd_colors)do
  fonts['F22_LCD_FONT_'..name]={dofile(LockOn_Options.script_path..'MFD_COMMON/font.lua'),10,color}
 end
 
-local mfd_palette = dofile(LockOn_Options.script_path .. 'MFD_COMMON/radar_palette.lua')
-for name, color in pairs(mfd_palette.linear) do
- fonts['F22_MFD_FONT_' .. string.upper(name)] = {
-  dofile(LockOn_Options.script_path .. 'MFD_COMMON/texture_font.lua'), 10, color}
-end
-fonts.F22_MFD_FONT_TEAL = fonts.F22_MFD_FONT_CYAN
-
 -- A/A geometry and labels share the same linear color resources. Other
 -- indicators retain their existing palettes and the common neutral background.
 local aa_palette=dofile(LockOn_Options.script_path..'MFD_COMMON/radar_palette.lua')
 for name,color in pairs(aa_palette.linear)do
  materials[aa_palette.line(name)]=color
- fonts[aa_palette.font(name)]={dofile(LockOn_Options.script_path..'MFD_COMMON/texture_font.lua'),10,color}
+ fonts[aa_palette.font(name)]={dofile(LockOn_Options.script_path..'MFD_COMMON/font.lua'),10,color}
 end

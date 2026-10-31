@@ -23,7 +23,7 @@ for name in pairs(palette.linear)do
 	fonts[name]=palette.font(name)
 end
 -- The background matches the upper UFD material; it is already calibrated.
-materials.background=MakeMaterial(nil,{3,3,3,255})
+materials.background=MakeMaterial(nil,{0,0,0,255})
 -- This page owns its LCD aperture. It does not borrow clipping masks from
 -- unrelated MENU/SYS subsets. FOV coordinates use the real connector aspect.
 local function mask(name, relation)
@@ -95,7 +95,7 @@ local function line(x1, y1, x2, y2, color, parent, width)
 end
 local function text(value, x, y, param, color, parent, size, alignment)
 	seq = seq + 1
-	local e = CreateElement("ceStringPoly")
+	local e = CreateElement("ceStringSLine")
 	e.material = fonts[color or "white"]
 	e.init_pos = { x * content_scale, y * content_scale, 0 }
 	e.alignment = alignment or "CenterCenter"
@@ -168,8 +168,6 @@ line(-0.092, 0.885, 0, 0.844, "blue")
 line(0.092, 0.885, 0, 0.844, "blue")
 line(0, 0.844, 0, 0.79, "blue")
 default_parent = root
-group("F22_NCTR_UNAVAILABLE", {"F22_MFD_NCTR_UNAVAILABLE"}, {{"parameter_in_range",0,.9,1.1}})
-text("NCTR UNAV",-.70,-.67,nil,"yellow","F22_NCTR_UNAVAILABLE",.0030)
 for code, value in ipairs({ "OFF", "STBY", "RWS", "TWS", "ACQ", "STT",
     "BORE", "VACQ", "WIDE", "SENSOR N/A", "SAM", "VSR" }) do
 	local name = "F22_RDR_MODE_" .. code
@@ -201,7 +199,7 @@ for _, side in ipairs({ -1, 1 }) do
 end
 -- A track symbol has its own measured position. A missing weapon envelope
 -- does not create a full-scale forward ray.
-add(art.quad("ownship",0,layout.origin_y*content_scale,.085*content_scale,.11*content_scale,"white"),
+add(art.quad("ownship",0,layout.origin_y*content_scale,.15*content_scale,.20*content_scale,"white"),
     "F22_RDR_OWNSHIP","F22_RDR_POLAR")
 group(
 	"F22_RDR_CURSOR",

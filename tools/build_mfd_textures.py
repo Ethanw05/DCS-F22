@@ -34,7 +34,10 @@ def dds(image, name):
     struct.pack_into('<I', header, 8, struct.unpack_from('<I', header, 8)[0] | 0x20000)
     struct.pack_into('<I', header, 28, len(levels))
     struct.pack_into('<I', header, 108, 0x401008)
-    (OUT / (name + '.dds')).write_bytes(header + b''.join(level[128:] for level in levels))
+    destination = OUT / (name + '.dds')
+    temporary = destination.with_suffix('.dds.tmp')
+    temporary.write_bytes(header + b''.join(level[128:] for level in levels))
+    temporary.replace(destination)
 
 
 def paths(data):
@@ -161,12 +164,14 @@ def reference_artwork():
         left,top,right,bottom = mask.point(lambda v:255 if v>24 else 0).getbbox()
         mask = mask.crop((left-2,top-2,right+2,bottom+2))
         coverage_asset(mask, name, size=512)
-    image = Image.open(source/'ownship.png').convert('RGB')
-    values = [max(0,min(r,g,b)-25) for r,g,b in image.get_flattened_data()]
-    peak = max(values)
-    mask = Image.new('L', image.size)
-    mask.putdata([round(v*255/peak) for v in values])
-    coverage_asset(mask, 'ownship')
+    # Reuse the original FCS vector contour, not an enlarged screenshot crop.
+    contour = (ROOT/'Cockpit/Scripts/MFD_COMMON/f22_outline.lua').read_text()
+    outlines = []
+    for block in re.findall(r'\{\s*((?:\{[^{}]+\},?\s*)+)\}', contour):
+        points = re.findall(r'\{\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\}', block)
+        outlines.append([(float(x)*1.8, float(y)*1.8) for x,y in points])
+    assert outlines and all(len(path)>2 for path in outlines)
+    artwork('ownship', outlines, width=5.2, size=1024)
     image = Image.open(source/'stores.png').convert('RGB')
     mask = Image.new('L', image.size)
     for y in range(198,344):
@@ -206,7 +211,7 @@ def main():
         if arc:arcs.append(arc)
     artwork('aa_grid',arcs,width=1.4,size=2048)
     # Neutral black reference surface; dynamic contents stay separate.
-    background=Image.new('RGBA',(1024,1024),(8,8,8,255))
+    background=Image.new('RGBA',(1024,1024),(0,0,0,255))
     dds(background,'background')
     artwork('station',circles=[(0,0,.68)],width=7)
     artwork('station_loaded',circles=[(0,0,.68)],width=80)

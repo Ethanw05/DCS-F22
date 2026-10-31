@@ -12,14 +12,8 @@ return function(panel)
   {'adi_page',R.pages.adi},{'checklist_page',R.pages.checks}})do
   load('MFD_COMMON/'..item[1]..'.lua',R.flag(panel,item[2]))
  end
- if panel=='PMFD' then
-  load('MFD_RIGHT/defensive_overview.lua','F22_PMFD_TACTICAL_PAGE',prefix..'TSD_','F22_TSD_REFERENCE_DETAIL',true)
-  load('PMFD_CENTER/radar_format.lua','F22_PMFD_RADAR_DETAIL_PAGE',prefix..'AA_')
-  load('PMFD_CENTER/ag_radar_format.lua','F22_PMFD_RADAR_DETAIL_PAGE',prefix..'AG_')
- else
-  load('PMFD_CENTER/radar_format.lua',R.flag(panel,R.pages.tsd),prefix..'AA_')
-  load('PMFD_CENTER/ag_radar_format.lua',R.flag(panel,R.pages.tsd),prefix..'AG_')
- end
+ load('PMFD_CENTER/radar_format.lua',R.flag(panel,R.pages.tsd),prefix..'AA_')
+ load('PMFD_CENTER/ag_radar_format.lua',R.flag(panel,R.pages.tsd),prefix..'AG_')
  load('MFD_RIGHT/defensive_overview.lua',R.flag(panel,R.pages.def),prefix..'DEF_OV_','F22_DEF_DETAIL_'..panel)
  load('MFD_COMMON/bezel.lua',panel)
 end

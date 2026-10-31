@@ -68,7 +68,7 @@ local GreenColor 		    = {0, 255, 0, 255}--RGBA
 local YellowColor 			= {255, 255, 0, 255}--RGBA
 local OrangeColor           = {255, 102, 0, 255}--RGBA
 local RedColor 				= {255, 0, 0, 255}--RGBA
-local ScreenColor			= {3,3,3,255}--RGBA DO NOT TOUCH 3-3-12-255 is good for on screen
+local ScreenColor			= {0,0,0,255}-- Unlit black LCD background.
 local ADIbottom				= {8, 8, 8, 255}--RGBA
 local TealColor				= {0, 255, 255, 255}--RGBA
 local TrimColor				= {255, 255, 255, 255}--RGBA
@@ -474,7 +474,7 @@ Add(RING)
 --Indicated Airspeed
 local IAS = {}
 IAS.name				= "Indicated Airspeed"
-IAS.material			= "F22_MFD_FONT_WHITE"
+IAS.material			= "F22_LCD_FONT_WHITE"
 IAS.init_pos			= {-0.54, 0.65, 0} --L-R,U-D,F-B
 IAS.alignment			= "RightCenter"
 IAS.stringdefs			= {0.008, (0.008) * 0.60, 0, 0.0} --either 004 or 005
@@ -489,11 +489,11 @@ IAS.formats				= {"%.0f"} --{"%.0f"}
 IAS.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
 vertices(IAS,2.5)
 IAS.name=page_parameter..'_NAV_IAS'
-reading.add(IAS,'F22_SIDE_IAS_VALID','ceStringPoly')
+reading.add(IAS,'F22_SIDE_IAS_VALID','ceStringSLine')
 ----------------------------------------------------------------------------------------------------------------------------------------------
 local BAROALT = {}
 BAROALT.name				= "Indicated Airspeed"
-BAROALT.material			= "F22_MFD_FONT_WHITE"
+BAROALT.material			= "F22_LCD_FONT_WHITE"
 BAROALT.init_pos			= {0.85, 0.65, 0} --L-R,U-D,F-B
 BAROALT.alignment			= "RightCenter"
 BAROALT.stringdefs			= {0.008, (0.008) * 0.60, 0, 0.0} --either 004 or 005
@@ -508,11 +508,11 @@ BAROALT.formats				= {"%.0f"} --{"%.0f"}
 BAROALT.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
 vertices(BAROALT,2.5)
 BAROALT.name=page_parameter..'_NAV_BAROALT'
-reading.add(BAROALT,'F22_SIDE_BARO_VALID','ceStringPoly')
+reading.add(BAROALT,'F22_SIDE_BARO_VALID','ceStringSLine')
 ----------------------------------------------------------------------------------------------------------------------------------------------
 local FPM = {}
 FPM.name				= "Indicated Airspeed"
-FPM.material			= "F22_MFD_FONT_WHITE"
+FPM.material			= "F22_LCD_FONT_WHITE"
 FPM.init_pos			= {0.85, 0.75, 0} --L-R,U-D,F-B
 FPM.alignment			= "RightCenter"
 FPM.stringdefs			= {0.006, (0.006) * 0.60, 0, 0.0} --either 004 or 005
@@ -528,11 +528,11 @@ FPM.controllers = {{"opacity_using_parameter",0},{"text_using_parameter",1,0},
     {"parameter_in_range",2,0.9,1.1}}
 vertices(FPM,2.5)
 FPM.name=page_parameter..'_NAV_FPM'
-reading.add(FPM,'F22_SIDE_VS_VALID','ceStringPoly')
+reading.add(FPM,'F22_SIDE_VS_VALID','ceStringSLine')
 ----------------------------------------------------------------------------------------------------------------------------------------------
 local NAV = {}
 NAV.name				= "heading numb"
-NAV.material			= "F22_MFD_FONT_WHITE"
+NAV.material			= "F22_LCD_FONT_WHITE"
 NAV.init_pos			= {0, 0.85, 0} --L-R,U-D,F-B
 NAV.alignment			= "CenterCenter"
 NAV.stringdefs			= {0.008, (0.008) * 0.60, 0, 0.0} --either 004 or 005
@@ -547,16 +547,16 @@ NAV.formats				= {"%03.0f"} --{"%.0f"}
 NAV.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
 vertices(NAV,2.5)
 NAV.name=page_parameter..'_NAV_NAV'
-reading.add(NAV,'F22_SIDE_HEADING_VALID','ceStringPoly')
+reading.add(NAV,'F22_SIDE_HEADING_VALID','ceStringSLine')
 --------------------------------------------------------------------------------------------------- MENU TEXT
 --MENU TEXT
 
 -----------------------------------
 --MENU TEXT
 
-local unavailable=CreateElement 'ceStringPoly'
+local unavailable=CreateElement 'ceStringSLine'
 unavailable.name=page_parameter..'_ATTITUDE_UNAVAILABLE'
-unavailable.material='F22_MFD_FONT_WHITE'
+unavailable.material='F22_LCD_FONT_WHITE'
 unavailable.init_pos={0,0,0}
 unavailable.alignment='CenterCenter'
 unavailable.stringdefs={.008,.0048,0,0}
