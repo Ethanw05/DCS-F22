@@ -8,6 +8,15 @@ rotated 180 degrees from the supplied nose-down image to match the existing
 heading controller. No outline is redrawn. Both aircraft textures are 512px
 with full mip chains. The older screenshot crop remains provenance only.
 
+The subsequently supplied `Minimalist White Missile Launcher Icon.png` replaces
+the SAM screenshot crop as `tools/assets/mfd-reference/launcher-symbol.png`.
+Aircraft and launcher DDS assets have white RGB and transparent backgrounds;
+source coverage is stored only in alpha. Existing identity/alert materials tint
+both at runtime using the shared linear palette. No red or yellow is baked into
+either asset, and both retain their supplied proportions. The launcher is 512px
+with full mip chains. The focused checks verify white RGB, transparency,
+antialiased coverage and material selection for every palette color.
+
 The user's October 30 cockpit screenshots are the visual reference. They are
 not evidence of production F-22 avionics behavior. The previous generic aircraft
 outline did not match the supplied contact symbol and has been replaced.

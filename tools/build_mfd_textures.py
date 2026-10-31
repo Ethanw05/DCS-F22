@@ -149,7 +149,14 @@ def reference_artwork():
     padded.paste(mask, ((edge-mask.width)//2, (edge-mask.height)//2))
     coverage_asset(padded, 'aircraft_reference', size=512, square=False)
     coverage_asset(padded.transpose(Image.Transpose.ROTATE_180), 'aircraft', size=512, square=False)
-    for name in ('sam','ship','ownship'):
+    image = Image.open(source/'launcher-symbol.png').convert('RGB')
+    mask = Image.new('L', image.size)
+    mask.putdata([min(r,g,b) if min(r,g,b)>4 else 0
+                  for r,g,b in image.get_flattened_data()])
+    left,top,right,bottom = mask.point(lambda v:255 if v>24 else 0).getbbox()
+    mask = mask.crop((left-2,top-2,right+2,bottom+2))
+    coverage_asset(mask, 'sam', size=512)
+    for name in ('ship','ownship'):
         image = Image.open(source/(name+'.png')).convert('RGB')
         values = [max(0,min(r,g,b)-25) if name=='ownship' else max(0,min(r,g)-b-8)
                   for r,g,b in image.get_flattened_data()]
@@ -207,7 +214,8 @@ def main():
              for p in sorted((ROOT/'tools/assets/mfd-reference').glob('*.png'))}
     (OUT/'manifest.json').write_text(json.dumps({'authoring':'source-extracted symbols, authored range geometry and project glyphs',
         'source_sha256':sources,
-        'reference':'user cockpit screenshots and supplied Aircraft Symbol.png', 'mipmaps':'full RGBA8 chains',
+        'reference':'user cockpit screenshots, Aircraft Symbol.png and Minimalist White Missile Launcher Icon.png',
+        'mipmaps':'full RGBA8 chains',
         'source':'tools/build_mfd_textures.py', 'assets':sorted(p.name for p in OUT.glob('*.dds'))},indent=2)+'\n')
     print('Built',len(list(OUT.glob('*.dds'))),'MFD textures')
 

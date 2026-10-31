@@ -3,12 +3,13 @@
   "source_sha256": {
     "air-contact.png": "5c454bf0903304494e1669410d9e66166be98803200c866aebb3d19160a2f4d0",
     "aircraft-symbol.png": "9547e371bd313457dcd913e5d1e4f901d17d28b625007a46fa007413f1ee8dfe",
+    "launcher-symbol.png": "1447beb23734813f041ed4acfe8cff69c47fc72b377f03aecca28fcb2b5814bf",
     "ownship.png": "80eed0ff295d1b6a69cd8c9dae5598e9b5f1b94d032f1599e4f90eb2004afec2",
     "sam.png": "d092206e86dc3f20d154ebea7f535095ce71218ea9f7b6a9dd035c05df048888",
     "ship.png": "613e0dca709f666caa34b78416964cb5001c20a9a6dec75dbb1d8e0c4b818425",
     "stores.png": "94a36ce0d96bf6283afeff20490631fb405357dac62b79fe1c69606f3a8e7606"
   },
-  "reference": "user cockpit screenshots and supplied Aircraft Symbol.png",
+  "reference": "user cockpit screenshots, Aircraft Symbol.png and Minimalist White Missile Launcher Icon.png",
   "mipmaps": "full RGBA8 chains",
   "source": "tools/build_mfd_textures.py",
   "assets": [

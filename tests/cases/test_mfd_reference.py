@@ -150,6 +150,25 @@ class ReferenceArtwork(unittest.TestCase):
             if isinstance(name,str) and name.startswith('F22_MFD_FONT_'):
                 self.assertIn(name,fonts)
 
+    def test_supplied_symbols_are_white_alpha_and_support_every_palette_tint(self):
+        sys.path.insert(0,str(ROOT/'tools'))
+        from render_mfd_reference import make_host,plain
+        h=make_host()
+        art=h.load('MFD_COMMON/texture_art.lua')
+        palette=plain(h.load('MFD_COMMON/radar_palette.lua').linear)
+        for asset in ('aircraft','sam'):
+            path=ROOT/f'Cockpit/Scripts/IndicationTextures/MFD/{asset}.dds'
+            pixels=Image.open(path).convert('RGBA')
+            self.assertEqual(pixels.convert('RGB').getextrema(),((255,255),)*3)
+            alpha=pixels.getchannel('A')
+            self.assertEqual(alpha.getextrema()[0],0)
+            self.assertGreater(alpha.getextrema()[1],240)
+            self.assertTrue(any(0<a<255 for a in alpha.get_flattened_data()))
+            for color,rgba in palette.items():
+                material=plain(h.env.preview_materials[art.material(asset,color)])
+                self.assertEqual(material['color'],rgba)
+                self.assertEqual(Path(material['file']),path)
+
 
 class AchievedThrust(unittest.TestCase):
     def test_thrust_units_and_invalid_frame_withdrawal(self):
