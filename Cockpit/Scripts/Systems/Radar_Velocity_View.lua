@@ -49,9 +49,11 @@ function M:move(c, dx, dy)
     if dx ~= 0 or dy ~= 0 then c.cursor_follow = false end
 end
 function M:command(c, name)
-    if name == "range_up" or name == "range_down" or name == "expand" then
+    if name == "range_up" or name == "range_down" or name == "range_cycle" or name == "expand" then
         if name == "expand" then
             self.expanded = not self.expanded
+        elseif name == "range_cycle" then
+            self.index = self.index % #M.spans + 1
         else
             local direction = name == "range_up" and 1 or -1
             self.index = clamp(self.index + direction, 1, #M.spans)

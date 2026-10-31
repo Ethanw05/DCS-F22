@@ -305,7 +305,7 @@ function M:command(name, value, powered, now)
     end
     if
         (self.video_frozen or self.preview_pose or self.controls.expansion > 0)
-        and (name == "range_up" or name == "range_down" or name == "azimuth")
+        and (name == "range_up" or name == "range_down" or name == "range_cycle" or name == "azimuth")
     then
         return
     end
@@ -329,24 +329,6 @@ function M:command(name, value, powered, now)
     end
     if name == "elevation_down" then
         self.controls.antenna = math.max(-45, self.controls.antenna - 1)
-    end
-    if name == "vertical_span" then
-        self:cancel_preview()
-        self.video_frozen = not self.video_frozen
-        self.frozen_pose = nil
-        self.frozen_view = nil
-        if not self.video_frozen and self.pending_autorange then
-            self:autorange(self.pending_autorange)
-            self.pending_autorange = nil
-        end
-        if self.video_frozen and self.pose then
-            self.frozen_pose = {}
-            for k, v in pairs(self.pose) do
-                self.frozen_pose[k] = v
-            end
-            self.frozen_view = self.model.exp_view
-        end
-        self.put("F22_AG_RADAR_CANDIDATE", 0)
     end
     if name == "recenter" then
         m.cursor_az = 0
@@ -376,6 +358,9 @@ function M:command(name, value, powered, now)
     if name == "cursor_down" then
         m.cursor_fraction = math.max(0.05, m.cursor_fraction - 0.025)
     end
+    if name == "range_cycle" then
+        m.range_nm = Modes.range_step(m.mode, m.range_nm, 1, true)
+    end
     if name == "range_up" then
         m.range_nm = Modes.range_step(m.mode, m.range_nm, 1)
     end
@@ -400,6 +385,7 @@ function M:command(name, value, powered, now)
         or name == "cursor_down"
         or name == "range_up"
         or name == "range_down"
+        or name == "range_cycle"
         or name == "azimuth"
     then
         m:slew(0)
@@ -1167,15 +1153,13 @@ end
 
 function M:control_command(name, powered, now)
     local c, m = self.controls, self.model
-    if name == "vertical_span" and c.silent and not c.active then
-        return true
-    end
     local modes = { rws = 1, tws = 2, sea = 4, ta = 6, agr = 7 }
-    if modes[name] or name == "toggle" then
+    if modes[name] or name == "toggle" or name == "search_toggle" then
         if not powered or self.video_frozen or self.preview_pose then
             return true
         end
         local mode = modes[name] or ({ [1] = 2, [2] = 4, [3] = 4, [4] = 6, [5] = 6, [6] = 7, [7] = 1 })[m.mode] or 1
+        if name == "search_toggle" then mode = m.mode == 1 and 2 or 1 end
         self:switch_mode(mode)
         return true
     end

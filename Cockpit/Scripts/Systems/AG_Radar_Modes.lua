@@ -38,7 +38,7 @@ function M.ranges(mode)
     return { 5, 10, 20, 40, 80, 160 }
 end
 
-function M.range_step(mode, current, direction)
+function M.range_step(mode, current, direction, cycle)
     local ranges = M.ranges(mode)
     local index = 1
     for i, r in ipairs(ranges) do
@@ -46,6 +46,7 @@ function M.range_step(mode, current, direction)
             index = i
         end
     end
+    if cycle then return ranges[index % #ranges + 1] end
     return ranges[clamp(index + direction, 1, #ranges)]
 end
 

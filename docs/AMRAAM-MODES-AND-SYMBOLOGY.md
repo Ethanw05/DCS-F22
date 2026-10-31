@@ -6,6 +6,10 @@ Researched 31 October 2026. Source checkout baseline: `776e5146aba4076411d6dc74f
 
 The user's final direction is to keep the existing launch envelope, range and velocity symbology and add the new modes/associated symbols. The broader research proposals below are not implementation claims.
 
+Dedicated radar-hat controls and direct NAV binding are documented in
+[Radar hat and direct NAV](RADAR-HAT-CONTROLS.md). TMS remains the weapon acquisition
+hat; RWS/TWS selection is on the separate radar hat.
+
 - Restored the original vertical MIN/MAX/TURN scale, range pointer, scaling and RNG/VC readouts after checking GitHub `main`. The reviewed HUD blobs are `e232018e68461a3c6163ef525a73854b3f1b485d` (`engagement.lua`) and `ed66fc020bee8e4800424f12981e7db0c8175e2e` (`readouts.lua`). The GitHub engagement computer was also reviewed; its range/closure and launch-zone computations are retained. No circular range display, new aerodynamic range scale or altered SHOOT eligibility is installed.
 - Added deliberate TARGET/VISUAL selection through **AIM-120 - Toggle Target / VISUAL (MADDOG)**, command 10814 on weapon device 4. The new action is unassigned by default; saved bindings are unchanged. Changing selection cancels held release consent; leaving A/A resets VISUAL. This deliberate selector is a mod choice, not an exact Hornet control reproduction.
 - VISUAL uses the existing native payload callback with target zero and no target point, retains arm/power/ground/bay interlocks, and records an immutable visual-shot flag. It requires a fresh acknowledged selection lease and supports stock AIM-120B/C types 24/106. No additional private DCS hook or missile-flight/seeker model was introduced.

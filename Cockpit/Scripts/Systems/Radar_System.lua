@@ -234,7 +234,7 @@ function SetCommand(command, value)
 		end
 		return
 	end
-	if command >= 10600 and command <= 10655 then
+	if command >= 10600 and command <= 10657 then
 		value = input_value(value, devices.RADAR_COMPUTER)
 	end
 	local iff_name = by_id[command]
@@ -288,6 +288,7 @@ function SetCommand(command, value)
 		return
 	end
 	local name = by_id[command] or legacy[command]
+	if name == "search_toggle" then name = "toggle" end
 	if not name or value <= 0 then
 		return
 	end

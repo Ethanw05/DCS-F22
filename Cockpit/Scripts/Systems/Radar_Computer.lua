@@ -251,7 +251,10 @@ function M.new()
 			self:reset()
 			return
 		end
-		if c == "range_up" then
+		if c == "range_cycle" then
+			self.range_index = self.range_index % #self.ranges + 1
+			self.cursor_display_range = nil
+		elseif c == "range_up" then
 			self.range_index = math.min(#self.ranges, self.range_index + 1)
 			self.cursor_display_range = nil
 		elseif c == "range_down" then

@@ -54,4 +54,6 @@ return {
     previous_track = 10653,
     sam = 10654,
     vsr = 10655,
+    range_cycle = 10656,
+    search_toggle = 10657,
 }

@@ -114,7 +114,6 @@ function M.for_page(page,view,get)
    if get('F22_AG_RANGE_AVAILABLE')<.5 then c[14]=nil;c[15]=nil;c[20]=nil end
    radar(7,'SIL',10638);c[7].selected=get('F22_AG_SILENT')>.5
    if get('F22_AG_ACTIVE_AVAILABLE')>.5 then radar(8,'ACTIVE',10639)end
-   radar(9,'FRZ',10623);c[9].selected=get('F22_AG_VIDEO_FROZEN')>.5
    radar(10,'RSET',10645)
    local mode,expansion=get('F22_AG_MODE'),get('F22_AG_EXPANSION')
    radar(1,'MAP',10601);c[1].selected=mode==1
@@ -138,7 +137,7 @@ function M.for_page(page,view,get)
    end
   elseif ag then
    radar(1,'MAP',10601);radar(2,'GMT',10602);radar(3,'EXP1',10646);radar(4,'EXP2',10647);radar(5,'EXP3',10648)
-   radar(19,'FRZ',10623);radar(18,'GAIN+',10614);radar(17,'GAIN-',10615)
+   radar(18,'GAIN+',10614);radar(17,'GAIN-',10615)
   elseif view==1 then
    c[12]=row('RTN','view',0)
    radar(11,'VSR',10655);c[11].home=true;c[11].selected=get('F22_RADAR_VSR_SELECTED')==1

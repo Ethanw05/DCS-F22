@@ -63,6 +63,24 @@ function M.new(emit)
 		end
 	end
 	function s:act(n, long, c)
+		-- Dedicated radar controls remain available regardless of display focus.
+		if n == "radar_range" then
+			emit("range_cycle")
+			return
+		elseif n == "radar_height" then
+			if self.mode ~= 7 then emit("vertical_span") end
+			return
+		elseif n == "radar_azimuth" then
+			emit("azimuth")
+			return
+		elseif n == "radar_search" then
+			emit("search_toggle")
+			return
+		elseif n == "aa_ag" then
+			self.dogfight = false
+			self:set_mode(self.mode == 7 and self.last_aa or 7)
+			return
+		end
 		if n == "scs_depress" then
 			local action = display.action(self.soi, display.page(c, self.soi), self.mode, c)
 			if action then
@@ -176,10 +194,6 @@ function M.new(emit)
 			self.dogfight = false
 			self:set_mode(1)
 		elseif n == "gun" or n == "srm" or n == "mrm" then
-			if n == "gun" and self.mode == 7 then
-				emit("ag_gun")
-				return
-			end
 			self.dogfight = false
 			self:set_mode(({ gun = 5, srm = 3, mrm = 2 })[n])
 		elseif n == "cage" then
