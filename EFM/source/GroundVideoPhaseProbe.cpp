@@ -42,6 +42,7 @@ std::uintptr_t renderer_global{}, renderer_vtable{};
 std::array<std::uintptr_t, 11> callback_table{};
 struct Observer { std::uintptr_t* table{}; } observer;
 bool attempted{}; // Accessed only by the simulation-side update owner.
+std::atomic<bool> capture_dispatch_pending{};
 
 bool read(std::uintptr_t address, void* output, std::size_t size) noexcept {
     MEMORY_BASIC_INFORMATION memory{};
@@ -91,27 +92,49 @@ void observe(unsigned event) noexcept {
     records[static_cast<unsigned>(index)].ready.store(true, std::memory_order_release);
 }
 
+bool render_device(std::uintptr_t& renderer, std::uintptr_t& device, std::uintptr_t& context) noexcept {
+    std::uintptr_t table{};
+    return read(renderer_global, renderer) && read(renderer, table) && table == renderer_vtable
+        && read(renderer + 0x28, device) && read(renderer + 0x30, context) && device && context;
+}
 void __fastcall begin_frame(void*) noexcept {
     observe(5);
     if (result.load(std::memory_order_acquire) != 3 || !SarGraphics::requested()
         || !is_active() || !in_render()) return;
-    std::uintptr_t renderer{}, table{}, device{}, context{};
-    if (read(renderer_global, renderer) && read(renderer, table) && table == renderer_vtable
-        && read(renderer + 0x28, device) && read(renderer + 0x30, context))
+    std::uintptr_t renderer{}, device{}, context{};
+    if (render_device(renderer, device, context))
         SarGraphics::begin_frame(renderer, device, context);
 }
 void __fastcall end_frame(void*) noexcept {
     observe(6);
-    if (result.load(std::memory_order_acquire) == 3 && SarSceneProbe::requested()
-        && is_active() && in_render()) SarSceneProbe::end_frame();
+    if (result.load(std::memory_order_acquire) != 3 || !SarSceneProbe::render_pending()
+        || !is_active() || !in_render()) return;
+    std::uintptr_t renderer{}, device{}, context{};
+    if (render_device(renderer, device, context)) SarSceneProbe::end_frame(device, context);
 }
 void __fastcall renderer_shutdown(void*) noexcept {
     // The borrowed registry and module addresses are not qualified across a
     // renderer unload/reinitialization. Require a fresh process after teardown.
     result.store(4, std::memory_order_release);
-    SarSceneProbe::stop();
+    SarSceneProbe::shutdown();
     SarGraphics::shutdown();
     enabled.store(false, std::memory_order_release);
+}
+
+void warm_capture_on_render_thread() noexcept {
+    if (SarSceneProbe::needs_prepare() && enabled.load() && is_active() && in_render()) {
+        std::uintptr_t renderer{}, device{}, context{};
+        if (render_device(renderer, device, context)) SarSceneProbe::prepare_capture(device, context);
+        else SarSceneProbe::prepare_capture(0, 0);
+    }
+    capture_dispatch_pending.store(false, std::memory_order_release);
+}
+void request_capture_warmup() noexcept {
+    if (!SarSceneProbe::needs_prepare() || capture_dispatch_pending.exchange(true)) return;
+    try {
+        const std::function<void()> job = &warm_capture_on_render_thread;
+        dispatch(job, "F22 owned scene capture resource preparation");
+    } catch (...) { capture_dispatch_pending.store(false); }
 }
 
 void install_on_render_thread() noexcept {
@@ -127,6 +150,7 @@ void install_on_render_thread() noexcept {
         register_callback(&observer, 6, -1);
         result.store(3, std::memory_order_release);
         observe(100);
+        warm_capture_on_render_thread();
     } catch (...) {
         // Storage remains pinned even if one registration succeeded.
         enabled.store(false, std::memory_order_release);
@@ -189,6 +213,7 @@ void update(bool requested, std::uint64_t owner_epoch) noexcept {
     if (attempted) {
         const int current = result.load(std::memory_order_acquire);
         enabled.store(current == 2 || current == 3, std::memory_order_release);
+        if (current == 3) request_capture_warmup();
         return;
     }
     result.store(1, std::memory_order_release);

@@ -1,5 +1,6 @@
 // GPL-3.0-or-later. Version-gated native texture/material adapter. No swap-chain hook.
 #include "SarGraphics.h"
+#include "SarD3DState.h"
 #include <Windows.h>
 #include <d3d11.h>
 #include <array>
@@ -172,6 +173,7 @@ bool material(Surface& surface, unsigned index) {
 bool initialize_surfaces(std::uintptr_t renderer, ID3D11Device* gpu, ID3D11DeviceContext* immediate) {
     if (device_identity) return true;
     state.store(1);
+    const SarD3DState::Unpredicated unpredicated(immediate);
     for (unsigned bank = 0; bank < surfaces.size(); ++bank) {
         if (!texture(surfaces[bank], bank, renderer, gpu)) {
             shutdown();

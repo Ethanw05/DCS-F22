@@ -1,6 +1,7 @@
 -- GPL-3.0-or-later. Same-pass metadata proof; no imagery or SAR performance claim.
 local M = {fields={"F22_SAR_SCENE_STATUS", "F22_SAR_SCENE_COUNT", "F22_SAR_SCENE_OBSERVED",
-    "F22_SAR_SCENE_PAGE", "F22_AG_PHASE_STATUS", "F22_AG_PHASE_ENABLED", "F22_AG_VIDEO_READY"}, cases={}}
+    "F22_SAR_SCENE_PAGE", "F22_AG_PHASE_STATUS", "F22_AG_PHASE_ENABLED", "F22_AG_VIDEO_READY",
+    "F22_SAR_CAPTURE_STATUS", "F22_SAR_CAPTURE_COUNT", "F22_SAR_CAPTURE_PAGE"}, cases={}}
 local function cleanup(ctx) ctx.scene_probe(false,0,0) end
 local function cells(text)
     assert(type(text) == "string" and #text < 256, "invalid native page")
@@ -59,5 +60,44 @@ M.cases[1] = {
         else ctx.scene_probe(true,ctx.data.index,ctx.data.part) end
     end,
     cleanup=cleanup,
+}
+local function capture_cleanup(ctx) ctx.scene_capture(false,0); cleanup(ctx) end
+M.cases[2] = {
+    id="radar.sar_scene_copy", timeout=60,
+    start=function(ctx)
+        ctx.data.index = 0
+        ctx.scene_capture(true,0)
+    end,
+    step=function(ctx,s)
+        if s.F22_AG_PHASE_STATUS >= 4 or s.F22_SAR_CAPTURE_STATUS >= 10 then
+            return "FAIL", "native_capture_status_" .. tostring(s.F22_SAR_CAPTURE_STATUS)
+        end
+        if ctx.data.stopping then
+            if s.F22_AG_PHASE_ENABLED == 0 then return "PASS", "eight_gpu_copies_with_depth_ground_consistency" end
+            return
+        end
+        if s.F22_SAR_CAPTURE_COUNT <= ctx.data.index or s.F22_SAR_CAPTURE_PAGE == "" then return end
+        local row = cells(s.F22_SAR_CAPTURE_PAGE)
+        if row[1] ~= "c" or tonumber(row[2]) ~= ctx.data.index then return end
+        assert(#row == 15, "incomplete captured scene")
+        local token, frame, raw = tonumber(row[3]), tonumber(row[6]), tonumber(row[7])
+        assert(token and frame and raw and token > 0 and frame > 0 and raw >= 0, "invalid capture identity")
+        if ctx.data.token then
+            assert(token > ctx.data.token and frame > ctx.data.frame and raw >= ctx.data.raw, "replayed capture")
+        end
+        ctx.data.token, ctx.data.frame, ctx.data.raw = token, frame, raw
+        assert(tonumber(row[9]) > 0 and tonumber(row[10]) > 0, "no sampled scene surfaces")
+        assert(tonumber(row[11]) > 0 and tonumber(row[11]) <= 1, "invalid sampled depth")
+        local north, altitude, east = tonumber(row[13]), tonumber(row[14]), tonumber(row[15])
+        assert(north and altitude and east and math.abs(north) < 3e7 and math.abs(east) < 3e7,
+            "invalid reconstructed coordinates")
+        local height = tonumber(ctx.mission(string.format("return tostring(land.getHeight({x=%.12g,y=%.12g}))",north,east)))
+        -- Broad ground/object consistency, not a terrain-only or metre-accuracy claim.
+        assert(height and altitude-height >= -30 and altitude-height < 300, "depth/terrain registration mismatch")
+        ctx.data.index = ctx.data.index + 1
+        if ctx.data.index == 8 then capture_cleanup(ctx); ctx.data.stopping = true
+        else ctx.scene_capture(true,ctx.data.index) end
+    end,
+    cleanup=capture_cleanup,
 }
 return M

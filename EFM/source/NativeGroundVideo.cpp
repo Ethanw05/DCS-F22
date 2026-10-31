@@ -534,16 +534,21 @@ int availability_reason(bool ready,bool malformed,bool enabled,bool frame_availa
   return 0;
 }
 void scene_diagnostics(EDPARAM& p, bool ready) {
-  SarSceneProbe::request(ready && get(p,"F22_SAR_SCENE_DIAGNOSTIC") == 1, epoch.load());
+  const bool capture = get(p,"F22_SAR_CAPTURE_DIAGNOSTIC") == 1;
+  SarSceneProbe::request(ready && (get(p,"F22_SAR_SCENE_DIAGNOSTIC") == 1 || capture), epoch.load(),capture);
   put(p,"F22_SAR_SCENE_STATUS",SarSceneProbe::status());
   put(p,"F22_SAR_SCENE_COUNT",SarSceneProbe::count());
   put(p,"F22_SAR_SCENE_OBSERVED",SarSceneProbe::observed());
+  put(p,"F22_SAR_CAPTURE_STATUS",SarSceneProbe::capture_status());
+  put(p,"F22_SAR_CAPTURE_COUNT",SarSceneProbe::capture_count());
   int index=0, part=0;
   if (!integer(get(p,"F22_SAR_SCENE_READ_INDEX"),0,63,index)
       || !integer(get(p,"F22_SAR_SCENE_READ_PART"),0,2,part)) return;
   std::array<char,256> page{};
   SarSceneProbe::page(static_cast<unsigned>(index),static_cast<unsigned>(part),page.data(),page.size());
   p.setParamString(p.getParamHandle("F22_SAR_SCENE_PAGE"),page.data());
+  SarSceneProbe::capture_page(static_cast<unsigned>(index),page.data(),page.size());
+  p.setParamString(p.getParamHandle("F22_SAR_CAPTURE_PAGE"),page.data());
 }
 void phase_diagnostics(EDPARAM& p, bool ready) {
   scene_diagnostics(p,ready);

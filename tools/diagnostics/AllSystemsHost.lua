@@ -107,6 +107,14 @@ function M:context()
             .. "get_param_handle('F22_SAR_SCENE_READ_INDEX'):set(%d); "
             .. "get_param_handle('F22_SAR_SCENE_READ_PART'):set(%d)", enabled and 1 or 0, index, part)
     end
+    function ctx.scene_capture(enabled, index)
+        assert(owner.scenario == "sar_scene" and type(enabled) == "boolean"
+            and type(index) == "number" and index >= 0 and index < 8 and index % 1 == 0)
+        assert(#owner.queue < 256, "input capacity exceeded")
+        owner.queue[#owner.queue + 1] = string.format(
+            "get_param_handle('F22_SAR_CAPTURE_DIAGNOSTIC'):set(%d); "
+            .. "get_param_handle('F22_SAR_SCENE_READ_INDEX'):set(%d)", enabled and 1 or 0, index)
+    end
     function ctx.surface_probe(enabled, bank)
         assert(owner.scenario == "sar_surface" and type(enabled) == "boolean"
             and (bank == 0 or bank == 1), "invalid surface diagnostic request")
