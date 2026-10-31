@@ -1,0 +1,507 @@
+{
+  "date": "2026-10-30",
+  "scope": "Actual standalone AESA model; no DCS or live SAR integration claim",
+  "checks": 29703,
+  "failures": 0,
+  "compiler": "MSVC via Visual Studio 18 Community vcvars64.bat; /std:c++20 /W4 /WX /analyze /Zi /Od",
+  "fixture_stack": "/analyze:stacksize 2097152; /STACK:8388608 for on-stack independent test Models, not callback configuration",
+  "build_directory": "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\sar-scheduler-20261030",
+  "source_sha256": {
+    "EFM/source/AesaRadar.h": "8da09388309e84377f00ff642b56b50f1613043e7878c43c9674a95f18d8f17f",
+    "EFM/source/AesaRadar.cpp": "cb12394013392f13a4a29e72949c95ca9fe570720f4522eaa7a03bc523283bfd",
+    "tests/native/radar_sar_scheduler.cpp": "742f326cf53483e33c6f6c4b95e7e6af6d4ea68659b67f665e3a624d4aba6d4c"
+  },
+  "coverage_kind": "Microsoft native instrumented basic-block and line coverage, not MC/DC or exhaustive branch-combination coverage",
+  "coverage_functions": [
+    {
+      "id": "40880",
+      "name": "reset",
+      "namespace": "AesaRadar",
+      "type_name": "Model",
+      "block_coverage": "96.67",
+      "line_coverage": "93.33",
+      "blocks_covered": "29",
+      "blocks_not_covered": "1",
+      "lines_covered": "14",
+      "lines_partially_covered": "1",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "47232",
+      "name": "update",
+      "namespace": "AesaRadar",
+      "type_name": "Model",
+      "block_coverage": "95.65",
+      "line_coverage": "90.91",
+      "blocks_covered": "22",
+      "blocks_not_covered": "1",
+      "lines_covered": "10",
+      "lines_partially_covered": "1",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "47600",
+      "name": "pop_sar_grant",
+      "namespace": "AesaRadar",
+      "type_name": "Model",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "8",
+      "blocks_not_covered": "0",
+      "lines_covered": "9",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "57664",
+      "name": "retire_sar",
+      "namespace": "AesaRadar",
+      "type_name": "Model",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "16",
+      "blocks_not_covered": "0",
+      "lines_covered": "10",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "60192",
+      "name": "prepare_sar",
+      "namespace": "AesaRadar",
+      "type_name": "Model",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "28",
+      "blocks_not_covered": "0",
+      "lines_covered": "28",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "61088",
+      "name": "start_sar",
+      "namespace": "AesaRadar",
+      "type_name": "Model",
+      "block_coverage": "84.21",
+      "line_coverage": "90.00",
+      "blocks_covered": "16",
+      "blocks_not_covered": "3",
+      "lines_covered": "27",
+      "lines_partially_covered": "2",
+      "lines_not_covered": "1"
+    },
+    {
+      "id": "63104",
+      "name": "complete_sar",
+      "namespace": "AesaRadar",
+      "type_name": "Model",
+      "block_coverage": "90.48",
+      "line_coverage": "96.55",
+      "blocks_covered": "19",
+      "blocks_not_covered": "2",
+      "lines_covered": "28",
+      "lines_partially_covered": "1",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "65264",
+      "name": "surface_or_sar",
+      "namespace": "AesaRadar",
+      "type_name": "Model",
+      "block_coverage": "96.88",
+      "line_coverage": "93.33",
+      "blocks_covered": "31",
+      "blocks_not_covered": "1",
+      "lines_covered": "14",
+      "lines_partially_covered": "1",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "65888",
+      "name": "complete_surface",
+      "namespace": "AesaRadar",
+      "type_name": "Model",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "11",
+      "blocks_not_covered": "0",
+      "lines_covered": "12",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "69568",
+      "name": "start",
+      "namespace": "AesaRadar",
+      "type_name": "Model",
+      "block_coverage": "88.64",
+      "line_coverage": "75.00",
+      "blocks_covered": "39",
+      "blocks_not_covered": "5",
+      "lines_covered": "12",
+      "lines_partially_covered": "4",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "71408",
+      "name": "observe",
+      "namespace": "AesaRadar",
+      "type_name": "Model",
+      "block_coverage": "92.50",
+      "line_coverage": "80.65",
+      "blocks_covered": "37",
+      "blocks_not_covered": "3",
+      "lines_covered": "25",
+      "lines_partially_covered": "1",
+      "lines_not_covered": "5"
+    },
+    {
+      "id": "85312",
+      "name": "valid_sar_request",
+      "namespace": "AesaRadar::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "24",
+      "blocks_not_covered": "0",
+      "lines_covered": "6",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "85792",
+      "name": "valid_sar_navigation",
+      "namespace": "AesaRadar::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "15",
+      "blocks_not_covered": "0",
+      "lines_covered": "4",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "86080",
+      "name": "sar_geometry",
+      "namespace": "AesaRadar::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "19",
+      "blocks_not_covered": "0",
+      "lines_covered": "14",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "86752",
+      "name": "sar_endpoint",
+      "namespace": "AesaRadar::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "94.12",
+      "line_coverage": "87.50",
+      "blocks_covered": "16",
+      "blocks_not_covered": "1",
+      "lines_covered": "7",
+      "lines_partially_covered": "1",
+      "lines_not_covered": "0"
+    },
+    {
+      "id": "87312",
+      "name": "sar_continuity",
+      "namespace": "AesaRadar::`anonymous namespace'",
+      "type_name": "",
+      "block_coverage": "100.00",
+      "line_coverage": "100.00",
+      "blocks_covered": "11",
+      "blocks_not_covered": "0",
+      "lines_covered": "5",
+      "lines_partially_covered": "0",
+      "lines_not_covered": "0"
+    }
+  ],
+  "complexity": [
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::Model::reset",
+      "line": 107,
+      "nloc": 15,
+      "ccn": 6
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::valid_sar_request",
+      "line": 299,
+      "nloc": 8,
+      "ccn": 9
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::valid_sar_navigation",
+      "line": 307,
+      "nloc": 6,
+      "ccn": 7
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::sar_geometry",
+      "line": 313,
+      "nloc": 15,
+      "ccn": 7
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::sar_endpoint",
+      "line": 328,
+      "nloc": 9,
+      "ccn": 3
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::sar_continuity",
+      "line": 337,
+      "nloc": 5,
+      "ccn": 1
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::Model::pop_sar_grant",
+      "line": 346,
+      "nloc": 9,
+      "ccn": 2
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::Model::retire_sar",
+      "line": 355,
+      "nloc": 12,
+      "ccn": 7
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::Model::prepare_sar",
+      "line": 367,
+      "nloc": 23,
+      "ccn": 9
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::Model::start_sar",
+      "line": 390,
+      "nloc": 23,
+      "ccn": 9
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::Model::complete_sar",
+      "line": 413,
+      "nloc": 22,
+      "ccn": 8
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::Model::surface_or_sar",
+      "line": 437,
+      "nloc": 17,
+      "ccn": 13
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::Model::start",
+      "line": 529,
+      "nloc": 20,
+      "ccn": 11
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::Model::complete_surface",
+      "line": 629,
+      "nloc": 13,
+      "ccn": 4
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::Model::observe",
+      "line": 642,
+      "nloc": 34,
+      "ccn": 14
+    },
+    {
+      "file": "EFM/source/AesaRadar.cpp",
+      "function": "AesaRadar::Model::update",
+      "line": 705,
+      "nloc": 11,
+      "ccn": 8
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "check",
+      "line": 11,
+      "nloc": 4,
+      "ccn": 2
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "Scene::interference",
+      "line": 19,
+      "nloc": 9,
+      "ccn": 3
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "Scene::query",
+      "line": 28,
+      "nloc": 5,
+      "ccn": 3
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "Scene::visible",
+      "line": 33,
+      "nloc": 1,
+      "ccn": 1
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "pose_at",
+      "line": 35,
+      "nloc": 4,
+      "ccn": 1
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "controls",
+      "line": 39,
+      "nloc": 6,
+      "ccn": 1
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "navigation",
+      "line": 45,
+      "nloc": 5,
+      "ccn": 1
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "Rig::tick",
+      "line": 55,
+      "nloc": 4,
+      "ccn": 1
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "Rig::seek_sar",
+      "line": 59,
+      "nloc": 7,
+      "ccn": 4
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "default_off_parity",
+      "line": 67,
+      "nloc": 20,
+      "ccn": 13
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "verify_grant",
+      "line": 87,
+      "nloc": 14,
+      "ccn": 12
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "normal_grants",
+      "line": 101,
+      "nloc": 20,
+      "ccn": 8
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "capacity_and_replay",
+      "line": 121,
+      "nloc": 19,
+      "ccn": 10
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "identity_retirement",
+      "line": 140,
+      "nloc": 18,
+      "ccn": 4
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "interruptions",
+      "line": 158,
+      "nloc": 15,
+      "ccn": 4
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "invalid_inputs",
+      "line": 173,
+      "nloc": 16,
+      "ccn": 2
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "endpoint_timing",
+      "line": 189,
+      "nloc": 21,
+      "ccn": 8
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "input_boundaries",
+      "line": 210,
+      "nloc": 20,
+      "ccn": 6
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "missing_sources_and_geometry",
+      "line": 230,
+      "nloc": 24,
+      "ccn": 2
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "request_identity_fields",
+      "line": 254,
+      "nloc": 28,
+      "ccn": 13
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "ground_obligations",
+      "line": 282,
+      "nloc": 21,
+      "ccn": 10
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "air_obligations",
+      "line": 303,
+      "nloc": 19,
+      "ccn": 11
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "air_support_and_maintenance",
+      "line": 322,
+      "nloc": 31,
+      "ccn": 15
+    },
+    {
+      "file": "tests/native/radar_sar_scheduler.cpp",
+      "function": "main",
+      "line": 354,
+      "nloc": 8,
+      "ccn": 2
+    }
+  ]
+}
