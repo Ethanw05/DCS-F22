@@ -2,8 +2,9 @@
 
 ## Radar setup cleanup
 
-The user removed the acquisition screen and ACM bezel button. Radar key 8 now
-opens SETUP, containing DL, DONOR, NAV and SAM with their existing command
+The user removed the acquisition screen and ACM bezel button. Radar key 10,
+the lowest button on the right edge, opens SETUP at the user's requested
+bottom-right position, containing DL, DONOR, NAV and SAM with their existing command
 owners and selection indicators. Those four controls are absent from the main
 radar page. SETUP RTN returns to radar; DONOR RTN returns to SETUP. The redundant
 DONOR self-link is removed. RWS/TWS, VSR and scan controls remain on the main

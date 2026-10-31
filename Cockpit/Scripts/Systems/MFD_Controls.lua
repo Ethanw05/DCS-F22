@@ -150,7 +150,7 @@ function M.for_page(page,view,get)
    radar(3,'SWAP',10629)
    radar(4,'',10653);c[4].track_step=-1
    radar(5,'',10618);c[5].track_step=1
-   radar(7,'RWS/TWS',10603);c[8]=row('SETUP','view',1)
+   radar(7,'RWS/TWS',10603);c[10]=row('SETUP','view',1)
    radar(11,'VSR',10655);c[11].selected=get('F22_RADAR_VSR_SELECTED')==1
    radar(19,string.format('HT %.0f',get('F22_RADAR_SEARCH_HEIGHT_DEG')),10623)
    radar(18,'EL UP',10614);radar(17,'EL DN',10615)

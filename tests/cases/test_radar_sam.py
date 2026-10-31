@@ -49,8 +49,8 @@ class RadarSAM(unittest.TestCase):
 
     def test_actual_bezel_entry_and_encoded_device_command(self):
         h=controller_host()
-        self.assertEqual(h.get('F22_MFD_PMFD_KEY_8'),'SETUP')
-        h.execute('controller:button(4,8,true);controller:button(4,8,false)')
+        self.assertEqual(h.get('F22_MFD_PMFD_KEY_10'),'SETUP')
+        h.execute('controller:button(4,10,true);controller:button(4,10,false)')
         self.assertEqual(h.get('F22_MFD_PMFD_KEY_10'),'SAM')
         h.execute('controller:button(4,10,true)')
         self.assertEqual(h.env.computer.mode,'SAM')

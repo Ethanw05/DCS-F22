@@ -51,9 +51,9 @@ class RadarGeometryControls(unittest.TestCase):
                 h.execute(f'controller:select({panel},routing.pages.tsd)')
                 labels = [h.get(f'F22_MFD_{name}_KEY_{button}') for button in range(1, 21)]
                 self.assertTrue({'ACM', 'DONOR', 'DL', 'NAV', 'SAM'}.isdisjoint(labels))
-                self.assertEqual(h.get(f'F22_MFD_{name}_KEY_8'), 'SETUP')
+                self.assertEqual(h.get(f'F22_MFD_{name}_KEY_10'), 'SETUP')
                 self.assertEqual(h.get(f'F22_MFD_{name}_KEY_11'), 'VSR')
-                h.execute(f'controller:button({panel},8,true);controller:button({panel},8,false);sent={{}}')
+                h.execute(f'controller:button({panel},10,true);controller:button({panel},10,false);sent={{}}')
                 for button, label in ((1, 'DL'), (2, 'DONOR'), (9, 'NAV'), (10, 'SAM')):
                     self.assertEqual(h.get(f'F22_MFD_{name}_KEY_{button}'), label)
                 h.execute(f'controller:button({panel},2,true);controller:button({panel},2,false)')
