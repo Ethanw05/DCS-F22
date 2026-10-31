@@ -29,7 +29,6 @@ local SelectCenter  = 10002
 local SelectAll     = 10003
 local SelectStep    = 10004
 local Dogfight      = 10005
-local AirORIDE      = 10006
 local MasterArm     = 10007
 local MasterArm_T   = 10008
 local Battery       = 10009
@@ -49,7 +48,6 @@ local Detent_S      = 10022
 local AirORIDE_T    = 10024
 local APU           = 10025  
 local PICKLE        = 10026  
-local SMFD_Swap     = 10027  
 local L_cutoff      = 10028
 local R_cutoff      = 10029    
 --local FCSCenter     = 10030
@@ -208,8 +206,6 @@ join(res.keyCommands,{
 		{ down = 11911, cockpit_device_id = flight_guidance_device, value_down = 1.0, name = _("Navigation Lights Toggle"), category = _("External Lights") },
 		{ down = 11912, cockpit_device_id = flight_guidance_device, value_down = 1.0, name = _("Master External Lights Toggle"), category = _("External Lights") },
 
---SMFD Both    
-    {down=SMFD_Swap,up=SMFD_Swap,value_up=0,                  name = _('SMFD Page Swap'),                       category = _('F-22A Systems')},
 --MFD LEFT    
     {down = LMFD_OSB_01,                name = _('MFD Left OSB 1'),                       category = _('F-22A MFD Left')},
     {down = LMFD_OSB_02,                name = _('MFD Left OSB 2'),                       category = _('F-22A MFD Left')},
@@ -325,7 +321,6 @@ join(res.keyCommands,{
     {down = SelectCenter,               name = _('Weapon Bay: Select Center'),          category = _('F-22A HOTAS')},
     {down = SelectAll,                  name = _('Weapon Bay: Select All'),             category = _('F-22A HOTAS')},
     {down = SelectStep,                 name = _('Weapon Bay: Select Toggle'),          category = _('F-22A HOTAS')},
-    {down = AirORIDE, up = AirORIDE,    name = _('Weapon Bay: Override (AIR)'),         category = _('F-22A HOTAS')},
     {down = AirORIDE_T,                 name = _('Weapon Bay: Override Toggle (AIR)'),  category = _('F-22A HOTAS')},
     {down = Dogfight,                   name = _('Dogfight MFD Override'),              category = _('F-22A HOTAS')},
     {down = APU, up = APU, value_down = 1, value_up = 0,
@@ -336,15 +331,18 @@ join(res.keyCommands,{
     {down = R_cutoff, up = R_cutoff, value_down = 1, value_up = 0,
         name = _('Throttle (Right) - OFF/IDLE'),         category = _('F-22A HOTAS')},
 --Special Switch Functionality
-    {down = Battery, up = Battery,      name = _('Battery On/Off'),                     category = _('F-22A Systems')},
+    {down = Battery, up = Battery, value_down = 1, value_up = 0,
+        name = _('Battery On/Off'), category = _('F-22A Systems')},
     {down = Battery_T,                  name = _('Battery Toggle'),                     category = _('F-22A Systems')},
     {down = MasterArm, up = MasterArm,  name = _('Master Arm On/Off'),                  category = _('F-22A Systems')},
     {down = MasterArm_T,                name = _('Master Arm Toggle'),                  category = _('F-22A Systems')},
     {down = DayNight, up = DayNight,    name = _('Day/Night Mode'),                     category = _('F-22A Systems')},
     {down = DayNight_T,                 name = _('Day/Night Mode Toggle'),              category = _('F-22A Systems')},
-    {down = L_GEN, up = L_GEN,          name = _('Generator Left On/Off'),              category = _('F-22A Systems')},
+    {down = L_GEN, up = L_GEN, value_down = 1, value_up = 0,
+        name = _('Generator Left On/Off'), category = _('F-22A Systems')},
     {down = L_GEN_T,                    name = _('Generator Left Toggle'),              category = _('F-22A Systems')},
-    {down = R_GEN, up = R_GEN,          name = _('Generator Right On/Off'),             category = _('F-22A Systems')},
+    {down = R_GEN, up = R_GEN, value_down = 1, value_up = 0,
+        name = _('Generator Right On/Off'), category = _('F-22A Systems')},
     {down = R_GEN_T,                    name = _('Generator Right Toggle'),             category = _('F-22A Systems')},
     {down = AAR,   up = AAR,            name = _('Air-Air Refuel Open/Close'),          category = _('F-22A Systems')},
     {down = AAR_T,                      name = _('Air-Air Refuel Toggle'),              category = _('F-22A Systems')},
@@ -426,7 +424,8 @@ join(res.keyCommands,{
     {down=10600,value_down=1,cockpit_device_id=14,name=_('Radar Emission - Transmit / Standby'),category=_('F-22 Radar')},
     {down=10601,value_down=1,cockpit_device_id=14,name=_('Search Mode - Range While Search (RWS)'),category=_('F-22 Radar')},
     {down=10602,value_down=1,cockpit_device_id=14,name=_('Search Mode - Track While Scan (TWS)'),category=_('F-22 Radar')},
-    {down=10603,value_down=1,cockpit_device_id=14,name=_('Search Mode - Toggle RWS / TWS'),category=_('F-22 Radar')},
+    {down=10603,value_down=1,cockpit_device_id=14,
+        name=_('Search Mode - RWS / TWS (A/A), Cycle Modes (A/G)'),category=_('F-22 Radar')},
     {down=10604,value_down=1,cockpit_device_id=14,name=_('ACM Acquisition - Vertical Scan'),category=_('F-22 Radar')},
     {down=10605,value_down=1,cockpit_device_id=14,name=_('ACM Acquisition - Boresight Scan'),category=_('F-22 Radar')},
     {down=10606,value_down=1,cockpit_device_id=14,name=_('Target Designation - Designate / Enter STT'),category=_('F-22 Radar')},
@@ -439,7 +438,8 @@ join(res.keyCommands,{
     {down=10613,value_down=1,cockpit_device_id=14,name=_('Radar Cursor - Right'),category=_('F-22 HOTAS - Throttle')},
     {down=10614,value_down=1,cockpit_device_id=14,name=_('Radar Antenna Elevation - Up'),category=_('F-22 HOTAS - Throttle')},
     {down=10615,value_down=1,cockpit_device_id=14,name=_('Radar Antenna Elevation - Down'),category=_('F-22 HOTAS - Throttle')},
-    {down=10616,value_down=1,cockpit_device_id=14,name=_('Search Width - Cycle 30 / 60 / 120 Degrees'),category=_('F-22 Radar')},
+    {down=10616,value_down=1,cockpit_device_id=14,
+        name=_('Search Width - Cycle Azimuth'),category=_('F-22 Radar')},
     {down=10617,value_down=1,cockpit_device_id=14,name=_('Search Volume and Cursor - Recenter'),category=_('F-22 Radar')},
     {down=10618,value_down=1,cockpit_device_id=14,name=_('Target Designation - Next Track'),category=_('F-22 Radar')},
     {down=10653,value_down=1,cockpit_device_id=14,
@@ -552,7 +552,8 @@ join(res.keyCommands,{
 })
 join(res.keyCommands,{
  {down=10622,value_down=1,cockpit_device_id=14,name=_('ACM Acquisition - Wide Scan'),category=_('F-22 Radar')},
- {down=10623,value_down=1,cockpit_device_id=14,name=_('Search Height - Cycle 10 / 20 / 40 Degrees'),category=_('F-22 Radar')},
+ {down=10623,value_down=1,cockpit_device_id=14,
+        name=_('Search Height (A/A) - Cycle 10 / 20 / 40 Degrees'),category=_('F-22 Radar')},
  {down=10632,value_down=1,cockpit_device_id=14,name=_('Target Designation - Enter STT on Primary Target'),category=_('F-22 Radar')},
 })
 -- Group the inherited flight axes, trim hat and speedbrake with the HOTAS.

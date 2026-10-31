@@ -72,9 +72,7 @@ local parameters = {
 }
 
 local ground_oride_state = 1
-local bay_select, left_select_mode, right_select_mode = 2, 0, 0
-local PlaneModeBVR, PlaneModeVS, PlaneModeBore, PlaneModeFI0, PlaneRadarOnOff =
-    Keys.PlaneModeBVR, Keys.PlaneModeVS, Keys.PlaneModeBore, Keys.PlaneModeFI0, 86
+local bay_select = 2
 local ui = dofile(LockOn_Options.script_path .. "Systems/MFD_Controller.lua").new(
     get_param_handle,
     function(owner, command, value)
@@ -193,67 +191,19 @@ function SetCommand(command, value)
         ui:select(4, routing.pages.tsd)
         return
     end
-    -- Master-mode changes preserve the pilot's display arrangement.
-    --Bay Select : BAY STATION 1-left 2-center 3-right 4-all --MFD PAGES   0=MENU, 1=ENG, 2=FCS, 3=FUEL, 4=ADI, 5=BAY, 6=CHKLIST, 7=SMS, 8=HSI
-    if command == 10004 and bay_select < 4 then
-        bay_select = (bay_select + 1)
-    elseif command == 10004 and bay_select == 4 then
+    -- Bay selection does not change the weapon or radar acquisition mode.
+    if command == 10000 then
         bay_select = 1
-    end
-    --Left Bay Multi Modes
-    if command == 10000 and bay_select ~= 1 then --Left Bay select
-        bay_select = 1
-        left_select_mode = 1
-        right_select_mode = 0
-        dispatch_action(nil, PlaneModeFI0) --FC3 Keybind press 6
-        dispatch_action(nil, PlaneRadarOnOff)
-    elseif command == 10000 and bay_select == 1 and left_select_mode == 1 then --Left Bay select
-        bay_select = 1
-        left_select_mode = 2 --bore
-        dispatch_action(nil, PlaneModeBore) --FC3 Keybind press 4
-        --dispatch_action(nil,PlaneRadarOnOff)--FC3 Keybind press I
-    elseif command == 10000 and bay_select == 1 and left_select_mode == 2 then --Left Bay select
-        bay_select = 1
-        left_select_mode = 3 --VS
-        dispatch_action(nil, PlaneModeVS) --FC3 Keybind press 3
-        --dispatch_action(nil,PlaneRadarOnOff)--FC3 Keybind press I
-    elseif command == 10000 and bay_select == 1 and left_select_mode == 3 then --Left Bay select
-        bay_select = 1
-        left_select_mode = 1 --Flood
-        dispatch_action(nil, PlaneModeFI0) --FC3 Keybind press 6
-        dispatch_action(nil, PlaneRadarOnOff) --FC3 Keybind press I
-    --Right Bay Multi Modes
-    elseif command == 10001 and bay_select ~= 3 then
+    elseif command == 10001 then
         bay_select = 3
-        left_select_mode = 0
-        right_select_mode = 1
-        dispatch_action(nil, PlaneModeFI0) --FC3 Keybind press 6
-        dispatch_action(nil, PlaneRadarOnOff)
-    elseif command == 10001 and bay_select == 3 and right_select_mode == 1 then
-        bay_select = 3
-        right_select_mode = 2
-        dispatch_action(nil, PlaneModeBore) --FC3 Keybind press 4
-        --dispatch_action(nil,PlaneRadarOnOff)
-    elseif command == 10001 and bay_select == 3 and right_select_mode == 2 then
-        bay_select = 3
-        right_select_mode = 3
-        dispatch_action(nil, PlaneModeVS) --FC3 Keybind press 3
-        --dispatch_action(nil,PlaneRadarOnOff)
-    elseif command == 10001 and bay_select == 3 and right_select_mode == 3 then
-        bay_select = 3
-        right_select_mode = 1
-        dispatch_action(nil, PlaneModeFI0) --FC3 Keybind press 6
-        dispatch_action(nil, PlaneRadarOnOff)
-    --Center Bay
-    elseif command == 10002 and bay_select ~= 2 then
+    elseif command == 10002 then
         bay_select = 2
-        dispatch_action(nil, PlaneModeBVR) --FC3 Keybind press 2
-        --dispatch_action(nil,PlaneRadarOnOff)
-    elseif command == 10003 and bay_select ~= 4 then
+    elseif command == 10003 then
         bay_select = 4
-        dispatch_action(nil, PlaneModeBVR) --FC3 Keybind press 2
-        --dispatch_action(nil,PlaneRadarOnOff)
+    elseif command == 10004 then
+        bay_select = bay_select % 4 + 1
     end
+    parameters.BAY_STATION:set(bay_select)
 end
 
 function update()

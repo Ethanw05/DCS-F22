@@ -143,7 +143,6 @@ dev:listen_command(83)
 dev:listen_command(10017)--DAY NIGHT
 dev:listen_command(10018)--DAY NIGHT T
 
-dev:listen_command(10027)--swap bind ufd
 
 function post_initialize()
 	swap_held={}
@@ -191,7 +190,7 @@ function SetCommand(command,value)
 		print_message_to_user("EJECT!!!")
 	end
     day_night_input(command,value)
-    if command==left_UFD_swap or command==right_UFD_swap or command==10027 or command==10910 then
+    if command==left_UFD_swap or command==right_UFD_swap or command==10910 then
         if type(value)~='number' or value~=value or math.abs(value)==math.huge then return end
         local down=decode_swap(value,devices.AVIONICS)>.5
         local old=swap_held[command];swap_held[command]=down

@@ -111,7 +111,6 @@ dev:listen_command(PlaneRadarChangeMode)
 dev:listen_command(ChangeReleaseMode)
 dev:listen_command(PlaneJettisonWeapons)
 dev:listen_command(PlaneJettisonFuelTanks)
-dev:listen_command(10006) --Weapon Bay Air Override
 dev:listen_command(10024) --Weapon Bay Air Override
 dev:listen_command(10007) --Master Arm
 dev:listen_command(10008) --Master Arm Toggle
@@ -1294,10 +1293,8 @@ local function handle_command(command, value)
     if command == emer_jet then
         dispatch_action(nil, PlaneJettisonWeapons)
     end
-    if (command == 10006 or command == 10024) and air_oride == 0 and parameters.MAIN_POWER:get() == 1 then
-        air_oride = 1
-    elseif (command == 10006 or command == 10024) and air_oride == 1 and parameters.MAIN_POWER:get() == 1 then
-        air_oride = 0
+    if command == 10024 and parameters.MAIN_POWER:get() == 1 then
+        air_oride = 1 - air_oride
     end
     -- Legacy master-mode keys obey the same captured-consent boundary.
     if

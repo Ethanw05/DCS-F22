@@ -61,3 +61,28 @@ overlap, malformed input, power recovery and ground acquisition release. The
 focused regression run and installed DCS hash/default-binding comparison are
 recorded outside distribution in `F22-Build/hotas-names-20261031`. In-game control
 menu and flight confirmation remain separate from offline tests.
+
+## Control cleanup, 31 October 2026
+
+Reviewed both complete DCS profiles, including inherited keyboard/joystick
+controls and axes. This cleanup preserves every existing native DCS row, default
+combination, assigned mod binding, and the paired hat/function controls.
+
+- Removed unbound AIR override command 10006, which toggled on both edges;
+  use the existing AIR override toggle 10024.
+- Removed unbound SMFD Page Swap 10027 and its obsolete listener;
+  use UFD ADI / cautions swap 10910 or either cockpit swap button.
+- Bay selectors 10000..10004 now select bays without changing radar or weapon mode.
+- Battery and generator switch bindings 10009/10011/10013 now have explicit 1/0
+  positions and follow the selected position. Their toggle alternatives remain.
+  None of these three switch bindings had a saved assignment at the audit.
+- Search-mode, azimuth and HT labels now state their actual context. The combined
+  width/height and A/A/NAV and A/G/NAV controls remain, including saved assignments.
+
+Refueling, parking brake, lighting, engine, navigation, display, communications,
+EW, ground-delivery, emergency and maintenance controls remain available.
+Validation: 65 focused checks, Lua 5.1 compilation and no additional Luacheck
+findings. Complete profiles retain 259 keyboard and 220 joystick native-command
+rows; all 33 matched saved mod combinations and all axes survive. Evidence is in
+`F22-Build/controls-cleanup-20261031`. Actual DCS flight behavior is not verified
+by these offline checks.

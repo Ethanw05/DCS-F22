@@ -268,6 +268,11 @@ local function engine_command(command, value)
 end
 
 function SetCommand(command, value)
+    if command == 10009 or command == 10011 or command == 10013 then
+        if value ~= 0 and value ~= 1 then
+            return
+        end
+    end
     --Axis Wheel Brakes
     if command == 10056 then -- brake axis left
         L_axis_value = value
@@ -302,7 +307,7 @@ function SetCommand(command, value)
     --Battery Switch Click
     if command == battery_switch or command == 10009 or command == 10010 then
         local next_state = 1 - battery_state
-        if command == battery_switch then
+        if command == battery_switch or command == 10009 then
             next_state = value >= 0.5 and 1 or 0
         end
         if next_state ~= battery_state then
@@ -313,15 +318,15 @@ function SetCommand(command, value)
         end
     end
     --Left Gen Switch
-    if command == L_gen_switch then
+    if command == L_gen_switch or command == 10011 then
         L_gen_state = value >= 0.5 and 1 or 0
-    elseif command == 10011 or command == 10012 then
+    elseif command == 10012 then
         L_gen_state = 1 - L_gen_state
     end
     --Right Gen Switch
-    if command == R_gen_switch then
+    if command == R_gen_switch or command == 10013 then
         R_gen_state = value >= 0.5 and 1 or 0
-    elseif command == 10013 or command == 10014 then
+    elseif command == 10014 then
         R_gen_state = 1 - R_gen_state
     end
     engine_command(command, value)
