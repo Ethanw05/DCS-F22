@@ -117,17 +117,24 @@ end
                 h.env.SetCommand(10730,16.375);h.env.SetCommand(10730,16.25);h.env.radar_update()
                 self.assertEqual(h.get('F22_ACM_MODE'),0)
                 self.assertEqual(h.get('F22_RADAR_MODE_CODE'),2)
+                for expected in (3,2):
+                    h.env.SetCommand(10703,16.375);h.env.SetCommand(10703,16.25);h.env.radar_update()
+                    self.assertEqual(h.get('F22_RADAR_MODE_CODE'),expected,(focus,text,'left'))
+                    self.assertEqual(h.get('F22_ACM_MODE'),0)
 
-    def test_mrm_short_right_wide_long_right_search_toggle_and_tdc_designate(self):
+    def test_mrm_left_search_toggle_right_wide_long_left_iff_and_tdc_designate(self):
         h=Host()
         h.execute("""
 events={};controls=dofile(LockOn_Options.script_path..'Systems/Combat_Logic.lua').new(
  function(n,v)events[#events+1]={n,v}end)
 controls:set_mode(2);context={ground=false,primary_page=1};events={}
-controls:input('tms_right',1,context);controls:update(.1,context);controls:input('tms_right',0,context)
-assert(#events==1 and events[1][1]=='wide')
-events={};controls:input('tms_right',1,context);controls:update(1.1,context)
-controls:input('tms_right',0,context);assert(#events==1 and events[1][1]=='toggle')
+controls:input('tms_right',1,context);assert(#events==1 and events[1][1]=='wide')
+controls:update(1.1,context);controls:input('tms_right',1,context);controls:input('tms_right',0,context)
+assert(#events==1,'Holding/repeating right must not change to BVR')
+events={};controls:input('tms_left',1,context);controls:update(.1,context);controls:input('tms_left',0,context)
+assert(#events==1 and events[1][1]=='toggle')
+events={};controls:input('tms_left',1,context);controls:update(.6,context)
+controls:input('tms_left',0,context);assert(#events==1 and events[1][1]=='interrogate_los')
 events={};controls:input('tdc',1,context);controls:input('tdc',0,context)
 assert(#events==1 and events[1][1]=='designate')
 """)

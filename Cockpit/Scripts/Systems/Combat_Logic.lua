@@ -76,6 +76,7 @@ function M.new(emit)
 		-- A/A acquisition patterns control the weapon's radar search, not a
 		-- display page. A previous bezel/focus selection must not disable them.
 		local weapon_acm = acm and (n == "tms_up" or n == "tms_down" or n == "tms_right")
+			or self.mode == 2 and n == "tms_left"
 		local radar_focus=display.is_radar(c,self.soi)
 		if sensor_actions[n] and not radar_focus and not hud_ag and not weapon_acm then
 			return
@@ -108,7 +109,7 @@ function M.new(emit)
 				emit("undesignate")
 			end
 		elseif n == "tms_right" then
-			if acm and (self.mode ~= 2 or not long) then
+			if acm then
 				emit("wide")
 			elseif long then
 				emit("toggle")
@@ -116,7 +117,7 @@ function M.new(emit)
 				emit("next_track")
 			end
 		elseif n == "tms_left" then
-			emit(long and "interrogate_los" or "interrogate")
+			emit(long and "interrogate_los" or self.mode == 2 and "toggle" or "interrogate")
 		elseif n == "dms_up" then
 			self:focus(1)
 		elseif n == "dms_down" then
@@ -191,7 +192,7 @@ function M.new(emit)
 	local delayed = { tms_right = true, tms_left = true, coverage = true, missile_step = true }
 	local function defer_input(n, mode, c)
 		if n == 'missile_step' then return not c.ground end
-		return delayed[n] and not (n == 'tms_right' and (mode == 5 or mode == 3))
+		return delayed[n] and not (n == 'tms_right' and (mode == 2 or mode == 3 or mode == 5))
 	end
 	local function same_context(n, held, c)
 		return n ~= 'missile_step' or held.context.ground == c.ground
