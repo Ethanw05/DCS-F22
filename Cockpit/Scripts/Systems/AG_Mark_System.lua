@@ -34,8 +34,6 @@ for _, name in ipairs({
     "HUD_AG_EDGE_VALID",
     "HUD_AG_EDGE_X",
     "HUD_AG_EDGE_Y",
-    "HUD_AG_EDGE_ROT",
-    "HUD_AG_EDGE_REAR",
 }) do
     put(name, 0)
 end
@@ -364,8 +362,6 @@ local function update_body(now)
     put("HUD_AG_CUE_VALID", az and el and cue.visible and 1 or 0)
     put("HUD_AG_EDGE_X", cue.arrow_x)
     put("HUD_AG_EDGE_Y", cue.arrow_y)
-    put("HUD_AG_EDGE_ROT", cue.rotation)
-    put("HUD_AG_EDGE_REAR", forward < 0 and 1 or 0)
     put("HUD_AG_EDGE_VALID", not cue.visible and finite(now) and 1 or 0)
 end
 

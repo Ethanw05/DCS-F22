@@ -116,14 +116,6 @@ return function(api)
     line(edge_r,-edge_r,edge_r,edge_r,edge_w,'HUD_GROUND_TARGET_EDGE')
     line(edge_r,edge_r,-edge_r,edge_r,edge_w,'HUD_GROUND_TARGET_EDGE')
     line(-edge_r,edge_r,-edge_r,-edge_r,edge_w,'HUD_GROUND_TARGET_EDGE')
-    group('HUD_GROUND_TARGET_DIRECTION',0,0,{'HUD_AG_EDGE_ROT'},
-        {{'rotate_using_parameter',0,1}},'HUD_GROUND_TARGET_EDGE')
-    local tip=.019/api.layout_scale
-    line(-edge_r*.5,edge_r,0,tip,edge_w,'HUD_GROUND_TARGET_DIRECTION')
-    line(0,tip,edge_r*.5,edge_r,edge_w,'HUD_GROUND_TARGET_DIRECTION')
-    local rear=visible('GROUND_TARGET_REAR','HUD_AG_EDGE_REAR',1,
-        visible('GROUND_TARGET_OFFSCREEN','HUD_AG_EDGE_VALID',1))
-    static(0,-.74,'TGT AFT',.019,rear)
 
     -- Selected payload identity/count, shared with the weapon controller.
     -- Without track/kinematics the HUD MUST NOT show a DLZ or SHOOT cue.

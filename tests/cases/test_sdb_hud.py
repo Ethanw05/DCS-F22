@@ -45,7 +45,6 @@ class SdbHud(unittest.TestCase):
         self.assertEqual(h.get('F22_AG_SOLUTION_VALID'), 0)
         self.assertEqual(h.get('HUD_SDB_TARGET_VALID'), 1)
         self.assertAlmostEqual(h.get('HUD_SDB_RANGE_NM'), math.hypot(30000, 600)/1852)
-        self.assertEqual(h.get('HUD_SDB_ENVELOPE_VALID'), 0)
         self.assertEqual(h.get('HUD_SDB_STATUS'), 1)
         text = visible_text(h, hud(h))
         self.assertIn('WAIT DATA', text)
@@ -56,7 +55,7 @@ class SdbHud(unittest.TestCase):
         native_response(cockpit)
         h = cockpit.h
         nodes = hud(h)
-        self.assertEqual(h.get('HUD_SDB_STATUS'), 8)
+        self.assertEqual(h.get('HUD_SDB_STATUS'), 3)
         self.assertEqual(h.get('F22_AG_AUTO_RELEASE'), 1)
         for name in ['HUD_AG_CCIP_PIPPER', 'HUD_AG_AUTO_ASL', 'HUD_AG_AUTO_RELEASE_CUE']:
             self.assertFalse(shown(h, nodes, name), name)
@@ -64,31 +63,30 @@ class SdbHud(unittest.TestCase):
             for node in nodes.values():
                 if node['formats'] and node['element_params'][1] == field:
                     self.assertFalse(shown(h, nodes, node['name']), field)
-        self.assertTrue(shown(h, nodes, 'HUD_SDB_RANGE_POINTER'))
+        self.assertNotIn('HUD_SDB_RANGE_POINTER', nodes)
+        self.assertNotIn('HUD_SDB_MAX_TICK', nodes)
+        self.assertNotIn('HUD_SDB_MIN_TICK', nodes)
         self.assertIn('SDB AUTO', visible_text(h, nodes))
         self.assertIn('IN RANGE', visible_text(h, nodes))
         self.assertGreater(h.get('HUD_SDB_RANGE_NM'), h.get('HUD_AG_CCIP_RANGE_NM'))
-        for field in ['MIN', 'RANGE', 'MAX']:
-            fraction = h.get('HUD_SDB_'+field+'_Y')
-            self.assertGreaterEqual(fraction, 0)
-            self.assertLess(fraction, 1)
-            self.assertAlmostEqual(fraction*h.get('HUD_SDB_SCALE_NM'), h.get('HUD_SDB_'+field+'_NM'))
 
     def test_outside_envelope_is_explicit_without_hiding_target_range(self):
-        for north, east, expected in [(90000, 0, 5), (500, 0, 6), (30000, 40000, 4)]:
+        for north, east in [(90000, 0), (500, 0), (30000, 40000)]:
             cockpit = solution_host(north, east)
             native_response(cockpit)
             h = cockpit.h
-            self.assertEqual(h.get('HUD_SDB_STATUS'), expected)
+            self.assertEqual(h.get('HUD_SDB_STATUS'), 2)
             self.assertEqual(h.get('F22_AG_AUTO_RELEASE'), 0)
             self.assertEqual(h.get('HUD_SDB_TARGET_VALID'), 1)
-            self.assertTrue(shown(h, hud(h), 'HUD_SDB_RANGE_POINTER'))
+            text = visible_text(h, hud(h))
+            self.assertIn('OUT OF RANGE', text)
+            self.assertNotIn('IN RANGE', text)
 
     def test_invalid_native_response_cannot_leave_an_in_range_display(self):
         cockpit = solution_host()
         native_response(cockpit)
         h = cockpit.h
-        self.assertEqual(h.get('HUD_SDB_STATUS'), 8)
+        self.assertEqual(h.get('HUD_SDB_STATUS'), 3)
         h.state.time += 2
         cockpit.mark_update()
         cockpit.weapon_update()
@@ -96,7 +94,6 @@ class SdbHud(unittest.TestCase):
         h.update()
         self.assertEqual(h.get('HUD_SDB_TARGET_VALID'), 1)
         self.assertEqual(h.get('HUD_SDB_STATUS'), 1)
-        self.assertEqual(h.get('HUD_SDB_ENVELOPE_VALID'), 0)
         self.assertEqual(h.get('F22_AG_AUTO_RELEASE'), 0)
         h.seed({'MAIN_POWER': 0})
         h.update()
@@ -123,7 +120,7 @@ class SdbHud(unittest.TestCase):
         nodes = hud(h)
         for profile, submode in [(0, 2), (0, 3), (1, 3), (2, 1)]:
             h.seed({'F22_AG_GUIDANCE_PROFILE': profile, 'HUD_AG_SUBMODE': submode})
-            self.assertFalse(shown(h, nodes, 'HUD_SDB_RANGE_POINTER'))
+            self.assertFalse(shown(h, nodes, 'HUD_SDB'))
             if submode == 3:
                 self.assertTrue(shown(h, nodes, 'HUD_AG_AUTO_RELEASE_CUE'))
 
@@ -135,7 +132,7 @@ class SdbHud(unittest.TestCase):
             h.lua.table_from(dict(n=30000, u=100, e=0)), 250, 0, 0)
         put = lambda k, v: h.seed({k: v})
         module.envelope(put, solution, math.radians(35))
-        self.assertEqual(h.get('HUD_SDB_STATUS'), 7)
+        self.assertEqual(h.get('HUD_SDB_STATUS'), 2)
         self.assertIsNone(h.get('F22_AG_AUTO_RELEASE'))
         for field in ['range', 'minimum', 'maximum']:
             for value in [float('nan'), float('inf'), -1]:
@@ -143,12 +140,12 @@ class SdbHud(unittest.TestCase):
                 module.clear(put)
                 solution[field] = value
                 module.envelope(put, solution, 0)
-                self.assertEqual(h.get('HUD_SDB_ENVELOPE_VALID'), 0)
+                self.assertEqual(h.get('HUD_SDB_STATUS'), 0)
                 solution[field] = original
 
 
 class GroundEdgePlacement(unittest.TestCase):
-    def test_square_and_direction_tip_fit_actual_glass_in_every_direction(self):
+    def test_square_fits_actual_glass_in_every_direction(self):
         h = Host()
         glass = h.load('HUD/glass.lua')
         project = h.load('Systems/HUD_Designation_Projection.lua').new(glass, h.load('HUD/geometry.lua'))
@@ -168,9 +165,8 @@ class GroundEdgePlacement(unittest.TestCase):
                 right, up = math.sin(math.radians(degrees)), math.cos(math.radians(degrees))
                 cue = project(math.atan2(right, forward), math.atan2(up, math.hypot(forward, right)))
                 self.assertFalse(cue.visible)
-                # Square half-width 12.5 mrad; direction tip 19 mrad; include stroke.
+                # Square half-width 12.5 mrad plus stroke.
                 offsets = [(x, y) for x in [-.013, .013] for y in [-.013, .013]]
-                offsets.append((right*.0195, up*.0195))
                 for x, y in offsets:
                     self.assertTrue(inside(cue.arrow_x+x, cue.arrow_y+y), (forward, degrees, x, y))
 
@@ -185,14 +181,14 @@ class GroundEdgePlacement(unittest.TestCase):
         radar_designate(h, 1000, 0, 10000)
         self.assertGreater(h.get('HUD_AG_EDGE_Y'), .08)
 
-    def test_direction_pointer_rotates_and_rear_label_is_not_a_forward_target(self):
+    def test_plain_edge_square_has_no_direction_pointer_or_aft_label(self):
         for north, east in [(1000, 10000), (1000, -10000), (-1000, 10000)]:
             h = marker()
             radar_designate(h, north, east, 1000)
             nodes = hud(h)
-            self.assertTrue(shown(h, nodes, 'HUD_GROUND_TARGET_DIRECTION'))
-            self.assertAlmostEqual(h.get('HUD_AG_EDGE_ROT'), -math.copysign(math.pi/2, east))
-            self.assertEqual('TGT AFT' in visible_text(h, nodes), north < 0)
+            self.assertTrue(shown(h, nodes, 'HUD_GROUND_TARGET_EDGE'))
+            self.assertNotIn('HUD_GROUND_TARGET_DIRECTION', nodes)
+            self.assertNotIn('TGT AFT', visible_text(h, nodes))
 
     def test_lower_combiner_conformal_point_is_no_longer_prematurely_clamped(self):
         h = marker()
