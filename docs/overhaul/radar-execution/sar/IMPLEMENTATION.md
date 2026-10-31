@@ -13,6 +13,12 @@ maps the texture descriptor, named material lookup and renderer callback events.
 It narrows step 1 to a concrete diagnostic; live texture/thread/lifetime and
 scene-capture qualification remain open.
 
+The [scene and queue follow-up](SCENE-AND-QUEUE-20261030.md) identifies the
+paired 512×512 intensity/depth producer, native allocation by name and exact
+main-pass resource mapping. It also establishes immediate-execution and
+shutdown/disposal caveats in the host render queue. Reuse the existing graphics
+owner, but qualify pass identity and lifecycle before enabling capture or upload.
+
 ## What can be reused
 
 | Component | Existing implementation | Present limit |
