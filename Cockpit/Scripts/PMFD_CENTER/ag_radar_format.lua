@@ -94,6 +94,8 @@ local function gate(name, param, value, parent)
 	group(name, { param }, { { "parameter_in_range", 0, value - 0.1, value + 0.1 } }, parent)
 	return name
 end
+local view_parameter = detail_parameter or ('F22_' .. page_parameter:gsub('_RDR_PAGE$','') .. '_VIEW')
+local main = gate('F22_AG_MAIN',view_parameter,0)
 -- Native RBM uses an orthographic square one selected range wide and deep.
 -- Its mapping matches Model.project: x=right/range*1.65, y=-.76+forward/range*1.52.
 -- Apply one per-axis display transform to video, cursor, tracks and overlays.
@@ -113,26 +115,30 @@ video.element_params = {"F22_AG_VIDEO_READY", "F22_AG_RADAR_OPERATING","F22_AG_M
 video.controllers = {{"parameter_in_range",0,.9,1.1},{"parameter_in_range",1,.9,1.1},{"parameter_in_range",2,.9,1.1},
 	{"parameter_in_range",3,ta and 5.9 or .9,ta and 6.1 or 5.1},
 	{"change_color_when_parameter_equal_to_number",0,1,.5,.5,1}}
-add(video,nil,name)
+add(video,main,name)
 end
 -- F-16 shared MAP/DBS presets fill the texture. The TA preset keeps its inset.
 video_quad("F22_AG_RADAR_VIDEO",false)
 video_quad("F22_AG_RADAR_TA_VIDEO",true)
-local calibration = gate("F22_SAR_SURFACE_TEST", "F22_SAR_SURFACE_DIAGNOSTIC", 1)
-for bank = 0, 1 do
-    local parent = gate("F22_SAR_SURFACE_BANK_" .. bank, "F22_SAR_SURFACE_BANK", bank, calibration)
-    local surface = CreateElement("ceTexPoly")
-    surface.material = "F22SAR" .. bank
-    surface.vertices = {{-.825*content_x,-.76*content_y},{.825*content_x,-.76*content_y},
-        {.825*content_x,.76*content_y},{-.825*content_x,.76*content_y}}
-    surface.indices = {0,1,2,0,2,3}
-    surface.tex_coords = {{0,1},{1,1},{1,0},{0,0}}
-    surface.element_params = {"F22_SAR_SURFACE_STATUS"}
-    surface.controllers = {{"parameter_in_range",0,1.9,3.1}}
-    add(surface,parent)
-end
-text("SAR SURFACE TEST",0,.65,nil,"yellow",calibration)
-local plot=gate("F22_AG_PLOT","F22_AG_PLOT_SHOW",1)
+local normal = main
+local modes_menu = gate('F22_AG_MODES_MENU',view_parameter,3)
+text('RADAR MODES',0,.60,nil,'white',modes_menu,.005)
+local data_menu = gate('F22_AG_DATA_MENU',view_parameter,2)
+text('RADAR DATA',0,.60,nil,'white',data_menu,.005)
+local normal_data = data_menu
+text('GAIN %.0f',0,.38,'F22_AG_GAIN_INDEX','white',normal_data)
+text('DECLUTTER OFF',0,.22,nil,'white',gate('F22_AG_DATA_DCLTR_OFF','F22_AG_DECLUTTER',0,normal_data))
+text('DECLUTTER ON',0,.22,nil,'white',gate('F22_AG_DATA_DCLTR_ON','F22_AG_DECLUTTER',1,normal_data))
+local fast_data=gate('F22_AG_DATA_PROCESSING','F22_AG_FAST_AVAILABLE',1,normal_data)
+text('PROCESSING NORMAL',0,.06,nil,'white',gate('F22_AG_DATA_NORMAL','F22_AG_FAST',0,fast_data))
+text('PROCESSING FAST',0,.06,nil,'white',gate('F22_AG_DATA_FAST','F22_AG_FAST',1,fast_data))
+local interleave_data=gate('F22_AG_DATA_INTL','F22_AG_INTL_AVAILABLE',1,normal_data)
+text('INTERLEAVE OFF',0,.06,nil,'white',gate('F22_AG_DATA_INTL_OFF','F22_AG_INTERLEAVE',0,interleave_data))
+text('INTERLEAVE ON',0,.06,nil,'white',gate('F22_AG_DATA_INTL_ON','F22_AG_INTERLEAVE',1,interleave_data))
+local beam_data=gate('F22_AG_DATA_BEAM','F22_AG_BEAM_AVAILABLE',1,normal_data)
+text('FAN BEAM',0,-.10,nil,'white',gate('F22_AG_DATA_FAN','F22_AG_VIDEO_FAN',1,beam_data))
+text('PENCIL BEAM',0,-.10,nil,'white',gate('F22_AG_DATA_PEN','F22_AG_VIDEO_FAN',0,beam_data))
+local plot=gate("F22_AG_PLOT","F22_AG_PLOT_SHOW",1,normal)
 local ordinary=gate("F22_AG_ORDINARY_PLOT","F22_AG_EXPANSION",0,plot)
 local grid_parent=gate("F22_AG_GRID_VISIBLE","F22_AG_DECLUTTER",0,ordinary)
 local function plot_line(x1,y1,x2,y2)
@@ -172,15 +178,15 @@ line(0,-.76,.04,-.81,"white",ordinary)
 local function readout(value,x,param,color,parent,alignment)
  text(value,x,plot_layout.readout_y,param,color,parent,.0037,alignment,true)
 end
-readout('EL %+.0f',-plot_layout.half_width,'F22_AG_ANTENNA_DEG','white',nil,'LeftCenter')
-readout('GAIN %.0f',-.08,'F22_AG_GAIN_INDEX','green')
-readout('FTT',.28,nil,'white',gate('F22_AG_FTT_TITLE','F22_AG_FIXED_TRACK',1))
+readout('EL %+.0f',-plot_layout.half_width,'F22_AG_ANTENNA_DEG','white',normal,'LeftCenter')
+readout('GAIN %.0f',-.08,'F22_AG_GAIN_INDEX','green',normal)
+readout('FTT',.28,nil,'white',gate('F22_AG_FTT_TITLE','F22_AG_FIXED_TRACK',1,normal))
 readout('%.0f NM',plot_layout.half_width,'F22_AG_RADAR_RANGE_NM','white',plot,'RightCenter')
 local function status(value,parent)
  text(value,-plot_layout.half_width,plot_layout.status_y,nil,'white',parent,.0037,'LeftCenter',true)
 end
-local live=gate("F22_AG_RDR_LIVE","F22_AG_RADAR_OPERATING",1)
-text("STBY",0,.02,nil,"white",gate("F22_AG_RDR_UNAVAILABLE","F22_AG_RADAR_OPERATING",0),.005)
+local live=gate("F22_AG_RDR_LIVE","F22_AG_RADAR_OPERATING",1,normal)
+text("STBY",0,.02,nil,"white",gate("F22_AG_RDR_UNAVAILABLE","F22_AG_RADAR_OPERATING",0,normal),.005)
 text("LIMIT",0,.1,nil,"white",gate("F22_AG_EXP_LIMIT","F22_AG_VIDEO_QUALIFIED",0,live),.0045)
 local agr=gate("F22_AG_AGR_FORMAT","F22_AG_MODE",7,live)
 text("RANGE %.0f FT",0,.20,"F22_AG_AGR_RANGE_FT","white",gate("F22_AG_AGR_RANGE","F22_AG_AGR_VALID",1,agr),.005)

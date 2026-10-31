@@ -97,62 +97,6 @@ end
 function M:context()
     local owner = self
     local ctx = { fixture = { tacan_channel = 47, tacan_band = 0, ils_khz = 111500 }, data = {} }
-    function ctx.scene_probe(enabled, index, part)
-        assert(owner.scenario == "sar_scene" and type(enabled) == "boolean"
-            and type(index) == "number" and index >= 0 and index < 64 and index % 1 == 0
-            and type(part) == "number" and part >= 0 and part <= 2 and part % 1 == 0)
-        assert(#owner.queue < 256, "input capacity exceeded")
-        owner.queue[#owner.queue + 1] = string.format(
-            "get_param_handle('F22_SAR_SCENE_DIAGNOSTIC'):set(%d); "
-            .. "get_param_handle('F22_SAR_SCENE_READ_INDEX'):set(%d); "
-            .. "get_param_handle('F22_SAR_SCENE_READ_PART'):set(%d)", enabled and 1 or 0, index, part)
-    end
-    function ctx.scene_capture(enabled, index)
-        assert(owner.scenario == "sar_scene" and type(enabled) == "boolean"
-            and type(index) == "number" and index >= 0 and index < 8 and index % 1 == 0)
-        assert(#owner.queue < 256, "input capacity exceeded")
-        owner.queue[#owner.queue + 1] = string.format(
-            "get_param_handle('F22_SAR_CAPTURE_DIAGNOSTIC'):set(%d); "
-            .. "get_param_handle('F22_SAR_SCENE_READ_INDEX'):set(%d)", enabled and 1 or 0, index)
-    end
-    function ctx.sar_request(enabled, north, up, east)
-        assert(owner.scenario == "sar_scene" and type(enabled) == "boolean")
-        for _, value in ipairs({north,up,east}) do
-            assert(type(value) == "number" and value == value and math.abs(value) < 3e7)
-        end
-        assert(#owner.queue < 256, "input capacity exceeded")
-        owner.queue[#owner.queue+1] = string.format([[
-local prefix='F22_SAR_REQUEST_'
-local marker=get_param_handle(prefix..'SEQUENCE')
-local sequence=marker:get(); assert(type(sequence)=='number' and sequence%%2==0 and sequence<16000000)
-marker:set(sequence+1)
-local values={SCHEMA=1,TIME=LoGetModelTime(),ACTIVE=%d,COLLECTION=1,REQUEST=1,GRID=1,WAVEFORM=1,
- ENVIRONMENT=1,N=%.12g,U=%.12g,E=%.12g,RADIUS_M=181,DWELL_S=.02}
-for name,value in pairs(values) do get_param_handle(prefix..name):set(value) end
-marker:set(sequence+2)
-]], enabled and 1 or 0, north, up, east)
-    end
-    function ctx.surface_probe(enabled, bank)
-        assert(owner.scenario == "sar_surface" and type(enabled) == "boolean"
-            and (bank == 0 or bank == 1), "invalid surface diagnostic request")
-        owner.queue[#owner.queue + 1] = string.format(
-            "get_param_handle('F22_SAR_SURFACE_DIAGNOSTIC'):set(%d); "
-            .. "get_param_handle('F22_SAR_SURFACE_BANK'):set(%d)", enabled and 1 or 0, bank)
-    end
-    function ctx.surface_capture(bank)
-        assert(owner.scenario == "sar_surface" and (bank == 0 or bank == 1))
-        local name = "F22-SAR-Surface-" .. os.date("%Y%m%d-%H%M%S") .. "-" .. bank .. ".png"
-        DCS.makeScreenShot(name)
-        owner:record({id="sar.surface.screenshot", status="CAPTURED", reason=name})
-    end
-    function ctx.phase_probe(enabled, first)
-        assert(owner.scenario == "sar_phase" and type(enabled) == "boolean"
-            and type(first) == "number" and first >= 0 and first <= 4096 and first % 1 == 0,
-            "invalid phase diagnostic request")
-        owner.queue[#owner.queue + 1] = string.format(
-            "get_param_handle('F22_AG_VIDEO_PHASE_DIAGNOSTIC'):set(%d); "
-            .. "get_param_handle('F22_AG_PHASE_READ_INDEX'):set(%d)", enabled and 1 or 0, first)
-    end
     function ctx.command(device, id, value)
         assert(type(device) == "number" and device >= 1 and device <= 100 and device % 1 == 0)
         assert(type(id) == "number" and id >= 1 and id <= 50000 and id % 1 == 0)
@@ -181,16 +125,10 @@ marker:set(sequence+2)
     return ctx
 end
 function M.new(kind)
-    local scenario = (kind == "gmt" or kind == "sdb" or kind == "sar_phase"
-        or kind == "sar_surface" or kind == "sar_scene")
-        and kind or "all"
     local self = setmetatable({ queue = {}, last = -1, errors = 0, done = false,
-        require_fixture = true, scenario = scenario }, { __index = M })
+        require_fixture = true, scenario = (kind == "gmt" or kind == "sdb") and kind or "all" }, { __index = M })
     local modules, fields, seen = {}, {}, {}
-    local module_names = kind == "gmt" and { "GMTDiagnostic" } or kind == "sdb" and { "SDBDiagnostic" }
-        or kind == "sar_phase" and { "SarPhaseDiagnostic" }
-        or kind == "sar_surface" and { "SarSurfaceDiagnostic" }
-        or kind == "sar_scene" and { "SarSceneDiagnostic", "SarGrantDiagnostic" } or
+    local module_names = kind == "gmt" and { "GMTDiagnostic" } or kind == "sdb" and { "SDBDiagnostic" } or
         { "AllNavigationCases", "AllInterfaceCases", "AllRadarCases",
           "AllFlightEWCases", "AllWeaponsCases", "AllCockpitObserver" }
     for _, name in ipairs(module_names) do
@@ -224,8 +162,6 @@ function M.new(kind)
         self.driver = driver.new(modules, self:context(), function(v) self:record(v) end)
     end
     self.ready_at = DCS.getModelTime() + 15
-    -- Select the fixture before the first cockpit-dependent export read.
-    self.start_air = kind == "sar_phase" or kind == "sar_surface" or kind == "sar_scene"
     return self
 end
 function M:observe(sample, identifier)
@@ -282,12 +218,6 @@ function M:capture()
 end
 function M:frame()
     if self.done then return end
-    if self.start_air then
-        self.start_air = false
-        self.driver.ctx.transition("air")
-        self.driver.phase = "air"
-        return
-    end
     self:resume()
     local now = DCS.getModelTime()
     if now < self.ready_at or (now >= self.last and now - self.last < .1) then return end

@@ -1,3 +1,5 @@
+> SAR retired on 30 October 2026 at the user's request: [implementation and removal record](radar-execution/sar/SAR-RETIREMENT-20261030.md). P-RAD-005/006 retain historical research context; no SAR implementation remains active.
+
 > Adopted execution baseline: expanded 46-package audit of 28 October 2026. Current implementation and gates: [integration status](integration/STATUS.json). Historical claims retain all 566 dispositions in [the crosswalk](../audit/PRIOR-AUDIT-CROSSWALK.json).
 
 # Expanded F-22 implementation plan

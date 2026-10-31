@@ -6,6 +6,30 @@ local nav=dofile(LockOn_Options.script_path..'Systems/Nav_Display_Controls.lua')
 local defensive=dofile(LockOn_Options.script_path..'Systems/Defensive_Controls.lua')
 local M={}
 local function row(label,action,value)return {label=label,action=action,value=value}end
+local function ground_submenu(view,get)
+ if view~=2 and view~=3 then return end
+ local c={[13]=row('MENU','menu'),[12]=row('RTN','view',0)}
+ local function radar(b,label,command)
+  c[b]={label=label,device='RADAR_COMPUTER',command=command}
+ end
+ if view==3 then
+  local mode=get('F22_AG_MODE')
+  for _,spec in ipairs({{1,'MAP',10601},{2,'GMT',10602},{8,'SEA',10649},{9,'TA',10650},{10,'AGR',10651}})do
+   radar(spec[1],spec[2],spec[3]);c[spec[1]].home=true
+  end
+  c[1].selected=mode==1;c[2].selected=mode==2 or mode==3
+  c[8].selected=mode==4 or mode==5;c[9].selected=mode==6;c[10].selected=mode==7
+ else
+  radar(18,'GAIN+',10641);radar(17,'GAIN-',10642);radar(16,'DCLTR',10652)
+  if get('F22_AG_FAST_AVAILABLE')>.5 then
+   radar(19,'FAST',10643);c[19].selected=get('F22_AG_FAST')>.5
+  elseif get('F22_AG_INTL_AVAILABLE')>.5 then
+   radar(19,'INTL',10619);c[19].selected=get('F22_AG_INTERLEAVE')>.5
+  end
+  if get('F22_AG_BEAM_AVAILABLE')>.5 then radar(8,get('F22_AG_VIDEO_FAN')>.5 and'FAN'or'PEN',10644)end
+ end
+ return c
+end
 function M.for_page(page,view,get)
  local c={[13]=row('MENU','menu')}
  if page==P.menu then
@@ -84,6 +108,8 @@ function M.for_page(page,view,get)
    return c
   end
   if ag and get('F22_AG_GAIN_INDEX')>=1 then
+   local submenu=ground_submenu(view,get)
+   if submenu then return submenu end
    -- Current ground-radar controls, arranged on the common physical bezel.
    if get('F22_AG_RANGE_AVAILABLE')<.5 then c[14]=nil;c[15]=nil;c[20]=nil end
    radar(7,'SIL',10638);c[7].selected=get('F22_AG_SILENT')>.5
@@ -100,25 +126,15 @@ function M.for_page(page,view,get)
     radar(5,'EXP3',10648);c[5].selected=expansion==3
    end
    for b=3,5 do c[b].selected=expansion==b-2 end
-   if view==3 then
-    c[1].home=true;c[2].home=true
-    c[12]=row('RTN','view',0)
-    for i,spec in ipairs({{'SEA',10649},{'TA',10650},{'AGR',10651}})do
-     radar(i+7,spec[1],spec[2]);c[i+7].home=true
-    end
-   else
+   do
     if get('F22_AG_BEAM_AVAILABLE')>.5 and get('F22_AG_ACTIVE_AVAILABLE')<.5 then
      radar(8,get('F22_AG_VIDEO_FAN')>.5 and'FAN'or'PEN',10644)
     end
     if get('F22_AG_FAST_AVAILABLE')>.5 then
      radar(19,'FAST',10643);c[19].selected=get('F22_AG_FAST')>.5
     elseif get('F22_AG_INTL_AVAILABLE')>.5 then radar(19,'INTL',10619)end
-    if view==2 then
-     c[12]=row('RTN','view',0);radar(18,'GAIN+',10641);radar(17,'GAIN-',10642);radar(16,'DCLTR',10652)
-    else
-     c[11]=row('DATA','view',2);c[12]=row('MODES','view',3)
-     radar(18,'EL UP',10614);radar(17,'EL DN',10615)
-    end
+    c[11]=row('DATA','view',2);c[12]=row('MODES','view',3)
+    radar(18,'EL UP',10614);radar(17,'EL DN',10615)
    end
   elseif ag then
    radar(1,'MAP',10601);radar(2,'GMT',10602);radar(3,'EXP1',10646);radar(4,'EXP2',10647);radar(5,'EXP3',10648)

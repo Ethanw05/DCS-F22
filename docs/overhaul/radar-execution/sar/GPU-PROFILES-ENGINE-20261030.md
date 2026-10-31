@@ -24,12 +24,17 @@ file I/O occurs in `begin`, `append`, `seal`, `tick`, acquisition or retirement.
 Driver-internal allocation and scheduling are not under the component's control.
 
 `begin` freezes the original physical phase centre, reference, waveform,
-observation/geometry/visibility times, scene kind, identity, owner epoch, RF token,
-scene token and scatterer count. It requires explicit completed illumination
+observation/geometry/visibility times, scene kind, identity, owner epoch, actual
+RF token/interval, modeled pulse ID, scene token and scatterer count. It requires explicit completed illumination
 and known coverage; those flags are assertions from the owning producer, not
-measurements manufactured by the component. Epochs and RF tokens advance
+measurements manufactured by the component. Epochs and modeled pulse IDs advance
 monotonically; replay watermarks survive shutdown/reinitialization of the same
-object. Every append and seal must supply exactly the frozen metadata.
+object. Multiple separately timed modeled pulses can retain one actual RF grant,
+without rewriting its token or interval. The sample must fall within that interval.
+Every append and seal must supply exactly the frozen metadata. Physical-origin
+fixture visibility and the native displaced game proxy have distinct typed
+evidence. Original camera/raw/frame observations remain separate from the
+qualified model-domain geometry and visibility times; copying cannot remap clocks.
 
 `append` admits ordered contiguous spans of at most 2,048 scatterers, validates
 the whole span before uploading, and advances only on success. Source positions
@@ -39,6 +44,13 @@ distance, range-period membership and bounded carrier phase are checked. The
 input buffer has fixed 262,144-element capacity. Missing coverage cannot be
 represented by a known-empty pulse. A genuinely known-empty pulse accepts zero
 scatterers and forms a zero profile.
+
+The later retained-scene path adds an overload for `Converter::RetainedLease`.
+GPU inputs of at most 128² scatterers submit prepare, at most eight row lists and
+formation together after their owned input copy, ending one event. Waveform and
+resource-ownership checks remain unchanged. CPU-tile input and larger GPU input
+retain the staged policy below. See `GPU-HISTORY-20261030.md` for measured
+512-profile cadence and the observed GPU timing tail.
 
 `seal` requires all declared scatterers. Each `tick` performs at most one
 `GetData(DONOTFLUSH)`, then issues at most **one prepare**, **eight row draws**,
@@ -121,7 +133,7 @@ scene submission. World reference is translated horizontally by 9,000,000 metres
 Software fixture parameters are unchanged from the earlier algorithm evidence;
 they are not claims about APG-77 parameters.
 
-Final optimized MSVC run (`engine-verified-results.jsonl`):
+Initial optimized MSVC qualification (`engine-verified-results.jsonl`):
 
 | Scatterers | Complex profile SER dB | Maximum absolute error | Maximum CPU tick microseconds | Maximum CPU input-tile microseconds |
 | ---: | ---: | ---: | ---: | ---: |
@@ -158,13 +170,24 @@ strictness and optimization level 3. D3D11 debug output reports **zero warnings
 and zero errors**. Lizard 1.17.31 reports no functions above complexity 15 or
 60 statement/declaration lines in the component/validator.
 
-An additional Clang 22.1.7 instrumented run executes the same real-GPU tests:
+The initial Clang 22.1.7 instrumented run executed the same real-GPU tests:
 38/38 component functions, 382/385 lines (99.22%), and 237/360 branch outcomes
 (65.83%) covered. This is partial decision coverage. Remaining branches include
 driver resource/shader/context creation failures, query failure/device loss,
 counter exhaustion and combinations of admission/status failures. No MC/DC,
 shader branch coverage, DCS hook/lifetime coverage or hardware-failure coverage
-is claimed. Coverage data and exact source paths are retained for review.
+is claimed. Coverage data and exact source paths are retained for review. This
+baseline predates the GPU scene adapter; its current combined coverage is recorded
+in `GPU-PROFILES-SCENE-20261030.md`.
+
+The expanded-provenance repeat (`engine-expanded-results.jsonl`) passes the same
+numerical and lifecycle cases, including two modeled pulses retaining actual
+grant 5000. Full-scene SER/error remain 124.701722 dB/1.36803012e-7. Maximum CPU
+tick was 66 microseconds across that run; a 2,048-input tile reached 835.9
+microseconds during concurrent host activity. These measured variations further
+rule out treating earlier issue times as guaranteed budgets. Debug output remains
+zero warnings/errors. The independent CPU oracle is shared in
+`tools/sar-research/CoreProfileOracle.h` by both component validators.
 
 ## Build and integration handoff
 
@@ -211,11 +234,16 @@ retain the research binding layout. Limits are fixed at 1,024 bins, 256
 frequencies, six-bin Kaiser support, rectangular waveform, and 128 partial rows.
 Do not change only constants to request another configuration.
 
-GPU-origin scatterer SRVs are deliberately not admitted yet. Integration needs
-the producer's schema, finite/range/voltage guarantees, coverage, observation
-clock, epoch and lifetime/retirement contract before a GPU path can bypass CPU
-tile validation. Same-device SRV identity alone is insufficient. Existing capture
-textures are not automatically complex scatterer voltages.
+`begin_gpu` now admits only a current immutable `SarGpuScene::Converter` lease,
+on the same immediate context, with exact grid/reference, collection, identity,
+epoch, original observations, proxy origin and fully known coverage. Certified
+height bounds and fixed canonical x/z extent provide a conservative physical
+range/phase gate without a CPU scan. The adapter copies the validated structured
+scatterers into its owned input buffer before returning pending; the caller may
+then release the source after all same-context consumers have queued their reads.
+No scene readback occurs. Arbitrary same-device SRVs and raw capture textures are
+not accepted as complex scatterers. See `GPU-PROFILES-SCENE-20261030.md` for the
+producer's approximation, strict rejection cases and complete GPU-chain evidence.
 
 External reproduction directory:
 `C:\Users\Ethans Desktop 2.0\Desktop\DCS MODDING\F22-Build\sar-gpu-profiles-20261030`.

@@ -146,6 +146,48 @@ This is upward millisecond quantization with the native1e-6 tolerance in the mul
 
 Clock evidence: `metadata-world-database`, `metadata-domain-13346-0x180006df0`, `metadata-domain-13346-0x180006e00`, `metadata-domain-13346-0x180006e10`, `metadata-world-clock-set-0x180004ed0`, and `metadata-world-clock-set-0x180004850`.
 
+Fresh MCP checks during production joining reconfirm the exact export labels and
+the formula: `metadata-join-model-get`, `metadata-join-raw-get`,
+`metadata-join-set-current`, and `metadata-join-actions-current`. A fresh
+Visualizer frame-driver decompilation (`metadata-join-frame-driver-current`)
+contains GetModelTimeRaw and GetModelTime0 reads, but no ordinary GetModelTime
+read paired with the scene frame. The complete SceneRenderer FrameContext
+fill (`metadata-join-frame-context-current`) supplies its time only from
+descriptor+8. Other copied doubles represent transforms, lighting and sun
+data; no additional paired regular-model scene timestamp was identified.
+`Snapshot.source_time` belongs to the owned camera pose and may be held; it is
+not the native scene's observation time. A bounded clock pair collected at
+scene observation must independently qualify the native raw stamp before
+joining that frame to RF/NAV model times. EndFrame measurements are necessary
+to establish whether that callback sees the original frame raw time inside
+its current getter bracket. If the frame predates that bracket, rejecting it
+is correct; neither camera time nor current callback time repairs the join.
+
+The subsequent live test rejected all eight simultaneous brackets. Further
+World tracing establishes a different usable contract, without historical
+getter reconstruction. `metadata-join-activity-dispatch` shows activity node
+time+32 loaded at0x4182, copied directly to ordinary modelTime at0x42DA, then
+the activity called at0x4505. Raw is not rewritten there. All raw global
+xrefs (`metadata-join-raw-writes`) identify only Clear, SetModelTime and
+DoActionsUntil as in-module writers; the corresponding ordinary writes also
+include activity dispatch. Clear writes raw zero at0x4007 and ordinary zero
+at0x4040 (`metadata-join-clear-clock`). GetAbsoluteModelTime0x6DD0 returns
+ordinary+modelTime0 (`metadata-join-absolute-clock`). These paths establish
+one elapsed coordinate for raw scene time and scheduled activity time,
+despite their different simultaneous values while processing activities.
+
+The production planner therefore explicitly adopts the qualified current-host
+common-elapsed policy. It retains original frame.raw and uses
+`max(raw, q(raw))` only as a conservative causal upper bound (up to1 ms),
+not as a claimed historical ordinary getter reading. Present clock pairs
+check monotonic lifecycle/order; they are never labeled historical samples.
+Image/clock/renderer/bridge epochs and monotonic original frame times remain
+independent guards. Original raw time determines maximum source age; the
+upper bound determines whether visibility could precede an RF pulse. See
+[the collection input contract](COLLECTION-INPUT-20261030.md). The earlier
+strict-bracket rejection is retained as evidence of why simultaneous
+pairing at EndFrame is unsuitable, not as a second operational clock path.
+
 ## Exact depth and response conventions
 
 For source pixel(x,y), use texel centers `u=(x+0.5)/width`, `v=(y+0.5)/height`, clip coordinates `(2u-1,1-2v,d,1)`, and the captured inverse viewProjection. Divide the resulting homogeneous vector by w, then add the captured render origin to obtain world coordinates. **Do not invert d or convert it to[-1,1]**: the captured matrix already contains native reversed depth. `radar.fx::PS_SOURCE` performs this same multiplication and homogeneous divide. Reject invalid/background observations according to qualified clear/depth rules rather than interpreting an uncovered texel as a surface.

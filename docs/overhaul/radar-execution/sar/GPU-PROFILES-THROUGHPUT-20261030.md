@@ -32,7 +32,9 @@ before missed polls, scene conversion or image formation.
    The choice of units/calibration is a model assumption to record and test.
 4. Form one complex voltage per accepted canonical cell using sqrt of its modeled
    nonnegative power and a deterministic phase keyed by canonical world-cell
-   identity/collection seed. Do not hash render texel or frame number. Collapsing
+   identity, environment and persistent configured phase seed. Freeze that seed
+   during collection; do not derive it from a collection ID, render texel or frame
+   number. Collapsing
    multiple heights/scatterers into one weighted-height point is an explicit
    subcell approximation. Sharp edges, layered geometry and phase-sensitive
    unresolved surfaces need quality checks; aggregation is not exact coherent

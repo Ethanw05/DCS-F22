@@ -1,0 +1,87 @@
+{
+  "scope": "Actual native scene conversion, not an operational SAR image",
+  "identity": {
+    "module": {
+      "pid": 13284,
+      "base": 140724675936256,
+      "path": "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Mods\\aircraft\\F-22A\\bin\\F22.dll",
+      "size": 2142208
+    },
+    "expected": {
+      "token": "F22_NATIVE_V1|source=e434dbf9fb55bd549b6c2f455cf1ced19b8033fe4d8172b3cf050312b80880e4|cache=8aa73d5d651fcbfad21069407a9e3ac2ddb0471225f2164ef86bb61e35679bee|compiler=MSVC-19.51.36252.0|config=Release|cxx=23",
+      "rva": 739632
+    },
+    "actual": "F22_NATIVE_V1|source=e434dbf9fb55bd549b6c2f455cf1ced19b8033fe4d8172b3cf050312b80880e4|cache=8aa73d5d651fcbfad21069407a9e3ac2ddb0471225f2164ef86bb61e35679bee|compiler=MSVC-19.51.36252.0|config=Release|cxx=23",
+    "verified": true
+  },
+  "report": {
+    "scenario": "sar_scene",
+    "status": "FAIL",
+    "counts": {
+      "FAIL": 1,
+      "PASS": 2,
+      "NOT_RUN": 0,
+      "SKIP": 0,
+      "ERROR": 0
+    },
+    "cases": [
+      {
+        "phase": "air",
+        "started": 17,
+        "id": "radar.sar_scene_metadata",
+        "ended": 20.413,
+        "status": "PASS",
+        "reason": "eight_paired_metadata_records_no_gpu_capture"
+      },
+      {
+        "phase": "air",
+        "started": 20.515,
+        "id": "radar.sar_scene_copy",
+        "ended": 21.543,
+        "status": "PASS",
+        "reason": "gpu_copies_depth_and_canonical_scene_coverage"
+      },
+      {
+        "phase": "air",
+        "started": 21.646,
+        "id": "radar.sar_native_grants",
+        "ended": 61.673,
+        "status": "FAIL",
+        "reason": "case_timeout"
+      }
+    ]
+  },
+  "report_path": "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Logs\\F22-All-Systems-20261030-214610.json",
+  "report_sha256": "39fb2ed32d123428836d47e31aa638c5ba291b292064058b8814260016f3e663",
+  "conversion": {
+    "time": 20.722,
+    "F22_SAR_CONVERSION_STATUS": 4,
+    "F22_SAR_CONVERSION_VALID": 65536,
+    "F22_SAR_CONVERSION_UNKNOWN": 0
+  },
+  "grid": {
+    "width": 256,
+    "pitch_m": 2,
+    "registration_tolerance_m": 0.03,
+    "maximum_height_spread_m": 2,
+    "native_visibility_clearance_m": 30
+  },
+  "measured_initial_inverse_height_bound_m": 0.020927976608276368,
+  "clocks": [
+    "t,0,17.0826337799,17.0878630599,17.094,17.0931505001,17.094",
+    "t,1,17.1362544299,17.14568659,17.146,17.14568659,17.15",
+    "t,2,17.1547723299,17.1601496999,17.161,17.1601496999,17.161",
+    "t,3,17.1842829399,17.1943468998,17.195,17.1943468998,17.195",
+    "t,4,17.2010448,17.2052057702,17.206,17.2052057702,17.208",
+    "t,5,17.24052398,17.2467885701,17.25,17.2467885701,17.25",
+    "t,6,17.2630236002,17.2690914801,17.27,17.2690914801,17.274",
+    "t,7,17.3028464901,17.3070868498,17.308,17.3070868498,17.308"
+  ],
+  "clock_join": "Current EndFrame getter pairs do not bracket historical frame raw time; do not backdate them.",
+  "limits": [
+    "Whole suite FAIL: native grant queue stalled at seven entries; tracked separately.",
+    "Only one terrain patch qualified; urban/deep-edge/changed geometry remains to be exercised live.",
+    "No physical RF visibility claim; native displaced shadow proxy.",
+    "No focused image or cockpit SAR workflow yet."
+  ]
+}

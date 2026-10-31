@@ -17,6 +17,7 @@ def array(value):
 
 def page_host(kind='radar_format', aspect=1.0, scale=.0932):
     h = Host()
+    h.seed({'TEST_DETAIL': 0})
     h.env.host_aspect, h.env.host_scale = aspect, scale
     h.execute("""
         FOV=1;MILLYRADIANS=2

@@ -3,7 +3,6 @@
 #include "AesaAssociation.h"
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 namespace AesaRadar {
 Vector operator+(Vector a, Vector b) noexcept { return {a.n + b.n, a.u + b.u, a.e + b.e}; }
@@ -50,7 +49,6 @@ Policy checked(Policy p) noexcept {
     p.gun_revisit_s = bounded(p.gun_revisit_s, .008, 6, defaults.gun_revisit_s);
     p.support_revisit_s = bounded(p.support_revisit_s, .008, 6, defaults.support_revisit_s);
     p.maintenance_revisit_s = bounded(p.maintenance_revisit_s, .02, 6, defaults.maintenance_revisit_s);
-    p.sar_ground_track_revisit_s = bounded(p.sar_ground_track_revisit_s, .02, .5, defaults.sar_ground_track_revisit_s);
     return p;
 }
 Vector direction(const Pose& p, double azimuth, double elevation) noexcept {
@@ -114,9 +112,6 @@ void Model::reset(std::uint64_t generation) noexcept {
     last_priority_look_.fill(-100);
     cue_cell_ = 0; cue_turn_ = 0; surface_turn_=0;
     status_ = {}; previous_ = {};
-    sar_grants_.fill({}); sar_in_flight_ = {}; sar_request_ = {}; sar_head_ = 0;
-    if (sar_epoch_ != std::numeric_limits<std::uint64_t>::max()) ++sar_epoch_;
-    status_.sar_epoch = sar_epoch_; last_surface_point_time_ = -100;
     clock_ = -1; next_start_ = 0; priority_run_s_ = 0; cell_ = 0; turn_ = 0; surface_cell_ = 0; array_turn_ = 0; candidate_cursor_ = 0; generation_ = generation;
     random_ = 0x1a2b3c4d ^ static_cast<std::uint32_t>(generation);
     if (!random_) random_ = 1;
@@ -261,14 +256,14 @@ Vector level_direction(const Pose& pose,double azimuth,double elevation) noexcep
     return {std::cos(heading)*std::cos(elevation),std::sin(elevation),std::sin(heading)*std::cos(elevation)};
 }
 }
-void Model::start_surface(double now, const Controls& c, const Pose& pose, bool force_point) noexcept {
+void Model::start_surface(double now, const Controls& c, const Pose& pose) noexcept {
     const auto& requested=c.surface_request;
     const bool qualified=valid_surface_request(requested);
     const double half=std::clamp(c.surface_half_azimuth,degree,60*degree);
     double azimuth=0,elevation=0;
     const double center=qualified ? requested.center_elevation : -30*degree;
     const double vertical=qualified ? requested.half_elevation : 29*degree;
-    const bool pointed=qualified&&requested.point&&(force_point||!requested.routine||surface_turn_%4==1)
+    const bool pointed=qualified&&requested.point&&(!requested.routine||surface_turn_%4==1)
         &&std::abs(length(requested.direction)-1)<.002;
     surface_turn_=(surface_turn_+1)%4;
     Vector ray{};
@@ -288,185 +283,7 @@ void Model::start_surface(double now, const Controls& c, const Pose& pose, bool 
     status_.beam={ray,policy_.beam_half_angle,range,now,now+policy_.dwell_s/c.resource,azimuth,elevation,0,false,true};
     status_.beam.task_source = pointed && requested.routine ? requested.routine_token : 0;
     status_.beam.surface_search=!pointed;status_.beam.surface_cells=cells;
-    status_.beam.service = TaskClass::surface;
     status_.dwelling=true;
-}
-
-namespace {
-// These are bounded game allocation/input guards, not APG-77 specifications.
-constexpr double maximum_sar_lease_s = .05;
-constexpr double maximum_sar_navigation_age_s = .05;
-bool valid_sar_request(const SarRequest& r) noexcept {
-    const std::array ids{r.collection, r.request, r.grid, r.waveform,
-        r.navigation_generation, r.environment_generation};
-    for (const auto id : ids) if (!id) return false;
-    return finite(r.target) && std::isfinite(r.footprint_radius_m)
-        && r.footprint_radius_m >= .1 && r.footprint_radius_m <= 5000
-        && std::isfinite(r.dwell_s) && r.dwell_s >= .001 && r.dwell_s <= maximum_sar_lease_s;
-}
-bool valid_sar_navigation(double now, const Controls& c) noexcept {
-    const auto& n = c.sar_navigation;
-    return n.valid && n.generation == c.sar_request.navigation_generation
-        && std::isfinite(n.time) && n.time <= now && now - n.time <= maximum_sar_navigation_age_s
-        && finite(n.position) && finite(n.velocity);
-}
-bool sar_geometry(const SarRequest& r, const Pose& pose, double half_angle, Beam& beam) noexcept {
-    const auto delta = r.target - pose.position;
-    const double range = length(delta);
-    if (!std::isfinite(range) || range <= r.footprint_radius_m + 40 || range > 160 * 1852.0) return false;
-    const double footprint = std::asin(r.footprint_radius_m / range);
-    double azimuth = 0, elevation = 0;
-    body_angles(delta, pose, azimuth, elevation);
-    if (footprint >= half_angle || std::abs(azimuth) + footprint > 60 * degree
-        || std::abs(elevation) + footprint > 60 * degree) return false;
-    beam.direction = delta * (1 / range);
-    beam.azimuth = azimuth; beam.elevation = elevation;
-    beam.range_m = range + r.footprint_radius_m; beam.half_angle = half_angle;
-    beam.service = TaskClass::coherent_sar;
-    return true;
-}
-bool sar_endpoint(const SarGrant& grant, const Pose& pose, const Beam& end) noexcept {
-    const double range = length(grant.request.target - pose.position);
-    const double footprint = std::asin(grant.request.footprint_radius_m / range);
-    const double separation = std::acos(std::clamp(dot(end.direction, grant.beam.direction), -1.0, 1.0));
-    double azimuth = 0, elevation = 0;
-    body_angles(grant.beam.direction, pose, azimuth, elevation);
-    return separation + footprint <= grant.beam.half_angle
-        && std::abs(azimuth) <= 60 * degree && std::abs(elevation) <= 60 * degree;
-}
-bool sar_continuity(const SarGrant& grant, double now, const Pose& pose) noexcept {
-    const double elapsed = now - grant.start_time;
-    const auto displacement = (grant.start_pose.velocity + pose.velocity) * (.5 * elapsed);
-    // Reject discontinuous source positions. Interpolation is explicitly modeled;
-    // this 2 m integration residual is a game guard, not navigation accuracy.
-    return length(pose.position - grant.start_pose.position - displacement) <= 2;
-}
-}
-
-bool Model::pop_sar_grant(SarGrant& out) noexcept {
-    out = {};
-    if (!status_.sar_pending) return false;
-    out = sar_grants_[sar_head_];
-    sar_grants_[sar_head_] = {};
-    sar_head_ = (sar_head_ + 1) % maximum_sar_grants;
-    --status_.sar_pending;
-    return true;
-}
-void Model::retire_sar(SarReason reason) noexcept {
-    const bool active = status_.dwelling && status_.beam.service == TaskClass::coherent_sar;
-    if (active) {
-        status_.dwelling = false;
-        ++status_.sar_rejected;
-    }
-    if (active || status_.sar_pending || status_.sar_reason != reason) {
-        if (sar_epoch_ != std::numeric_limits<std::uint64_t>::max()) ++sar_epoch_;
-    }
-    sar_grants_.fill({}); sar_in_flight_ = {}; sar_head_ = 0;
-    status_.sar_pending = 0; status_.sar_epoch = sar_epoch_; status_.sar_reason = reason;
-}
-bool Model::prepare_sar_navigation(double now, const Controls& c) noexcept {
-    if (c.sar_navigation.generation != sar_request_.navigation_generation) {
-        retire_sar(SarReason::navigation); return false;
-    }
-    if (!c.sar_rf_sample_available) {
-        if (status_.dwelling && status_.beam.service == TaskClass::coherent_sar) {
-            status_.dwelling = false; ++status_.sar_rejected;
-        }
-        sar_in_flight_ = {}; status_.sar_reason = SarReason::navigation;
-        return false;
-    }
-    if (!valid_sar_navigation(now, c)) { retire_sar(SarReason::navigation); return false; }
-    return true;
-}
-void Model::prepare_sar(double now, const Controls& c, const Pose& pose) noexcept {
-    if (!c.sar_request.enabled) {
-        retire_sar(SarReason::disabled); sar_request_ = {};
-        return;
-    }
-    if (!valid_sar_request(c.sar_request)) { retire_sar(SarReason::invalid_request); return; }
-    if (c.sar_request != sar_request_) {
-        retire_sar(SarReason::changed);
-        sar_request_ = c.sar_request;
-    }
-    if (!prepare_sar_navigation(now, c)) return;
-    Beam geometry{};
-    if (!sar_geometry(sar_request_, pose, policy_.beam_half_angle, geometry)) {
-        retire_sar(SarReason::geometry); return;
-    }
-    if (status_.dwelling && status_.beam.service == TaskClass::coherent_sar) {
-        const double occupied_end = std::max(now, status_.beam.completes);
-        if (occupied_end - sar_in_flight_.start_time > maximum_sar_lease_s) {
-            retire_sar(SarReason::timing); return;
-        }
-    }
-    status_.sar_reason = SarReason::none;
-}
-bool Model::start_sar(double now, const Controls& c, const Pose& pose) noexcept {
-    if (!c.sar_start_allowed || !c.sar_rf_sample_available) return false;
-    if (!c.sar_request.enabled || status_.sar_reason != SarReason::none) return false;
-    if (status_.sar_pending == maximum_sar_grants) { status_.sar_reason = SarReason::capacity; return false; }
-    if (sar_token_ == std::numeric_limits<std::uint64_t>::max()
-        || sar_epoch_ == std::numeric_limits<std::uint64_t>::max()) {
-        status_.sar_reason = SarReason::token_exhausted; return false;
-    }
-    const double duration = c.sar_request.dwell_s / c.resource;
-    if (duration > maximum_sar_lease_s || c.sar_request.dwell_s > policy_.dwell_s) {
-        status_.sar_reason = SarReason::resource; return false;
-    }
-    Beam beam{};
-    if (!sar_geometry(sar_request_, pose, policy_.beam_half_angle, beam)) return false;
-    beam.started = now; beam.completes = now + duration;
-    beam.integration_s = c.sar_request.dwell_s;
-    sar_in_flight_ = {};
-    sar_in_flight_.model_generation = generation_; sar_in_flight_.epoch = sar_epoch_;
-    sar_in_flight_.request = sar_request_; sar_in_flight_.beam = beam;
-    sar_in_flight_.start_time = now; sar_in_flight_.planned_end_time = beam.completes;
-    sar_in_flight_.start_pose = pose; sar_in_flight_.start_navigation = c.sar_navigation;
-    status_.beam = beam; status_.dwelling = true;
-    return true;
-}
-void Model::complete_sar(double now, const Controls& c, const Pose& pose) noexcept {
-    auto& grant = sar_in_flight_;
-    const double elapsed = now - grant.start_time;
-    if (elapsed <= 0 || elapsed > maximum_sar_lease_s) { retire_sar(SarReason::timing); return; }
-    Beam end{};
-    if (!sar_geometry(grant.request, pose, policy_.beam_half_angle, end)
-        || !sar_endpoint(grant, pose, end) || !sar_continuity(grant, now, pose)) {
-        retire_sar(SarReason::endpoint); return;
-    }
-    if (c.sar_navigation.time <= grant.start_navigation.time || c.sar_navigation.time <= grant.start_time) {
-        retire_sar(SarReason::navigation); return;
-    }
-    // The array remained occupied until this update. Publish the observed end,
-    // never a current pose retroactively stamped with the planned end time.
-    grant.token = ++sar_token_; grant.end_time = now; grant.observed_time = now;
-    grant.end_pose = pose; grant.end_navigation = c.sar_navigation;
-    grant.beam.completes = now;
-    grant.pulse_start_time = grant.start_time;
-    grant.pulse_end_time = c.sar_navigation.time;
-    const auto tail = (sar_head_ + status_.sar_pending) % maximum_sar_grants;
-    sar_grants_[tail] = grant; ++status_.sar_pending;
-    ++status_.sar_dwells; ++status_.dwells;
-    status_.dwelling = false; sar_in_flight_ = {};
-}
-bool Model::surface_or_sar(double now, const Controls& c, const Pose& pose) noexcept {
-    const auto turn = array_turn_;
-    array_turn_ = (array_turn_ + 1) % 3;
-    if (!turn) return false; // Air discovery retains one of three nonpriority turns.
-    if (c.sar_request.enabled && status_.sar_reason == SarReason::none) {
-        const auto& ground = c.surface_request;
-        const bool point = c.surface && valid_surface_request(ground) && ground.point
-            && std::abs(length(ground.direction) - 1) < .002;
-        const double duration = policy_.dwell_s / c.resource;
-        const bool due = point && now + duration >= last_surface_point_time_ + policy_.sar_ground_track_revisit_s;
-        if (due) { start_surface(now, c, pose, true); return true; }
-        // Estimated game allocation: SAR replaces one ordinary ground slot;
-        // without ground service it may use both. Priority air work runs first.
-        if ((!c.surface || turn == 2) && start_sar(now, c, pose)) return true;
-    }
-    if (!c.surface) return false;
-    start_surface(now, c, pose);
-    return true;
 }
 
 double Model::revisit(std::uint32_t id, std::size_t priority, const Controls& c) const noexcept {
@@ -548,7 +365,9 @@ void Model::start(double now, const Controls& c, const Pose& pose) noexcept {
     if (!task.track) {
         // Due measured support/maintenance uses the bounded priority RF budget.
         // Remaining discovery jobs rotate two surface looks per air search.
-        if (surface_or_sar(now, c, pose)) return;
+        const bool surface_job = c.surface && array_turn_ % 3 != 0;
+        array_turn_ = (array_turn_ + 1) % 3;
+        if (surface_job) { start_surface(now, c, pose); return; }
     }
     const bool cued = !task.track && search_angles(c, azimuth, elevation);
     azimuth = std::clamp(azimuth, -60 * degree, 60 * degree);
@@ -641,22 +460,20 @@ void Model::completed_look(double now, const Controls& c) noexcept {
         if (status_.beam.task_source == c.fire_control_id) status_.fire_control_last_look = now;
     } else priority_run_s_ = 0;
 }
-void Model::complete_surface(double now, const Pose& pose) noexcept {
-    if (!status_.beam.surface_search) last_surface_point_time_ = now;
-    status_.surface_service = true;
-    status_.surface_beam = status_.beam;
-    status_.surface_beam.completes = now;
-    if (status_.beam.surface_search && status_.beam.surface_cells > 0) {
-        ++status_.surface_discovery_sequence;
-        status_.surface_discovery_work += 1.0 / status_.beam.surface_cells;
-    }
-    const double heading = std::atan2(pose.forward.e, pose.forward.n);
-    status_.surface_azimuth = std::remainder(std::atan2(status_.beam.direction.e, status_.beam.direction.n) - heading, 2*pi);
-    ++status_.surface_sequence; ++status_.dwells; status_.dwelling = false;
-}
 void Model::observe(double now, const Controls& c, const Pose& pose, Environment& environment) noexcept {
-    if (status_.beam.service == TaskClass::coherent_sar) { complete_sar(now, c, pose); return; }
-    if (status_.beam.surface) { complete_surface(now, pose); return; }
+    if (status_.beam.surface) {
+        status_.surface_service = true;
+        status_.surface_beam = status_.beam;
+        status_.surface_beam.completes=now;
+        if (status_.beam.surface_search && status_.beam.surface_cells > 0) {
+            ++status_.surface_discovery_sequence;
+            status_.surface_discovery_work += 1.0 / status_.beam.surface_cells;
+        }
+        const double heading=std::atan2(pose.forward.e,pose.forward.n);
+        status_.surface_azimuth=std::remainder(std::atan2(status_.beam.direction.e,status_.beam.direction.n)-heading,2*pi);
+        ++status_.surface_sequence; ++status_.dwells; status_.dwelling = false;
+        return;
+    }
     std::size_t count = 0;
     QueryStats stats{};
     status_.interference = {};
@@ -719,9 +536,7 @@ bool Model::prepare(double now, const Controls& c) noexcept {
 }
 bool Model::update(double now, const Controls& c, const Pose& pose, Environment& environment) noexcept {
     if (!active_inputs(now, c, pose)) { reset(c.generation); return false; }
-    const bool advanced = prepare(now, c);
-    prepare_sar(now, c, pose);
-    if (!advanced) return status_.ready;
+    if (!prepare(now, c)) return status_.ready;
     age(now); release(now);
     if (status_.dwelling && now >= status_.beam.completes) observe(now, c, pose, environment);
     if (!status_.ready) return false;

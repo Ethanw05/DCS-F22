@@ -1,3 +1,5 @@
+> RETIRED: SAR code was removed at the user's request on 30 October 2026. See [implementation and removal record](SAR-RETIREMENT-20261030.md). The text below is historical, not current capability.
+
 # Optional MAP/SAR implementation
 
 This is the implementation route for R-RAD-022, following the user's decision

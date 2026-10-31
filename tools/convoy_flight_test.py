@@ -43,8 +43,7 @@ def install(profile):
                  "SystemsTestRead.lua", "SystemsTestSchema.lua", "AllSystemsDriver.lua",
                  "AllSystemsRead.lua", "AllSystemsHost.lua", "AllNavigationCases.lua",
                  "AllRadarCases.lua", "AllFlightEWCases.lua", "AllWeaponsCases.lua",
-                 "AllInterfaceCases.lua", "AllCockpitObserver.lua", "GMTDiagnostic.lua",
-                 "SDBDiagnostic.lua", "SarPhaseDiagnostic.lua"):
+                 "AllInterfaceCases.lua", "AllCockpitObserver.lua", "GMTDiagnostic.lua"):
         targets[DIAGNOSTICS / name] = profile / "Scripts/F22ConvoyTest" / name
     targets[DIAGNOSTICS / "F22ConvoyAutoTest.lua"] = profile / "Scripts/Hooks/F22ConvoyAutoTest.lua"
     for source, target in targets.items():

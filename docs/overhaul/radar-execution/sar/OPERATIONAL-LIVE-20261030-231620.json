@@ -1,0 +1,37 @@
+{
+  "status": "functional_chain_pass_visual_acceptance_failed",
+  "report": {
+    "scenario": "sar_scene",
+    "status": "PASS",
+    "counts": {
+      "FAIL": 0,
+      "PASS": 1,
+      "NOT_RUN": 0,
+      "SKIP": 0,
+      "ERROR": 0
+    },
+    "cases": [
+      {
+        "phase": "air",
+        "started": 17.006,
+        "id": "radar.sar_operational_image",
+        "ended": 59.964,
+        "status": "PASS",
+        "reason": "automatic_sar_gpu_image_coordinate_designation_freeze_and_map_return"
+      }
+    ]
+  },
+  "loaded": {
+    "module": {
+      "base": 140724862320640,
+      "path": "C:\\Users\\Ethans Desktop 2.0\\Saved Games\\DCS\\Mods\\aircraft\\F-22A\\bin\\F22.dll",
+      "pid": 45304
+    },
+    "expected": {
+      "token": "F22_NATIVE_V1|source=8aadc334d948bacf08751838e7b2c57e97d6267dd7ab300221635c5afbbd191b|cache=8aa73d5d651fcbfad21069407a9e3ac2ddb0471225f2164ef86bb61e35679bee|compiler=MSVC-19.51.36252.0|config=Release|cxx=23",
+      "rva": 878160
+    },
+    "actual": "F22_NATIVE_V1|source=8aadc334d948bacf08751838e7b2c57e97d6267dd7ab300221635c5afbbd191b|cache=8aa73d5d651fcbfad21069407a9e3ac2ddb0471225f2164ef86bb61e35679bee|compiler=MSVC-19.51.36252.0|config=Release|cxx=23",
+    "verified": true
+  }
+}
