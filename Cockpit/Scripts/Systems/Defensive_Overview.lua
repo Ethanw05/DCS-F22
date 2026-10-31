@@ -1,3 +1,4 @@
+local DisplayIdentity = dofile(LockOn_Options.script_path .. 'Systems/Tactical_Display_Identity.lua')
 -- GPL-3.0-or-later. Defensive display built from radar, RF, IRST and missile-warning tracks.
 local Frames = dofile(LockOn_Options.script_path .. "Systems/Gun_Frames.lua")
 local Bearings = dofile(LockOn_Options.script_path .. "Systems/RWR_Bearings.lua")
@@ -222,7 +223,7 @@ function M.new(get, put, sensors)
             put(p .. "SOURCE", track and track.source or 0)
             put(p .. "LABEL_CODE", Labels.label_code(track and track.label or "U"))
             put(p .. "KIND", contact_kind(track))
-            put(p .. "AFFILIATION", track and track.affiliation or -1)
+            put(p .. "AFFILIATION", DisplayIdentity.affiliation(track, now))
             put(p .. "IDENTITY_CONFLICT", track and track.identity_conflict and 1 or 0)
             local donor = track and track.datalink
             put(p .. "DATALINK_OBSERVATION_KNOWN", donor and donor.observation_known and 1 or 0)

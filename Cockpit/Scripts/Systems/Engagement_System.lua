@@ -26,6 +26,7 @@ local function put(n, v)
     h(n):set(v)
 end
 local ir_feedback = dofile(LockOn_Options.script_path .. "Systems/IR_Feedback.lua").new(get)
+local flyout = dofile(LockOn_Options.script_path .. "Systems/Missile_Flyout.lua").new(get, put)
 for _, name in ipairs(launch_zone.segments) do
     for _, field in ipairs({ "X1", "Y1", "X2", "Y2", "VALID" }) do
         h("F22_RDR_LAR_" .. name .. "_" .. field)
@@ -126,6 +127,7 @@ local function support_status(id, now, track)
 end
 
 function post_initialize()
+    flyout:reset()
     clock, next_log, last_sequence, file_count = 0, 0, 0, 0
     missiles, files = {}, {}
     amraam.update_shots(put, missiles, clock)
@@ -286,6 +288,7 @@ function update()
     amraam.update(get, put, now, valid and t or nil, pose, display)
     -- Read only real launch records. Pickle holds, empty stations and denied
     -- releases cannot create a flyout or retarget an existing missile slot.
+    local flyout_frame = get("F22_LAUNCH_FRAME_SEQUENCE")
     local newest = get("F22_LAUNCH_SEQUENCE")
     if newest < last_sequence then
         missiles = {}
@@ -438,6 +441,7 @@ function update()
         put(p .. "TTG_SOURCE", m and m.ttg_source or 0)
         put(p .. "TRACK_LOST", support_state == 3 and 1 or 0)
     end
+    flyout:update(missiles, target, pose, now, physical_supply.mission, flyout_frame)
     amraam.update_shots(put, missiles, now)
     put("F22_FC_SUPPORT_DEGRADED", (degraded_count > 0 or lost_count > 0) and 1 or 0)
     put("F22_FC_SUPPORT_LOST", lost_count > 0 and 1 or 0)

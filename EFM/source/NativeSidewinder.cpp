@@ -540,6 +540,7 @@ bool executable(std::uintptr_t p) {
 // original update_acquisition (slot23) receives matching scan-reference metrics.
 void publish_launch_events(EDPARAM& p) {
     write(p,"F22_LAUNCH_EVENTS_READY",0);
+    write(p,"F22_LAUNCH_FRAME_SEQUENCE",2.0*tick_sequence-1.0);
     if (!api.profile_valid || !api.payload) return;
     auto payload=reinterpret_cast<std::uintptr_t>(api.payload());
     if (!readable(payload,8)) return;
@@ -623,6 +624,9 @@ void publish_launch_events(EDPARAM& p) {
         }
     }
     write(p,"F22_LAUNCH_SEQUENCE",sequence);
+    write(p,"F22_LAUNCH_FRAME_SCHEMA",1);
+    write(p,"F22_LAUNCH_FRAME_TIME",api.clock ? api.clock() : -1.0);
+    write(p,"F22_LAUNCH_FRAME_SEQUENCE",2.0*tick_sequence);
     write(p,"F22_LAUNCH_EVENTS_READY",1);
 }
 std::uintptr_t selected_missile_descriptor=0;

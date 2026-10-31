@@ -33,7 +33,7 @@ for name,color in pairs(radar_colors) do
     materials['F22_RDR_'..name]=color
     local descriptor=dofile(LockOn_Options.script_path..'HUD/font.lua')
     -- The smaller LCD needs a stronger stroke than the collimated HUD.
-    descriptor.thickness=1.4;descriptor.fuzziness=.35
+    descriptor.thickness=2.4;descriptor.fuzziness=.35
     fonts['F22_RDR_FONT_'..name]={descriptor,10,color}
 end
 
@@ -42,6 +42,13 @@ local lcd_colors={WHITE={240,247,246,255},BLUE={113,188,240,255},GREEN={0,255,0,
  YELLOW={255,220,40,255},RED={255,78,78,255},MAGENTA={235,80,211,255},TEAL={0,255,255,255},ORANGE={255,102,0,255}}
 for name,color in pairs(lcd_colors)do
  fonts['F22_LCD_FONT_'..name]={dofile(LockOn_Options.script_path..'MFD_COMMON/font.lua'),10,color}
+end
+
+-- Upper-display text keeps its original palette with the heavier shared font.
+local ufd_colors={WHITE={255,255,255,255},GREEN={0,255,0,255},RED={255,0,0,255},
+ BLUE={0,0,255,255},YELLOW={255,255,0,255},ORANGE={255,102,0,255},TEAL={0,255,255,255}}
+for name,color in pairs(ufd_colors)do
+ fonts['F22_UFD_FONT_'..name]={dofile(LockOn_Options.script_path..'MFD_COMMON/font.lua'),10,color}
 end
 
 -- A/A geometry and labels share the same linear color resources. Other

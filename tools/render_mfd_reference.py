@@ -112,7 +112,7 @@ def render(h,size):
     elements=[plain(h.state.elements[h.env.preview_order[i]]) for i in range(1,len(h.env.preview_order)+1)]
     lookup={e['name']:e for e in elements};cache={};textures={};used=set()
     materials=plain(h.env.preview_materials);colors=plain(h.env.materials)
-    fonts=plain(h.env.fonts);params=dict(h.state['values'].items());stroke_masks=glyph_masks()
+    fonts=plain(h.env.fonts);params=dict(h.state['values'].items());stroke_masks={}
     def resolve(e):
         if id(e) in cache:return cache[id(e)]
         x,y=(e.get('init_pos')or[0,0])[:2]
@@ -182,7 +182,9 @@ def render(h,size):
                     index=glyphs.get(ord(ch))
                     if index is None:continue
                     if stroke:
-                        mask=stroke_masks.get(rows[index][1])
+                        weight=descriptor.get('thickness',1.2)
+                        if weight not in stroke_masks:stroke_masks[weight]=glyph_masks(weight)
+                        mask=stroke_masks[weight].get(rows[index][1])
                         if mask is None:continue
                         ink=Image.new('RGBA',(width,height),'white')
                         ink.putalpha(mask.resize((width,height),Image.Resampling.LANCZOS))

@@ -20,12 +20,26 @@ parser.add_argument('--radar', action='store_true',help='Add explicitly syntheti
 args = parser.parse_args()
 args.output.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT/'tests'))
-from cockpit_fixture import runtime
-lua = runtime()
-lua.execute('dofile(SCRIPT_ROOT.."HUD/page.lua")')
-layout=lua.execute('return dofile(SCRIPT_ROOT.."HUD/layout.lua")')
-glass=lua.execute('return dofile(SCRIPT_ROOT.."HUD/glass.lua")')
-font_def=lua.execute('return dofile(SCRIPT_ROOT.."HUD/font.lua")')
+from host import Host
+host = Host()
+host.execute("""
+    MILLYRADIANS=1
+    function SetScale(value)selected_scale=value end
+    function GetScale()return .00055 end
+    function MakeMaterial(path,color)return path or color end
+    function MakeFont(name)return name end
+    h_clip_relations={REWRITE_LEVEL=1,INCREASE_IF_LEVEL=2,COMPARE=3}
+    blend_mode={IBM_NO_WRITECOLOR=0}
+    preview_order={}
+    local add=Add
+    function Add(e)add(e);preview_order[#preview_order+1]=e end
+""")
+original = host.env.dofile
+host.env.dofile=lambda path:None if str(path)=='common/elements_defs.lua' else original(path)
+host.load('HUD/page.lua')
+layout=host.load('HUD/layout.lua')
+glass=host.load('HUD/glass.lua')
+font_def=host.load('HUD/font.lua')
 
 def convert(value):
     if hasattr(value, 'items'):
@@ -35,11 +49,11 @@ def convert(value):
         return {str(k): convert(v) for k, v in items}
     return value
 
-elements = convert(lua.globals().elements)
+elements = [convert(host.state.elements[e]) for _,e in host.env.preview_order.items()]
 # DCS page is explicitly milliradians; the software projector uses radians.
 # Normalize actual emitted positions and translation gains once.
 # Stringdefs are final font metrics and do not receive the mrad conversion.
-assert lua.globals().selected_scale == lua.globals().MILLYRADIANS
+assert host.env.selected_scale == host.env.MILLYRADIANS
 for element in elements:
     for field in ('init_pos',):
         if field in element:
@@ -48,10 +62,10 @@ for element in elements:
         element['vertices'] = [[v / 1000 for v in point] for point in element['vertices']]
     for controller in element.get('controllers', []):
         if controller[0] in ('move_up_down_using_parameter', 'move_left_right_using_parameter'):
-            controller[2] /= lua.globals().GetScale() * 1000
+            controller[2] /= host.env.GetScale() * 1000
         elif controller[0]=='line_object_set_point_using_parameters':
-            controller[4] /= lua.globals().GetScale()*1000
-            controller[5] /= lua.globals().GetScale()*1000
+            controller[4] /= host.env.GetScale()*1000
+            controller[5] /= host.env.GetScale()*1000
 lookup = {e['name']: e for e in elements}
 atlas = Image.open(ROOT/'Cockpit/Scripts/IndicationTextures/FONT_PFD.dds').convert('RGBA')
 font_source = (ROOT/'Cockpit/Scripts/fonts.lua').read_text(errors='replace')
@@ -67,7 +81,7 @@ CX, CY = W/2, 510*SUPERSAMPLE
 GREEN = (1, 255, 2, 255)
 CAMERA_PITCH=math.radians(-8.414850)
 EYE=(.247411,-.067882,0)
-FONT_DISTANCE=lua.globals().GetScale()*1000
+FONT_DISTANCE=host.env.GetScale()*1000
 stroke_ids={int(c[1]):c[2] for _,c in font_def['chars'].items()}
 stroke_paths={}
 svg=ET.parse(ROOT/'Cockpit/Scripts/HUD'/ (font_def['symb_storage']+'.svg'))
@@ -122,137 +136,26 @@ states = {
     '04-power-off': dict(HUD_POWER=0, HUD_MODE=1),
 }
 
-# Compute new display outputs by executing the actual producer against supplied
-# host telemetry, rather than inventing FPM/pointer/approach positions in Python.
+# Explicit illustrative data, never presented as producer or native validation.
 def flight_outputs(params):
-    sim=runtime()
-    inputs=dict(pitch=params.get('HUD_PITCH',0),roll=params.get('BANK_RAD',0),
-        heading=math.radians(params.get('NAV',0)),aoa=params.get('AOA',0),
-        g=params.get('GFORCE',1),vv=params.get('VV',0)/196.850394,
-        altitude=params.get('BAROALT',0)/3.280839895,
-        gear=params.get('GEAR',0),wow=params.get('WOW',0))
-    sim.globals().SAMPLE=sim.table_from(inputs)
-    sim.execute('''
-        function get_base_data() return {
-            getPitch=function() return SAMPLE.pitch end,
-            getRoll=function() return SAMPLE.roll end,
-            getHeading=function() return -SAMPLE.heading end,
-            getAngleOfSlide=function() return 0 end,
-            getVerticalAcceleration=function() return SAMPLE.g end,
-            getAngleOfAttack=function() return math.rad(SAMPLE.aoa) end,
-            getVerticalVelocity=function() return SAMPLE.vv end,
-            getBarometricAltitude=function() return SAMPLE.altitude end,
-            getWOW_NoseLandingGear=function() return SAMPLE.wow end,
-        } end
-        function get_aircraft_draw_argument_value(_) return SAMPLE.gear end
-    ''')
-    speed=params.get('GS_MPS',params.get('IAS',0)/1.943844492)
-    track=inputs['heading']+params.get('DRIFT_RAD',0)
-    host=dict(EFM_HUD_VALID=1,EFM_HUD_VN=speed*math.cos(track),
-        EFM_HUD_VE=speed*math.sin(track),EFM_HUD_VU=inputs['vv'],
-        EFM_HUD_WN=params.get('WIND_N',0),EFM_HUD_WE=params.get('WIND_E',0),
-        EFM_HUD_TAS=params.get('TAS_MPS',speed),EFM_HUD_SOUND=340.293988,
-        EFM_HUD_PRESSURE=params.get('STATIC_PA',101325))
-    for key,value in host.items(): sim.globals().get_param_handle(key).set(sim.globals().get_param_handle(key),value)
-    sim.execute('dofile(SCRIPT_ROOT.."Systems/HUD_Flight_Data.lua");post_initialize();update()')
-    if 'RADAR_FIXTURE' in params:
-        sim.execute('dofile(SCRIPT_ROOT.."Systems/Radar_Data_Bridge.lua");post_initialize()')
-        fixture=dict(MAIN_POWER=1,RADAR_PWR=1,HUD_MODE=params['HUD_MODE'],
-            F22_RADAR_BACKEND_READY=1,F22N_RADAR_MODE=params['RADAR_FIXTURE'],
-            F22N_RADAR_STT_RANGE=12000,F22N_RADAR_STT_AZIMUTH=.025,
-            F22N_RADAR_STT_ELEVATION=-.015,F22N_RADAR_STT_FRIENDLY=-1)
-        fixture.update({key:value for key,value in params.items() if key.startswith(('F22N_RADAR_STT_','F22_RADAR_DESIGNATION_','F22_RADAR_SECONDARY_'))})
-        for key,value in fixture.items():
-            p=sim.globals().get_param_handle(key);p.set(p,value)
-        sim.globals().update()
-    if params.get('EW_FIXTURE'):
-        sim.execute("function GetDevice() return {set_power=function() end} end")
-        fixture={'MAIN_POWER':1,'RWR_CONTACT_01_SOURCE':1,'RWR_CONTACT_01_SIGNAL':2,
-            'RWR_CONTACT_01_AZIMUTH':math.radians(-35),'RWR_CONTACT_01_TIME':0,'RWR_CONTACT_01_UNIT_TYPE':'MiG-29S',
-            'RWR_CONTACT_02_SOURCE':2,'RWR_CONTACT_02_SIGNAL':1,'RWR_CONTACT_02_AZIMUTH':math.radians(75),
-            'RWR_CONTACT_02_TIME':0,'RWR_CONTACT_02_UNIT_TYPE':'FA-18C_hornet'}
-        for key,value in fixture.items():
-            h=sim.globals().get_param_handle(key);h.set(h,value)
-        sim.execute("dofile(SCRIPT_ROOT..'Systems/RWR_System.lua');post_initialize();update()")
-    if params.get('ENGAGEMENT_FIXTURE'):
-        sim.globals().engagement_fixture=params['ENGAGEMENT_FIXTURE']
-        sim.globals().engagement_heading=inputs['heading']
-        sim.execute("""
-            local original=get_base_data()
-            original.getSelfCoordinates=function()return 0,SAMPLE.altitude,0 end
-            function get_base_data()return original end
-            local function p(n,v)get_param_handle(n):set(v)end
-            local d=dofile(SCRIPT_ROOT..'Systems/Radar_Display.lua')
-            local state={range=engagement_fixture==2 and 60000 or 12000,az=.025,el=-.015}
-            d.world_observation(state,{north=0,altitude=SAMPLE.altitude,east=0,heading=engagement_heading,pitch=SAMPLE.pitch,roll=SAMPLE.roll})
-            for n,v in pairs({MAIN_POWER=1,RADAR_PWR=1,MASTER_ARM=1,F22_WEAPON_COUNT=5,
-                F22_RADAR_WEAPON_TARGET_ID=1001,F22_RADAR_OBSERVATIONS_READY=1,F22_RADAR_OBSERVATION_COUNT=1,
-                F22O_01_ID=1001,F22O_01_NORTH=state.north,F22O_01_ALTITUDE=state.altitude,F22O_01_EAST=state.east,
-                F22O_01_VN=-200*math.cos(engagement_heading),F22O_01_VE=-200*math.sin(engagement_heading),
-                F22_MISSILE_DATA_VALID=1,F22_MISSILE_NATIVE_MIN=700,F22_MISSILE_NATIVE_MAX=38490,F22_MISSILE_LIFETIME=90,
-                F22_DLZ_NATIVE_VALID=1,F22_DLZ_TARGET_ID=1001,F22_DLZ_RMIN=700,F22_DLZ_RMAX=38490,F22_DLZ_RTR=18000})do p(n,v)end
-            if engagement_fixture>=3 then
-                for n,v in pairs({F22_LAUNCH_SEQUENCE=1,F22_SHOT_01_SEQUENCE=1,F22_SHOT_01_ID=2001,F22_SHOT_01_TARGET=1001,
-                    F22_SHOT_01_MODE=2,F22_SHOT_01_TIME=0,F22_SHOT_01_ALIVE=1,F22_SHOT_01_N=100*math.cos(engagement_heading),
-                    F22_SHOT_01_U=SAMPLE.altitude,F22_SHOT_01_E=100*math.sin(engagement_heading),
-                    F22_SHOT_01_VN=800*math.cos(engagement_heading),F22_SHOT_01_VE=800*math.sin(engagement_heading),
-                    F22_SHOT_01_ACTIVE_RANGE=5000,F22_SHOT_01_ACTIVE_VALID=1,F22_SHOT_01_SEEKER_VALID=1,F22_SHOT_01_SEEKER_TRACK=engagement_fixture==4 and 1 or 0,F22_SHOT_01_ACTIVE=engagement_fixture==4 and 1 or 0})do p(n,v)end
-            end
-            dofile(SCRIPT_ROOT..'Systems/Engagement_System.lua');post_initialize();update()
-        """)
-    if params.get('FUNNEL_FIXTURE'):
-        # Explicitly synthetic projectile-history fixture; projection and all
-        # emitted rail controllers still execute the actual cockpit Lua.
-        sim.globals().funnel_rate=params['FUNNEL_FIXTURE'] if params['FUNNEL_FIXTURE']!=99 else 0
-        sim.execute('''
-            function get_model_time()return 5 end
-            local sensors={getHeading=function()return 0 end,getPitch=function()return 0 end,
-                getRoll=function()return 0 end,getSelfCoordinates=function()return 0,5000,0 end}
-            local function p(n,v)get_param_handle(n):set(v)end
-            p('F22_FUNNEL_NATIVE_VALID',1);p('F22_FUNNEL_RESULT_TIME',5)
-            for i=1,7 do
-                local t=.15+.175*(i-1)
-                local x,y=1030*t,-4.9*t*t
-                if funnel_rate~=0 then
-                    local a=funnel_rate*t
-                    x=-220/funnel_rate*math.sin(a)+1250*t*math.cos(a)
-                    y=220/funnel_rate*(1-math.cos(a))-1250*t*math.sin(a)-4.9*t*t
-                end
-                local prefix=string.format('F22_FUNNEL_%02d_',i)
-                p(prefix..'VALID',1);p(prefix..'N',x);p(prefix..'U',5000+y);p(prefix..'E',0)
-            end
-            local f=dofile(SCRIPT_ROOT..'Systems/Gun_Funnel.lua').new(sensors,
-                function(n)return get_param_handle(n):get()end,p,function()end,15)
-            f:update(true)
-        ''')
-    if params.get('NAV_FIXTURE'):
-        sim.globals().nav_bearing=math.radians(params['NAV_FIXTURE'])
-        sim.globals().nav_heading=math.radians(params['NAV'])
-        sim.globals().nav_selected=params.get('SELECTED_HEADING',0)
-        sim.execute('''
-            local function get(k)return get_param_handle(k):get()end
-            local function put(k,v)get_param_handle(k):set(v)end
-            put('MAIN_POWER',1);put('F22_AP_HEADING',nav_selected)
-            local N=dofile(SCRIPT_ROOT..'Systems/Nav_Computer.lua')
-            local guidance=dofile(SCRIPT_ROOT..'Systems/Nav_Guidance.lua')
-            local own={x=0,y=0,alt=SAMPLE.altitude,heading=nav_heading,gs=200}
-            local route=N.new({{x=0,y=0,alt=SAMPLE.altitude},{x=20000*math.cos(nav_bearing),y=20000*math.sin(nav_bearing),alt=SAMPLE.altitude}})
-            guidance(get,put,own,N.solution(route,own))
-        ''')
-    derived={k:v['value'] for k,v in sim.globals().handles.items() if k.startswith(('HUD_','F22_FC_','F22_MSL_','F22_GUN_WINGSPAN'))}
-    result=dict(params);result.update(derived)
-    # Background attitude is independent of the HUD sign convention. These
-    # are the raw sensor angles consumed by the unchanged, ground-truth ADIs.
-    result['ADIROLL']=inputs['roll']; result['ADIPITCH']=inputs['pitch']
-    result['HUD_WP_INFO']='02 276/18.4' if params.get('HUD_WP_VALID') else 'STPT --'
-    functions=sim.execute('return dofile(SCRIPT_ROOT.."Systems/HUD_FlightMath.lua")')
-    result['HUD_WP_TTG_TEXT']=(functions.ttg(params.get('HUD_WP_RANGE_NM',0)*1852,speed)
-        if params.get('HUD_WP_VALID') else None) or '--:--:--'
-    if params.get('NAV_FIXTURE'):
-        result['HUD_WP_INFO']='02 %03d/10.8'%params['NAV_FIXTURE']
-        result['HUD_WP_TTG_TEXT']='00:01:40'
-    result['F22_AP_STATUS_TEXT']='AP NAV ALT' if params.get('NAV_FIXTURE') else 'AP OFF'
-    result.setdefault('HUD_HEADING_REFERENCE','T')
+    result=dict(params)
+    result.update(HUD_AIRDATA_VALID=1,HUD_ALT_VALID=1,HUD_REFERENCE_ATTITUDE_VALID=1,
+        HUD_HEADING_DISPLAY_VALID=1,HUD_HEADING_DISPLAY=params.get('NAV',0),
+        HUD_FPM_VALID=1,HUD_FPM_Y_SLOPE=-.025,HUD_FPM_X_SLOPE=.008,
+        HUD_HORIZON_VISIBLE=1,HUD_ROLL=params.get('BANK_RAD',0),
+        ADIROLL=params.get('BANK_RAD',0),ADIPITCH=params.get('HUD_PITCH',0),
+        HUD_CAS=params.get('IAS',0),HUD_ALT_FT=params.get('BAROALT',0),
+        HUD_TAS=params.get('IAS',0)+25,HUD_GS_KTS=params.get('IAS',0)+30,
+        F22_SIDE_MACH_VALID=1,F22_SIDE_G_VALID=1,HUD_AOA_VALID=1,
+        HUD_AOA_DEG=params.get('AOA',0),HUD_G_MAX_VALID=1,HUD_G_MAX=2.5,
+        F22_SIDE_VS_VALID=1,F22_SIDE_RADAR_VALID=1,HUD_WP_TTG_TEXT='00:05:12',
+        HUD_WP_INFO='02 276/18.4',F22_AP_STATUS_TEXT='AP OFF',HUD_HEADING_REFERENCE='T')
+    for step in range(-18,19):
+        result['HUD_LADDER_'+str(step)]=int(abs(math.radians(step*5)-params.get('HUD_PITCH',0))<.08)
+    if params.get('RADAR_FIXTURE'):
+        result.update(F22_RADAR_MODE_CODE=5 if params['RADAR_FIXTURE']==3 else 2,
+            F22_FC_TARGET_VALID=1,F22_FC_RANGE_NM=12.4,F22_FC_CLOSURE_KTS=450,
+            F22_WEAPON_NAME='AIM-120',F22_WEAPON_COUNT=5)
     return result
 
 states['01-runway'].update(GEAR=1,WOW=1)
@@ -362,7 +265,7 @@ def draw_state(name, params):
     image.alpha_composite(frame)
     caption_font=ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf',10*SUPERSAMPLE)
     bg.text((30*SUPERSAMPLE,25*SUPERSAMPLE),'LUA HUD PREVIEW  /  '+name.upper(),font=caption_font,fill=(155,177,187))
-    bg.text((30*SUPERSAMPLE,45*SUPERSAMPLE),'Actual Lua + own SVG strokes + EDM glass; optical compositor still needs native verification.',font=caption_font,fill=(108,130,140))
+    bg.text((30*SUPERSAMPLE,45*SUPERSAMPLE),'Actual Lua layout; synthetic data. Font filtering and optical alignment need an in-game check.',font=caption_font,fill=(108,130,140))
     layer = Image.new('RGBA',(W,H))
     draw = ImageDraw.Draw(layer)
     stencil_stack=[]
@@ -410,7 +313,7 @@ def draw_state(name, params):
                         params.get(e['element_params'][int(yi)],0)*ygain]
             points=[angular_pixel(x+vx*math.cos(angle)-vy*math.sin(angle),
                 y+vx*math.sin(angle)+vy*math.cos(angle)) for vx,vy in vertices]
-            draw.line(points,fill=color,width=max(SUPERSAMPLE,round(.0007*FOCAL)))
+            draw.line(points,fill=color,width=max(SUPERSAMPLE,round(e.get('width',.0007)/host.env.GetScale()/1000*FOCAL)))
         elif e['kind']=='ceMeshPoly':
             points=[]
             for point in e['vertices']:
@@ -443,7 +346,7 @@ def draw_state(name, params):
                         dy=(gy-centery)*gh/20
                         points.append((anchor_x+dx*math.cos(angle)+dy*math.sin(angle),
                             anchor_y-dx*math.sin(angle)+dy*math.cos(angle)))
-                    if len(points)>1:draw.line(points,fill=color,width=SUPERSAMPLE,joint='curve')
+                    if len(points)>1:draw.line(points,fill=color,width=max(1,round(SUPERSAMPLE*float(font_def['thickness'])/.8)),joint='curve')
         elif e['kind']=='ceStringPoly' and text:
             # DCS font metrics are separate from angular element coordinates.
             # Use one consistent atlas-metric conversion for every label.

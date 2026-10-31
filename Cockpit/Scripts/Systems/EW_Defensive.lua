@@ -1,3 +1,4 @@
+local DisplayIdentity = dofile(LockOn_Options.script_path .. 'Systems/Tactical_Display_Identity.lua')
 -- GPL-3.0-or-later. Stable inspection over the common tactical picture.
 local M = {}
 local Threat = dofile(LockOn_Options.script_path .. "Systems/Tactical_Threat.lua")
@@ -71,7 +72,7 @@ function M.new(put, label_code, sensors)
 		put("F22_DEFENSIVE_RF", rf and 1 or 0)
 		put("F22_DEFENSIVE_OPTICAL", ir and 1 or 0)
 		put("F22_DEFENSIVE_SIGNAL", t and t.signal or 0)
-		put("F22_DEFENSIVE_AFFILIATION", t and t.affiliation or -1)
+		put("F22_DEFENSIVE_AFFILIATION", DisplayIdentity.affiliation(t, self.now))
         put('F22_DEFENSIVE_IDENTITY_CONFLICT',t and t.identity_conflict and 1 or 0)
         put('F22_DEFENSIVE_FRIENDLY_PROTECTED', t and t.friendly_protected and 1 or 0)
         identity:update(t, self.now)

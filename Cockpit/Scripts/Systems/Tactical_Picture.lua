@@ -79,6 +79,8 @@ function M.new(get, put, sensors)
                     u=v.U,e=v.E,vn=v.VN,vu=v.VU,ve=v.VE,epoch=radar_packet.epoch,
                     measurement_source=v.MEASUREMENT_SOURCE,velocity_valid=v.VELOCITY_VALID==1,
                     position_sigma_m=v.POSITION_SIGMA_M,velocity_sigma_mps=v.VELOCITY_SIGMA_MPS,
+                    association_valid=v.ASSOCIATION_VALID==1,
+                    coalition_known=v.COALITION_KNOWN,coalition_affiliation=v.COALITION_AFFILIATION,
                     selected=v.SELECTED==1,identity_known=v.IDENTITY_KNOWN==1,
                     identity_time=v.IDENTITY_KNOWN==1 and v.IDENTITY_TIME or nil,
                     friendly=v.FRIENDLY==1,

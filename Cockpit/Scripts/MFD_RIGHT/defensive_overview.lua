@@ -24,15 +24,13 @@ local function group(params,controllers,parent,x,y)
 end
 local function line(x,y,u,v,color,parent,width)
  local e=CreateElement('ceSMultiLine');e.material=D.materials[color or 'blue']
- e.vertices={{x*D.scale,y*D.scale},{u*D.scale,v*D.scale}};e.indices={0,1};e.thickness=width or .8;e.fuzziness=.2
+ e.vertices={{x*D.scale,y*D.scale},{u*D.scale,v*D.scale}};e.indices={0,1};e.thickness=math.max((width or .8)*2, 2.4);e.fuzziness=.2
  return D.add(e,parent or D.root)
 end
 local ecm_api={group=function(_,params,controllers,parent)return group(params,controllers,parent)end,
  line=line,text=function(value,x,y,param,color,parent,size)return D.text(value,x,y,param,color,size,parent)end}
 local coverage=dofile(LockOn_Options.script_path..'Systems/ECM_Coverage_Indicator.lua')
 local contact_label=dofile(LockOn_Options.script_path..'Systems/Contact_Label_Indicator.lua')
-dofile(LockOn_Options.script_path..'Systems/ECM_Indicator.lua')(
- ecm_api,.63,-.43,primary,prefix..'_OWN_ECM',.0032)
 local function circle(x,y,r,color,parent)
  D.art('ring',x,y,2*r/.98,2*r/.98,color,parent)
 end
@@ -51,6 +49,25 @@ for i,label in ipairs({'N','E','S','W'})do
  local a=(i-1)*math.pi/2
  D.text(label,.76*math.sin(a),.76*math.cos(a),nil,'blue',.0036,compass)
 end
+-- Adapt shared overlay names to this LCD's generated parent identifiers.
+local overlay_names = {}
+local overlay_api = {materials=D.materials}
+overlay_api.group = function(name,params,controllers,parent)
+ overlay_names[name] = group(params,controllers,overlay_names[parent] or parent)
+end
+overlay_api.add = function(element,name,parent)
+ return D.add(element,overlay_names[parent] or parent,name)
+end
+overlay_api.icon = function(asset,x,y,w,h,color,parent)
+ return D.art(asset,x,y,w,h,color,overlay_names[parent] or parent)
+end
+overlay_api.text = function(value,x,y,param,color,parent,size)
+ return D.text(value,x,y,param,color,size,overlay_names[parent] or parent)
+end
+dofile(LockOn_Options.script_path..'MFD_COMMON/planned_threats.lua')(
+ overlay_api,'DEF',physical*D.scale,primary)
+dofile(LockOn_Options.script_path..'MFD_COMMON/missile_flyout.lua')(
+ overlay_api,'DEF',primary)
 D.art('ownship',0,cy,.15,.20,'white',D.root,'OWNSHIP_F22')
 D.text('%03.0f',0,.95,'F22_RADAR_HEADING_DEG','white',.0055)
 line(-.07,.99,-.07,.91,'blue');line(-.07,.91,0,.885,'blue')
@@ -71,7 +88,9 @@ dofile(LockOn_Options.script_path..'Systems/RWR_Warning_Indicator.lua')(
 
 for i=1,16 do
  local p=string.format('F22_DEF_OV_%02d_',i)
- local at=group({p..'X',p..'Y',p..'VALID',p..'ALPHA'},{{'move_left_right_using_parameter',0,1},{'move_up_down_using_parameter',1,1},{'parameter_in_range',2,.9,1.1},{'opacity_using_parameter',3}},current,0,cy)
+ local at=group({p..'X',p..'Y',p..'VALID',p..'ALPHA'},
+  {{'move_left_right_using_parameter',0,1},{'move_up_down_using_parameter',1,1},
+   {'parameter_in_range',2,.9,1.1},{'opacity_using_parameter',3}},current,0,cy)
  local bearing=group({p..'ROT'},{{'rotate_using_parameter',0,1}},at)
  coverage(ecm_api,bearing,prefix..'_COVERAGE_'..i,1,{p..'RF_CURRENT'},{{'parameter_in_range',0,.9,1.1}})
  local symbol=D.choice(p..'PULSE',1,at)
@@ -96,6 +115,8 @@ for i=1,16 do
 end
 
 -- Compact expendable readbacks occupy the same lower-right region as the photo.
+dofile(LockOn_Options.script_path..'Systems/ECM_Indicator.lua')(
+ ecm_api,.51,-.43,primary,prefix..'_OWN_ECM',.0032)
 local counts=D.choice('F22_EW_BACKEND_READY',1)
 D.text('CHAFF %.0f',.63,-.61,'F22_CHAFF_COUNT','white',.0032,counts)
 D.text('FLARE %.0f',.63,-.69,'F22_FLARE_COUNT','white',.0032,counts)

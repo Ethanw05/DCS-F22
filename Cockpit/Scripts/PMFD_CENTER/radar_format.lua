@@ -88,7 +88,7 @@ local function line(x1, y1, x2, y2, color, parent, width)
 	e.material = materials[color or "white"]
 	e.vertices = { { x1 * content_scale, y1 * content_scale }, { x2 * content_scale, y2 * content_scale } }
 	e.indices = { 0, 1 }
-	e.thickness = 1.8
+	e.thickness = 3.0
 	e.fuzziness = 0.25
 	e.draw_as_wire = false
 	add(e, "F22_RDR_LINE_" .. seq, parent or default_parent)
@@ -332,7 +332,7 @@ for _,name in ipairs({'MIN','MAX','TURN','AXIS'})do
  local p='F22_RDR_LAR_'..name..'_'
  local e=CreateElement('ceSimpleLineObject')
  e.material=materials.white;e.vertices={{0,0},{.001,0}};e.primitivetype='lines'
- e.width=.004*native_page_scale*content_scale
+ e.width=.008*native_page_scale*content_scale
  e.element_params={p..'X1',p..'Y1',p..'X2',p..'Y2',p..'VALID'}
  local gain=native_page_scale*content_scale
  e.controllers={{'line_object_set_point_using_parameters',0,0,1,gain,gain},
@@ -360,32 +360,16 @@ group(
 text("TTG E%.0f", 0.63, -0.775, "F22_FC_TTG", "white", "F22_RDR_ACTIVE", 0.0042)
 text("MSL %.0f", 0.63, -0.83, "F22_FC_TIMER_SEQUENCE", "blue", "F22_RDR_TIMER", 0.0038)
 default_parent = "F22_RDR_POLAR"
-for i = 1, 8 do
-	local p = string.format("F22_MSL_%02d_", i)
-	local name = "F22_RDR_MISSILE_" .. i
-	group(
-		name,
-		{ p .. "X", p .. "Y", p .. "PLOT_VALID" },
-		{
-			{ "move_left_right_using_parameter", 0, 1 },
-			{ "move_up_down_using_parameter", 1, 1 },
-			{
-				"parameter_in_range",
-				2,
-				0.9,
-				1.1,
-			},
-		}
-	)
-	line(0, 0.017, 0.017, -0.012, "blue", name)
-	line(0.017, -0.012, -0.017, -0.012, "blue", name)
-	line(-0.017, -0.012, 0, 0.017, "blue", name)
-	text("%.0f", 0.04, 0.015, p .. "SEQUENCE", "white", name, 0.0033)
-	group(name .. "_LOST", { p .. "TRACK_LOST" }, { { "parameter_in_range", 0, 0.9, 1.1 } }, name)
-	text("LOST", 0.04, -0.025, nil, "red", name .. "_LOST", 0.0031)
-	group(name .. "_COAST", { p .. "SUPPORT_STATE" }, { { "parameter_in_range", 0, 1.9, 2.1 } }, name)
-	text("MEM", 0.04, -0.025, nil, "yellow", name .. "_COAST", 0.0031)
+local overlay_api = {group=group, line=line, text=text, add=add, materials=materials}
+overlay_api.icon = function(asset,x,y,w,h,color,parent)
+    seq = seq+1
+    add(art.quad(asset,x*content_scale,y*content_scale,w*content_scale,h*content_scale,color),
+        "F22_OVERLAY_ART_"..seq,parent)
 end
+dofile(LockOn_Options.script_path..'MFD_COMMON/planned_threats.lua')(
+    overlay_api,'RADAR',native_page_scale*content_scale,default_parent)
+dofile(LockOn_Options.script_path..'MFD_COMMON/missile_flyout.lua')(
+    overlay_api,'RADAR',default_parent)
 
 default_parent = root
 -- Support warnings remain visible independently of the selected weapon/target.

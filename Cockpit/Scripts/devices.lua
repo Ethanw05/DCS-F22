@@ -1,3 +1,4 @@
+-- luacheck: globals devices
 --[[
     Grinnelli Designs F-22A Raptor
     Copyright (C) 2024, Joseph Grinnelli
@@ -62,3 +63,4 @@ devices["COM2_NATIVE"] = counter()--32: independent clear voice channel
 devices["COM3_NATIVE"] = counter()--33: independent clear voice channel
 devices["COM_INTERCOM"] = counter()--34: common native intercom
 devices["COM_SYSTEM"] = counter()--35: coherent COM controls
+devices["PLANNED_THREAT_SYSTEM"] = counter()--36: mission-plan threat ring display

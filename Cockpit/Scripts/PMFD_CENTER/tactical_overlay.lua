@@ -65,7 +65,7 @@ return function(api, _layout, gain, root)
 		end
 		for _,axis in ipairs({'H','V'})do
 			local e=CreateElement('ceSimpleLineObject')
-			e.material=api.materials.yellow;e.vertices={{0,0},{.001,0}};e.primitivetype='lines';e.width=.0015*gain
+			e.material=api.materials.yellow;e.vertices={{0,0},{.001,0}};e.primitivetype='lines';e.width=.006*gain
 			local q=p..axis..'_'
 			e.element_params={q..'X1',q..'Y1',q..'X2',q..'Y2',q..'VALID'}
 			e.controllers={{'line_object_set_point_using_parameters',0,0,1,gain,gain},
@@ -102,7 +102,7 @@ return function(api, _layout, gain, root)
 		e.material = api.materials.blue
 		e.vertices = { { 0, 0 }, { 0.001, 0 } }
 		e.primitivetype = "lines"
-		e.width = 0.002 * gain
+		e.width = 0.008 * gain
 		e.element_params = { p .. "X1", p .. "Y1", p .. "X2", p .. "Y2", p .. "VALID" }
 		e.controllers = {
 			{ "line_object_set_point_using_parameters", 0, 0, 1, gain, gain },

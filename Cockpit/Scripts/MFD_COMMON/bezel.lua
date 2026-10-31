@@ -17,7 +17,7 @@ local function track_pair(panel,layout,prefix,root,native_scale,green,h)
  local arrow=CreateElement('ceSMultiLine');arrow.name=prefix..'TRACK_ARROW';arrow.parent_element=pair
  arrow.vertices={{left.x,y},{right.x,y},{left.x+head,y+head*.6},{left.x+head,y-head*.6},
   {right.x-head,y+head*.6},{right.x-head,y-head*.6}}
- arrow.indices={0,1,0,2,0,3,1,4,1,5};arrow.material=green;arrow.thickness=1.4;arrow.fuzziness=.2
+ arrow.indices={0,1,0,2,0,3,1,4,1,5};arrow.material=green;arrow.thickness=2.8;arrow.fuzziness=.2
  arrow.level=28;arrow.h_clip_relation=h_clip_relations.COMPARE;arrow.collimated=false;Add(arrow)
 end
 return function(panel)
@@ -59,8 +59,8 @@ return function(panel)
   for edge=1,4 do
    local a,b=corners[edge],corners[edge%4+1]
    local box=CreateElement('ceSimpleLineObject');box.name=prefix..'SEL_'..button..'_'..edge;box.parent_element=anchor_name
-   box.vertices={{0,0},{.001,0}};box.primitivetype='lines';box.width=.00014
-   box.material=green;box.thickness=1.4;box.fuzziness=.2;box.level=28;box.h_clip_relation=h_clip_relations.COMPARE
+   box.vertices={{0,0},{.001,0}};box.primitivetype='lines';box.width=.00028
+   box.material=green;box.thickness=2.8;box.fuzziness=.2;box.level=28;box.h_clip_relation=h_clip_relations.COMPARE
    box.collimated=false;box.additive_alpha=false
    box.element_params={'F22_MFD_'..panel..'_SPAN_'..button,'F22_MFD_LABEL_ONE'}
    box.controllers={{'line_object_set_point_using_parameters',0,0,1,a[1]*h,a[2]*h},

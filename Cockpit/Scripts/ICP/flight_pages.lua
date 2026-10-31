@@ -12,7 +12,7 @@ for i=1,5 do
  local y=i==1 and 1.15 or i==5 and -1.14 or 1.8-i*.6
  text('ROW_'..i,'ICP_FLIGHT_ROW_'..i,y,(i==1 or i==5)and .0043 or .0048)
  local e=CreateElement('ceSMultiLine');e.name='F22_FLIGHT_FIELD_'..i;e.material=MakeMaterial(nil,{0,255,0,255})
- e.vertices={{0,-.025},{-.035,0},{0,.025}};e.indices={0,1,1,2};e.thickness=1.6;e.fuzziness=.25;e.init_pos={1.35,y,0}
+ e.vertices={{0,-.025},{-.035,0},{0,.025}};e.indices={0,1,1,2};e.thickness=3.0;e.fuzziness=.25;e.init_pos={1.35,y,0}
  e.h_clip_relation=h_clip_relations.COMPARE;e.level=21;e.collimated=false
  e.element_params={'ICP_OPACITY','ICP_FLIGHT_MENU','ICP_FLIGHT_FIELD'}
  e.controllers={{'opacity_using_parameter',0},{'parameter_in_range',1,.9,5.1},{'parameter_in_range',2,i-.1,i+.1}}

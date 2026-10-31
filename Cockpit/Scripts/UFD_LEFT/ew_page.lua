@@ -89,7 +89,7 @@ local function line(x1, y1, x2, y2, color, parent, width)
 	e.material = materials[color or "white"]
 	e.vertices = { { x1 * content_scale, y1 * content_scale }, { x2 * content_scale, y2 * content_scale } }
 	e.indices = { 0, 1 }
-	e.thickness = 1.8
+	e.thickness = 3.0
 	e.fuzziness = 0.25
 	e.draw_as_wire = false
 	add(e, "F22_RDR_LINE_" .. seq, parent or root)

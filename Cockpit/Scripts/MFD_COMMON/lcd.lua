@@ -48,7 +48,7 @@ return function(page_parameter,prefix,context_parameter,context_low,context_high
  end
  function D.line(x1,y1,x2,y2,color,parent)
   local e=CreateElement('ceSMultiLine');e.material=material[color or 'green'];e.vertices={{x1*scale,y1*scale},{x2*scale,y2*scale}}
-  e.indices={0,1};e.thickness=1.5;e.fuzziness=.25;return D.add(e,parent or D.root)
+  e.indices={0,1};e.thickness=3.0;e.fuzziness=.25;return D.add(e,parent or D.root)
  end
  function D.box(x,y,w,h,color,parent)
   D.line(x-w/2,y-h/2,x+w/2,y-h/2,color,parent);D.line(x+w/2,y-h/2,x+w/2,y+h/2,color,parent)

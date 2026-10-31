@@ -72,7 +72,7 @@ class ReferenceArtwork(unittest.TestCase):
         h=make_host()
         art=h.load('MFD_COMMON/texture_art.lua')
         palette=plain(h.load('MFD_COMMON/radar_palette.lua').linear)
-        for asset in ('aircraft','sam','ship'):
+        for asset in ('aircraft','sam','ship','missile'):
             path=ROOT/f'Cockpit/Scripts/IndicationTextures/MFD/{asset}.dds'
             pixels=Image.open(path).convert('RGBA')
             self.assertEqual(pixels.convert('RGB').getextrema(),((255,255),)*3)

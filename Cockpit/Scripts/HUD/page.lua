@@ -68,7 +68,7 @@ local function id(prefix)
 end
 local function line(x1,y1,x2,y2,w,parent,name)
     x1,y1,x2,y2,w = x1*drawing_scale,y1*drawing_scale,
-        x2*drawing_scale,y2*drawing_scale,w*drawing_scale
+        x2*drawing_scale,y2*drawing_scale,w*drawing_scale*1.8
     local dx,dy = x2-x1,y2-y1
     local length = math.sqrt(dx*dx+dy*dy)
     if length < 0.000001 then return end
@@ -123,7 +123,7 @@ end
 local function dynamic_line(name,x1,y1,x2,y2,valid1,valid2,parent)
     local e=CreateElement 'ceSimpleLineObject'
     e.material=green;e.vertices={{0,0},{.001,0}};e.primitivetype='lines'
-    e.width=.7*native_unit_scale
+    e.width=1.4*native_unit_scale
     local gain=1000*native_unit_scale -- parameters are radians
     e.element_params={x1,y1,x2,y2,valid1,valid2}
     e.controllers={{'line_object_set_point_using_parameters',0,0,1,gain,gain},

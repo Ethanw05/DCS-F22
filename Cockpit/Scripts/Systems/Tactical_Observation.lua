@@ -56,7 +56,13 @@ local function copy(o, sensor, batch)
         measurement_source=(o.measurement_source==1 or o.measurement_source==2)
             and o.measurement_source or 0}
     identity(c, o)
-    if sensor=='radar' then c.range, c.measured_range = range(o.range), range(o.measured_range) end
+    if sensor=='radar' then
+        c.range, c.measured_range = range(o.range), range(o.measured_range)
+        -- Display-only simulator metadata retains the radar observation clock.
+        c.observed, c.association_valid = c.time, o.association_valid == true
+        c.coalition_known = o.coalition_known == 1 and 1 or 0
+        c.coalition_affiliation = o.coalition_affiliation
+    end
     if sensor=='radar' or sensor=='datalink' then
         for _,k in ipairs(ranged_fields) do c[k] = o[k] end
     end

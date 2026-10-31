@@ -109,11 +109,44 @@ def seed_samples(host):
             dict(VALID=1, X=x, Y=y, ID=i, ACTIVE=int(i==2)).items()})
 
 
+
+def seed_threat_examples(host):
+    # Explicitly synthetic mission/launch inputs run through the actual producers.
+    host.sensor('getSelfCoordinates', (0, 3500, 0))
+    host.sensor('getHeading', -math.radians(8))
+    host.load('Systems/Planned_Threat_System.lua')
+    host.env.post_initialize()
+    host.env.SetCommand(11280, 1)
+    for i, (north, east, radius) in enumerate([(33000, -12000, 10300), (42000, 8000, 12000)], 1):
+        host.env.SetCommand(11281, i)
+        for j, value in enumerate([north, east, radius, 0, 0, 2*math.pi], 11282):
+            host.env.SetCommand(j, value)
+        host.env.SetCommand(11288, i)
+    host.env.SetCommand(11289, 2)
+    host.update()
+    host.seed(dict(F22_LAUNCH_FRAME_SEQUENCE=2, F22_LAUNCH_FRAME_SCHEMA=1,
+                   F22_LAUNCH_FRAME_TIME=20, F22_LAUNCH_EVENTS_READY=1))
+    host.execute('''
+        local fly=dofile(LockOn_Options.script_path..'Systems/Missile_Flyout.lua').new(
+            function(n)return get_param_handle(n):get()end,
+            function(n,v)get_param_handle(n):set(v)end)
+        local shots={{target=1,mode=2,visual=false,born=10,estimate_time=10,flyout_source_valid=true,
+            launch_tof=40,launch_act=25,sequence=1}}
+        local function target()return {position={40000,3500,10000},age=0}end
+        fly:update(shots,target,{north=0,east=0,heading=math.rad(8)},20,true,2)
+    ''')
+    host.seed({f'F22_DEF_OV_07_{key}': value for key, value in dict(
+        VALID=1, ALPHA=1, PULSE=1, KIND=5, AFFILIATION=0, ALERT=1,
+        MWS_CURRENT=1, X=.55, Y=-.3).items()})
+
+
 def configure(case):
     host = make_host()
     scenario(host, case['panel'], case['page'], case['view'])
     seed_samples(host)
     host.seed(case['values'])
+    if case['page'] in (1, 13):
+        seed_threat_examples(host)
     # Publish labels, gates and subpage state through the real controller.
     host.execute("preview_controller=dofile(LockOn_Options.script_path..'Systems/MFD_Controller.lua').new(get_param_handle,function()end,function()end); preview_controller:update(true,false)")
     index = ['LMFD', 'RMFD', 'CMFD', 'PMFD'].index(case['panel']) + 1

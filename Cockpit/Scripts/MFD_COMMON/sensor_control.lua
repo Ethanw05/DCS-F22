@@ -39,7 +39,7 @@ return function(focus, definitions)
 		e.material = green
 		e.vertices = { { x1, y1 }, { x2, y2 } }
 		e.indices = { 0, 1 }
-		e.thickness = 1.8
+		e.thickness = 3.0
 		e.fuzziness = 0.25
 		e.draw_as_wire = false
 		e.collimated = false

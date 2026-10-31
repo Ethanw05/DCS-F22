@@ -61,7 +61,7 @@ def paths(data):
     return result
 
 
-def glyph_masks():
+def glyph_masks(stroke_weight=1.2):
     source = ROOT / 'Cockpit/Scripts/MFD_COMMON/f22_lcd_font.svg'
     result = {}
     for element in ET.parse(source).iter():
@@ -75,7 +75,7 @@ def glyph_masks():
         draw = ImageDraw.Draw(mask)
         for stroke in strokes:
             scaled = [((8 + (x-left)*48/338.666667)*SS, (16+(y-top)*96/564.444444)*SS) for x,y in stroke]
-            draw.line(scaled, fill=255, width=7*SS, joint='curve')
+            draw.line(scaled, fill=255, width=max(1, round(7*SS*stroke_weight/1.2)), joint='curve')
         result[element.attrib['id']] = mask.resize((64, 128), Image.Resampling.LANCZOS)
     return result
 
@@ -156,7 +156,8 @@ def reference_artwork():
     xoff, yoff = (edge-mask.width)//2-(left-2), (edge-mask.height)//2-(top-2)
     ImageDraw.Draw(padded).rectangle((663+xoff,842+yoff,702+xoff,938+yoff),fill=0)
     coverage_asset(padded.transpose(Image.Transpose.ROTATE_180), 'aircraft', size=512, square=False)
-    for name, filename in (('sam','launcher-symbol.png'),('ship','warship-symbol.png')):
+    for name, filename in (('sam','launcher-symbol.png'),('ship','warship-symbol.png'),
+                           ('missile','missile-symbol.png')):
         image = Image.open(source/filename).convert('RGB')
         mask = Image.new('L', image.size)
         mask.putdata([min(r,g,b) if min(r,g,b)>4 else 0
@@ -187,7 +188,6 @@ def main():
     font()
     artwork('unknown', [[(0,.63),(.63,0),(0,-.63),(-.63,0),(0,.63)]],width=6)
     artwork('aaa', [[(-.65,-.65),(.65,-.65),(.65,.16),(-.65,.16),(-.65,-.65)],[(0,.16),(.4,.76)]],width=7)
-    artwork('missile', [[(0,.85),(-.14,.51),(-.14,-.52),(-.4,-.79),(0,-.65),(.4,-.79),(.14,-.52),(.14,.51),(0,.85)]],width=7)
     artwork('box', [[(-.82,-.82),(.82,-.82),(.82,.82),(-.82,.82),(-.82,-.82)]],width=5)
     artwork('cursor', [[(-.8,0),(-.28,0)],[(.28,0),(.8,0)],[(0,.8),(0,.28)],[(0,-.28),(0,-.8)]],width=6)
     artwork('ring', circles=[(0,0,.98)],width=2.0,size=2048)

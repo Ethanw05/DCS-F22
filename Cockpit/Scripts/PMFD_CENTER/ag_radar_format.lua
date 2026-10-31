@@ -65,7 +65,7 @@ local function line(x1, y1, x2, y2, color, parent)
 	e.material = colors[color or "blue"]
 	e.vertices = { { x1 * content_x, y1 * content_y }, { x2 * content_x, y2 * content_y } }
 	e.indices = { 0, 1 }
-	e.thickness = 1.6
+	e.thickness = 3.0
 	e.fuzziness = 0.25
 	e.draw_as_wire = false
 	add(e, parent)
@@ -191,11 +191,11 @@ text("X",0,.15,nil,"white",gate("F22_AG_AGR_INVALID","F22_AG_AGR_VALID",0,agr),.
 local corral=gate("F22_AG_CORRAL","F22_AG_CORRAL_SHOW",1,live)
 for i=1,4 do
  local j=i%4+1;local e=CreateElement("ceSimpleLineObject")
- e.material=colors.white;e.vertices={{0,0},{.001,0}};e.primitivetype="lines";e.width=.00035*content
+ e.material=colors.white;e.vertices={{0,0},{.001,0}};e.primitivetype="lines";e.width=.0007*content
  e.element_params={"F22_AG_CORRAL_"..i.."_X","F22_AG_CORRAL_"..i.."_Y","F22_AG_CORRAL_"..j.."_X","F22_AG_CORRAL_"..j.."_Y"}
  e.controllers={{"line_object_set_point_using_parameters",0,0,1,scale*content_x,scale*content_y},
   {"line_object_set_point_using_parameters",1,2,3,scale*content_x,scale*content_y}}
- e.thickness=1.6;e.fuzziness=.25;add(e,corral,"F22_AG_CORRAL_EDGE_"..i)
+ e.thickness=3.0;e.fuzziness=.25;add(e,corral,"F22_AG_CORRAL_EDGE_"..i)
 end
 group(
 	"F22_AG_RDR_CURSOR",
@@ -214,14 +214,14 @@ local map_mode=gate("F22_AG_MAP_MODE","F22_AG_MODE",1,gate("F22_AG_MAP_SEARCH","
 -- vertices; no guessed custom controller or fixed discrete range rings.
 local azline=CreateElement("ceSimpleLineObject")
 azline.material=colors.white;azline.vertices={{0,-.76*content_y},{0,.76*content_y}};azline.indices={0,1}
-azline.primitivetype="lines";azline.width=.00035*content
+azline.primitivetype="lines";azline.width=.0007*content
 azline.element_params={"F22_AG_CURSOR_AZ_X","F22_AG_CURSOR_AZ_Y"}
 azline.controllers={{"line_object_set_point_using_parameters",1,0,1,scale*content_x,scale*content_y}}
-azline.thickness=1.6;azline.fuzziness=.25
+azline.thickness=3.0;azline.fuzziness=.25
 add(azline,map_mode,"F22_AG_MAP_AZ_CURSOR")
 for i=1,60 do
 	local arc=CreateElement("ceSimpleLineObject")
-	arc.material=colors.white;arc.vertices={{0,0},{.001,0}};arc.primitivetype="lines";arc.width=.00035*content
+	arc.material=colors.white;arc.vertices={{0,0},{.001,0}};arc.primitivetype="lines";arc.width=.0007*content
 	arc.element_params={"F22_AG_CURSOR_ARC_"..(i-1).."_X","F22_AG_CURSOR_ARC_"..(i-1).."_Y",
 		"F22_AG_CURSOR_ARC_"..i.."_X","F22_AG_CURSOR_ARC_"..i.."_Y"}
 	arc.controllers={{"line_object_set_point_using_parameters",0,0,1,scale*content_x,scale*content_y},

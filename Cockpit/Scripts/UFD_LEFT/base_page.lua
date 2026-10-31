@@ -181,9 +181,9 @@ vertices(ADFUEL,200)
 Add(ADFUEL)
 
 --BARO TEXT
-BARO 					= CreateElement "ceStringPoly"
+BARO 					= CreateElement "ceStringSLine"
 BARO.name 				= "apu spool"
-BARO.material 			= UFD_GRN
+BARO.material 			= 'F22_UFD_FONT_GREEN'
 BARO.value 				= ""
 BARO.stringdefs 		= {0.0050, 0.0050, 0.0004, 0.001}
 BARO.alignment 			= "LeftCenter"
@@ -198,9 +198,9 @@ BARO.controllers		= {{"parameter_in_range",0,0.9,1.1},
 								}
 Add(BARO)
 ----------------------------------------------------------------------------------------
-I 					= CreateElement "ceStringPoly"
+I 					= CreateElement "ceStringSLine"
 I.name 				= "internal"
-I.material 			= UFD_GRN
+I.material 			= 'F22_UFD_FONT_GREEN'
 I.value 				= "I:"
 I.stringdefs 		= {0.0050, 0.0050, 0.0004, 0.001}
 I.alignment 			= "CenterCenter"
@@ -215,9 +215,9 @@ I.controllers		= {{"parameter_in_range",0,0.9,1.1},
 								}
 Add(I)
 ----------------------------------------------------------------------------------------
-T 					= CreateElement "ceStringPoly"
+T 					= CreateElement "ceStringSLine"
 T.name 				= "tanks"
-T.material 			= UFD_GRN
+T.material 			= 'F22_UFD_FONT_GREEN'
 T.value 				= "T:"
 T.stringdefs 		= {0.0050, 0.0050, 0.0004, 0.001}
 T.alignment 			= "CenterCenter"
@@ -232,9 +232,9 @@ T.controllers		= {{"parameter_in_range",0,0.9,1.1},
 								}
 Add(T)
 ----------------------------------------------------------------------------------------
-F1 					= CreateElement "ceStringPoly"
+F1 					= CreateElement "ceStringSLine"
 F1.name 				= "fuel numb"
-F1.material 			= UFD_GRN
+F1.material 			= 'F22_UFD_FONT_GREEN'
 F1.value 				= "20"
 F1.stringdefs 		= {0.0050, 0.0050, 0.0004, 0.001}
 F1.alignment 			= "CenterCenter"
@@ -249,9 +249,9 @@ F1.controllers		= {{"parameter_in_range",0,0.9,1.1},
 								}
 Add(F1)
 ----------------------------------------------------------------------------------------
-F2 					= CreateElement "ceStringPoly"
+F2 					= CreateElement "ceStringSLine"
 F2.name 				= "fuel numb"
-F2.material 			= UFD_GRN
+F2.material 			= 'F22_UFD_FONT_GREEN'
 F2.value 				= "10"
 F2.stringdefs 		= {0.0050, 0.0050, 0.0004, 0.001}
 F2.alignment 			= "CenterCenter"
@@ -266,9 +266,9 @@ F2.controllers		= {{"parameter_in_range",0,0.9,1.1},
 								}
 Add(F2)
 ----------------------------------------------------------------------------------------
-F3 					= CreateElement "ceStringPoly"
+F3 					= CreateElement "ceStringSLine"
 F3.name 				= "fuel numb"
-F3.material 			= UFD_GRN
+F3.material 			= 'F22_UFD_FONT_GREEN'
 F3.value 				= "8"
 F3.stringdefs 		= {0.0050, 0.0050, 0.0004, 0.001}
 F3.alignment 			= "CenterCenter"
@@ -283,9 +283,9 @@ F3.controllers		= {{"parameter_in_range",0,0.9,1.1},
 								}
 Add(F3)
 ----------------------------------------------------------------------------------------
-F4 					= CreateElement "ceStringPoly"
+F4 					= CreateElement "ceStringSLine"
 F4.name 				= "fuel numb"
-F4.material 			= UFD_GRN
+F4.material 			= 'F22_UFD_FONT_GREEN'
 F4.value 				= "6"
 F4.stringdefs 		= {0.0050, 0.0050, 0.0004, 0.001}
 F4.alignment 			= "CenterCenter"
@@ -300,9 +300,9 @@ F4.controllers		= {{"parameter_in_range",0,0.9,1.1},
 								}
 Add(F4)
 ----------------------------------------------------------------------------------------
-F5 					= CreateElement "ceStringPoly"
+F5 					= CreateElement "ceStringSLine"
 F5.name 				= "fuel numb"
-F5.material 			= UFD_GRN
+F5.material 			= 'F22_UFD_FONT_GREEN'
 F5.value 				= "4"
 F5.stringdefs 		= {0.0050, 0.0050, 0.0004, 0.001}
 F5.alignment 			= "CenterCenter"
@@ -317,9 +317,9 @@ F5.controllers		= {{"parameter_in_range",0,0.9,1.1},
 								}
 Add(F5)
 ----------------------------------------------------------------------------------------
-F6 					= CreateElement "ceStringPoly"
+F6 					= CreateElement "ceStringSLine"
 F6.name 				= "fuel numb"
-F6.material 			= UFD_GRN
+F6.material 			= 'F22_UFD_FONT_GREEN'
 F6.value 				= "2"
 F6.stringdefs 		= {0.0050, 0.0050, 0.0004, 0.001}
 F6.alignment 			= "CenterCenter"
@@ -337,9 +337,9 @@ Add(F6)
 local ClippingPlaneSize1 = 41.5 --Clipping Masks   --50
 local ClippingWidth1 	= 45.5 --Clipping Masks	--85
 -------------------------------------------------------------------
-local FUELQT				= CreateElement "ceStringPoly"
+local FUELQT				= CreateElement "ceStringSLine"
 FUELQT.name				= "rad Alt"
-FUELQT.material			= UFD_GRN
+FUELQT.material			= 'F22_UFD_FONT_GREEN'
 FUELQT.init_pos			= {40, 38, 0} --L-R,U-D,F-B
 FUELQT.alignment			= "LeftCenter"
 FUELQT.stringdefs			= {0.005, 0.005, 0, 0.0} --either 004 or 005
@@ -355,9 +355,9 @@ FUELQT.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,
 Add(FUELQT)
 -------------------------------------------------------------------
 -------------------------------------------------------------------
-local FUELTQT				= CreateElement "ceStringPoly"
+local FUELTQT				= CreateElement "ceStringSLine"
 FUELTQT.name				= "tank"
-FUELTQT.material			= UFD_GRN
+FUELTQT.material			= 'F22_UFD_FONT_GREEN'
 FUELTQT.init_pos			= {40, 30, 0} --L-R,U-D,F-B
 FUELTQT.alignment			= "LeftCenter"
 FUELTQT.stringdefs			= {0.005, 0.005, 0, 0.0} --either 004 or 005
@@ -690,7 +690,7 @@ Add(BGROUND1)
 --------------------------------------------------
 local LENGRPM				= {}
 LENGRPM.name				= "rad Alt"
-LENGRPM.material			= UFD_GRN
+LENGRPM.material			= 'F22_UFD_FONT_GREEN'
 LENGRPM.init_pos			= {-47, 40, 0} --L-R,U-D,F-B
 LENGRPM.alignment			= "RightCenter"
 LENGRPM.stringdefs			= {0.005, 0.005, 0, 0.0} --either 004 or 005
@@ -703,11 +703,11 @@ LENGRPM.level				= 6
 LENGRPM.element_params		= {"UFD_OPACITY","RPM_L","L_ADI_OPACITY"}
 LENGRPM.formats = {"%.0f"}
 LENGRPM.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
-reading.add(LENGRPM,'F22_ENGINE_L_RPM_VALID','ceStringPoly')
+reading.add(LENGRPM,'F22_ENGINE_L_RPM_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------
-ENGPCTL 					= CreateElement "ceStringPoly"
+ENGPCTL 					= CreateElement "ceStringSLine"
 ENGPCTL.name 				= "fuel numb"
-ENGPCTL.material 			= UFD_GRN
+ENGPCTL.material 			= 'F22_UFD_FONT_GREEN'
 ENGPCTL.value 				= "%"
 ENGPCTL.stringdefs 			= {0.005, 0.005, 0, 0.0} --either 004 or 005
 ENGPCTL.alignment 			= "CenterCenter"
@@ -723,9 +723,9 @@ ENGPCTL.controllers		= {
 								}
 Add(ENGPCTL)
 ----------------------------------------------------------------------------------------------------------------------
-ENGDEGL 					= CreateElement "ceStringPoly"
+ENGDEGL 					= CreateElement "ceStringSLine"
 ENGDEGL.name 				= "fuel numb"
-ENGDEGL.material 			= UFD_GRN
+ENGDEGL.material 			= 'F22_UFD_FONT_GREEN'
 ENGDEGL.value 				= "d"
 ENGDEGL.stringdefs 			= {0.005, 0.005, 0, 0.0} --either 004 or 005
 ENGDEGL.alignment 			= "CenterCenter"
@@ -742,7 +742,7 @@ ENGDEGL.controllers		= {
 Add(ENGDEGL)
 local LENGEGT				= {}
 LENGEGT.name				= "rad Alt"
-LENGEGT.material			= UFD_GRN
+LENGEGT.material			= 'F22_UFD_FONT_GREEN'
 LENGEGT.init_pos			= {-47, 33, 0} --L-R,U-D,F-B
 LENGEGT.alignment			= "RightCenter"
 LENGEGT.stringdefs			= {0.005, 0.005, 0, 0.0} --either 004 or 005
@@ -755,7 +755,7 @@ LENGEGT.level				= 6
 LENGEGT.element_params		= {"UFD_OPACITY","EGT_L","L_ADI_OPACITY"}
 LENGEGT.formats = {"%.0f"}
 LENGEGT.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
-reading.add(LENGEGT,'F22_ENGINE_L_EGT_VALID','ceStringPoly')
+reading.add(LENGEGT,'F22_ENGINE_L_EGT_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------
 ----------------------------------
 ---------------------------------------------------------------
@@ -803,7 +803,7 @@ Add(BGROUND1a)
 --Heading Digital
 local NAV = {}
 NAV.name				= "Navigation"
-NAV.material			= UFD_FONT
+NAV.material			= 'F22_UFD_FONT_WHITE'
 NAV.init_pos			= {-16.8, 40.8, 0} --L-R,U-D,F-B
 NAV.alignment			= "CenterCenter"
 NAV.stringdefs			= {0.006, 0.006, 0, 0.0} --either 004 or 005
@@ -817,7 +817,7 @@ NAV.element_params		= {"L_ADI_OPACITY","NAV","UFD_OPACITY"}
 NAV.formats				= {"%03.0f"}
 NAV.controllers			= {{"parameter_in_range",0,0.9,1.1},{"text_using_parameter",1,0},{"opacity_using_parameter",2}}
 NAV.name='F22_SIDE_LEFT_NAV'
-reading.add(NAV,'F22_SIDE_HEADING_VALID','ceStringPoly')
+reading.add(NAV,'F22_SIDE_HEADING_VALID','ceStringSLine')
 ----------------------------------------------------
 BGROUND2                    = CreateElement "ceTexPoly" --top right box
 BGROUND2.name    			= "BG"
@@ -863,7 +863,7 @@ Add(BGROUND2)
 --------------------------------------------------
 local RENGRPM				= {}
 RENGRPM.name				= "rad Alt"
-RENGRPM.material			= UFD_GRN
+RENGRPM.material			= 'F22_UFD_FONT_GREEN'
 RENGRPM.init_pos			= {20, 40, 0} --L-R,U-D,F-B
 RENGRPM.alignment			= "RightCenter"
 RENGRPM.stringdefs			= {0.005, 0.005, 0, 0.0} --either 004 or 005
@@ -876,12 +876,12 @@ RENGRPM.level				= 6
 RENGRPM.element_params		= {"UFD_OPACITY","RPM_R","L_ADI_OPACITY"}
 RENGRPM.formats = {"%.0f"}
 RENGRPM.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
-reading.add(RENGRPM,'F22_ENGINE_R_RPM_VALID','ceStringPoly')
+reading.add(RENGRPM,'F22_ENGINE_R_RPM_VALID','ceStringSLine')
 -----------------------------------------------------------------------------------------
 -----------------------------------------------------------------------------------------
-ENGPCTR 					= CreateElement "ceStringPoly"
+ENGPCTR 					= CreateElement "ceStringSLine"
 ENGPCTR.name 				= "fuel numb"
-ENGPCTR.material 			= UFD_GRN
+ENGPCTR.material 			= 'F22_UFD_FONT_GREEN'
 ENGPCTR.value 				= "%"
 ENGPCTR.stringdefs 			= {0.005, 0.005, 0, 0.0} --either 004 or 005
 ENGPCTR.alignment 			= "CenterCenter"
@@ -897,9 +897,9 @@ ENGPCTR.controllers			= {
 								}
 Add(ENGPCTR)
 ----------------------------------------------------------------------------------------------------------------------
-ENGDEGR 					= CreateElement "ceStringPoly"
+ENGDEGR 					= CreateElement "ceStringSLine"
 ENGDEGR.name 				= "fuel numb"
-ENGDEGR.material 			= UFD_GRN
+ENGDEGR.material 			= 'F22_UFD_FONT_GREEN'
 ENGDEGR.value 				= "d"
 ENGDEGR.stringdefs 			= {0.005, 0.005, 0, 0.0} --either 004 or 005
 ENGDEGR.alignment 			= "CenterCenter"
@@ -917,7 +917,7 @@ Add(ENGDEGR)
 --------------------------------------------------
 local RENGEGT				= {}
 RENGEGT.name				= "rad Alt"
-RENGEGT.material			= UFD_GRN
+RENGEGT.material			= 'F22_UFD_FONT_GREEN'
 RENGEGT.init_pos			= {20, 33, 0} --L-R,U-D,F-B
 RENGEGT.alignment			= "RightCenter"
 RENGEGT.stringdefs			= {0.005, 0.005, 0, 0.0} --either 004 or 005
@@ -930,7 +930,7 @@ RENGEGT.level				= 6
 RENGEGT.element_params		= {"UFD_OPACITY","EGT_R","L_ADI_OPACITY"}
 RENGEGT.formats = {"%.0f"}
 RENGEGT.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
-reading.add(RENGEGT,'F22_ENGINE_R_EGT_VALID','ceStringPoly')
+reading.add(RENGEGT,'F22_ENGINE_R_EGT_VALID','ceStringSLine')
 ----------------------------------
 BGROUND3                    = CreateElement "ceTexPoly" -- speed box left
 BGROUND3.name    			= "BG"
@@ -967,7 +967,7 @@ Add(BGROUND3)
 --Indicated Airspeed
 local IAS = {}
 IAS.name				= "Indicated Airspeed"
-IAS.material			= UFD_FONT
+IAS.material			= 'F22_UFD_FONT_WHITE'
 IAS.init_pos			= {-60, 4.4, 0} --L-R,U-D,F-B
 IAS.alignment			= "LeftCenter"
 IAS.stringdefs			= {0.006, 0.006, 0, 0.0} --either 004 or 005
@@ -981,7 +981,7 @@ IAS.element_params		= {"UFD_OPACITY","IAS","L_ADI_OPACITY"}
 IAS.formats				= {"%03.0f"} --{"%.0f"}
 IAS.controllers			= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
 IAS.name='F22_SIDE_LEFT_IAS'
-reading.add(IAS,'F22_SIDE_IAS_VALID','ceStringPoly')
+reading.add(IAS,'F22_SIDE_IAS_VALID','ceStringSLine')
 ---------------------------------------------------------------------
 BGROUND4                    = CreateElement "ceTexPoly" -- alt box right
 BGROUND4.name    			= "BG"
@@ -1019,7 +1019,7 @@ Add(BGROUND4)
 --Barometric Alt
 local BARO = {}
 BARO.name				= "Baro Alt"
-BARO.material			= UFD_FONT
+BARO.material			= 'F22_UFD_FONT_WHITE'
 BARO.init_pos			= {26.5, 4.4, 0} --L-R,U-D,F-B
 BARO.alignment			= "RightCenter"
 BARO.stringdefs			= {0.006, 0.006, 0, 0.0} --either 004 or 005
@@ -1033,7 +1033,7 @@ BARO.element_params		= {"UFD_OPACITY","BAROALT","L_ADI_OPACITY"}
 BARO.formats			= {"%05.0f"}
 BARO.controllers		= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
 BARO.name='F22_SIDE_LEFT_BARO'
-reading.add(BARO,'F22_SIDE_BARO_VALID','ceStringPoly')
+reading.add(BARO,'F22_SIDE_BARO_VALID','ceStringSLine')
 -----------------------------------------------------
 BGROUND5                    = CreateElement "ceTexPoly" -- alt box right lower
 BGROUND5.name    			= "BG"
@@ -1069,7 +1069,7 @@ Add(BGROUND5)
 --------------------------------------------------------------------------
 local RADALT = {}
 RADALT.name				= "rad Alt"
-RADALT.material			= UFD_FONT
+RADALT.material			= 'F22_UFD_FONT_WHITE'
 RADALT.init_pos			= {26, -32.5, 0} --L-R,U-D,F-B
 RADALT.alignment			= "RightCenter"
 RADALT.stringdefs			= {0.005, 0.005, 0, 0.0} --either 004 or 005
@@ -1083,7 +1083,7 @@ RADALT.element_params		= {"UFD_OPACITY","RADALT","L_ADI_OPACITY"}
 RADALT.formats			= {"%05.0f"}
 RADALT.controllers		= {{"opacity_using_parameter",0},{"text_using_parameter",1,0},{"parameter_in_range",2,0.9,1.1}}
 RADALT.name='F22_SIDE_LEFT_RADALT'
-reading.add(RADALT,'F22_SIDE_RADAR_VALID','ceStringPoly')
+reading.add(RADALT,'F22_SIDE_RADAR_VALID','ceStringSLine')
 
 ---------------------------------------------------------------------TRIM--STOP
 ADITRIMMASK                    	= CreateElement "ceTexPoly"
@@ -1352,9 +1352,9 @@ vertices(PFDFAKE,130)
 
 Add(PFDFAKE)
 ------------------------------------------------------------------------------------------------------------------------APU-READY
-APURUN 					= CreateElement "ceStringPoly"
+APURUN 					= CreateElement "ceStringSLine"
 APURUN.name 			= "lgen"
-APURUN.material 		= UFD_YEL --FONT_RPM--
+APURUN.material 		= 'F22_UFD_FONT_YELLOW' --FONT_RPM--
 APURUN.value 			= "APU SPOOL"
 APURUN.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 APURUN.alignment 		= "CenterCenter"
@@ -1368,9 +1368,9 @@ APURUN.controllers	= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1
  Add(APURUN)
 -----------------------------------------------------
 ------------------------------------------------------------------------------------------------------------------------APU-READY
-APUREADY 					= CreateElement "ceStringPoly"
+APUREADY 					= CreateElement "ceStringSLine"
 APUREADY.name 			= "lgen"
-APUREADY.material 		= UFD_GRN --FONT_RPM--
+APUREADY.material 		= 'F22_UFD_FONT_GREEN' --FONT_RPM--
 APUREADY.value 			= "APU READY"
 APUREADY.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 APUREADY.alignment 		= "CenterCenter"
@@ -1383,9 +1383,9 @@ APUREADY.element_params = {"L_WAR_OPACITY","APU_READY","UFD_OPACITY"} --HOPE THI
 APUREADY.controllers	= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
  Add(APUREADY)
 -----------------------------------------------------
-Lgen 					= CreateElement "ceStringPoly"
+Lgen 					= CreateElement "ceStringSLine"
 Lgen.name 			= "lgen"
-Lgen.material 		= UFD_RED --FONT_RPM--
+Lgen.material 		= 'F22_UFD_FONT_RED' --FONT_RPM--
 Lgen.value 			= "L GEN OUT"
 Lgen.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 Lgen.alignment 		= "CenterCenter"
@@ -1398,9 +1398,9 @@ Lgen.element_params 	= {"L_WAR_OPACITY","L_GEN_OUT","UFD_OPACITY"}
 Lgen.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
 Add(Lgen)
 ------------------------------------------------------
-Rgen 					= CreateElement "ceStringPoly"
+Rgen 					= CreateElement "ceStringSLine"
 Rgen.name 			= "rgen"
-Rgen.material 		= UFD_RED --FONT_RPM--
+Rgen.material 		= 'F22_UFD_FONT_RED' --FONT_RPM--
 Rgen.value 			= "R GEN OUT"
 Rgen.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 Rgen.alignment 		= "CenterCenter"
@@ -1413,9 +1413,9 @@ Rgen.element_params 	= {"L_WAR_OPACITY","R_GEN_OUT","UFD_OPACITY"}
 Rgen.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
 Add(Rgen)
 ------------------------------------------------------
-hyd 					= CreateElement "ceStringPoly"
+hyd 					= CreateElement "ceStringSLine"
 hyd.name 			= "hyd"
-hyd.material 		= UFD_RED --FONT_RPM--
+hyd.material 		= 'F22_UFD_FONT_RED' --FONT_RPM--
 hyd.value 			= "HYDRAULIC"
 hyd.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 hyd.alignment 		= "CenterCenter"
@@ -1428,9 +1428,9 @@ hyd.element_params 	= {"L_WAR_OPACITY","HYD_LIGHT","UFD_OPACITY"}
 hyd.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
 Add(hyd)
 ------------------------------------------------------
-oilpress 					= CreateElement "ceStringPoly"
+oilpress 					= CreateElement "ceStringSLine"
 oilpress.name 			= "oil"
-oilpress.material 		= UFD_RED --FONT_RPM--
+oilpress.material 		= 'F22_UFD_FONT_RED' --FONT_RPM--
 oilpress.value 			= "OIL PRESS"
 oilpress.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 oilpress.alignment 		= "CenterCenter"
@@ -1443,9 +1443,9 @@ oilpress.element_params 	= {"L_WAR_OPACITY","OIL_LIGHT","UFD_OPACITY"}
 oilpress.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
 Add(oilpress)
 ------------------------------------------------------
-canopy 					= CreateElement "ceStringPoly"
+canopy 					= CreateElement "ceStringSLine"
 canopy.name 			= "canopy"
-canopy.material 		= UFD_YEL --FONT_RPM--
+canopy.material 		= 'F22_UFD_FONT_YELLOW' --FONT_RPM--
 canopy.value 			= "CANOPY UNLOCK"
 canopy.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 canopy.alignment 		= "CenterCenter"
@@ -1458,9 +1458,9 @@ canopy.element_params 	= {"L_WAR_OPACITY","CANOPY_LIGHT","UFD_OPACITY"} --get_pa
 canopy.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
 Add(canopy)
 ------------------------------------------------------------------------------------------------------------------------Master Caution Warning Light
-master_caution 					= CreateElement "ceStringPoly"
+master_caution 					= CreateElement "ceStringSLine"
 master_caution.name 			= "master_caution"
-master_caution.material 		= UFD_YEL --FONT_RPM--
+master_caution.material 		= 'F22_UFD_FONT_YELLOW' --FONT_RPM--
 master_caution.value 			= "MASTER CAUTION"
 master_caution.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 master_caution.alignment 		= "CenterCenter"
@@ -1473,9 +1473,9 @@ master_caution.element_params 	= {"L_WAR_OPACITY","CAUTION_LIGHT","UFD_OPACITY"}
 master_caution.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
 Add(master_caution)
 --Bingo
-BingoFuel 					= CreateElement "ceStringPoly"
+BingoFuel 					= CreateElement "ceStringSLine"
 BingoFuel.name 				= "bingo"
-BingoFuel.material 			= UFD_YEL --FONT_RPM--
+BingoFuel.material 			= 'F22_UFD_FONT_YELLOW' --FONT_RPM--
 BingoFuel.value 			= "BINGO FUEL"
 BingoFuel.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 BingoFuel.alignment 		= "CenterCenter"
@@ -1488,9 +1488,9 @@ BingoFuel.element_params 	= {"L_WAR_OPACITY","BINGO_LIGHT","UFD_OPACITY"} --get_
 BingoFuel.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
 Add(BingoFuel)
 --Flaps
-FlapsM 					= CreateElement "ceStringPoly"
+FlapsM 					= CreateElement "ceStringSLine"
 FlapsM.name 				= "flap"
-FlapsM.material 			= UFD_YEL --FONT_RPM--
+FlapsM.material 			= 'F22_UFD_FONT_YELLOW' --FONT_RPM--
 FlapsM.value 			= "FLAPS"
 FlapsM.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 FlapsM.alignment 		= "CenterCenter"
@@ -1503,9 +1503,9 @@ FlapsM.element_params 	= {"L_WAR_OPACITY","FLAPS_MOVE","UFD_OPACITY"} --get_para
 FlapsM.controllers	= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
 Add(FlapsM)
 --Flaps
-Flaps 					= CreateElement "ceStringPoly"
+Flaps 					= CreateElement "ceStringSLine"
 Flaps.name 				= "flap"
-Flaps.material 			= UFD_TEAL --FONT_RPM--
+Flaps.material 			= 'F22_UFD_FONT_TEAL' --FONT_RPM--
 Flaps.value 			= "FLAPS"
 Flaps.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 Flaps.alignment 		= "CenterCenter"
@@ -1518,9 +1518,9 @@ Flaps.element_params 	= {"L_WAR_OPACITY","FLAPS_DOWN","UFD_OPACITY"} --get_param
 Flaps.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
 Add(Flaps)
 --Speed Brake	
-SpdBrake 					= CreateElement "ceStringPoly"
+SpdBrake 					= CreateElement "ceStringSLine"
 SpdBrake.name 				= "spd"
-SpdBrake.material 			= UFD_TEAL --FONT_RPM--
+SpdBrake.material 			= 'F22_UFD_FONT_TEAL' --FONT_RPM--
 SpdBrake.value 			= "SPD BRK OUT"
 SpdBrake.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 SpdBrake.alignment 		= "CenterCenter"
@@ -1533,9 +1533,9 @@ SpdBrake.element_params 	= {"L_WAR_OPACITY","SPD_BRK_LIGHT","UFD_OPACITY"} --get
 SpdBrake.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
 Add(SpdBrake)
 --AAR	
-AARReady 					= CreateElement "ceStringPoly"
+AARReady 					= CreateElement "ceStringSLine"
 AARReady.name 				= "aar"
-AARReady.material 			= UFD_TEAL --FONT_RPM--
+AARReady.material 			= 'F22_UFD_FONT_TEAL' --FONT_RPM--
 AARReady.value 			= "AAR READY"
 AARReady.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 AARReady.alignment 		= "CenterCenter"
@@ -1549,9 +1549,9 @@ AARReady.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range
 Add(AARReady)
 ------------
 --CHAFF
-CHAFF 					= CreateElement "ceStringPoly"
+CHAFF 					= CreateElement "ceStringSLine"
 CHAFF.name 				= "chaff"
-CHAFF.material 			= UFD_YEL --FONT_RPM--
+CHAFF.material 			= 'F22_UFD_FONT_YELLOW' --FONT_RPM--
 CHAFF.value 			= "CHAFF"
 CHAFF.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 CHAFF.alignment 		= "CenterCenter"
@@ -1564,9 +1564,9 @@ CHAFF.element_params 	= {"L_WAR_OPACITY","CHAFF_LIGHT","UFD_OPACITY"} --get_para
 CHAFF.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
 Add(CHAFF)
 --Flare
-FLARE 					= CreateElement "ceStringPoly"
+FLARE 					= CreateElement "ceStringSLine"
 FLARE.name 				= "chaff"
-FLARE.material 			= UFD_YEL --FONT_RPM--
+FLARE.material 			= 'F22_UFD_FONT_YELLOW' --FONT_RPM--
 FLARE.value 			= "FLARE"
 FLARE.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 FLARE.alignment 		= "CenterCenter"
@@ -1579,9 +1579,9 @@ FLARE.element_params 	= {"L_WAR_OPACITY","FLARE_LIGHT","UFD_OPACITY"} --get_para
 FLARE.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.1,1.1}, {"opacity_using_parameter",2}}
 Add(FLARE)
 -------------------------------------------------------------
-JAMMER 					= CreateElement "ceStringPoly"
+JAMMER 					= CreateElement "ceStringSLine"
 JAMMER.name 				= "chaff"
-JAMMER.material 			= UFD_YEL --FONT_RPM--
+JAMMER.material 			= 'F22_UFD_FONT_YELLOW' --FONT_RPM--
 JAMMER.value 			= "ECM"
 JAMMER.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 JAMMER.alignment 		= "CenterCenter"
@@ -1594,9 +1594,9 @@ JAMMER.element_params 	= {"L_WAR_OPACITY","ECM_ARG","UFD_OPACITY"} --get_param_h
 JAMMER.controllers		= 	{{"parameter_in_range",0,0.9,1.1}, {"parameter_in_range",1,0.9,1.1}, {"opacity_using_parameter",2}}
 Add(JAMMER)
 -------------------------------------------------------------
-GPOWER 					= CreateElement "ceStringPoly"
+GPOWER 					= CreateElement "ceStringSLine"
 GPOWER.name 				= "chaff"
-GPOWER.material 			= UFD_GRN --FONT_RPM--
+GPOWER.material 			= 'F22_UFD_FONT_GREEN' --FONT_RPM--
 GPOWER.value 			= "GROUND POWER"
 GPOWER.stringdefs 		= {0.0040, 0.0040, 0.0004, 0.001}
 GPOWER.alignment 		= "CenterCenter"
@@ -1612,9 +1612,9 @@ GPOWER.controllers		= 	{	{"parameter_in_range",0,0.9,1.1},
 							}
 Add(GPOWER)
 -------------------------------------------------------------
-GTXT 					= CreateElement "ceStringPoly"
+GTXT 					= CreateElement "ceStringSLine"
 GTXT.name 				= "gtext"
-GTXT.material 			= UFD_GRN --FONT_RPM--
+GTXT.material 			= 'F22_UFD_FONT_GREEN' --FONT_RPM--
 GTXT.value 				= "G:  "
 GTXT.stringdefs 		= {0.0050, 0.0050, 0.0005, 0.001}
 GTXT.alignment 			= "CenterCenter"
@@ -1633,7 +1633,7 @@ Add(GTXT)
 --------------
 local G_NUM = {}
 G_NUM.name				= "G_NUM"
-G_NUM.material			= UFD_GRN
+G_NUM.material			= 'F22_UFD_FONT_GREEN'
 G_NUM.init_pos			= {-42, -25, 0} --L-R,U-D,F-B
 G_NUM.alignment			= "RightCenter"
 G_NUM.stringdefs		= {0.005, 0.005, 0, 0.0} --either 004 or 005
@@ -1652,12 +1652,12 @@ G_NUM.controllers		=   {
                                     }
                                 
 G_NUM.name='F22_SIDE_LEFT_G_NUM'
-reading.add(G_NUM,'F22_SIDE_G_VALID','ceStringPoly')
+reading.add(G_NUM,'F22_SIDE_G_VALID','ceStringSLine')
 ------------------------------------------------------------------------------------------------
 -------------------------------------------------------------
-AOATXT 					= CreateElement "ceStringPoly"
+AOATXT 					= CreateElement "ceStringSLine"
 AOATXT.name 				= "gtext"
-AOATXT.material 			= UFD_GRN --FONT_RPM--
+AOATXT.material 			= 'F22_UFD_FONT_GREEN' --FONT_RPM--
 AOATXT.value 				= "A:  "
 AOATXT.stringdefs 		= {0.005, 0.005, 0.0005, 0.001}
 AOATXT.alignment 			= "CenterCenter"
@@ -1676,7 +1676,7 @@ Add(AOATXT)
 --------------
 local AOA_NUM = {}
 AOA_NUM.name				= "G_NUM"
-AOA_NUM.material			= UFD_GRN
+AOA_NUM.material			= 'F22_UFD_FONT_GREEN'
 AOA_NUM.init_pos			= {-42, -13, 0} --L-R,U-D,F-B
 AOA_NUM.alignment			= "RightCenter"
 AOA_NUM.stringdefs		= {0.005, 0.005, 0, 0.0} --either 004 or 005
@@ -1695,13 +1695,13 @@ AOA_NUM.controllers		=   {
                                     }
                                 
 AOA_NUM.name='F22_SIDE_LEFT_AOA_NUM'
-reading.add(AOA_NUM,'F22_SIDE_AOA_VALID','ceStringPoly')
+reading.add(AOA_NUM,'F22_SIDE_AOA_VALID','ceStringSLine')
 ------------------------------------------------------------------------------------------------
 
 -------------------------------------------------------------
-MACHTXT 					= CreateElement "ceStringPoly"
+MACHTXT 					= CreateElement "ceStringSLine"
 MACHTXT.name 				= "gtext"
-MACHTXT.material 			= UFD_GRN --FONT_RPM--
+MACHTXT.material 			= 'F22_UFD_FONT_GREEN' --FONT_RPM--
 MACHTXT.value 				= "M:  "
 MACHTXT.stringdefs 		= {0.005, 0.005, 0.0005, 0.001}
 MACHTXT.alignment 			= "CenterCenter"
@@ -1720,7 +1720,7 @@ Add(MACHTXT)
 --------------
 local MACH_NUM = {}
 MACH_NUM.name				= "G_NUM"
-MACH_NUM.material			= UFD_GRN
+MACH_NUM.material			= 'F22_UFD_FONT_GREEN'
 MACH_NUM.init_pos			= {-42, -19, 0} --L-R,U-D,F-B
 MACH_NUM.alignment			= "RightCenter"
 MACH_NUM.stringdefs		= {0.005, 0.005, 0, 0.0} --either 004 or 005
@@ -1739,11 +1739,11 @@ MACH_NUM.controllers		=   {
                                     }
                                 
 MACH_NUM.name='F22_SIDE_LEFT_MACH_NUM'
-reading.add(MACH_NUM,'F22_SIDE_MACH_VALID','ceStringPoly')
+reading.add(MACH_NUM,'F22_SIDE_MACH_VALID','ceStringSLine')
 
-local attitude_unavailable=CreateElement 'ceStringPoly'
+local attitude_unavailable=CreateElement 'ceStringSLine'
 attitude_unavailable.name='F22_LEFT_ATTITUDE_UNAVAILABLE'
-attitude_unavailable.material=UFD_GRN
+attitude_unavailable.material= 'F22_UFD_FONT_GREEN'
 attitude_unavailable.init_pos={-16.2,4.4,0}
 attitude_unavailable.alignment='CenterCenter'
 attitude_unavailable.stringdefs={.0045,.0045,0,0}

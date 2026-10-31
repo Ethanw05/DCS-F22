@@ -7,6 +7,31 @@ from test_radar_source_contract import system_host, current_frame
 
 
 class RadarCoalitionMetadata(unittest.TestCase):
+    def test_radar_metadata_reaches_def_without_creating_iff_evidence(self):
+        from test_radar_fusion_packet import chain
+        for side in (0, 1):
+            h = chain()
+            for name in ('getHeading','getPitch','getRoll'):
+                h.sensor(name,0)
+            h.sensor('getSelfCoordinates',(0,1000,0))
+            h.execute("""
+                overview=dofile(LockOn_Options.script_path..'Systems/Defensive_Overview.lua').new(sample,put,get_base_data())
+                computer.clock=10.1
+                local t=computer.tracks[1]
+                t.observed=10.1;t.iff=-1;t.ident_time=nil;t.coalition_known=1
+            """)
+            h.execute(f'computer.tracks[1].coalition_affiliation={side};publish(2);picture:update(10.1,{{}},true)')
+            h.execute('overview:update(10.1,picture.store.contacts,true,false,nil)')
+            self.assertEqual(h.get('F22_DEF_OV_COUNT'),1)
+            self.assertEqual(h.get('F22_DEF_OV_01_AFFILIATION'),side)
+            self.assertEqual(h.get('F22_TACTICAL_01_AFFILIATION'),-1)
+            self.assertEqual(h.get('F22_TACTICAL_01_WEAPON_AUTHORITY'),0)
+            self.assertFalse(h.execute('return picture.store.contacts[1].friendly_protected') or False)
+            h.execute("display=dofile(LockOn_Options.script_path..'Systems/Tactical_Display_Identity.lua')")
+            self.assertEqual(h.execute('return display.affiliation(picture.store.contacts[1],22.101)'),-1)
+            h.execute('computer.clock=10.2;computer.tracks[1].observed=10.2;computer.tracks[1].coalition_known=0;publish(2);picture:update(10.2,{},true);overview:update(10.2,picture.store.contacts,true,false,nil)')
+            self.assertEqual(h.get('F22_DEF_OV_01_AFFILIATION'),-1)
+
     def test_detected_non_emitter_colors_and_selected_friendly_protection(self):
         for side in (0, 1):
             with self.subTest(side=side):

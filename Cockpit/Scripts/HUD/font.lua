@@ -45,4 +45,4 @@ local chars={
     {94,"caret"},
 }
 return {class="ceSLineFont",symb_storage="f22_hud_font_current",
-    thickness=0.8,fuzziness=0.5,draw_as_wire=false,default={12,20},chars=chars}
+    thickness=1.8,fuzziness=0.5,draw_as_wire=false,default={12,20},chars=chars}

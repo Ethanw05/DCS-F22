@@ -90,4 +90,4 @@ local chars={
     {122,"Z"},
 }
 return {class="ceSLineFont",symb_storage="f22_lcd_font",
-    thickness=1.2,fuzziness=0.2,draw_as_wire=false,default={12,20},chars=chars}
+    thickness=2.4,fuzziness=0.2,draw_as_wire=false,default={12,20},chars=chars}

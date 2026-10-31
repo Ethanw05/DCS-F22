@@ -8,7 +8,7 @@ return function(api,parent,name,parameter,color,motion_parameter)
             if kind==1 and api.aircraft and motion_parameter then
                 api.aircraft(at,at..'_MOTION',motion_parameter,color)
             else
-                local size = kind == 2 and .09 or .14
+                local size = kind == 2 and .09 or kind == 5 and .105 or .14
                 api.icon(assets[kind],0,0,size,size,color,at)
             end
         end

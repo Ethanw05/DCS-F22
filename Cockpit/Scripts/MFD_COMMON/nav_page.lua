@@ -41,7 +41,7 @@ local function text(value,x,y,param,color,parent,size)
 end
 local function line(x1,y1,x2,y2,color,parent)
     local e=CreateElement('ceSMultiLine');e.material=material[color or 'white'];e.vertices={{x1*scale,y1*scale},{x2*scale,y2*scale}};e.indices={0,1}
-    e.thickness=1.6;e.fuzziness=.25;add(e,nil,parent or main)
+    e.thickness=3.0;e.fuzziness=.25;add(e,nil,parent or main)
 end
 local art=dofile(LockOn_Options.script_path..'MFD_COMMON/texture_art.lua')
 add(art.quad('background',0,0,2,2*aspect),'BACKGROUND',main)
@@ -76,7 +76,7 @@ for i=1,32 do
     for active=0,1 do
         local e=CreateElement('ceSimpleLineObject');e.material=material[active==1 and 'green' or 'blue']
         e.vertices={{0,0},{.001,0}};e.primitivetype='lines'
-        e.width=(active==1 and .0056 or .0040)*physical*scale
+        e.width=(active==1 and .0112 or .0080)*physical*scale
         e.element_params={p..'X1',p..'Y1',p..'X2',p..'Y2',p..'VALID',p..'ACTIVE'}
         e.controllers={{'line_object_set_point_using_parameters',0,0,1,physical*scale,physical*scale},
             {'line_object_set_point_using_parameters',1,2,3,physical*scale,physical*scale},

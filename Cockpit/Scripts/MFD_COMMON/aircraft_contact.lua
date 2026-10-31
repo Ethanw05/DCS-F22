@@ -27,7 +27,7 @@ return function(name, parent, parameter, color, scale, native_scale, level)
     bar.vertices = {{0, 0}, {0, .001}}
     bar.primitivetype = 'lines'
     bar.material = MakeMaterial(nil, palette.linear[color])
-    bar.width = .0045 * scale * native_scale
+    bar.width = .009 * scale * native_scale
     bar.element_params = {parameter .. 'VECTOR_LEN'}
     bar.controllers = {{'line_object_set_point_using_parameters', 1, 0, 0, 0, native_scale * scale}}
     add(bar, '_VECTOR', name .. '_NOSE')

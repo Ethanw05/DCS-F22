@@ -47,9 +47,11 @@ Incoming missile indications remain based on the existing missile-warning
 source. A bearing-only warning must not acquire an invented range from the own
 weapon flyout model. SAM mission rings remain a separate planned-threat layer.
 
-## Implementation status at this research checkpoint
+## Implementation status, 31 October 2026
 
-The exact user missile PNG has been imported and its texture compiled in the
-working tree. Predictive outgoing plotting and the planned SAM-ring bridge are
-not yet integrated or flight-verified. This research does not claim either
-feature is complete or installed.
+Integrated and installed: exact missile texture, launch-associated estimated
+outgoing flyout on radar/DEF, and mission-known SAM rings with live site updates
+when the host allows object export. Actual DCS testing observed a real AIM-120C
+launch, both flyout publications, countdown/expiry, site movement, activation and
+destruction. Incoming texture routing is tested offline; an actual incoming
+missile was not observed in that flight. See [validation notes](SAM-DISPLAY-VALIDATION-20261031.md).

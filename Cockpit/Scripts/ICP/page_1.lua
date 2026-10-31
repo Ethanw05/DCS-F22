@@ -25,6 +25,6 @@ for i=1,5 do
  text('F22_UFC_ROW_'..i,'F22_UFC_ROW_'..i,-.95,y,.0048)
  local mark=CreateElement('ceSMultiLine');mark.name='F22_UFC_SELECTION_'..i;mark.parent_element=root
  mark.vertices={{0,-.035},{-.04,0},{0,.035}};mark.indices={0,1,1,2};mark.init_pos={1.35,y,0}
- mark.material=green;mark.thickness=1.5;mark.fuzziness=.2;mark.level=21;mark.h_clip_relation=h_clip_relations.COMPARE
+ mark.material=green;mark.thickness=3.0;mark.fuzziness=.2;mark.level=21;mark.h_clip_relation=h_clip_relations.COMPARE
  mark.element_params={'F22_UFC_SELECTED'};mark.controllers={{'parameter_in_range',0,i-.1,i+.1}};Add(mark)
 end
