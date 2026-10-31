@@ -10,8 +10,18 @@ activate the feature.
 
 Current-host follow-up: [30 October IDA MCP surface findings](NATIVE-SURFACE-20261030.md)
 maps the texture descriptor, named material lookup and renderer callback events.
-It narrows step 1 to a concrete diagnostic; live texture/thread/lifetime and
-scene-capture qualification remain open.
+The [live surface result](SURFACE-RESULTS-20261030.md) now verifies both separate
+2D calibration images, orientation, native material references and cockpit
+replacement without reallocating the images. VR, device replacement, graceful
+renderer teardown and scene-capture qualification remain open.
+
+The [live paired-metadata result](SCENE-RESULTS-20261030.md) now verifies eight
+distinct native scene records through the owned-camera and final-output chain.
+GPU copying/completion and physical-origin visibility remain separate checks.
+The [typed scheduler](SCHEDULER-20261030.md) has default-off, bounded SAR grants
+inside the existing AESA owner; its native consumer is not connected yet.
+The [range-profile GPU experiment](GPU-PROFILES-20261030.md) supplies a checked
+full-scene synthesis candidate, with asynchronous staging still required.
 
 The [scene and queue follow-up](SCENE-AND-QUEUE-20261030.md) identifies the
 paired 512×512 intensity/depth producer, native allocation by name and exact
@@ -27,7 +37,7 @@ owner, but qualify pass identity and lifecycle before enabling capture or upload
 | GPU image formation | `tools/sar-research/Backproject.hlsl` and streaming/optimization experiments | Standalone device; cannot simply insert that device/context into DCS |
 | Depth/radiance registration | `SarSceneInput.h`: inverse projection, stable world-cell phase and bounded scene conversion | Requires paired, qualified native depth/radiance/visibility capture |
 | Public terrain geometry | `SAR_Terrain_Scene.lua`: bounded height/surface calls with separate geometry time and provider lease | Terrain only; objects and visibility explicitly unknown |
-| Antenna and resource owner | `AesaRadar::Model` and `NativeAesaRadar` | Surface jobs are not typed SAR grants; no coherent SAR pulse completion is published |
+| Antenna and resource owner | `AesaRadar::Model` and `NativeAesaRadar` | Typed SAR grants implemented in Model; native collection consumer still pending |
 | Current ground display | `NativeGroundVideo` camera and renderer ownership | Existing output is MAP/DBS; the parameter callback precedes the engine radar pass |
 
 Fresh verification on 28 October: 9,543 coherent-core checks, 50 scene checks
