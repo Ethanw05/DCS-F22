@@ -113,3 +113,14 @@ the screenshot's ground imagery is not baked into a display. Post-load DCS
 appearance, filtering and restored stroke text still require host observation.
 Installation copies only this change's Lua/DDS files; a new DCS session is
 needed to establish loaded identity. The running DCS process is not stopped.
+
+## Complete offline gallery
+
+`python tools/render_all_mfd_pages.py --output <folder>` creates 44 labeled
+1200px previews: all 11 routed formats, their reachable subpages, and radar and
+stores mode variants. It also writes eight contact sheets, a filterable HTML
+gallery, a source-state manifest, and a ZIP. These are existing display states,
+not new selectable pages. Labels and view gates come from MFD_Controller.
+Synthetic data is explicit in the generator; native ground video is unavailable.
+The renderer handles repeated legacy element names independently and honors
+initial rotations. Native stencil clipping and font filtering remain approximate.

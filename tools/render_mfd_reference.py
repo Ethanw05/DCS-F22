@@ -114,8 +114,9 @@ def render(h,size):
     materials=plain(h.env.preview_materials);colors=plain(h.env.materials)
     fonts=plain(h.env.fonts);params=dict(h.state['values'].items());stroke_masks=glyph_masks()
     def resolve(e):
-        if e['name'] in cache:return cache[e['name']]
-        x,y=(e.get('init_pos')or[0,0])[:2];a=0;opacity=1;value=e.get('value','')
+        if id(e) in cache:return cache[id(e)]
+        x,y=(e.get('init_pos')or[0,0])[:2]
+        a=math.radians((e.get('init_rot')or[0])[0]);opacity=1;value=e.get('value','')
         fields=e.get('element_params',[]);vertices=e.get('vertices')
         for c in e.get('controllers',[]):
             v=params.get(fields[int(c[1])],0) if len(c)>1 and c[0]!='line_object_set_point_using_parameters' else 0
@@ -132,7 +133,7 @@ def render(h,size):
         if parent and parent in lookup:
             px,py,pa,po,_,_=resolve(lookup[parent]);x,y=px+x*math.cos(pa)-y*math.sin(pa),py+x*math.sin(pa)+y*math.cos(pa)
             a+=pa;opacity*=po
-        result=(x,y,a,opacity,value,vertices);cache[e['name']]=result;return result
+        result=(x,y,a,opacity,value,vertices);cache[id(e)]=result;return result
     def open_texture(path):
         if path not in textures:textures[path]=Image.open(path).convert('RGBA')
         used.add(path);return textures[path]
