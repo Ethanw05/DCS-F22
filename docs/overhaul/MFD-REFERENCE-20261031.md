@@ -1,5 +1,32 @@
 # Screenshot MFD artwork correction — 31 October 2026
 
+## Live aircraft direction and 10-second nose vector
+
+The user requested the nose stem become dynamic and the entire aircraft rotate
+with its direction of travel. The horizon is **10 seconds**, replacing the
+previous radar-only 30-second line. The runtime aircraft mask removes only the
+center stem beyond the nose crossbar; the supplied original and comparison
+texture remain intact. Both radar and circular tactical/defensive pages use one
+rotation parent for the whole aircraft texture and its matching-color bar.
+
+The bar length is horizontal groundspeed times 10 seconds, converted using the
+current display range. It starts at the nose crossbar; the fixed symbol offset
+is not additional travel. This indicates ground track, not independently
+measured fuselage heading or airspeed. A stationary contact or unavailable
+velocity has no bar and uses the neutral upright orientation. Radar motion must
+be finite and within the existing six-second source lifetime. Donor motion must
+have a known source clock and be within its non-coasting lifetime. Bearing-only
+positions, invalid scale, offscale tactical contacts and stale/invalid motion
+cannot produce a tactical velocity bar. VSR keeps its velocity-coordinate view
+without overlaying a distance vector.
+
+The native continuous line replaces the former 60-segment white vector. Its
+width follows the supplied stem, and the whole symbol rotates about its contact
+anchor. Focused tests cover speed/range scaling, cardinal directions, shared
+parent rotation, source loss, stale/future/nonfinite donor data, and original
+artwork preservation outside the removed stem. Offline preview:
+`F22-Build/mfd-reference-20261031/contact-motion-10s.png`.
+
 Update: the user supplied `Aircraft Symbol.png` after the first correction.
 The aircraft texture now uses that clean artwork, retained byte-for-byte as
 `tools/assets/mfd-reference/aircraft-symbol.png`. Its red coverage becomes the

@@ -148,6 +148,10 @@ def reference_artwork():
     padded = Image.new('L', (edge, edge))
     padded.paste(mask, ((edge-mask.width)//2, (edge-mask.height)//2))
     coverage_asset(padded, 'aircraft_reference', size=512, square=False)
+    # Remove only the supplied center stem beyond the nose crossbar. Keep the
+    # crop/padding unchanged so the aircraft retains its size and anchor.
+    xoff, yoff = (edge-mask.width)//2-(left-2), (edge-mask.height)//2-(top-2)
+    ImageDraw.Draw(padded).rectangle((663+xoff,842+yoff,702+xoff,938+yoff),fill=0)
     coverage_asset(padded.transpose(Image.Transpose.ROTATE_180), 'aircraft', size=512, square=False)
     for name, filename in (('sam','launcher-symbol.png'),('ship','warship-symbol.png')):
         image = Image.open(source/filename).convert('RGB')

@@ -39,6 +39,10 @@ local function circle(x,y,r,color,parent)
  D.art('ring',x,y,2*r/.98,2*r/.98,color,parent)
 end
 local class_marker=dofile(LockOn_Options.script_path..'Systems/Defensive_Contact_Indicator.lua')
+local aircraft=dofile(LockOn_Options.script_path..'MFD_COMMON/aircraft_contact.lua')
+ecm_api.aircraft=function(parent,name,parameter,color)
+ aircraft(name,parent,parameter,color,D.scale,physical,2)
+end
 ecm_api.circle=circle
 local cy=.045
 -- Texture rings are independent from the rotating heading tape.
@@ -77,11 +81,11 @@ for i=1,16 do
   local label_color=D.choice(p..'ALERT',0,D.choice(p..'AFFILIATION',aff[1],symbol))
   local label_parent=tactical and D.choice('F22_TSD_REFERENCE_DECLUTTER',0,label_color) or label_color
   contact_label(ecm_api,p,.0,-.065,label_parent,prefix..'_CONTACT_'..i..'_ID_'..aff[1],aff[2],.0030)
-  class_marker(ecm_api,label_color,prefix..'_CLASS_'..i..'_'..aff[1],p..'KIND',aff[2])
+  class_marker(ecm_api,label_color,prefix..'_CLASS_'..i..'_'..aff[1],p..'KIND',aff[2],p)
  end
  local warning=D.choice(p..'ALERT',1,symbol)
  contact_label(ecm_api,p,.0,-.065,warning,prefix..'_CONTACT_WARNING_'..i,'red',.0030)
- class_marker(ecm_api,warning,prefix..'_WARNING_CLASS_'..i,p..'KIND','red')
+ class_marker(ecm_api,warning,prefix..'_WARNING_CLASS_'..i,p..'KIND','red',p)
  local rf_only=D.choice(p..'MWS_CURRENT',0,symbol)
  D.text('LOCK',0,.073,nil,'yellow',.0032,D.choice(p..'SIGNAL',2,rf_only))
  D.text('LAUNCH',0,.073,nil,'red',.0032,

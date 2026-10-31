@@ -11,6 +11,7 @@ computer.velocity_view = dofile(LockOn_Options.script_path .. "Systems/Radar_Vel
 local task_library = dofile(LockOn_Options.script_path .. "Systems/Radar_Sensor_Tasking.lua")
 local sensor_tasks = task_library.new()
 local display = dofile(LockOn_Options.script_path .. "Systems/Radar_Display.lua")
+local motion = dofile(LockOn_Options.script_path .. "Systems/Contact_Motion.lua")
 local tactical = dofile(LockOn_Options.script_path .. "Systems/Radar_Tactical.lua")
 local contact_metadata=dofile(LockOn_Options.script_path..'Systems/Radar_Contact_Metadata.lua')
 local identification = dofile(LockOn_Options.script_path .. "Systems/Radar_IFF.lua").new()
@@ -858,15 +859,15 @@ function update()
 		put(p .. "AFFILIATION", contact_metadata.affiliation(affiliation, joined))
 		put(p .. "ALT_VALID", t and display.finite(t.altitude) and 1 or 0)
 		put(p .. "ALT_FT", t and t.altitude and t.altitude * 3.280839895 or 0)
-		local vx, vy = 0, 0
-		if t and t.velocity_valid and not velocity_scope then
-			vx = display.radius * (-t.vn * math.sin(heading) + t.ve * math.cos(heading)) * 30 / scope_range
-			vy = display.radius * (t.vn * math.cos(heading) + t.ve * math.sin(heading)) * 30 / scope_range
-		end
+		local length, rotation, moving = motion.radar(t, computer.clock, heading, scope_range, display.radius)
+        local vector_valid = valid and moving and not velocity_scope
+        if not vector_valid then length = 0 end
+        local vx, vy = -length * math.sin(rotation), length * math.cos(rotation)
 		put(p .. "VECTOR_X", vx)
 		put(p .. "VECTOR_Y", vy)
-		put(p .. "VECTOR_LEN", math.sqrt(vx * vx + vy * vy))
-		put(p .. "VECTOR_ROT", -(math.atan2(vx, vy)))
+		put(p .. "VECTOR_LEN", length)
+		put(p .. "VECTOR_ROT", rotation)
+        put(p .. "VECTOR_VALID", vector_valid and 1 or 0)
 	end
 	put("F22_RADAR_DRAWN_COUNT", drawn_count)
 	if telemetry_config.telemetry_enabled then

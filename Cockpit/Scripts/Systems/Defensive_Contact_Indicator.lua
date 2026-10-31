@@ -1,11 +1,15 @@
 -- GPL-3.0-or-later. One small class marker; no alert/selection brackets or stems.
-return function(api,parent,name,parameter,color)
+return function(api,parent,name,parameter,color,motion_parameter)
     if api.icon then
         local assets={'aircraft','sam','aaa','ship','missile'}
         for kind=1,5 do
             local at=name..'_'..kind
             at=api.group(at,{parameter},{{'parameter_in_range',0,kind-.1,kind+.1}},parent)or at
-            api.icon(assets[kind],0,0,.14,.14,color,at)
+            if kind==1 and api.aircraft and motion_parameter then
+                api.aircraft(at,at..'_MOTION',motion_parameter,color)
+            else
+                api.icon(assets[kind],0,0,.14,.14,color,at)
+            end
         end
         return
     end

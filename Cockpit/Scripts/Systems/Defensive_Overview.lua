@@ -5,6 +5,7 @@ local Geolocation = dofile(LockOn_Options.script_path .. "Systems/EW_Geolocation
 local Datalink = dofile(LockOn_Options.script_path .. "Systems/Datalink_Tracks.lua")
 local Proximity = dofile(LockOn_Options.script_path .. "Systems/RWR_Proximity.lua")
 local Threat = dofile(LockOn_Options.script_path .. "Systems/Tactical_Threat.lua")
+local Motion = dofile(LockOn_Options.script_path .. "Systems/Contact_Motion.lua")
 local M = { radius = 0.84 }
 local Labels = dofile(LockOn_Options.script_path .. "Systems/RWR_Computer.lua")
 local function contact_kind(track)
@@ -85,6 +86,21 @@ local function display_priority(a, b)
         return a.age < b.age
     end
     return a.source < b.source
+end
+
+local function publish_motion(put, prefix, track, now, heading, range_m, scaled)
+    local radar = track and track.observations and track.observations.radar
+    local length, rotation, moving = Motion.radar(radar, now, heading, range_m, M.radius)
+    local donor = track and track.datalink
+    if not (radar and radar.velocity_valid == true and Motion.current(radar.time, now, Motion.radar_age))
+        and donor and donor.observation_known == true and Motion.current(donor.time, now, Datalink.coast)
+        and Datalink.position(donor, now) then
+        length, rotation, moving = Motion.project(donor.vn, donor.ve, heading, range_m, M.radius)
+    end
+    local valid = scaled and contact_kind(track) == 1 and moving
+    put(prefix .. 'VECTOR_LEN', valid and length or 0)
+    put(prefix .. 'VECTOR_ROT', rotation)
+    put(prefix .. 'VECTOR_VALID', valid and 1 or 0)
 end
 
 function M.new(get, put, sensors)
@@ -217,6 +233,8 @@ function M.new(get, put, sensors)
             put(p .. "DATALINK", link)
             put(p .. "GEO", estimated and 1 or 0)
             put(p .. "OFFSCALE", offscale and 1 or 0)
+            publish_motion(put, p, track, now, heading, range * 1852,
+                ranged and (has_range or estimated) and not offscale)
             publish_sources(put, p, track)
             local ir, signal, coast = false, 0, false
             if track then

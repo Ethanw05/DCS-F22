@@ -10,6 +10,7 @@ local native_page_scale = GetScale()
 local aspect = GetAspect and GetAspect() or 1
 local content_scale = 0.95 * math.min(1, aspect)
 local art = dofile(LockOn_Options.script_path .. "MFD_COMMON/texture_art.lua")
+local aircraft = dofile(LockOn_Options.script_path .. "MFD_COMMON/aircraft_contact.lua")
 local draw_level = 20
 if get_param_handle then
 	get_param_handle("F22_RADAR_PAGE_SCALE"):set(native_page_scale)
@@ -232,20 +233,11 @@ for i = 1, 24 do
 		local code, color = spec[1], spec[2]
 		local symbol = name .. "_IFF_" .. code
 		group(symbol, { p .. "AFFILIATION" }, { { "parameter_in_range", 0, code - 0.1, code + 0.1 } }, name)
-        group(symbol .. "_BODY", {p .. "VECTOR_ROT"}, {{"rotate_using_parameter",0,1}}, symbol)
-        add(art.quad("aircraft",0,0,.14*content_scale,.14*content_scale,color),
-            symbol .. "_ICON", symbol .. "_BODY")
+        aircraft(prefix .. symbol, prefix .. symbol, p, color, content_scale, native_page_scale, draw_level)
 		group(symbol .. "_ALT", { p .. "ALT_VALID" }, { { "parameter_in_range", 0, 0.9, 1.1 } }, symbol)
         dofile(LockOn_Options.script_path..'Systems/Contact_Label_Indicator.lua')(
             {group=group,text=text},p,-.065,0,symbol,symbol..'_TYPE',color,.0032)
 		text("%.0f", 0, 0.061, p .. "ALT_FT", color, symbol .. "_ALT", 0.0038)
-	end
-	-- White 30-second groundspeed vector, clipped by the LCD aperture.
-	group(name .. "_VECTOR", { p .. "VECTOR_ROT" }, { { "rotate_using_parameter", 0, 1 } }, name)
-	for step = 1, 60 do
-		local n = name .. "_VECTOR_" .. step
-		group(n, { p .. "VECTOR_LEN" }, { { "parameter_in_range", 0, step / 30 - 1e-5, 1e6 } }, name .. "_VECTOR")
-		line(0, (step - 1) / 30, 0, step / 30, "white", n, 0.0009)
 	end
 	group(name .. "_BUG", { p .. "SELECTED" }, { { "parameter_in_range", 0, 0.9, 1.1 } }, name)
     add(art.quad("box",0,0,.13*content_scale,.13*content_scale,"yellow"),name.."_SELECT_BOX",name.."_BUG")

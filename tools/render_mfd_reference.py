@@ -72,11 +72,13 @@ def scenario(h, panel, page, view=0):
     if page==6:h.seed(dict(HUD_MODE=7))
     for i,(x,y,kind,aff,label) in enumerate([(-.27,.55,2,-1,106),(.11,.34,2,-1,106),
         (-.02,.45,1,0,30),(.25,.25,1,0,30),(-.41,-.35,4,-1,108),(-.17,-.48,1,1,29)],1):
-        for k,v in dict(VALID=1,ALPHA=1,PULSE=1,X=x,Y=y,KIND=kind,AFFILIATION=aff,LABEL_CODE=label).items():
+        for k,v in dict(VALID=1,ALPHA=1,PULSE=1,X=x,Y=y,KIND=kind,AFFILIATION=aff,LABEL_CODE=label,
+                       VECTOR_VALID=int(kind==1),VECTOR_LEN=.045,VECTOR_ROT=-.5+i*.3).items():
             h.seed({f'F22_DEF_OV_{i:02}_{k}':v})
     for i,(x,y) in enumerate([(-.19,.38),(.02,.31),(.37,.43)],1):
         h.seed({f'F22_SCOPE_{i:02}_{k}':v for k,v in dict(VALID=1,X=x,Y=y,AFFILIATION=0,
-            VECTOR_ROT=-.5+i*.45,SELECTED=int(i==2),ALT_VALID=0,LABEL_CODE=30).items()})
+            VECTOR_ROT=-.5+i*.45,VECTOR_LEN=.05,VECTOR_VALID=1,
+            SELECTED=int(i==2),ALT_VALID=0,LABEL_CODE=30).items()})
     for station in [0,10,2,3,4,6,7,8]:
         h.seed({f'F22_SMS_STATION_{station:02}_{k}':v for k,v in dict(PRESENT=1,COUNT=1,LABEL=11).items()})
     h.load('Systems/Radar_Display.lua').compass(math.radians(8),lambda k,v:h.seed({k:v}))
@@ -188,7 +190,7 @@ def render(h,size):
                 for i in range(0,len(indices)-2,3):draw.polygon([points[indices[i+j]] for j in range(3)],fill=color)
             else:
                 indices=e.get('indices')or[0,1]
-                width=max(1,round(e.get('thickness',1.2)*supersample))
+                width=max(1,round(e['width']/.08*factor)) if e.get('width') else max(1,round(e.get('thickness',1.2)*supersample))
                 for i in range(0,len(indices)-1,2):draw.line([points[indices[i]],points[indices[i+1]]],fill=color,width=width)
     return image.convert('RGB').resize((size,size),Image.Resampling.LANCZOS),sorted(used)
 

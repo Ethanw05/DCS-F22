@@ -130,6 +130,12 @@ class ReferenceArtwork(unittest.TestCase):
         self.assertLess(error,4,'Reference mark contour/coverage changed')
         runtime=Image.open(ROOT/'Cockpit/Scripts/IndicationTextures/MFD/aircraft.dds').getchannel('A')
         restored=runtime.transpose(Image.Transpose.ROTATE_180)
+        # Only the center nose stem is now live geometry. All other artwork stays intact.
+        self.assertGreater(actual.getpixel((256,480)),200)
+        self.assertEqual(restored.getpixel((256,480)),0)
+        from PIL import ImageDraw
+        for ink in (actual,restored):
+            ImageDraw.Draw(ink).rectangle((240,438,270,505),fill=0)
         error=sum(abs(a-b) for a,b in zip(actual.get_flattened_data(),restored.get_flattened_data()))/(512*512)
         self.assertLess(error,1,'Heading normalization changed the supplied shape')
 
