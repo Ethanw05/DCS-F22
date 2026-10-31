@@ -7,11 +7,14 @@
 #include "GroundVideoHostProfile.h"
 #include "GroundVideoProbe.h"
 #include "GroundVideoPhaseProbe.h"
+#include "SarGraphics.h"
+#include "SarSceneProbe.h"
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <atomic>
 #include <array>
 #include <cstring>
+#include <cstdio>
 #include <map>
 #include <limits>
 #include <mutex>
@@ -149,6 +152,8 @@ struct RenderFrame {
 };
 thread_local RenderFrame render;
 void withdraw_callbacks() {
+  SarSceneProbe::stop();
+  SarGraphics::request_calibration(false, epoch.load());
   GroundVideoPhaseProbe::stop();
   guard.verify(false);
   epoch.fetch_add(1);
@@ -262,6 +267,12 @@ void __fastcall parameters(void *object,void *buffer) {
   // retain one captured camera/point/parameter set for the entire pipeline.
   if (!submit_parameters(object,params,data,refresh)) {++parameter_rejected;return;}
   GroundVideoPhaseProbe::note_parameters();
+  // Visualizer BC470 promotes Camera+608's float3 into RadarParams, while
+  // the separate point() double3 belongs to a different descriptor field.
+  std::array<float,3> renderer_point{};
+  std::memcpy(renderer_point.data(),render.camera.data()+608,sizeof(renderer_point));
+  SarSceneProbe::note_parameters(render.generation,render.image_serial,render.current.stamp,
+      {renderer_point[0],renderer_point[1],renderer_point[2]});
   if(params[5].bits)++dbs_requests;
   if(refresh && render.current.expansion==0)++rbm_restarts;
   render.preset_key=key;
@@ -522,8 +533,32 @@ int availability_reason(bool ready,bool malformed,bool enabled,bool frame_availa
   if (malformed || (enabled && !frame_available)) return 7;
   return 0;
 }
+void scene_diagnostics(EDPARAM& p, bool ready) {
+  SarSceneProbe::request(ready && get(p,"F22_SAR_SCENE_DIAGNOSTIC") == 1, epoch.load());
+  put(p,"F22_SAR_SCENE_STATUS",SarSceneProbe::status());
+  put(p,"F22_SAR_SCENE_COUNT",SarSceneProbe::count());
+  put(p,"F22_SAR_SCENE_OBSERVED",SarSceneProbe::observed());
+  int index=0, part=0;
+  if (!integer(get(p,"F22_SAR_SCENE_READ_INDEX"),0,63,index)
+      || !integer(get(p,"F22_SAR_SCENE_READ_PART"),0,2,part)) return;
+  std::array<char,256> page{};
+  SarSceneProbe::page(static_cast<unsigned>(index),static_cast<unsigned>(part),page.data(),page.size());
+  p.setParamString(p.getParamHandle("F22_SAR_SCENE_PAGE"),page.data());
+}
 void phase_diagnostics(EDPARAM& p, bool ready) {
-  const bool requested = ready && get(p,"F22_AG_VIDEO_PHASE_DIAGNOSTIC") == 1;
+  scene_diagnostics(p,ready);
+  SarGraphics::request_calibration(ready && get(p,"F22_SAR_SURFACE_DIAGNOSTIC") == 1, epoch.load());
+  put(p,"F22_SAR_SURFACE_STATUS",SarGraphics::status());
+  put(p,"F22_SAR_SURFACE_UPLOADS",SarGraphics::uploads());
+  put(p,"F22_SAR_SURFACE_BINDINGS",SarGraphics::bindings());
+  put(p,"F22_SAR_SURFACE_BIND_FAILURE",SarGraphics::binding_failure());
+  if (SarGraphics::binding_failure()) {
+    char address[32]{};
+    std::snprintf(address,sizeof(address),"0x%llx",static_cast<unsigned long long>(SarGraphics::binding_function()));
+    p.setParamString(p.getParamHandle("F22_SAR_SURFACE_BIND_ADDRESS"),address);
+  }
+  const bool requested = ready && (get(p,"F22_AG_VIDEO_PHASE_DIAGNOSTIC") == 1
+      || SarGraphics::requested() || SarSceneProbe::requested());
   if (!requested && GroundVideoPhaseProbe::status() == 0) return;
   GroundVideoPhaseProbe::update(requested, epoch.load());
   put(p,"F22_AG_PHASE_STATUS",GroundVideoPhaseProbe::status());

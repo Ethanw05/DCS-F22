@@ -118,6 +118,20 @@ end
 -- F-16 shared MAP/DBS presets fill the texture. The TA preset keeps its inset.
 video_quad("F22_AG_RADAR_VIDEO",false)
 video_quad("F22_AG_RADAR_TA_VIDEO",true)
+local calibration = gate("F22_SAR_SURFACE_TEST", "F22_SAR_SURFACE_DIAGNOSTIC", 1)
+for bank = 0, 1 do
+    local parent = gate("F22_SAR_SURFACE_BANK_" .. bank, "F22_SAR_SURFACE_BANK", bank, calibration)
+    local surface = CreateElement("ceTexPoly")
+    surface.material = "F22SAR" .. bank
+    surface.vertices = {{-.825*content_x,-.76*content_y},{.825*content_x,-.76*content_y},
+        {.825*content_x,.76*content_y},{-.825*content_x,.76*content_y}}
+    surface.indices = {0,1,2,0,2,3}
+    surface.tex_coords = {{0,1},{1,1},{1,0},{0,0}}
+    surface.element_params = {"F22_SAR_SURFACE_STATUS"}
+    surface.controllers = {{"parameter_in_range",0,1.9,3.1}}
+    add(surface,parent)
+end
+text("SAR SURFACE TEST",0,.65,nil,"yellow",calibration)
 local plot=gate("F22_AG_PLOT","F22_AG_PLOT_SHOW",1)
 local ordinary=gate("F22_AG_ORDINARY_PLOT","F22_AG_EXPANSION",0,plot)
 local grid_parent=gate("F22_AG_GRID_VISIBLE","F22_AG_DECLUTTER",0,ordinary)

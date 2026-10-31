@@ -97,6 +97,29 @@ end
 function M:context()
     local owner = self
     local ctx = { fixture = { tacan_channel = 47, tacan_band = 0, ils_khz = 111500 }, data = {} }
+    function ctx.scene_probe(enabled, index, part)
+        assert(owner.scenario == "sar_scene" and type(enabled) == "boolean"
+            and type(index) == "number" and index >= 0 and index < 64 and index % 1 == 0
+            and type(part) == "number" and part >= 0 and part <= 2 and part % 1 == 0)
+        assert(#owner.queue < 256, "input capacity exceeded")
+        owner.queue[#owner.queue + 1] = string.format(
+            "get_param_handle('F22_SAR_SCENE_DIAGNOSTIC'):set(%d); "
+            .. "get_param_handle('F22_SAR_SCENE_READ_INDEX'):set(%d); "
+            .. "get_param_handle('F22_SAR_SCENE_READ_PART'):set(%d)", enabled and 1 or 0, index, part)
+    end
+    function ctx.surface_probe(enabled, bank)
+        assert(owner.scenario == "sar_surface" and type(enabled) == "boolean"
+            and (bank == 0 or bank == 1), "invalid surface diagnostic request")
+        owner.queue[#owner.queue + 1] = string.format(
+            "get_param_handle('F22_SAR_SURFACE_DIAGNOSTIC'):set(%d); "
+            .. "get_param_handle('F22_SAR_SURFACE_BANK'):set(%d)", enabled and 1 or 0, bank)
+    end
+    function ctx.surface_capture(bank)
+        assert(owner.scenario == "sar_surface" and (bank == 0 or bank == 1))
+        local name = "F22-SAR-Surface-" .. os.date("%Y%m%d-%H%M%S") .. "-" .. bank .. ".png"
+        DCS.makeScreenShot(name)
+        owner:record({id="sar.surface.screenshot", status="CAPTURED", reason=name})
+    end
     function ctx.phase_probe(enabled, first)
         assert(owner.scenario == "sar_phase" and type(enabled) == "boolean"
             and type(first) == "number" and first >= 0 and first <= 4096 and first % 1 == 0,
@@ -133,12 +156,16 @@ function M:context()
     return ctx
 end
 function M.new(kind)
+    local scenario = (kind == "gmt" or kind == "sdb" or kind == "sar_phase"
+        or kind == "sar_surface" or kind == "sar_scene")
+        and kind or "all"
     local self = setmetatable({ queue = {}, last = -1, errors = 0, done = false,
-        require_fixture = true,
-        scenario = (kind == "gmt" or kind == "sdb" or kind == "sar_phase") and kind or "all" }, { __index = M })
+        require_fixture = true, scenario = scenario }, { __index = M })
     local modules, fields, seen = {}, {}, {}
     local module_names = kind == "gmt" and { "GMTDiagnostic" } or kind == "sdb" and { "SDBDiagnostic" }
-        or kind == "sar_phase" and { "SarPhaseDiagnostic" } or
+        or kind == "sar_phase" and { "SarPhaseDiagnostic" }
+        or kind == "sar_surface" and { "SarSurfaceDiagnostic" }
+        or kind == "sar_scene" and { "SarSceneDiagnostic" } or
         { "AllNavigationCases", "AllInterfaceCases", "AllRadarCases",
           "AllFlightEWCases", "AllWeaponsCases", "AllCockpitObserver" }
     for _, name in ipairs(module_names) do
@@ -173,7 +200,7 @@ function M.new(kind)
     end
     self.ready_at = DCS.getModelTime() + 15
     -- Select the fixture before the first cockpit-dependent export read.
-    self.start_air = kind == "sar_phase"
+    self.start_air = kind == "sar_phase" or kind == "sar_surface" or kind == "sar_scene"
     return self
 end
 function M:observe(sample, identifier)

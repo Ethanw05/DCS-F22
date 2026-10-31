@@ -23,6 +23,12 @@ dofile(LockOn_Options.script_path.."fonts.lua")
 symbologyPaths = {LockOn_Options.script_path.."HUD",LockOn_Options.script_path.."MFD_COMMON"}
 local hud_style=dofile(LockOn_Options.script_path.."HUD/style.lua")
 materials = {F22_HUD_GREEN = hud_style.color}
+-- Dedicated SAR surfaces bind after native GPU allocation. White is only the
+-- initialization texture; the SAR elements stay hidden until publication.
+textures = {
+    F22SAR0 = {"Bazar/TempTextures/white.png", {255,255,255,255}},
+    F22SAR1 = {"Bazar/TempTextures/white.png", {255,255,255,255}},
+}
 fonts = {F22_HUD_OWN_STROKE = {
     dofile(LockOn_Options.script_path.."HUD/font.lua"), 10, hud_style.color}}
 

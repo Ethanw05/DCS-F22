@@ -1,5 +1,7 @@
 // GPL-3.0-or-later. DCS 2.9.31.29434 opt-in render-phase observer.
 #include "GroundVideoPhaseProbe.h"
+#include "SarGraphics.h"
+#include "SarSceneProbe.h"
 #include <Windows.h>
 #include <algorithm>
 #include <array>
@@ -89,8 +91,28 @@ void observe(unsigned event) noexcept {
     records[static_cast<unsigned>(index)].ready.store(true, std::memory_order_release);
 }
 
-void __fastcall begin_frame(void*) noexcept { observe(5); }
-void __fastcall end_frame(void*) noexcept { observe(6); }
+void __fastcall begin_frame(void*) noexcept {
+    observe(5);
+    if (result.load(std::memory_order_acquire) != 3 || !SarGraphics::requested()
+        || !is_active() || !in_render()) return;
+    std::uintptr_t renderer{}, table{}, device{}, context{};
+    if (read(renderer_global, renderer) && read(renderer, table) && table == renderer_vtable
+        && read(renderer + 0x28, device) && read(renderer + 0x30, context))
+        SarGraphics::begin_frame(renderer, device, context);
+}
+void __fastcall end_frame(void*) noexcept {
+    observe(6);
+    if (result.load(std::memory_order_acquire) == 3 && SarSceneProbe::requested()
+        && is_active() && in_render()) SarSceneProbe::end_frame();
+}
+void __fastcall renderer_shutdown(void*) noexcept {
+    // The borrowed registry and module addresses are not qualified across a
+    // renderer unload/reinitialization. Require a fresh process after teardown.
+    result.store(4, std::memory_order_release);
+    SarSceneProbe::stop();
+    SarGraphics::shutdown();
+    enabled.store(false, std::memory_order_release);
+}
 
 void install_on_render_thread() noexcept {
     // callFunction can fall back to immediate execution during teardown.
@@ -100,6 +122,7 @@ void install_on_render_thread() noexcept {
         return;
     }
     try {
+        register_callback(&observer, 1, -1);
         register_callback(&observer, 5, -1);
         register_callback(&observer, 6, -1);
         result.store(3, std::memory_order_release);
@@ -119,6 +142,7 @@ bool resolve_callback_table(HMODULE graphics) noexcept {
     for (unsigned slot = 2; slot < callback_table.size(); ++slot) {
         if (callback_table[slot] != base + 0x1a60) return false;
     }
+    callback_table[3] = reinterpret_cast<std::uintptr_t>(&renderer_shutdown);
     callback_table[6] = reinterpret_cast<std::uintptr_t>(&begin_frame);
     callback_table[7] = reinterpret_cast<std::uintptr_t>(&end_frame);
     observer.table = callback_table.data() + 1;

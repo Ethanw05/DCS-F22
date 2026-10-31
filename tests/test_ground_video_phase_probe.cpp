@@ -28,7 +28,7 @@ int main() {
     enabled = true;
     epoch = 41;
     install_on_render_thread();
-    assert(status() == 3 && registrations == 2 && count() == 1);
+    assert(status() == 3 && registrations == 3 && count() == 1);
     std::vector<std::thread> threads;
     for (unsigned i = 0; i < 8; ++i) {
         threads.emplace_back([i] {
@@ -55,5 +55,9 @@ int main() {
     const auto before = issued.load();
     note_parameters();
     assert(issued.load() == before);
+    renderer_shutdown(nullptr);
+    attempted = true;
+    update(true, 42);
+    assert(status() == 4 && !active()); // Never reuse an unloaded renderer's registry.
     std::puts("phase observer: inactive dispatch, concurrent publication, capacity, complete pages and stop passed");
 }
