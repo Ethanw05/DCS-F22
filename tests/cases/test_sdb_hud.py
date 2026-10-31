@@ -45,7 +45,7 @@ class SdbHud(unittest.TestCase):
         self.assertEqual(h.get('F22_AG_SOLUTION_VALID'), 0)
         self.assertEqual(h.get('HUD_SDB_TARGET_VALID'), 1)
         self.assertAlmostEqual(h.get('HUD_SDB_RANGE_NM'), math.hypot(30000, 600)/1852)
-        self.assertEqual(h.get('HUD_SDB_STATUS'), 1)
+        self.assertEqual(h.get('HUD_SDB_ENVELOPE_VALID'), 0)
         text = visible_text(h, hud(h))
         self.assertIn('WAIT DATA', text)
         self.assertNotIn('IN RANGE', text)
@@ -55,7 +55,7 @@ class SdbHud(unittest.TestCase):
         native_response(cockpit)
         h = cockpit.h
         nodes = hud(h)
-        self.assertEqual(h.get('HUD_SDB_STATUS'), 3)
+        self.assertEqual(h.get('HUD_SDB_ENVELOPE_VALID'), 1)
         self.assertEqual(h.get('F22_AG_AUTO_RELEASE'), 1)
         for name in ['HUD_AG_CCIP_PIPPER', 'HUD_AG_AUTO_ASL', 'HUD_AG_AUTO_RELEASE_CUE']:
             self.assertFalse(shown(h, nodes, name), name)
@@ -67,7 +67,10 @@ class SdbHud(unittest.TestCase):
         self.assertNotIn('HUD_SDB_MAX_TICK', nodes)
         self.assertNotIn('HUD_SDB_MIN_TICK', nodes)
         self.assertIn('SDB AUTO', visible_text(h, nodes))
-        self.assertIn('IN RANGE', visible_text(h, nodes))
+        self.assertNotIn('IN RANGE', visible_text(h, nodes))
+        self.assertNotIn('OUT OF RANGE', visible_text(h, nodes))
+        self.assertAlmostEqual(h.get('HUD_SDB_MIN_NM'), h.get('F22_AG_LAR_MIN_M')/1852)
+        self.assertAlmostEqual(h.get('HUD_SDB_MAX_NM'), h.get('F22_AG_LAR_MAX_M')/1852)
         self.assertGreater(h.get('HUD_SDB_RANGE_NM'), h.get('HUD_AG_CCIP_RANGE_NM'))
 
     def test_outside_envelope_is_explicit_without_hiding_target_range(self):
@@ -75,25 +78,31 @@ class SdbHud(unittest.TestCase):
             cockpit = solution_host(north, east)
             native_response(cockpit)
             h = cockpit.h
-            self.assertEqual(h.get('HUD_SDB_STATUS'), 2)
+            self.assertEqual(h.get('HUD_SDB_ENVELOPE_VALID'), 1)
             self.assertEqual(h.get('F22_AG_AUTO_RELEASE'), 0)
             self.assertEqual(h.get('HUD_SDB_TARGET_VALID'), 1)
             text = visible_text(h, hud(h))
-            self.assertIn('OUT OF RANGE', text)
+            self.assertNotIn('OUT OF RANGE', text)
+            nodes = hud(h)
+            for field in ['MIN', 'MAX']:
+                rows = [n for n in nodes.values() if n['formats'] and
+                        n['element_params'][1] == 'HUD_SDB_'+field+'_NM' and shown(h, nodes, n['name'])]
+                self.assertEqual(len(rows), 1)
+                self.assertAlmostEqual(h.get('HUD_SDB_'+field+'_NM'), h.get('F22_AG_LAR_'+field+'_M')/1852)
             self.assertNotIn('IN RANGE', text)
 
-    def test_invalid_native_response_cannot_leave_an_in_range_display(self):
+    def test_invalid_native_response_withdraws_launch_limits(self):
         cockpit = solution_host()
         native_response(cockpit)
         h = cockpit.h
-        self.assertEqual(h.get('HUD_SDB_STATUS'), 3)
+        self.assertEqual(h.get('HUD_SDB_ENVELOPE_VALID'), 1)
         h.state.time += 2
         cockpit.mark_update()
         cockpit.weapon_update()
         h.seed({'F22_AG_BOMB_NATIVE_VALID': 0})
         h.update()
         self.assertEqual(h.get('HUD_SDB_TARGET_VALID'), 1)
-        self.assertEqual(h.get('HUD_SDB_STATUS'), 1)
+        self.assertEqual(h.get('HUD_SDB_ENVELOPE_VALID'), 0)
         self.assertEqual(h.get('F22_AG_AUTO_RELEASE'), 0)
         h.seed({'MAIN_POWER': 0})
         h.update()
@@ -124,7 +133,7 @@ class SdbHud(unittest.TestCase):
             if submode == 3:
                 self.assertTrue(shown(h, nodes, 'HUD_AG_AUTO_RELEASE_CUE'))
 
-    def test_presentation_bounds_and_bank_status_do_not_grant_release(self):
+    def test_presentation_of_range_limits_does_not_grant_release(self):
         h = Host()
         module = h.load('Systems/SDB_HUD.lua')
         solution = h.load('Systems/SDB_Delivery.lua').guided(
@@ -132,7 +141,7 @@ class SdbHud(unittest.TestCase):
             h.lua.table_from(dict(n=30000, u=100, e=0)), 250, 0, 0)
         put = lambda k, v: h.seed({k: v})
         module.envelope(put, solution, math.radians(35))
-        self.assertEqual(h.get('HUD_SDB_STATUS'), 2)
+        self.assertEqual(h.get('HUD_SDB_ENVELOPE_VALID'), 1)
         self.assertIsNone(h.get('F22_AG_AUTO_RELEASE'))
         for field in ['range', 'minimum', 'maximum']:
             for value in [float('nan'), float('inf'), -1]:
@@ -140,7 +149,7 @@ class SdbHud(unittest.TestCase):
                 module.clear(put)
                 solution[field] = value
                 module.envelope(put, solution, 0)
-                self.assertEqual(h.get('HUD_SDB_STATUS'), 0)
+                self.assertEqual(h.get('HUD_SDB_ENVELOPE_VALID'), 0)
                 solution[field] = original
 
 

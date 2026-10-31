@@ -1,6 +1,6 @@
 -- GPL-3.0-or-later. SDB range presentation; release authority stays with weapons.
 local M = {}
-local fields = { "TARGET_VALID", "RANGE_NM", "STATUS" }
+local fields = { "TARGET_VALID", "RANGE_NM", "ENVELOPE_VALID", "MIN_NM", "MAX_NM" }
 
 local function finite(value)
     return type(value) == "number" and value == value and math.abs(value) < 1e8
@@ -21,7 +21,6 @@ function M.target(put, target, north, east)
     local range = math.sqrt((target.n - north) ^ 2 + (target.e - east) ^ 2)
     put("HUD_SDB_RANGE_NM", range / 1852)
     put("HUD_SDB_TARGET_VALID", 1)
-    put("HUD_SDB_STATUS", 1) -- Target known; waiting for a matched native solution.
 end
 
 function M.envelope(put, solution, bank)
@@ -37,9 +36,10 @@ function M.envelope(put, solution, bank)
     then
         return
     end
-    local in_range = solution.ready == true and solution.reason == 0 and math.abs(bank) < math.rad(30)
     put("HUD_SDB_RANGE_NM", solution.range / 1852)
-    put("HUD_SDB_STATUS", in_range and 3 or 2)
+    put("HUD_SDB_MIN_NM", solution.minimum / 1852)
+    put("HUD_SDB_MAX_NM", solution.maximum / 1852)
+    put("HUD_SDB_ENVELOPE_VALID", 1)
 end
 
 return M
