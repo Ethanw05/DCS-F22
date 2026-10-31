@@ -117,26 +117,57 @@ end
                 h.env.SetCommand(10730,16.375);h.env.SetCommand(10730,16.25);h.env.radar_update()
                 self.assertEqual(h.get('F22_ACM_MODE'),0)
                 self.assertEqual(h.get('F22_RADAR_MODE_CODE'),2)
-                for expected in (3,2):
-                    h.env.SetCommand(10703,16.375);h.env.SetCommand(10703,16.25);h.env.radar_update()
-                    self.assertEqual(h.get('F22_RADAR_MODE_CODE'),expected,(focus,text,'left'))
-                    self.assertEqual(h.get('F22_ACM_MODE'),0)
 
-    def test_mrm_left_search_toggle_right_wide_long_left_iff_and_tdc_designate(self):
+    def test_mrm_hat_left_toggles_visual_once_and_other_directions_restore_target(self):
+        for focus in range(1,6):
+            h=weapon_host()
+            h.execute("""
+weapon_command=SetCommand;weapon_update=update
+function dispatch_action(device,command,value)
+ if device==4 then weapon_command(command,value) end
+end
+""")
+            h.load('Systems/Combat_System.lua');h.env.post_initialize()
+            h.execute('combat_update=update;function update() combat_update();weapon_update() end')
+            h.env.SetCommand(10730,16.375);h.env.SetCommand(10730,16.25)
+            h.env.SetCommand(10742,focus)
+            for exit_command in (10700,10701,10702,10730):
+                h.env.weapon_command(10803,1)
+                h.env.SetCommand(10703,16.375)
+                self.assertEqual(h.get('F22_MRM_VISUAL'),1,focus)
+                sequence=h.get('F22_MRM_MODE_SEQUENCE')
+                for _ in range(35):
+                    h.env.SetCommand(10703,16.375);visual_ack(h);h.tick()
+                self.assertEqual(h.get('F22_MRM_MODE_SEQUENCE'),sequence)
+                self.assertEqual(h.env.launches,0,'Mode switch replayed held release')
+                h.env.SetCommand(10703,16.25)
+                self.assertEqual(h.get('F22_MRM_VISUAL'),1)
+                h.env.SetCommand(exit_command,16.375);h.env.SetCommand(exit_command,16.25)
+                self.assertEqual(h.get('F22_MRM_VISUAL'),0)
+                h.env.weapon_command(10803,0)
+            h.env.SetCommand(10703,16.375);h.env.SetCommand(10703,16.25)
+            h.env.SetCommand(10703,16.375);h.env.SetCommand(10703,16.25)
+            self.assertEqual(h.get('F22_MRM_VISUAL'),0,'Second deliberate press must return TARGET')
+
+    def test_mrm_hat_has_no_delayed_search_toggle_and_other_roles_keep_iff(self):
         h=Host()
         h.execute("""
 events={};controls=dofile(LockOn_Options.script_path..'Systems/Combat_Logic.lua').new(
  function(n,v)events[#events+1]={n,v}end)
 controls:set_mode(2);context={ground=false,primary_page=1};events={}
-controls:input('tms_right',1,context);assert(#events==1 and events[1][1]=='wide')
+controls:input('tms_right',1,context)
+assert(#events==2 and events[1][1]=='mrm_target' and events[2][1]=='wide')
 controls:update(1.1,context);controls:input('tms_right',1,context);controls:input('tms_right',0,context)
-assert(#events==1,'Holding/repeating right must not change to BVR')
-events={};controls:input('tms_left',1,context);controls:update(.1,context);controls:input('tms_left',0,context)
-assert(#events==1 and events[1][1]=='toggle')
-events={};controls:input('tms_left',1,context);controls:update(.6,context)
-controls:input('tms_left',0,context);assert(#events==1 and events[1][1]=='interrogate_los')
+assert(#events==2,'Holding/repeating right must not change to BVR')
+events={};controls:input('tms_left',1,context);controls:update(1.1,context);controls:input('tms_left',0,context)
+assert(#events==1 and events[1][1]=='mrm_visual')
 events={};controls:input('tdc',1,context);controls:input('tdc',0,context)
 assert(#events==1 and events[1][1]=='designate')
+for _,mode in ipairs({3,5})do
+ controls:set_mode(mode);events={}
+ controls:input('tms_left',1,context);controls:input('tms_left',0,context)
+ assert(#events==1 and events[1][1]=='interrogate')
+end
 """)
 
     def test_mrm_mode_is_visible_without_target_and_all_radar_codes_have_labels(self):

@@ -45,6 +45,11 @@ end
 local function emit(n, v)
 	if n == "weapon_mode" then
 		send(devices.WEAPON_SYSTEM, 10800, v)
+	elseif n == "mrm_visual" then
+		send(devices.WEAPON_SYSTEM, 10814, 1)
+		send(devices.WEAPON_SYSTEM, 10814, 0)
+	elseif n == "mrm_target" then
+		send(devices.WEAPON_SYSTEM, 10815, 1)
 	elseif n == "ag_gun" then
 		send(devices.WEAPON_SYSTEM, 10807)
 	elseif n == "ag_ccip" then

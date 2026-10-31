@@ -293,7 +293,7 @@ publish_control_state()
 for _, c in ipairs({ 10800, 10801, 10802, 10803, 10804, 10805, 10806 }) do
     dev:listen_command(c)
 end
-for _, c in ipairs({ 10807, 10808, 10809, 10813, 10814 }) do
+for _, c in ipairs({ 10807, 10808, 10809, 10813, 10814, 10815 }) do
     dev:listen_command(c)
 end
 local store_caps = dofile(LockOn_Options.script_path .. "Systems/Store_Capabilities.lua")
@@ -1004,17 +1004,27 @@ local function correlated_commit(sequence)
     publish_stores()
 end
 
+local function set_mrm_visual(visual)
+    if mode_state ~= 2 or release_runtime.mrm.visual == visual then return end
+    cancel_release()
+    release_runtime.mrm.visual = visual
+    release_runtime.mrm.sequence = release_runtime.mrm.sequence % 16777214 + 2
+    publish_control_state()
+end
+
 local function handle_command(command, value)
     if command == 10814 then
         local down = type(value) == "number" and value > 0.5
         local pressed = down and not release_runtime.mrm.held
         release_runtime.mrm.held = down
         if pressed and mode_state == 2 then
-            cancel_release()
-            release_runtime.mrm.visual = not release_runtime.mrm.visual
-            release_runtime.mrm.sequence = release_runtime.mrm.sequence % 16777214 + 2
-            publish_control_state()
+            set_mrm_visual(not release_runtime.mrm.visual)
         end
+        return
+    end
+    if command == 10815 then
+        -- Absolute TARGET request from the acquisition-pattern controls.
+        if value == 1 then set_mrm_visual(false) end
         return
     end
     local trigger_permitted = native_ready
@@ -1155,6 +1165,7 @@ local function handle_command(command, value)
             trigger_input:cancel()
             ag_stores:cancel()
             mode_state = value
+            if value == 2 then set_mrm_visual(false) end
             fire_z_weapons = 0
             first_state = 0
             weapon_release_state = 0

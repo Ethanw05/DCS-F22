@@ -81,6 +81,9 @@ function M.new(emit)
 		if sensor_actions[n] and not radar_focus and not hud_ag and not weapon_acm then
 			return
 		end
+		if self.mode == 2 and (n == "tms_up" or n == "tms_down" or n == "tms_right") then
+			emit("mrm_target")
+		end
 		if n == "ag_gun" or n == "ag_ccip" or n == "ag_auto" or n == "ag_cycle" then
 			if self.mode ~= 7 then
 				self:set_mode(7)
@@ -117,7 +120,7 @@ function M.new(emit)
 				emit("next_track")
 			end
 		elseif n == "tms_left" then
-			emit(long and "interrogate_los" or self.mode == 2 and "toggle" or "interrogate")
+			emit(self.mode == 2 and "mrm_visual" or long and "interrogate_los" or "interrogate")
 		elseif n == "dms_up" then
 			self:focus(1)
 		elseif n == "dms_down" then
@@ -192,6 +195,7 @@ function M.new(emit)
 	local delayed = { tms_right = true, tms_left = true, coverage = true, missile_step = true }
 	local function defer_input(n, mode, c)
 		if n == 'missile_step' then return not c.ground end
+		if n == 'tms_left' and mode == 2 then return false end
 		return delayed[n] and not (n == 'tms_right' and (mode == 2 or mode == 3 or mode == 5))
 	end
 	local function same_context(n, held, c)
