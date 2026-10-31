@@ -1,5 +1,13 @@
 # Screenshot MFD artwork correction — 31 October 2026
 
+Update: the user supplied `Aircraft Symbol.png` after the first correction.
+The aircraft texture now uses that clean artwork, retained byte-for-byte as
+`tools/assets/mfd-reference/aircraft-symbol.png`. Its red coverage becomes the
+texture alpha; square padding preserves proportions. The runtime version is
+rotated 180 degrees from the supplied nose-down image to match the existing
+heading controller. No outline is redrawn. Both aircraft textures are 512px
+with full mip chains. The older screenshot crop remains provenance only.
+
 The user's October 30 cockpit screenshots are the visual reference. They are
 not evidence of production F-22 avionics behavior. The previous generic aircraft
 outline did not match the supplied contact symbol and has been replaced.

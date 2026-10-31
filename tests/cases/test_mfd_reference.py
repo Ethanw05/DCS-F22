@@ -116,14 +116,22 @@ class ReferenceArtwork(unittest.TestCase):
         self.assertTrue(any(0<v<255 for v in alpha.get_flattened_data()))
 
     def test_aircraft_is_the_reference_mark_not_generic_aircraft(self):
-        source=Image.open(ROOT/'tools/assets/mfd-reference/air-contact.png').convert('RGB')
+        source=Image.open(ROOT/'tools/assets/mfd-reference/aircraft-symbol.png').convert('RGB')
         mask=Image.new('L',source.size)
-        mask.putdata([max(0,min(255,round((r-max(g,b))*255/182))) for r,g,b in source.get_flattened_data()])
+        mask.putdata([r-max(g,b) if r-max(g,b)>4 else 0 for r,g,b in source.get_flattened_data()])
         left,top,right,bottom=mask.point(lambda v:255 if v>24 else 0).getbbox()
-        expected=mask.crop((left-2,top-2,right+2,bottom+2))
-        actual=Image.open(ROOT/'Cockpit/Scripts/IndicationTextures/MFD/aircraft_reference.dds').getchannel('A').resize(expected.size,Image.Resampling.LANCZOS)
+        crop=mask.crop((left-2,top-2,right+2,bottom+2))
+        edge=max(crop.size)+32
+        expected=Image.new('L',(edge,edge))
+        expected.paste(crop,((edge-crop.width)//2,(edge-crop.height)//2))
+        expected=expected.resize((512,512),Image.Resampling.LANCZOS)
+        actual=Image.open(ROOT/'Cockpit/Scripts/IndicationTextures/MFD/aircraft_reference.dds').getchannel('A')
         error=sum(abs(a-b) for a,b in zip(expected.get_flattened_data(),actual.get_flattened_data()))/(expected.width*expected.height)
         self.assertLess(error,4,'Reference mark contour/coverage changed')
+        runtime=Image.open(ROOT/'Cockpit/Scripts/IndicationTextures/MFD/aircraft.dds').getchannel('A')
+        restored=runtime.transpose(Image.Transpose.ROTATE_180)
+        error=sum(abs(a-b) for a,b in zip(actual.get_flattened_data(),restored.get_flattened_data()))/(512*512)
+        self.assertLess(error,1,'Heading normalization changed the supplied shape')
 
     def test_all_declared_mfd_bitmap_resources_exist(self):
         sys.path.insert(0,str(ROOT/'tools'))
