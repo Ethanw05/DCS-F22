@@ -8,6 +8,11 @@ The runtime CMake glob already compiles `SarCore.cpp`; there is no live core
 instance or SAR scheduler/display call path. Compiling the source does not
 activate the feature.
 
+Current-host follow-up: [30 October IDA MCP surface findings](NATIVE-SURFACE-20261030.md)
+maps the texture descriptor, named material lookup and renderer callback events.
+It narrows step 1 to a concrete diagnostic; live texture/thread/lifetime and
+scene-capture qualification remain open.
+
 ## What can be reused
 
 | Component | Existing implementation | Present limit |

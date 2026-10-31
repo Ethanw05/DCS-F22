@@ -1,0 +1,690 @@
+{
+  "date_local": "2026-10-30",
+  "timezone": "America/Denver",
+  "status": "STATIC_ROUTE_IDENTIFIED_LIVE_QUALIFICATION_PENDING",
+  "host_version": "2.9.31.29434",
+  "source_commit_before_research": "8f5662468ac8440a841a874d94e3c43a94533f55",
+  "tool": "Existing IDA MCP plugin JSON-RPC endpoint http://localhost:<port>/mcp; no computer-use actions in this research turn",
+  "modules": {
+    "dx11backend": {
+      "port": 13337,
+      "file": "D:\\DCS\\bin\\dx11backend.dll",
+      "sha256": "d19d5125939b1d81ffabb042b4d08af93fc70525fe5aa10a7c7252dee6884976",
+      "ida_image_base": "0x180000000",
+      "ida_database_input": "D:\\DCS\\bin-mt\\dx11backend.dll",
+      "current_installed_hash_matches_database": true
+    },
+    "CockpitBase": {
+      "port": 13338,
+      "file": "D:\\DCS\\bin\\CockpitBase.dll",
+      "sha256": "fb0a09be70627c7790dea1527cedfee43082bb8b112484d5c85be1d99d33de95",
+      "ida_image_base": "0x180000000",
+      "ida_database_input": "D:\\DCS\\bin-mt\\CockpitBase.dll",
+      "current_installed_hash_matches_database": true
+    },
+    "GraphicsCore": {
+      "port": 13339,
+      "file": "D:\\DCS\\bin\\GraphicsCore.dll",
+      "sha256": "2991705183b9b91b93716e06791149eeb377aace1b8c5429be3136d53683e192",
+      "ida_image_base": "0x180000000",
+      "ida_database_input": "D:\\DCS\\bin\\GraphicsCore.dll",
+      "current_installed_hash_matches_database": true
+    },
+    "Visualizer": {
+      "port": 13340,
+      "file": "D:\\DCS\\bin\\Visualizer.dll",
+      "sha256": "5d30a277d955ab1beceb61aaada61adb74737a52a9ad35346d6df22f1e2ea689",
+      "ida_image_base": "0x180000000",
+      "ida_database_input": "D:\\DCS\\bin\\Visualizer.dll",
+      "current_installed_hash_matches_database": true
+    },
+    "GraphicsVista": {
+      "port": 13341,
+      "file": "D:\\DCS\\bin\\GraphicsVista.dll",
+      "sha256": "2c33440947bed14e3eadc1e3fbe9b686b9c6d522c88fe27e68d82965a5722591",
+      "ida_image_base": "0x180000000",
+      "ida_database_input": "D:\\DCS\\bin\\GraphicsVista.dll",
+      "current_installed_hash_matches_database": true
+    }
+  },
+  "evidence_directory": "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\sar-mcp-20261030",
+  "read_only_methods": [
+    "decompile_function",
+    "get_metadata",
+    "get_xrefs_to",
+    "list_functions",
+    "list_globals_filter",
+    "list_imports",
+    "read_memory_bytes"
+  ],
+  "request_count": 85,
+  "requests": {
+    "decompile_function-13337-0x180011160.json": {
+      "sha256": "a8ec2015edfd36b41afc53a2c621fc16092af4dc0e1092f2e350d4da795100a4",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180011160"
+      }
+    },
+    "decompile_function-13337-0x180011180.json": {
+      "sha256": "90406abe7ed3abf2301cdacc66c60cf151a8d35b072d22d05328ac23bd80ebb3",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180011180"
+      }
+    },
+    "decompile_function-13337-0x1800112b0.json": {
+      "sha256": "38b50c643082d7644e8fef0e681155a53d2f4a1694c16d29b38991c06da7bc3b",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800112b0"
+      }
+    },
+    "decompile_function-13337-0x1800113b0.json": {
+      "sha256": "37d8d49bfd1cc6e788e7196029658fae8404762f84d432316df623f592007af0",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800113b0"
+      }
+    },
+    "decompile_function-13337-0x180012090.json": {
+      "sha256": "aa3ea08705fac19cb13277a02e013c2bac71706c3fc7927b1666eb5dfd3bf018",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180012090"
+      }
+    },
+    "decompile_function-13337-0x180014650.json": {
+      "sha256": "f7ae32c4f7a7d76d478b6809f28a7435808dcc5cac36bad19a958faece250408",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180014650"
+      }
+    },
+    "decompile_function-13337-0x180016260.json": {
+      "sha256": "1592fb6ecd750ddb391cfe08f7d71263ad184753db104d9ad6458bcfe8a99f9e",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180016260"
+      }
+    },
+    "decompile_function-13337-0x1800162b0.json": {
+      "sha256": "81795c5531dbb0b0c1368732db7e2dda25bdf12e3e9e592a2b548dd2553c5c94",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800162b0"
+      }
+    },
+    "decompile_function-13337-0x1800186f0.json": {
+      "sha256": "e4689f7ab4f7bd2f98f1bef7caa6de656df9ef16554df56726945f5740c0cc72",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800186f0"
+      }
+    },
+    "decompile_function-13337-0x180033670.json": {
+      "sha256": "f757a7b9d2d2607ddaa8a4f67c3266b37f881906a05806bf9b4d908e795bca01",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180033670"
+      }
+    },
+    "decompile_function-13337-0x180033a20.json": {
+      "sha256": "c675336ba6d07fc5b02867d077d38201bf89e63a3e04164f658b7fcf4c08a044",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180033a20"
+      }
+    },
+    "decompile_function-13337-0x180039420.json": {
+      "sha256": "2ff1a05b583b2b5225fa6839889f06d8abd4d964f51913b0081d79539cd8ed52",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180039420"
+      }
+    },
+    "decompile_function-13337-0x18003a120.json": {
+      "sha256": "aebe9e1fb4a4223206521123a725f141eb6cf041da852f841a671813c2f71423",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18003a120"
+      }
+    },
+    "decompile_function-13337-0x18003bc70.json": {
+      "sha256": "2c740beb2f608e413deb84e1c66ae59359bb7c81047fb006409df38a801942a6",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18003bc70"
+      }
+    },
+    "decompile_function-13337-0x18003dcb0.json": {
+      "sha256": "55c3253e091fdd9526db424f9416da28928cb1363fa461b9d655e16f07c5fabb",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18003dcb0"
+      }
+    },
+    "decompile_function-13337-0x18003f980.json": {
+      "sha256": "ecb49874054b8d7f3343b8d9ad0667db5d79bb922ead680318dec61c1c086209",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18003f980"
+      }
+    },
+    "decompile_function-13337-0x18003ffb0.json": {
+      "sha256": "c333739033eb06f9a581861cac08926b30ce636d944df49c7b9d92a9b01ee952",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18003ffb0"
+      }
+    },
+    "decompile_function-13337-0x1800409b0.json": {
+      "sha256": "2735a2f2219868c43d16e44867149a1fe45edf8e49c9e6e0a79d62b2c27cddb7",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800409b0"
+      }
+    },
+    "decompile_function-13337-0x180042030.json": {
+      "sha256": "4136fd9a27b1c4d51bac933ae4f62b5c0e50b57d5746ac0bb35fe11f4ce9f32a",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180042030"
+      }
+    },
+    "decompile_function-13337-0x180043330.json": {
+      "sha256": "b93a5efa0d7656534daced32015b6b5b170f0003e9fa06daf8f4d0b21d169896",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180043330"
+      }
+    },
+    "decompile_function-13337-0x180044920.json": {
+      "sha256": "8eac111fe9347404d01aca06fdb1a764186c101ddccbd8c5bfe911e7e28ffb00",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180044920"
+      }
+    },
+    "decompile_function-13337-0x1800477a0.json": {
+      "sha256": "1dfb4832d7050ff381c72066b41b2b6fefa5b15cba30658d1375b7e221d19204",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800477a0"
+      }
+    },
+    "decompile_function-13337-0x1800479a0.json": {
+      "sha256": "76c849608528d5ad4c669c15d945f58eb55c31074a7fcf3fc5172294e487bb65",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800479a0"
+      }
+    },
+    "decompile_function-13337-0x180047a20.json": {
+      "sha256": "4d2faae2180abc59c9c3a8bd1ffd31589c21134eda14ca14795fc0f40c4d2a0f",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180047a20"
+      }
+    },
+    "decompile_function-13337-0x180047ae0.json": {
+      "sha256": "bddbb032351058d261d40978780557d12595300d9a55b20bb859389180a8bc23",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180047ae0"
+      }
+    },
+    "decompile_function-13337-0x180047c00.json": {
+      "sha256": "6fea90cf1ab48d21b0aa85c72b01f45d65dc87db69fa73838b1feee4700aeaac",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180047c00"
+      }
+    },
+    "decompile_function-13337-0x1800483b0.json": {
+      "sha256": "e12bad26cf2df774b4f42e8175ad487b7f043fa887d3232668a01d67a2b8e4b8",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800483b0"
+      }
+    },
+    "decompile_function-13337-0x1800487e0.json": {
+      "sha256": "b824ce859284c31db89514113d22f8ef0c93dd34ee66a16808b98f8be8512f23",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800487e0"
+      }
+    },
+    "decompile_function-13337-0x1800a1bf0.json": {
+      "sha256": "d7439e0cbaee93e8d4daf9cd94217e061708881946644e9119d8583bc6957d8d",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800a1bf0"
+      }
+    },
+    "decompile_function-13337-0x1800a1c10.json": {
+      "sha256": "f8beebc6575c2d54b467c6e3888ddd749525d2f853e873e6b8e5909ace79a92d",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800a1c10"
+      }
+    },
+    "decompile_function-13338-0x180462ce0.json": {
+      "sha256": "a51feb1a42c316f50a7a87cc5a39b8fd275b1c0f33cc6f0dbb5c54aec046511d",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180462ce0"
+      }
+    },
+    "decompile_function-13338-0x18047f1f0.json": {
+      "sha256": "8324631b790b664e0e419a714b29480c2caeeb2e5c0ab1a79ac8927faab7e1a4",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18047f1f0"
+      }
+    },
+    "decompile_function-13338-0x180481b20.json": {
+      "sha256": "c6a868a90e802b3611b5aafd196db46604b531997b32e38ba551b4be30a231ba",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180481b20"
+      }
+    },
+    "decompile_function-13338-0x180482ce0.json": {
+      "sha256": "9af37aed554e06db3b44a1ff752b931dd9b3feab87d0de0aa32d948738881ecd",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180482ce0"
+      }
+    },
+    "decompile_function-13338-0x1804b7332.json": {
+      "sha256": "729f7b7009ab2c09cd91f2e86fc8e887852add2a6bc7fdcda9400973699ae3f7",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1804b7332"
+      }
+    },
+    "decompile_function-13338-0x1804b8440.json": {
+      "sha256": "9634c2e5dd4b0219b7e83fcda9904ee6df60fb4a6b0250b3280cb85e43f892a7",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1804b8440"
+      }
+    },
+    "decompile_function-13338-0x1804ea600.json": {
+      "sha256": "c7441ab82bb67794960fcebd90e0fc2ef1305096c8b858531cce7cb6c5601d0c",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1804ea600"
+      }
+    },
+    "decompile_function-13338-0x1804ea820.json": {
+      "sha256": "fcb9265d3f19b8c8dabb6a2280c59e3b0101ca80046c5b2fc436be645569ceac",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1804ea820"
+      }
+    },
+    "decompile_function-13338-0x1804ea8c0.json": {
+      "sha256": "2800d3b8510f15cbb0e18bbf199ece99c32021d17e80cb67eb50eac0b5535d99",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1804ea8c0"
+      }
+    },
+    "decompile_function-13338-0x1804ea960.json": {
+      "sha256": "8b486b782738264bacc0ebd7a53606234f306457050ecc36a005df2629e5e2c7",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1804ea960"
+      }
+    },
+    "decompile_function-13338-0x1804eb410.json": {
+      "sha256": "431ee1ad3e88aaded0b2c9504f5995126abdc2d6034472562b083b14bb67062e",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1804eb410"
+      }
+    },
+    "decompile_function-13339-0x1800be530.json": {
+      "sha256": "463036aa6a0e1b9daf484c177f34d9fb10d11549dd6dfd3499b759c583a83bbf",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800be530"
+      }
+    },
+    "decompile_function-13339-0x1800be7d0.json": {
+      "sha256": "bee5812279afac6bbfa6ea43b7314f9ec6ae02c490d48138b2f302cede561124",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800be7d0"
+      }
+    },
+    "decompile_function-13339-0x1800be920.json": {
+      "sha256": "2f339f5f9e286de53f12bc1488564400e661b1341b75e55e442e5eb663b468d1",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800be920"
+      }
+    },
+    "decompile_function-13340-0x180194050.json": {
+      "sha256": "7f6c75c070b80f76eadd072ff78a8161abd1992d4e216a4188b626e9a86acfc0",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x180194050"
+      }
+    },
+    "decompile_function-13340-0x18019c4f0.json": {
+      "sha256": "fbc8008951cc4ffa186810102e50e5461a5af06fda10be23092b47823c5d1030",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18019c4f0"
+      }
+    },
+    "decompile_function-13341-0x1800130e0.json": {
+      "sha256": "1dc8c51649b90ce72a7d1e91fcdbb977ab4e9c6bff9b4076cd866d158b18e560",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x1800130e0"
+      }
+    },
+    "decompile_function-13341-0x18002b350.json": {
+      "sha256": "826cb2c982d05801340dd8aa81a7df8e90ae293170b3aa2abc030ac4be288f2c",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18002b350"
+      }
+    },
+    "decompile_function-13341-0x18002b3a0.json": {
+      "sha256": "694649c7ea711d460c13b2d5abcfc1016dab1e3ad1691191c3cffd16ef85e802",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18002b3a0"
+      }
+    },
+    "decompile_function-13341-0x18002b4c0.json": {
+      "sha256": "a9b67cecb1093b1922271a38f460586b04837f50379085070dba4a3ba7fc392e",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18002b4c0"
+      }
+    },
+    "decompile_function-13341-0x18002b520.json": {
+      "sha256": "cccd18669320265e5146cf678c4a5697d14345cfe89c362e2b3ae1fc3f1cef13",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18002b520"
+      }
+    },
+    "decompile_function-13341-0x18002b670.json": {
+      "sha256": "e59e5fb790b5035d3205b410876e5ce66c6256a67eb56809b56b2beb65abf6dc",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18002b670"
+      }
+    },
+    "decompile_function-13341-0x18002b6c0.json": {
+      "sha256": "53a46b5f7450b0da36106cd3e8cae8c2978a9709e2f90ad9ab9b4821f5abdfaa",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18002b6c0"
+      }
+    },
+    "decompile_function-13341-0x18002c97a.json": {
+      "sha256": "2fb60fecb91cddc27314b71479f7eecbaa8eb9dda57fe9337d1f39317c1346d5",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18002c97a"
+      }
+    },
+    "decompile_function-13341-0x18002d39e.json": {
+      "sha256": "755b71a72ea25f768960dfd6b3fb42eb40ca7ef902081bd9cc921119576dc500",
+      "method": "decompile_function",
+      "params": {
+        "address": "0x18002d39e"
+      }
+    },
+    "dx11-render-target-globals.json": {
+      "sha256": "978d5f861c878187e2cc4a0e76385c02c098a2c3a7aff158b03c02d2eedfacd5",
+      "method": "list_globals_filter",
+      "params": {
+        "offset": 0,
+        "count": 200,
+        "filter": "DX11RenderTarget"
+      }
+    },
+    "dx11-texture-globals.json": {
+      "sha256": "08b5ad6bc20bafe4162e7f102e0eca07d0f65a3218a501f0187c534f0e5c9269",
+      "method": "list_globals_filter",
+      "params": {
+        "offset": 0,
+        "count": 100,
+        "filter": "DX11Texture"
+      }
+    },
+    "dx11-texture-vtables.json": {
+      "sha256": "0916de2404a254e4a41409411be78009df37cfe26c035e8d59d7eccdde81223a",
+      "method": "list_globals_filter",
+      "params": {
+        "offset": 0,
+        "count": 150,
+        "filter": "/\\?\\?_7DX11.*Texture.*6B/"
+      }
+    },
+    "get_metadata-13337-all.json": {
+      "sha256": "3b591437e0efdf0cd18e689bf8d9655ca420d4f5c27a611211ce256f1e8dd3fc",
+      "method": "get_metadata",
+      "params": {}
+    },
+    "get_metadata-13338-all.json": {
+      "sha256": "a0bdaefc74d582b2c4dd9a2e2b92030217401f7195a9190cbec9d67b1ebbc997",
+      "method": "get_metadata",
+      "params": {}
+    },
+    "get_metadata-13339-all.json": {
+      "sha256": "7e99ecd8d26acac163cf05d24032349461cb0e05587e9d99a89c4e5b7bd7c750",
+      "method": "get_metadata",
+      "params": {}
+    },
+    "get_metadata-13340-all.json": {
+      "sha256": "093651a42bb68606084841d9b6fa91078416240bbd0392a9c35f90704975c97b",
+      "method": "get_metadata",
+      "params": {}
+    },
+    "get_metadata-13341-all.json": {
+      "sha256": "bc2337ca5b36206827e2989fb1c51b13d3fb1cb74443a287bd25095c24b41db1",
+      "method": "get_metadata",
+      "params": {}
+    },
+    "get_xrefs_to-13337-0x180014650.json": {
+      "sha256": "7acc4cca34899ae9592a97b3f597ba22920bac581015427427ae351195acd9e9",
+      "method": "get_xrefs_to",
+      "params": {
+        "address": "0x180014650"
+      }
+    },
+    "get_xrefs_to-13337-0x18003a120.json": {
+      "sha256": "43b9ec3b2f8f1159e4ef46a6cccc5c3590b7eb5bb2c0866922d7195944b33cd8",
+      "method": "get_xrefs_to",
+      "params": {
+        "address": "0x18003a120"
+      }
+    },
+    "get_xrefs_to-13338-0x180537460.json": {
+      "sha256": "784b890d1fff5a5b731ec463e8413bbdd795cdbc432c89bc9eb06f650f42d281",
+      "method": "get_xrefs_to",
+      "params": {
+        "address": "0x180537460"
+      }
+    },
+    "get_xrefs_to-13338-0x180537478.json": {
+      "sha256": "903433c4583c07f33b69b6baa35da5802aa4b803e8e6e80d42e7ae57d0b7b7d1",
+      "method": "get_xrefs_to",
+      "params": {
+        "address": "0x180537478"
+      }
+    },
+    "get_xrefs_to-13338-0x180538dd8.json": {
+      "sha256": "dd25daa55d86664c1dfdcff7b5d2faa779ea39d93d8c0dee904cd1628a56ea3a",
+      "method": "get_xrefs_to",
+      "params": {
+        "address": "0x180538dd8"
+      }
+    },
+    "get_xrefs_to-13339-0x1800be530.json": {
+      "sha256": "931b889eee0a4abde89a1b1e2e07ec75156f696dd8a3e0d46209ffb555588e78",
+      "method": "get_xrefs_to",
+      "params": {
+        "address": "0x1800be530"
+      }
+    },
+    "get_xrefs_to-13340-0x18022e1a0.json": {
+      "sha256": "6a470212d8583c606ecb84506ed345fd146e84e78f87f35eb3adb79165ed4ef3",
+      "method": "get_xrefs_to",
+      "params": {
+        "address": "0x18022e1a0"
+      }
+    },
+    "get_xrefs_to-13340-0x18022e480.json": {
+      "sha256": "f9a0d508dc0c988dfa120ae7759c63c945f7930af407ed7141941be28d7c91db",
+      "method": "get_xrefs_to",
+      "params": {
+        "address": "0x18022e480"
+      }
+    },
+    "get_xrefs_to-13340-0x18022e488.json": {
+      "sha256": "18177e914d2e016d170da40aa99d8a8a3e937b1ea4833e29a06b139a4bbea701",
+      "method": "get_xrefs_to",
+      "params": {
+        "address": "0x18022e488"
+      }
+    },
+    "get_xrefs_to-13340-0x18022e490.json": {
+      "sha256": "300c460e1df9007ec1b9a2b78cfcbbe8fb8858266f680c5be9dd2e89132e1d94",
+      "method": "get_xrefs_to",
+      "params": {
+        "address": "0x18022e490"
+      }
+    },
+    "get_xrefs_to-13340-0x18022e498.json": {
+      "sha256": "8bf514dad8315218a548ab1db0132a5d8c38680b59db765274579ffdc8cb8034",
+      "method": "get_xrefs_to",
+      "params": {
+        "address": "0x18022e498"
+      }
+    },
+    "get_xrefs_to-13341-0x1800400a0.json": {
+      "sha256": "f65e2df5c8dec767642f5a97908bc64a9681cf1d72511944e366d1786f39a747",
+      "method": "get_xrefs_to",
+      "params": {
+        "address": "0x1800400a0"
+      }
+    },
+    "list_functions-13337-all.json": {
+      "sha256": "f1545a1ef361760d442011c0ec851f225154a6ebd2f6d93add6cda10e98f9fa4",
+      "method": "list_functions",
+      "params": {
+        "offset": 0,
+        "count": 0
+      }
+    },
+    "list_functions-13338-all.json": {
+      "sha256": "582bd8f745d7ce68c3bd3d42f669327d95f42cfe6d52ccfe7a176f35ca9267f4",
+      "method": "list_functions",
+      "params": {
+        "offset": 0,
+        "count": 0
+      }
+    },
+    "list_functions-13339-all.json": {
+      "sha256": "a755d7ce9aea330ab4844dbac90bbd3b1eeb270c8407aefe121c5f319ae8ba24",
+      "method": "list_functions",
+      "params": {
+        "offset": 0,
+        "count": 0
+      }
+    },
+    "list_functions-13341-all.json": {
+      "sha256": "08638f1d81541d6d12a28e10dd6b0648288040138ae866cfb6333d9a55391b62",
+      "method": "list_functions",
+      "params": {
+        "offset": 0,
+        "count": 0
+      }
+    },
+    "list_globals_filter-13337-TextureManager.json": {
+      "sha256": "f2148b345f0744f88320c855caef8d179628215dac29cfc41cd5c8f8892288e4",
+      "method": "list_globals_filter",
+      "params": {
+        "offset": 0,
+        "count": 40,
+        "filter": "TextureManager"
+      }
+    },
+    "list_imports-13338-all.json": {
+      "sha256": "984fed9140eeeb9008051f49fa3876759ddffa8ad1cb643fa289a7df5c6bf8b2",
+      "method": "list_imports",
+      "params": {
+        "offset": 0,
+        "count": 0
+      }
+    },
+    "list_imports-13340-all.json": {
+      "sha256": "2da4d9304b3cfb1bf67464e600822a161f6cc4114fc55da08cd460a62f371625",
+      "method": "list_imports",
+      "params": {
+        "offset": 0,
+        "count": 0
+      }
+    },
+    "read_memory_bytes-13337-all.json": {
+      "sha256": "b649de411c358e00d909b91e0919ce0b6b71a5e6ca684191e8cd2a8a1add1df6",
+      "method": "read_memory_bytes",
+      "params": {
+        "memory_address": "0x1800b5f38",
+        "size": 64
+      }
+    },
+    "render-target-vtable-bytes.json": {
+      "sha256": "c59e3454c334878aaa14d2398353586a69cf8f5b822d1be7ecc9652f604ee0e3",
+      "method": "read_memory_bytes",
+      "params": {
+        "memory_address": "0x1800b2808",
+        "size": 200
+      }
+    },
+    "texture-internal-vtable-bytes.json": {
+      "sha256": "7959d2564282eccb3004e6cd63cc3cd022f8a473852d307126a2c56ba0eadaf9",
+      "method": "read_memory_bytes",
+      "params": {
+        "memory_address": "0x1800b28d8",
+        "size": 136
+      }
+    }
+  },
+  "sdk_references": {
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared\\dxgiformat.h": "0ac14d7da595c528e0f14c64685d83596c392d36a0ab49ce2ecab05299e6c0d0",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\d3d11.h": "65964c91b641d5fc93d68796183318a9ebe493e41502f61fc26fbbf34e9d3ead"
+  },
+  "live_qualification": {
+    "DCS_launched": false,
+    "runtime_memory_written": false,
+    "production_code_changed": false,
+    "installed_mod_changed": false,
+    "calibration_image_displayed": false,
+    "SAR_operational": false
+  },
+  "findings": [
+    "External texture descriptor fields and native format conversion recovered",
+    "Create/register and normal material load share named texture lookup",
+    "Native ownership and manager removal traced",
+    "Renderer event-to-vtable mapping and Visualizer call ordering recovered"
+  ],
+  "open": [
+    "Active-flight callback thread/context/lifecycle observation",
+    "Resource registration before cockpit material lookup and reset/rebind",
+    "Actual cockpit calibration including orientation and VR",
+    "Complete paired radiance/depth/visibility scene input",
+    "Typed SAR collection and bounded full-footprint formation"
+  ]
+}
