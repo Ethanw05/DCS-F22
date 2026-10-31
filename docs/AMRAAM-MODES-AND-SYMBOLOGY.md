@@ -12,7 +12,7 @@ hat; RWS/TWS selection is on the separate radar hat.
 
 - Restored the original vertical MIN/MAX/TURN scale, range pointer, scaling and RNG/VC readouts after checking GitHub `main`. The reviewed HUD blobs are `e232018e68461a3c6163ef525a73854b3f1b485d` (`engagement.lua`) and `ed66fc020bee8e4800424f12981e7db0c8175e2e` (`readouts.lua`). The GitHub engagement computer was also reviewed; its range/closure and launch-zone computations are retained. No circular range display, new aerodynamic range scale or altered SHOOT eligibility is installed.
 - Added deliberate TARGET/VISUAL selection through **AIM-120 - Toggle Target / VISUAL (MADDOG)**, command 10814 on weapon device 4. The new action is unassigned by default; saved bindings are unchanged. Changing selection cancels held release consent; leaving A/A resets VISUAL. This deliberate selector is a mod choice, not an exact Hornet control reproduction.
-- VISUAL uses the existing native payload callback with target zero and no target point, retains arm/power/ground/bay interlocks, and records an immutable visual-shot flag. It requires a fresh acknowledged selection lease and supports stock AIM-120B/C types 24/106. No additional private DCS hook or missile-flight/seeker model was introduced.
+- VISUAL uses the existing native payload callback with target zero and a readable, zero-initialized three-float point, retains arm/power/ground/bay interlocks, and records an immutable visual-shot flag. It requires a fresh acknowledged selection lease and supports stock AIM-120B/C types 24/106. No additional private DCS hook or missile-flight/seeker model was introduced.
 - AIM-120 HOTAS/HUD: selection announces BVR; TMS up/down/right select BORE/VACQ/WIDE with the same acquisition outlines as gun mode. TMS left toggles VISUAL/MADDOG once per press, including a held press. Up/down/right explicitly restore targeted launch before selecting the radar pattern. RWS/TWS uses the existing radar controls; TMS-left IFF behavior in other weapon/master modes is unchanged. FLOOD has no implemented compatible missile/illumination backend and is not advertised. Selecting AIM-120 again returns to BVR search, retaining a confirmed radar lock; TDC remains target designate and missile-step remains reject. VISUAL/MADDOG retains its separate deliberate binding. SAM/VSR mode labels are now included in the existing radar-status row. Saved physical bindings and launch-envelope logic are unchanged. Internal Lua command 10815 restores TARGET without toggling it; existing 10814 remains the public VISUAL toggle. No native hook was added.
 - Added visual boresight reference, estimated lead dot/reference circle, target aspect, breakaway X and turn-zone SHOOT flashing. The lead display uses current matched native TOF plus constant target velocity; it cannot alter the existing launch envelope, launch permission or SHOOT computation. Circle sizes and steering display gain are mod presentation choices; the visual circle does not establish an authenticated seeker FOV.
 - One right-hand slot shows pre-launch ACT or the newest airborne AIM-120: TTA counts down the existing launch-time activation estimate, then TTG counts down estimated intercept time. This follows the Hornet manual's calculated activation/intercept workflow (installed guide, pp. 293 and 296); TTA is our requested post-launch label. A separate acquisition-delay phase was erroneous and has been removed. The display's estimated transition does not declare actual seeker lock, release radar support or change launch permission. Older airborne shots appear left in launch order as `M1: TTG 8`, `M2: TTA 5`; selecting another target does not select another HUD missile. Completed shots disappear without renumbering surviving missiles. Missing estimates still show `--`; visual shots never inherit target timing. The launch envelope, RNG/VC and native seeker behavior are unchanged.
@@ -139,6 +139,33 @@ The installed official Hornet guide was inspected directly, including the diagra
 4. Investigate HOJ and any additional native programming through a focused compatibility test. Leave DCS in charge of the stock missile's seeker/flight model. Separate what the pilot can reasonably know from diagnostic access to simulator state.
 
 This order is a recommendation. No new controls, private bindings, missile behavior or HUD elements were installed by this research task.
+
+## MADDOG crash correction, 31 October 2026
+
+The user's `dcs.log-20261031-095553.zip` records a launch-time access violation
+on DCS 2.9.31.29434. The exception context has RAX=0 at DCS RVA `0xa85ca6`
+(`movsd xmm0, [rax]`); RAX came from the fifth payload-launch argument.
+The F22 return at RVA `0x5e7a7` follows the original payload slot-50 call.
+The installed DLL's source identity matched the checkout before this correction.
+
+`AmraamLaunch::prepare` had replaced the point with `nullptr` for VISUAL.
+DCS copies all three floats even with target ID zero. VISUAL now supplies static,
+zero-initialized coordinate storage and still clears the target ID. TARGET and
+non-MRM launches retain their original target and point. No new hook is added.
+
+The earlier recording port incorrectly accepted a null point. Its replacement
+requires readable coordinates and copies all three floats, covering both stock
+AIM-120B/C and a targetless caller. It fails on the old code and passes with the
+correction; stale selections, unsupported stores, TARGET and IR pass-through
+remain covered. Forty-two focused Lua checks pass. The DLL builds with the same
+three existing warning locations and no new warnings. The MADDOG reference radius
+increases from 0.17 to 0.50; five HUD states were rendered and the larger dashed
+ring inspected for readout clearance. Targeted symbology and envelope are unchanged.
+
+Crash context, regression output, build identity and previews are retained in
+`F22-Build/maddog-crash-20261031`. The null-read failure is reproduced at the native
+boundary; a successful DCS launch and subsequent seeker behavior still need flight
+confirmation.
 
 ## Verification needed before calling MADDOG complete
 

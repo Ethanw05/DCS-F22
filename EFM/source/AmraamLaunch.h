@@ -3,6 +3,10 @@
 
 // Selection lease on the existing payload callback. No additional DCS hook.
 namespace AmraamLaunch {
+// DCS copies this three-float argument even when target ID is zero. Keep
+// neutral storage alive for the native call; nullptr crashes the payload owner.
+inline constexpr float no_target_point[3]{};
+
 struct Selection {
     bool visual = false;
     bool valid = false;
@@ -25,7 +29,7 @@ inline bool prepare(const Selection& value, double now, unsigned& target, const 
     if (!current(value, now)) return false;
     if (value.visual) {
         target = 0;
-        point = nullptr;
+        point = no_target_point;
     }
     return true;
 }

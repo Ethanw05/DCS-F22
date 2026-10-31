@@ -75,7 +75,7 @@ return function(api)
     local visual = gate("HUD_AAM_VISUAL", "F22_MRM_VISUAL", 1, "HUD_AAM")
     group("HUD_AAM_VISUAL_REFERENCE", 0, api.boresight_y, {}, {}, visual)
     -- A boresight reference, not a claim about the stock missile's seeker FOV.
-    ring(api, 0.17, "HUD_AAM_VISUAL_REFERENCE", true)
+    ring(api, 0.50, "HUD_AAM_VISUAL_REFERENCE", true)
     static(0, -0.93, "VISUAL", 0.023, visual)
     local targeted = gate("HUD_AAM_TARGETED", "F22_MRM_VISUAL", 0, "HUD_AAM")
     local bvr = gate("HUD_AAM_MODE_BVR", "F22_ACM_MODE", 0, targeted)
