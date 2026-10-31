@@ -88,5 +88,15 @@ class ContactMotionVector(unittest.TestCase):
         self.assertGreater(bar.width,0)
         self.assertFalse(any(name.startswith('TEST_F22_RDR_TRACK_1_VECTOR_') for name in records))
 
+    def test_offboard_icons_inherit_namespaced_position_and_identity(self):
+        _,records=page_host()
+        for i in range(1,25):
+            for side in [-1,0,1,3]:
+                owner=f'TEST_F22_TSD_DL_{i}_ID_{side}'
+                body=records[owner+'_AIRCRAFT_BODY']
+                self.assertEqual(body.parent_element,owner)
+                self.assertIn(body.parent_element,records)
+                self.assertEqual(records[owner].parent_element,f'TEST_F22_TSD_DL_{i}')
+
 
 if __name__=='__main__':unittest.main()

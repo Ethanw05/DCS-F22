@@ -1,4 +1,4 @@
--- GPL-3.0-or-later. Navigation references and fly-over course guidance.
+-- GPL-3.0-or-later. Course guidance; Nav_Computer owns AUTO turn anticipation.
 local N = dofile(LockOn_Options.script_path .. "Systems/Nav_Computer.lua")
 local Radio = dofile(LockOn_Options.script_path .. "Systems/Radio_Navigation.lua")
 local Magnetic = dofile(LockOn_Options.script_path .. "Systems/Magnetic_Reference.lua")

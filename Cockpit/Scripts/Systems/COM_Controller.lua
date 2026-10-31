@@ -58,7 +58,10 @@ local function fresh(now)
     result.link = integer(link, 0, 3) and link or 0
     return true
 end
-for command = 11460, 11471 do dev:listen_command(command) end
+for command = 11460, 11475 do dev:listen_command(command) end
+-- Input.dll's named command table, DCS 2.9.31: previous/next/select/return.
+-- These operate the native menu; they do not synthesize keyboard events.
+local menu_commands = {[11472] = 1919, [11473] = 1918, [11474] = 1920, [11475] = 1921}
 local function switch(command, value)
     local decoded = decode(value, 35)
     if decoded ~= 0 and decoded ~= 1 then return false end
@@ -68,7 +71,11 @@ local function switch(command, value)
     return down and not previous and get("MAIN_POWER") == 1
 end
 function SetCommand(command, value)
-    if not integer(command, 11460, 11471) or not finite(value) then return end
+    if not integer(command, 11460, 11475) or not finite(value) then return end
+    if menu_commands[command] then
+        if switch(command, value) then dispatch_action(nil, menu_commands[command], 1) end
+        return
+    end
     if command == 11467 then
         local down = decode(value, 35) > .5
         if not down then held, ptt_down = false, false; return end

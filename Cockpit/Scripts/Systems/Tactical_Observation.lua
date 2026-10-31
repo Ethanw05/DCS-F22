@@ -41,7 +41,8 @@ local function rf(c, o, stamp)
 end
 local ranged_fields = {'n','u','e','vn','vu','ve','link','reporter','flight','ppli',
     'received','observation_known','observation_time','velocity_valid',
-    'position_sigma_m','velocity_sigma_mps','motion_estimated'}
+    'position_sigma_m','velocity_sigma_mps','motion_estimated',
+    'type_name','display_affiliation','display_flight'}
 local function identity(c, o)
     c.friendly, c.hostile = o.friendly==true, o.hostile==true
     c.identity_known = o.identity_known

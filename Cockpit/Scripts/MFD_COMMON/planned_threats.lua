@@ -28,7 +28,8 @@ return function(api, view, gain, root)
         api.group(at, {p..'X',p..'Y',p..'ICON'}, {
             {'move_left_right_using_parameter',0,1}, {'move_up_down_using_parameter',1,1},
             {'parameter_in_range',2,.9,1.1}}, parent)
-        api.icon('sam',0,0,.065,.065,'yellow',at)
+        local size = view == 'RADAR' and .13 or .065
+        api.icon('sam',0,0,size,size,'yellow',at)
     end
     local limit = parent..'_LIMIT'
     api.group(limit, {'F22_PLANNED_LIMIT'}, {{'parameter_in_range',0,.9,1.1}}, parent)

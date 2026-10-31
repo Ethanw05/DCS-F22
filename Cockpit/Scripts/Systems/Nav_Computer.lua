@@ -1,5 +1,5 @@
 -- GPL-3.0-or-later. Own mission-route guidance; all bearings are true/world.
--- AUTO is a fly-over capture/passed-waypoint policy, not turn anticipation.
+-- AUTO anticipates ordinary route turns; DIRECT/manual/OBS retain fix capture.
 local M = { ranges = { 5, 10, 20, 40, 80, 160, 320 }, slots = 32, radius = 0.56 }
 local pi = math.pi
 function M.finite(v)
@@ -49,7 +49,8 @@ local function point(p, id, height)
     if name == "" then
         name = string.format("WAYPOINT %02d", id)
     end
-    return { x = p.x, y = p.y, alt = alt, msl = msl, reference = reference, id = id, name = name:sub(1, 16) }
+    return { x = p.x, y = p.y, alt = alt, msl = msl, reference = reference, id = id, name = name:sub(1, 16),
+        fly_over = p.fly_over == true or p.flyOver == true or p.type == "Land" or p.action == "Landing" }
 end
 
 function M.new(raw, height)
@@ -234,6 +235,27 @@ local function geometry(self, own)
     return s
 end
 
+local function anticipating(self, own, s, sequence_enabled)
+    local next_point = self.route[self.selected + 1]
+    if not self.automatic or sequence_enabled == false or self.direct_origin or self.designation
+        or s.waypoint.fly_over or not next_point or not s.course or not s.along
+        or not M.finite(own.gs) or own.gs < 30 or own.gs > 1000 then return false end
+    local n, e = next_point.x - s.waypoint.x, next_point.y - s.waypoint.y
+    local length = math.sqrt(n * n + e * e)
+    local turn = math.abs(M.wrap(M.atan2(e, n) - s.course))
+    if turn < math.rad(5) or turn > math.rad(150) then return false end
+    if M.finite(own.track) and math.abs(M.wrap(own.track - s.course)) > math.rad(30) then return false end
+    -- Conventional 25-degree-bank fly-by geometry plus two seconds to roll in.
+    -- Cap lead to preserve both adjacent legs. This is a
+    -- mod guidance policy, not an authenticated F-22 navigation law.
+    local radius = own.gs * own.gs / (9.80665 * math.tan(math.rad(25)))
+    local lead = math.min(radius * math.tan(turn / 2) + own.gs * 2,
+        s.length * .45, length * .45)
+    s.turn_lead = lead
+    return lead > 0 and s.along >= s.length - lead and s.along < s.length
+        and math.abs(s.cross) <= math.min(.3 * 1852, lead * .2)
+end
+
 function M.solution(self, own, sequence_enabled)
     if type(own) ~= "table" or not position(own.x, own.y) or not M.finite(own.alt)
         or not M.finite(own.heading) then
@@ -246,8 +268,10 @@ function M.solution(self, own, sequence_enabled)
     local distance = s.distance
     local captured = distance <= 0.3 * 1852
         or (s.along and s.along >= s.length and math.abs(s.cross) <= 0.75 * 1852 and distance <= 1.5 * 1852)
+    s.turn_lead = nil
+    local turn = anticipating(self, own, s, sequence_enabled)
     local fresh = sequence_sample(self, own)
-    if fresh and not self.designation and M.finite(own.gs) and own.gs > 15 and captured then
+    if fresh and not self.designation and M.finite(own.gs) and own.gs > 15 and (captured or turn) then
         if self.automatic and sequence_enabled ~= false and self.selected < #self.route then
             local previous = s.waypoint.id
             self.selected = self.selected + 1
@@ -260,7 +284,7 @@ function M.solution(self, own, sequence_enabled)
                 return
             end
             s.sequence_from = previous
-            s.sequence_reason = distance <= 0.3 * 1852 and "CAPTURE" or "PASSED"
+            s.sequence_reason = turn and "TURN" or distance <= 0.3 * 1852 and "CAPTURE" or "PASSED"
         elseif self.direct_origin or self.selected == #self.route then
             self.arrived = true
         end

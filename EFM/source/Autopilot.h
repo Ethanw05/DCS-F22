@@ -73,6 +73,7 @@ public:
          throttle_integral = 0;
   double throttle = 0, last_left_throttle = 0, last_right_throttle = 0;
   double last_speed = 0, speed_rate = 0;
+  double commanded_vs = 0;
   int reason = 0, at_reason = 0;
   unsigned off_sequence = 0;
   double at_feedback_until = 0;
@@ -93,6 +94,7 @@ public:
       reason = 1;
       return false;
     }
+    const bool pitch_change = vertical != p;
     captured_pitch = f.pitch;
     captured_roll = f.roll;
     if(p == Altitude && !altitude_preset) selected_alt = f.alt;
@@ -100,7 +102,10 @@ public:
     if(p == VerticalSpeed && !vs_preset) selected_vs = f.vs;
     vertical = p;
     lateral = r;
-    integral = 0;
+    if (pitch_change) {
+      integral = 0;
+      commanded_vs = std::isfinite(f.vs) ? f.vs : 0;
+    }
     reason = 0;
     return true;
   }
@@ -141,6 +146,7 @@ public:
     if (c == 428 || c == 11612) {
       override_held = false;
       if (active()) {
+        commanded_vs = std::isfinite(f.vs) ? f.vs : 0;
         captured_pitch = f.pitch;
         captured_roll = f.roll;
         if (vertical == Altitude) {
@@ -307,14 +313,18 @@ public:
     double target = captured_pitch;
     if (vertical != Att) {
       double target_vs = selected_vs;
-      if (vertical == Altitude) target_vs = clamp((selected_alt - f.alt) * .12, -15.24, 15.24);
-      if (vertical == RadarAltitude) target_vs = clamp((captured_agl - f.agl) * .10, -10.16, 10.16);
-      target = clamp(f.aoa + std::asin(clamp(target_vs / std::max(f.tas, 80.), -.3, .3)), -15 * rad, 25 * rad);
+      if (vertical == Altitude) target_vs = clamp((selected_alt - f.alt) * .06, -15.24, 15.24);
+      if (vertical == RadarAltitude) target_vs = clamp((captured_agl - f.agl) * .06, -10.16, 10.16);
+      // Estimated comfort policy: limit commanded vertical acceleration to
+      // 0.075 g, starting at the measured climb rate on engagement.
+      commanded_vs += clamp(target_vs - commanded_vs, -.735 * dt, .735 * dt);
+      target = clamp(f.pitch + std::asin(clamp(commanded_vs / std::max(f.tas, 80.), -.3, .3)) -
+                     std::asin(clamp(f.vs / std::max(f.tas, 80.), -.3, .3)), -15 * rad, 25 * rad);
     }
     const double error = target - f.pitch;
     const double raw = error * 2.4 + integral;
     pitch_limited = std::abs(raw) >= .40;
-    if (std::abs(raw) < .40 || raw * error < 0) integral = clamp(integral + error * .30 * dt, -.30, .30);
+    if (std::abs(raw) < .40 || raw * error < 0) integral = clamp(integral + error * .05 * dt, -.30, .30);
     return clamp(error * 2.4 + integral, -.40, .40);
   }
   void throttle_output(const Frame &f, double dt, Output &o) {

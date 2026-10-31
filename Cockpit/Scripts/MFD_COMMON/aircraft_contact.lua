@@ -16,10 +16,10 @@ return function(name, parent, parameter, color, scale, native_scale, level)
     rotation.element_params = {parameter .. 'VECTOR_ROT'}
     rotation.controllers = {{'rotate_using_parameter', 0, 1}}
     add(rotation, '_BODY', parent)
-    add(art.quad('aircraft', 0, 0, .09 * scale, .09 * scale, color), '_ICON', name .. '_BODY')
+    add(art.quad('aircraft', 0, 0, .145 * scale, .145 * scale, color), '_ICON', name .. '_BODY')
     -- Anchor at the crossbar of the supplied artwork, where the baked stem was removed.
     local nose = CreateElement('ceSimple')
-    nose.init_pos = {0, .0502 * (.09 / .14) * scale, 0}
+    nose.init_pos = {0, .0502 * (.145 / .14) * scale, 0}
     nose.element_params = {parameter .. 'VECTOR_VALID'}
     nose.controllers = {{'parameter_in_range', 0, .9, 1.1}}
     add(nose, '_NOSE', name .. '_BODY')

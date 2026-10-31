@@ -620,7 +620,7 @@ function M.new(get, put, send, _sensors)
                     end
                 end)
             end
-        elseif page == "COM1" or page == "COM2" or page == "COM3" or page == "COM SETUP" then
+        elseif page == "COM1" or page == "COM2" or page == "COM3" or page == "COM SETUP" or page == "COM MENU" then
             return COM.rows(self, get, send, action, number, integer)
         elseif page == "DVR" then
             self.status = "DVR UNAVAILABLE"

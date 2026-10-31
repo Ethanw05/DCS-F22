@@ -26,6 +26,7 @@ end
 local function fields(t, o, sensor, age, now)
     if sensor == 'datalink' then
         t.datalink, t.datalink_age = o, age
+        if not t.label or t.label == 'U' then t.label = o.label end
     elseif sensor == 'rf' then
         t.signal, t.label, t.geolocation_status = o.signal or 1, o.label, o.geolocation_status
         if Geolocation.current(o.geolocation, now) then t.geolocation = o.geolocation end

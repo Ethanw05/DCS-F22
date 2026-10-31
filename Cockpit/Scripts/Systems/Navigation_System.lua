@@ -952,7 +952,8 @@ function update()
     set("F22_NAV_COMPASS_ROT", own and own.heading or 0)
     set("F22_NAV_HEADING_TEXT", own and string.format("%03dT", math.floor(math.deg(own.heading) + 0.5) % 360) or "---T")
     local selected_computer = active_computer()
-    local s = own and nav.solution(selected_computer, own, get("F22_NAV_SOURCE") == 0)
+    local s = own and nav.solution(selected_computer, own,
+        get("F22_NAV_SOURCE") == 0 and get("F22_NAV_OBS") < .5)
     if not s then
         clear()
         guidance(get, set, own, nil, received)

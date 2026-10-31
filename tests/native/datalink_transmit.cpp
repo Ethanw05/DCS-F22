@@ -18,6 +18,9 @@ void* peer(unsigned id) { return id==200?peer_object.data():nullptr; }
 int coalition(const void*) { return 2; }
 const unsigned char* type(const void*) { return aircraft_type.data(); }
 void* group(void*) { return nullptr; }
+unsigned scene_source = 200;
+unsigned scene_identity(void*) { return scene_source; }
+std::array<void*,2> scene_methods{};
 double clock() { return 10; }
 bool parse(const NativeDatalink::StringView& text) {
     ++parser_calls;
@@ -152,6 +155,30 @@ void receive_backlog(EDPARAM& port) {
     drain();require(queue.count==0 && raw_received-before==205,"backlog eventually drains fully");
     require(queue_head[0]==queue_head.data() && queue_head[1]==queue_head.data(),"empty native queue sentinel preserved");
 }
+void metadata(EDPARAM& port) {
+    using namespace NativeDatalink;
+    setup(port); owner=own_object.data();
+    api.find=peer;api.coalition=coalition;api.type=type;api.group=group;
+    scene_methods[1]=reinterpret_cast<void*>(scene_identity);
+    void* table=scene_methods.data();
+    std::memcpy(peer_object.data()+120,&table,sizeof(table));
+    StringView text{};std::memcpy(text.inline_text,"F-22A",6);text.size=5;
+    std::memcpy(peer_object.data()+296,&text,sizeof(text));
+    Report report;report.source=200;
+    display_metadata(report);
+    require(report.display_affiliation==1 && report.affiliation==-1,
+        "display coalition is separate from Link16 identity");
+    require(std::strcmp(report.type_name.data(),"F-22A")==0,
+        "received object's bounded type text is retained");
+    report={};report.source=200;scene_source=201;
+    display_metadata(report);
+    require(report.display_affiliation==-1 && report.type_name[0]==0,
+        "mismatched scene identity cannot identify a received track");
+    scene_source=200;report.source=201;
+    display_metadata(report);
+    require(report.type_name[0]==0,"unresolved reported ID remains unknown");
+    peer_object.fill(std::byte{0});owner=nullptr;
+}
 unsigned status_writes{};
 void coherent_write(void* pointer,double value) {
     using namespace WeaponParameterPort;
@@ -182,7 +209,7 @@ void actual_update(EDPARAM& port) {
 }
 }
 int main() {
-    EDPARAM port;normal(port);rejection(port);one_protocol(port);receive_backlog(port);actual_update(port);
+    EDPARAM port;normal(port);rejection(port);one_protocol(port);metadata(port);receive_backlog(port);actual_update(port);
     std::cout<<checks<<" Link16 sender checks, "<<failures<<" failures\n";
     return failures?1:0;
 }

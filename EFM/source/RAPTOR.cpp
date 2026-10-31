@@ -607,8 +607,11 @@ static void simulate_vehicle_step(double dt) {
             // Keep the established equilibrium correction while the pilot slews
             // trim and during the brief release handoff. Never move it to manual
             // trim or erase it merely because a trim command was received.
-            if (gcas.output.active || RAPTOR::manual_trim_applied || vehicle.air_data_reversion) {
+            if (gcas.output.active || RAPTOR::manual_trim_applied || vehicle.air_data_reversion ||
+                (autopilot.vertical != RaptorAP::Off && !autopilot.override_held)) {
                 // Frozen; ordinary automatic stabilization resumes after release.
+                // AFCS adds corrections on top of this established equilibrium.
+                // Fading it out on engagement caused the logged nose-down transient.
             }
             else if (RAPTOR::autotrim_elevator_cmd > 0) {
                 RAPTOR::autotrim_elevator_cmd = std::max(RAPTOR::autotrim_elevator_cmd - autotrim_fade_rate * dt, 0.0);

@@ -65,7 +65,7 @@ def hud_page(h):
             element.name=name;element.init_pos={x,y,0};element.parent_element=parent
             return element
         end
-        hud_api={}
+        hud_api={layout_scale=1,boresight_y=0}
         function hud_api.group(name,x,y,params,controllers,parent)
             local element=add('ceSimple',name,x,y,parent)
             element.element_params=params;element.controllers=controllers;Add(element)

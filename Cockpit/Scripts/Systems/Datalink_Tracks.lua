@@ -2,6 +2,7 @@
 local Frames = dofile(LockOn_Options.script_path .. "Systems/Gun_Frames.lua")
 local Bearings = dofile(LockOn_Options.script_path .. "Systems/RWR_Bearings.lua")
 local Geo = dofile(LockOn_Options.script_path .. "Systems/EW_Geolocation.lua")
+local Labels = dofile(LockOn_Options.script_path .. "Systems/RWR_Computer.lua")
 -- Retention/prediction are mod policies for sparse common-terminal reports.
 -- Unknown source clocks stay unknown; receive-time motion is only an estimate.
 local M = { lifetime = 26, ppli_lifetime = 26, coast = 13, prediction = 13, max_tracks = 64 }
@@ -159,6 +160,14 @@ function M.new(get, sensors)
                 o.observation_time = o.observation_known and get(p .. "OBSERVATION_TIME") or nil
                 o.received = get(p .. "RECEIVE_TIME")
                 o.epoch = epoch
+                if get(p .. "DISPLAY_SCHEMA") == 1 then
+                    local side, flight = get(p .. "DISPLAY_AFFILIATION"), get(p .. "DISPLAY_FLIGHT")
+                    o.display_affiliation = (side == 0 or side == 1) and side or -1
+                    o.display_flight = side == 1 and flight == 1
+                    local name = get(p .. "TYPE_NAME")
+                    o.type_name = type(name) == "string" and #name <= 63
+                        and name:match("^[%w %-%_%.]+$") and name or nil
+                end
                 if
                     not id(o.source)
                     or not id(o.reporter)
@@ -217,6 +226,10 @@ function M.new(get, sensors)
                 local horizontal = math.sqrt(body[1] ^ 2 + body[3] ^ 2)
                 batch.contacts[#batch.contacts + 1] = {
                     source = o.source,
+                    type_name = o.type_name,
+                    label = Labels.label(o.type_name, 1),
+                    display_affiliation = o.display_affiliation,
+                    display_flight = o.display_flight,
                     age = q.age,
                     az = math.atan2(body[3], body[1]),
                     el = math.atan2(body[2], horizontal),

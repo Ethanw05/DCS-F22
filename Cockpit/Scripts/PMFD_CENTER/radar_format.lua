@@ -393,7 +393,10 @@ text("SUPPORT COAST", 0, -0.89, nil, "yellow", "F22_RDR_SUPPORT_COAST", 0.0036)
 group("F22_RDR_SERVICE_DEGRADED", { "F22_RADAR_SERVICE_STATE" }, { { "parameter_in_range", 0, 1.9, 2.1 } })
 text("SENS DEG", 0.70, -0.89, nil, "yellow", "F22_RDR_SERVICE_DEGRADED", 0.0033)
 dofile(LockOn_Options.script_path..'PMFD_CENTER/tactical_overlay.lua')(
- {group=group,line=line,text=text,add=add,materials=materials},layout,native_page_scale*content_scale,"F22_RDR_POLAR")
+ {group=group,line=line,text=text,add=add,materials=materials,
+    aircraft=function(name,parent,parameter,color)
+        aircraft(prefix..name,prefix..parent,parameter,color,content_scale,native_page_scale,draw_level)
+    end},layout,native_page_scale*content_scale,"F22_RDR_POLAR")
 dofile(LockOn_Options.script_path..'Systems/RWR_Warning_Indicator.lua')(
  {group=group,text=text},root,'F22_RDR_RF_WARNING',0,.74,.0052)
 

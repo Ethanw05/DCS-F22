@@ -3,7 +3,7 @@
 -- Thrust: total N; H: m ISA; TSFC: kg/(kgf*h); M: Mach.
 -- Partial RPM, high-alpha and nonstandard weather remain approximations.
 -- EFM/source/RAPTOR.h sha256 94b40cf5608ec3e7c32b837ce184fbac6adc7b3cd04d8b4d5a74120e1334dd61
--- EFM/source/RAPTOR.cpp sha256 442ab2ecccc24a836c151e16dc5a8ccb540a2a13147ad601bd0fd5f87474b42b
+-- EFM/source/RAPTOR.cpp sha256 bae9899bd1ae40463602b0487179e0ecc8fadc614a806a0c5ce9579cfb63b054
 -- EFM/source/EngineController.h sha256 313d7225efd32a26fb7eeee0f83c5cbe0e1ed05a6e6869254a3812899c58c49a
 -- EFM/source/VehicleSystems.h sha256 cfe809bb78e6fd074c60d6219bf449ec84518c9b961ed5ba5760600c62a957b9
 -- EFM/source/ThrustDeck.h sha256 c121b1cd02ce144453e9a10d92f14d5aeabd26d31b2452e8b77f0c0e0d1c5b85

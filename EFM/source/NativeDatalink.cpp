@@ -53,6 +53,10 @@ struct Report {
   unsigned source{},reporter{};int link{2};double time{};Vec position{},velocity{};
   int affiliation{-1};bool flight{},ppli{};
   double received{};bool observation_known{};
+  // Simulator-assisted display metadata, separate from message/IFF authority.
+  std::array<char,64> type_name{};
+  int display_affiliation{-1};
+  bool display_flight{};
 };
 // Flight log2026-10-29: PPLI/target reports arrived every12/12.02seconds.
 // Mod policy permits one missed cycle plus margin; source time is never renewed.
@@ -271,6 +275,36 @@ bool unpack_fighter_track(void *decoded) {
   input>>std::ws;if(!input.eof())return false;
   api.fighter_track(body,decoded);return true;
 }
+void display_metadata(Report& report) {
+  // Match the radar's simulator identification policy, only for a received ID.
+  // Never query target position/velocity or discover unreported objects here.
+  void* target = api.find(report.source);
+  if (!readable(target, 640) || target == owner) return;
+  using Identity = unsigned(__fastcall*)(void*);
+  void* scene = static_cast<std::byte*>(target) + 120;
+  const auto identity = method<Identity>(scene, 1);
+  if (!identity || identity(scene) != report.source) return;
+  const auto type = api.type(target);
+  if (!readable(type, 2) || type[0] != 1 || (type[1] != 1 && type[1] != 2)) return;
+  const int own_side = api.coalition(owner), other_side = api.coalition(target);
+  if ((own_side == 1 || own_side == 2) && (other_side == 1 || other_side == 2)) {
+    report.display_affiliation = own_side == other_side ? 1 : 0;
+    const auto own_group = api.group(owner);
+    report.display_flight = own_side == other_side && own_group && api.group(target) == own_group;
+  }
+  // Shared, version-qualified scene type text, also used by NativeAesaRadar.
+  StringView text{};
+  if (!load(static_cast<std::byte*>(target) + 296, text) || text.size == 0 ||
+      text.size >= report.type_name.size() || text.capacity < text.size || text.capacity > 1048576) return;
+  const auto source = text.capacity > 15 ? text.pointer : text.inline_text;
+  if (!readable(source, text.size + 1) || source[text.size] != 0) return;
+  for (std::size_t i = 0; i < text.size; ++i) {
+    const auto value = static_cast<unsigned char>(source[i]);
+    if (value < 32 || value > 126) return;
+  }
+  std::memcpy(report.type_name.data(), source, text.size);
+}
+
 void receive(void*,const void *message) {
 
   ++raw_received;
@@ -278,7 +312,8 @@ void receive(void*,const void *message) {
   auto b=static_cast<const char*>(message);unsigned sender{};std::memcpy(&sender,b,4);
   last_sender=sender;
   if(!sender||sender==own_id)return;
-  // Resolve ONLY the address of this received sender, for network membership.
+  // Resolve this received sender for network membership. The optional display
+  // metadata lookup below is restricted to the target ID in this message.
   // Target position/velocity always come from the message, never its world object.
   void *peer=api.find(sender);
   if(!readable(peer,640)||api.coalition(peer)!=api.coalition(owner)){++rejected;return;}
@@ -307,6 +342,7 @@ void receive(void*,const void *message) {
   q.link=2; // One common DCS datalink protocol for every participant.
   if(ppli) {q.source=sender;q.affiliation=1;q.flight=raptor&&api.group(peer)==api.group(owner)&&api.group(owner)!=nullptr;}
   // J3.2 identity is retained conservatively until its enumeration is qualified.
+  display_metadata(q);
   accept(q,now);++received;
 }
 // Only our terminal's bounded native queue is consumed. Both sides use the
@@ -477,9 +513,12 @@ void update(EDPARAM &p) {
       {"LINK",double(q.link)},{"TIME",q.time},{"N",q.position.n},{"U",q.position.u},{"E",q.position.e},
       {"VN",q.velocity.n},{"VU",q.velocity.u},{"VE",q.velocity.e},{"AFFILIATION",double(q.affiliation)},
       {"FLIGHT",q.flight?1.:0.},{"PPLI",q.ppli?1.:0.},
+      {"DISPLAY_SCHEMA",1.},{"DISPLAY_AFFILIATION",double(q.display_affiliation)},
+      {"DISPLAY_FLIGHT",q.display_flight?1.:0.},
       {"RECEIVE_TIME",q.received},{"OBSERVATION_KNOWN",q.observation_known?1.:0.},
       {"OBSERVATION_TIME",q.observation_known?q.time:0.}};
     for(const auto &[key,value]:fields)put(p,s+key,value);
+    (void)p.setParamString(parameter_handle(p,s+"TYPE_NAME"),q.type_name.data());
   }
   put(p,"F22_DL_RX_SCHEMA",2);
   put(p,"F22_DL_RX_COUNT",index);put(p,"F22_DL_RX_TIME",now);put(p,"F22_DL_RX_OWN",own_id);

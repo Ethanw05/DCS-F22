@@ -96,11 +96,11 @@ for i=1,16 do
  local symbol=D.choice(p..'PULSE',1,at)
  for _,aff in ipairs({{-1,'yellow'},{0,'red'},{1,'green'},{3,'cyan'}})do
   local label_color=D.choice(p..'ALERT',0,D.choice(p..'AFFILIATION',aff[1],symbol))
-  contact_label(ecm_api,p,.0,-.065,label_color,prefix..'_CONTACT_'..i..'_ID_'..aff[1],aff[2],.0030)
+  contact_label(ecm_api,p,.0,-.095,label_color,prefix..'_CONTACT_'..i..'_ID_'..aff[1],aff[2],.0030)
   class_marker(ecm_api,label_color,prefix..'_CLASS_'..i..'_'..aff[1],p..'KIND',aff[2],p)
  end
  local warning=D.choice(p..'ALERT',1,symbol)
- contact_label(ecm_api,p,.0,-.065,warning,prefix..'_CONTACT_WARNING_'..i,'red',.0030)
+ contact_label(ecm_api,p,.0,-.095,warning,prefix..'_CONTACT_WARNING_'..i,'red',.0030)
  class_marker(ecm_api,warning,prefix..'_WARNING_CLASS_'..i,p..'KIND','red',p)
  local rf_only=D.choice(p..'MWS_CURRENT',0,symbol)
  D.text('LOCK',0,.073,nil,'yellow',.0032,D.choice(p..'SIGNAL',2,rf_only))

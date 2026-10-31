@@ -25,7 +25,7 @@ function M.rows(s, get, send, action, number, integer)
     local function command(code, value)
         send("COM_SYSTEM", 11460, index)
         send("COM_SYSTEM", code, value)
-        if code == 11466 then send("COM_SYSTEM", code, 0) end
+        if code == 11466 or code >= 11472 then send("COM_SYSTEM", code, 0) end
     end
     local function pending(code, value, read)
         local sequence = get("F22_COM_RESULT_SEQUENCE")
@@ -38,8 +38,19 @@ function M.rows(s, get, send, action, number, integer)
         end }
     end
     local rows = {}
+    if s.page == "COM MENU" then
+        rows[1] = action("NEXT ITEM", function() command(11472, 1) end)
+        rows[2] = action("PREVIOUS ITEM", function() command(11473, 1) end)
+        rows[3] = action("SELECT ITEM", function() command(11474, 1) end)
+        rows[4] = action("BACK / CLOSE", function() command(11475, 1) end)
+        rows[5] = action("COM" .. index .. " RETURN", function() s:open("COM" .. index, true) end)
+        return rows
+    end
     if s.page == "COM SETUP" then
-        rows[1] = action("COM" .. index .. " MENU", function() command(11466, 1) end)
+        rows[1] = action("COM" .. index .. " MENU", function()
+            command(11466, 1)
+            s:open("COM MENU", true)
+        end)
         rows[2] = action("SELECT COM" .. index, function()
             s.com_index = index % 3 + 1
             send("COM_SYSTEM", 11460, s.com_index)

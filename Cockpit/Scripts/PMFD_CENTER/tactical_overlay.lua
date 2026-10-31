@@ -27,11 +27,7 @@ return function(api, _layout, gain, root)
 		for _,style in ipairs(identity.styles)do
 			local colored=name..'_ID_'..style[1]
 			group(colored,{p..'AFFILIATION'},{{'parameter_in_range',0,style[1]-.1,style[1]+.1}},name)
-			line(-.022,.022,.022,.022,style[2],colored);line(.022,.022,.022,-.022,style[2],colored)
-			line(.022,-.022,-.022,-.022,style[2],colored);line(-.022,-.022,-.022,.022,style[2],colored)
-            local kind=colored..'_LINK'
-            group(kind,{p..'LINK'},{{'parameter_in_range',0,1.9,2.1}},colored)
-            text('L16',.065,.025,nil,style[2],kind,.0029)
+            api.aircraft(colored..'_AIRCRAFT',colored,p,style[2])
 		end
 		group(name..'_COAST',{p..'COAST'},{{'parameter_in_range',0,.9,1.1}},name)
 		text('C',.03,-.027,nil,'yellow',name..'_COAST',.0028)

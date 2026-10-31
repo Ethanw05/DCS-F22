@@ -118,6 +118,27 @@ struct Port {
     }
 };
 
+void autopilot_trim_handoff(Port& p) {
+    p.spawn("ed_fm_hot_start_in_air");
+    // Measured nose-down rate establishes the existing stabilizer's trim.
+    // This fixture exercises the DLL callbacks, not integrated flight motion.
+    p.body(0, 9.80665, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.02, 0, 0, 0, 0, 0);
+    for (int i = 0; i < 200; ++i) p.step();
+    p.motion(); p.step(); p.combat();
+    const double trim = p.get("EFM_TRIM_AUTO");
+    require(trim > .1, "Manual stabilization did not establish test trim");
+    p.command(11600, 1); p.step(); p.combat();
+    require(p.get("F22_AP_PITCH_MODE") == 2, "ALT hold failed to engage");
+    for (int i = 0; i < 300; ++i) p.step();
+    p.combat();
+    require(close_to(p.get("EFM_TRIM_AUTO"), trim), "ALT engagement erased equilibrium trim");
+    require(std::abs(p.get("EFM_TRIM_ELEVATOR") - trim) < .02,
+        "Level ALT hold introduced an elevator step");
+    p.command(11603, 1); p.step(); p.combat();
+    require(close_to(p.get("EFM_TRIM_AUTO"), trim), "AFCS release lost trim handoff");
+    std::cout << "AFCS:actual DLL retains trim across engagement/hold/release\n";
+}
+
 void assert_shared_failure(Port& p, double reserve) {
     require(p.get("EFM_HUD_VALID") == 0, "Fallback atmosphere authenticated legacy flight");
     require(p.get("EFM_ENVIRONMENT_VALID") == 0, "Fallback atmosphere authenticated environment");
@@ -520,6 +541,7 @@ int main(int argc, char** argv) {
         planned_fault_cases(port);
         carriage_and_refill_cases(port);
         trim_telemetry_cases(port);
+        autopilot_trim_handoff(port);
         refuel_callback_cases(port);
         efm.symbol<Void>("ed_fm_release")();
         std::cout << "Actual DLL source-admission/lifecycle cases passed; DCS and aircraft calibration unqualified\n";

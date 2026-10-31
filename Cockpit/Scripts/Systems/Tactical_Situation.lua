@@ -9,6 +9,8 @@ local Geolocation = dofile(LockOn_Options.script_path .. "Systems/EW_Geolocation
 local Datalink = dofile(LockOn_Options.script_path .. "Systems/Datalink_Tracks.lua")
 local M = {}
 local Identity=dofile(LockOn_Options.script_path..'Systems/Tactical_Identity.lua')
+local DisplayIdentity=dofile(LockOn_Options.script_path..'Systems/Tactical_Display_Identity.lua')
+local Motion=dofile(LockOn_Options.script_path..'Systems/Contact_Motion.lua')
 local function finite(x)
 	return type(x) == "number" and x == x and math.abs(x) < 1e9
 end
@@ -52,6 +54,9 @@ local function publish_offboard(put, prefix, record, selected)
 	put(prefix..'MWS_CURRENT',flag(row.sensors.mws))
 	put(prefix..'IDENTITY_CONFLICT',flag(row.conflict))
 	put(prefix..'SA_SELECTED',flag(record and row.source==selected))
+    put(prefix..'VECTOR_ROT',row.vector_rot or 0)
+    put(prefix..'VECTOR_VALID',flag(row.vector_valid))
+    put(prefix..'VECTOR_LEN',row.vector_valid and row.vector_len or 0)
 end
 function M.new(get, put, sensors)
 	local s = { nav = false, passive = true }
@@ -164,10 +169,14 @@ function M.new(get, put, sensors)
 					if math.abs(dx)>.85 then scale=math.min(scale,.85/math.abs(dx))end
 					if dy>0 and y>.88 then scale=math.min(scale,(.88-Layout.origin_y)/dy)
 					elseif dy<0 and y<-.86 then scale=math.min(scale,(-.86-Layout.origin_y)/dy)end
+                    local vector_len,vector_rot,vector_valid=Motion.project(
+                        t.datalink.vn,t.datalink.ve,heading,range*1852,Layout.radius)
 					offboard[#offboard+1] = {x=dx*scale,y=Layout.origin_y+dy*scale,source=t.source,age=q.age,coast=q.coast,
 						selected=t.source==get('F22_DONOR_SOURCE'),
 						offscale=scale<1,rot=-math.atan2(dx,dy),
-						link=t.datalink.link,reporter=t.datalink.reporter,affiliation=Identity.normalize(t.affiliation),
+						link=t.datalink.link,reporter=t.datalink.reporter,affiliation=DisplayIdentity.affiliation(t,now),
+                        vector_rot=vector_rot,vector_len=vector_len,
+                        vector_valid=vector_valid and not q.coast and scale==1,
 						sensors=sources(t,now),conflict=t.identity_conflict}
 				end
 			end
