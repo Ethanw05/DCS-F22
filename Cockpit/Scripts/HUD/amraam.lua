@@ -1,10 +1,20 @@
--- DCS Hornet analogue. Layout sizes are mod choices, not F-22 specifications.
-local function ring(api, radius, parent, dashed)
+-- DCS Hornet analogue. Targeted steering layout sizes remain mod choices.
+-- Stock AIM-120B/C sensor.FOV is 15 degrees full width (aim120_family.lua).
+local visual_half_angle = math.rad(7.5)
+local function ring(api, radius, parent, dashed, clear_dials)
     for index = 0, 63 do
         if not dashed or index % 4 < 2 then
             local a, b = index * math.pi / 32, (index + 1) * math.pi / 32
-            api.line(radius * math.sin(a), radius * math.cos(a),
-                radius * math.sin(b), radius * math.cos(b), 0.003, parent)
+            local x1, y1 = radius * math.sin(a), radius * math.cos(a)
+            local x2, y2 = radius * math.sin(b), radius * math.cos(b)
+            -- Leave the speed/altitude counters, pointers and VSI arcs clear.
+            -- Omit overlapping segments without changing the cone's radius.
+            local over_dial = clear_dials and math.max(math.abs(x1), math.abs(x2)) > 0.44
+                and math.min(y1, y2) + api.boresight_y < 0.22
+                and math.max(y1, y2) + api.boresight_y > -0.16
+            if not over_dial then
+                api.line(x1, y1, x2, y2, 0.003, parent)
+            end
         end
     end
 end
@@ -74,8 +84,13 @@ return function(api)
         {{ "parameter_in_range", 0, 1.9, 2.1 }, { "opacity_using_parameter", 1 }})
     local visual = gate("HUD_AAM_VISUAL", "F22_MRM_VISUAL", 1, "HUD_AAM")
     group("HUD_AAM_VISUAL_REFERENCE", 0, api.boresight_y, {}, {}, visual)
-    -- A boresight reference, not a claim about the stock missile's seeker FOV.
-    ring(api, 0.50, "HUD_AAM_VISUAL_REFERENCE", true)
+    -- The collimator uses focal-plane slopes. Project the half-angle, keeping
+    -- the initial search cone centered on the aircraft forward reference.
+    for _, kind in ipairs({24, 106}) do
+        local supported = gate("HUD_AAM_VISUAL_TYPE_" .. kind, "F22_WEAPON_TYPE4", kind,
+            "HUD_AAM_VISUAL_REFERENCE")
+        ring(api, math.tan(visual_half_angle) / api.layout_scale, supported, true, true)
+    end
     static(0, -0.93, "VISUAL", 0.023, visual)
     local targeted = gate("HUD_AAM_TARGETED", "F22_MRM_VISUAL", 0, "HUD_AAM")
     local bvr = gate("HUD_AAM_MODE_BVR", "F22_ACM_MODE", 0, targeted)

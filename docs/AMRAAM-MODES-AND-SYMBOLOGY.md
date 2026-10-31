@@ -142,6 +142,10 @@ This order is a recommendation. No new controls, private bindings, missile behav
 
 ## MADDOG crash correction, 31 October 2026
 
+The subsequent [15-degree boundary correction](MADDOG-BOUNDARY.md) replaces the
+temporary enlarged reference circle with the stock B/C angular search cone and
+provides passive in-game qualification missions.
+
 The user's `dcs.log-20261031-095553.zip` records a launch-time access violation
 on DCS 2.9.31.29434. The exception context has RAX=0 at DCS RVA `0xa85ca6`
 (`movsd xmm0, [rax]`); RAX came from the fifth payload-launch argument.
