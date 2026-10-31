@@ -70,10 +70,10 @@ function M.new(emit)
 			end
 			return
 		end
-		local acm = self.mode == 5 or self.mode == 3
+		local acm = self.mode == 2 or self.mode == 3 or self.mode == 5
 		local hud_ag = self.soi == 1 and (self.mode == 7 and (n == "tdc" or n == "tms_up" or n == "tms_down")
 			or self.mode == 1 and (n == "tdc" or n == "tms_down"))
-		-- GUN/SRM acquisition patterns control the weapon's radar search, not a
+		-- A/A acquisition patterns control the weapon's radar search, not a
 		-- display page. A previous bezel/focus selection must not disable them.
 		local weapon_acm = acm and (n == "tms_up" or n == "tms_down" or n == "tms_right")
 		local radar_focus=display.is_radar(c,self.soi)
@@ -108,7 +108,7 @@ function M.new(emit)
 				emit("undesignate")
 			end
 		elseif n == "tms_right" then
-			if acm then
+			if acm and (self.mode ~= 2 or not long) then
 				emit("wide")
 			elseif long then
 				emit("toggle")

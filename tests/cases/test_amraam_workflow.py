@@ -85,6 +85,66 @@ def fixed_bounds(h, nodes, node):
 
 
 class AmraamWorkflow(unittest.TestCase):
+    def test_saved_mrm_hotas_commands_select_and_draw_acquisition_patterns(self):
+        from test_radar_source_contract import system_host, current_frame
+        for focus in range(1,6):
+            for command,code,text in [(10700,1,'BORE'),(10702,2,'VACQ'),(10701,3,'WIDE')]:
+                h=system_host();current_frame(h,10);h.seed({'F22A_01_VALID':0});h.update()
+                h.execute("""
+radar_command=SetCommand;radar_update=update;sent={}
+function dispatch_action(device,command,value)
+ sent[#sent+1]={device,command,value}
+ if device==4 and command==10800 then get_param_handle('HUD_MODE'):set(value)
+ elseif device==14 then radar_command(command,value) end
+end
+""")
+                h.load('Systems/Combat_System.lua');h.env.post_initialize()
+                h.env.SetCommand(10730,16.375);h.env.SetCommand(10730,16.25)
+                h.env.SetCommand(10742,focus)
+                h.env.SetCommand(command,16.375);h.env.SetCommand(command,16.25)
+                h.env.radar_update()
+                self.assertEqual(h.get('HUD_MODE'),2)
+                self.assertEqual(h.get('F22_ACM_MODE'),code,(focus,text))
+                self.assertEqual(h.get('F22_RADAR_MODE_CODE'),code+5)
+                view=marker();view.seed(hud_state());view.seed(dict(h.state['values'].items()))
+                view.seed({'HUD_POWER':1});nodes=hud(view)
+                self.assertTrue(shown(view,nodes,f'HUD_ACM_VOLUME_{code}'),(focus,text))
+                self.assertFalse(shown(view,nodes,'HUD_AAM_MODE_BVR'))
+                self.assertEqual(sum(n['value']==text and shown(view,nodes,n['name'])
+                    for n in nodes.values() if n['kind']=='ceStringSLine'),1)
+                view.seed({'F22_RADAR_STT_VALID':1})
+                self.assertFalse(shown(view,nodes,f'HUD_ACM_VOLUME_{code}'))
+                h.env.SetCommand(10730,16.375);h.env.SetCommand(10730,16.25);h.env.radar_update()
+                self.assertEqual(h.get('F22_ACM_MODE'),0)
+                self.assertEqual(h.get('F22_RADAR_MODE_CODE'),2)
+
+    def test_mrm_short_right_wide_long_right_search_toggle_and_tdc_designate(self):
+        h=Host()
+        h.execute("""
+events={};controls=dofile(LockOn_Options.script_path..'Systems/Combat_Logic.lua').new(
+ function(n,v)events[#events+1]={n,v}end)
+controls:set_mode(2);context={ground=false,primary_page=1};events={}
+controls:input('tms_right',1,context);controls:update(.1,context);controls:input('tms_right',0,context)
+assert(#events==1 and events[1][1]=='wide')
+events={};controls:input('tms_right',1,context);controls:update(1.1,context)
+controls:input('tms_right',0,context);assert(#events==1 and events[1][1]=='toggle')
+events={};controls:input('tdc',1,context);controls:input('tdc',0,context)
+assert(#events==1 and events[1][1]=='designate')
+""")
+
+    def test_mrm_mode_is_visible_without_target_and_all_radar_codes_have_labels(self):
+        h=marker();h.seed(hud_state(F22_FC_TARGET_VALID=0,F22_AAM_VISIBLE=0));nodes=hud(h)
+        self.assertTrue(shown(h,nodes,'HUD_AAM_MODE_BVR'))
+        self.assertFalse(shown(h,nodes,'HUD_AAM_ASE'))
+        for code,text in enumerate(('OFF','STBY','RWS','TWS','ACQ','STT','BORE','VACQ','WIDE','SENSOR N/A','SAM','VSR')):
+            h.seed({'F22_RADAR_MODE_CODE':code})
+            self.assertEqual(sum(n['value']==text and shown(h,nodes,n['name'])
+                                 for n in nodes.values() if n['kind']=='ceStringSLine'),1,text)
+        h.seed({'F22_MRM_VISUAL':1,'F22_ACM_MODE':1,'RADAR_PWR':1})
+        self.assertTrue(shown(h,nodes,'HUD_AAM_VISUAL_REFERENCE'))
+        self.assertFalse(shown(h,nodes,'HUD_AAM_MODE_BVR'))
+        self.assertFalse(shown(h,nodes,'HUD_ACM_VOLUME_1'))
+
     def test_prediction_identity_age_and_type_before_steering(self):
         for key, value in [('F22_TOF_TIME',9), ('F22_TOF_TIME',11), ('F22_TOF_TYPE',24),
             ('F22_TOF_TARGET_ID',202), ('F22_TOF_NATIVE_VALID',0), ('F22_TOF_SECONDS',float('nan')),

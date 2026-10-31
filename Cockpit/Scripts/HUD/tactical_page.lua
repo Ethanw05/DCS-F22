@@ -135,7 +135,8 @@ return function(api)
     -- Actual radar computer status. Mode selection is not weapon consent.
     for _,m in ipairs({2,3,4,5,6}) do
         local root=visible("RADAR_STATUS","HUD_MODE",m)
-        for code,value in ipairs({'OFF','STBY','RWS','TWS','ACQ','STT','BORE','VACQ','WIDE','SENSOR N/A'}) do
+        for code,value in ipairs({'OFF','STBY','RWS','TWS','ACQ','STT',
+            'BORE','VACQ','WIDE','SENSOR N/A','SAM','VSR'}) do
             local status=visible('RADAR_CODE','F22_RADAR_MODE_CODE',code-1,root)
             static(readouts.right,readouts.radar_mode,value,0.021,status,'RightCenter')
         end
@@ -260,9 +261,10 @@ return function(api)
         local spec=profiles[key]
         local mode,az,lo,hi=spec.code,spec.az,spec.lo,spec.hi
         local name='HUD_ACM_VOLUME_'..mode
-        angular(name,0,0,{'HUD_POWER','F22_ACM_MODE','F22_RADAR_STT_VALID','RADAR_PWR','HUD_MODE'},
+        angular(name,0,0,{'HUD_POWER','F22_ACM_MODE','F22_RADAR_STT_VALID','RADAR_PWR','HUD_MODE','F22_MRM_VISUAL'},
             {{'opacity_using_parameter',0},{'parameter_in_range',1,mode-.1,mode+.1},
-             {'parameter_in_range',2,-.1,.1},{'parameter_in_range',3,.9,1.1},{'parameter_in_range',4,2.9,6.1}})
+             {'parameter_in_range',2,-.1,.1},{'parameter_in_range',3,.9,1.1},{'parameter_in_range',4,1.9,6.1},
+             {'parameter_in_range',5,-.1,.1}})
         local x=math.rad(az)/api.layout_scale
         local y1=math.rad(lo)/api.layout_scale;local y2=math.rad(hi)/api.layout_scale
         line(-x,y1,-x,y2,.004,name);line(x,y1,x,y2,.004,name)
