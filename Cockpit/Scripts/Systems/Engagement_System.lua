@@ -128,7 +128,7 @@ end
 function post_initialize()
     clock, next_log, last_sequence, file_count = 0, 0, 0, 0
     missiles, files = {}, {}
-    amraam.update_shots(put, missiles)
+    amraam.update_shots(put, missiles, clock)
     put("F22_RDR_LAR_VISIBLE", 0)
     for _, name in ipairs(launch_zone.segments) do
         put("F22_RDR_LAR_" .. name .. "_VALID", 0)
@@ -351,12 +351,6 @@ function update()
             m.alive = alive
             local qualified_state = get(m.p .. "STATE_SOURCE") == 1 or diagnostic_truth
             m.active = real and qualified_state and get(m.p .. "ACTIVE_VALID") > 0.5 and get(m.p .. "ACTIVE") > 0.5
-            -- HUD phase only: observed scheme telemetry never grants support release.
-            local observed_state = get(m.p .. "STATE_SOURCE") == 1 or get(m.p .. "STATE_SOURCE") == 2
-            m.seeker_emitting = real and observed_state
-                and get(m.p .. "ACTIVE_VALID") > 0.5 and get(m.p .. "ACTIVE") > 0.5
-            m.seeker_acquired = m.seeker_acquired or real and observed_state
-                and get(m.p .. "SEEKER_VALID") > 0.5 and get(m.p .. "SEEKER_ACQUIRED_EVER") > 0.5
             -- Emitting alone does not prove the seeker acquired a target.
             m.acquired_ever = m.acquired_ever or real and get(m.p .. "SEEKER_ACQUIRED_EVER") > 0.5
             m.guiding = real
@@ -444,7 +438,7 @@ function update()
         put(p .. "TTG_SOURCE", m and m.ttg_source or 0)
         put(p .. "TRACK_LOST", support_state == 3 and 1 or 0)
     end
-    amraam.update_shots(put, missiles)
+    amraam.update_shots(put, missiles, now)
     put("F22_FC_SUPPORT_DEGRADED", (degraded_count > 0 or lost_count > 0) and 1 or 0)
     put("F22_FC_SUPPORT_LOST", lost_count > 0 and 1 or 0)
     put("F22_FC_SUPPORT_COAST_COUNT", degraded_count)

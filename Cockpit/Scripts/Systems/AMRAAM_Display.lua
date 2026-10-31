@@ -70,11 +70,19 @@ for index = 0, 7 do
     shot_rows[index] = string.format("F22_AAM_SHOT_%02d_", index)
 end
 
-local function publish_shot(put, row, missile)
+local function estimated_active(missile, now)
+    if not missile or missile.visual then return false end
+    local activation, stamp = missile.launch_act, missile.estimate_time
+    return finite(activation) and activation >= 0 and activation <= 1000
+        and finite(stamp) and finite(now) and now >= stamp + activation
+end
+
+local function publish_shot(put, row, missile, now)
     local p = shot_rows[row]
-    local phase = missile and (missile.seeker_acquired and 3 or missile.seeker_emitting and 2 or 1) or 0
-    -- Activation prediction is not a prediction of seeker acquisition latency.
-    local seconds = missile and not missile.visual and (phase == 1 and missile.tta or phase == 3 and missile.ttg) or nil
+    -- Like the Hornet countdown, this transition is an estimate, not seeker-lock feedback.
+    local terminal = missile and (missile.active or estimated_active(missile, now))
+    local phase = missile and (terminal and 3 or 2) or 0
+    local seconds = missile and not missile.visual and (terminal and missile.ttg or not terminal and missile.tta)
     local timed = finite(seconds) and seconds >= 0 and seconds <= 1000
     put(p .. "VALID", missile and 1 or 0)
     put(p .. "SEQUENCE", missile and missile.sequence or 0)
@@ -83,7 +91,7 @@ local function publish_shot(put, row, missile)
     put(p .. "SECONDS", timed and seconds or 0)
 end
 
-function M.update_shots(put, missiles)
+function M.update_shots(put, missiles, now)
     local newest
     for index = 1, 8 do
         local missile = missiles[index]
@@ -92,7 +100,7 @@ function M.update_shots(put, missiles)
         end
     end
     -- A completed newest shot does not promote an older shot to the right.
-    publish_shot(put, 0, newest and newest.alive and newest or nil)
+    publish_shot(put, 0, newest and newest.alive and newest or nil, now)
     local previous = 0
     for row = 1, 7 do
         local next_shot
@@ -103,7 +111,7 @@ function M.update_shots(put, missiles)
                 next_shot = missile
             end
         end
-        publish_shot(put, row, next_shot)
+        publish_shot(put, row, next_shot, now)
         previous = next_shot and next_shot.sequence or math.huge
     end
 end

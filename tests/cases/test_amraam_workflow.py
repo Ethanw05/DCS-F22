@@ -175,7 +175,7 @@ class AmraamWorkflow(unittest.TestCase):
         self.assertEqual(h.get('F22_FC_TIMER_VISUAL'),1)
         self.assertEqual(h.get('F22_FC_TIMER_TARGETMATCH'),0)
 
-    def test_three_shots_keep_launch_order_and_follow_observed_seeker_phases(self):
+    def test_three_shots_keep_launch_order_and_use_existing_activation_prediction(self):
         h=Host();h.state.time=10
         for name in ('getPitch','getRoll','getHeading'):h.sensor(name,0)
         h.sensor('getSelfCoordinates',(0,5000,0))
@@ -186,25 +186,27 @@ class AmraamWorkflow(unittest.TestCase):
                 ALIVE=1,LIFETIME=120,ESTIMATE_TIME=10,TOF_VALID=1,TOF=30,
                 TOF_SOURCE=1,ACT_VALID=1,ACT=10,STATE_SOURCE=2,ACTIVE_VALID=1,SEEKER_VALID=1)
             h.seed({f'F22_SHOT_{index:02d}_{k}':v for k,v in fields.items()})
-        h.seed({'F22_SHOT_01_ACTIVE':1,'F22_SHOT_01_SEEKER_ACQUIRED_EVER':1,
-                'F22_SHOT_02_ACTIVE':1,'F22_RADAR_WEAPON_TARGET_ID':101})
+        h.seed({'F22_SHOT_01_ACT':0,'F22_SHOT_02_ACT':5,'F22_RADAR_WEAPON_TARGET_ID':101})
         h.update()
-        for row,sequence,phase in [(0,3,1),(1,1,3),(2,2,2)]:
+        for row,sequence,phase in [(0,3,2),(1,1,3),(2,2,2)]:
             p=f'F22_AAM_SHOT_{row:02d}_'
             self.assertEqual(h.get(p+'SEQUENCE'),sequence)
             self.assertEqual(h.get(p+'PHASE'),phase)
         self.assertEqual(h.get('F22_AAM_SHOT_00_SECONDS'),10)
-        self.assertEqual(h.get('F22_AAM_SHOT_02_TIME_VALID'),0)
+        self.assertEqual(h.get('F22_AAM_SHOT_02_SECONDS'),5)
         self.assertEqual(h.get('F22_MSL_01_SUPPORT_REQUIRED'),1)
         h.state.time=12
-        h.seed({'F22_RADAR_WEAPON_TARGET_ID':102,'F22_SHOT_03_ACTIVE':1})
+        h.seed({'F22_RADAR_WEAPON_TARGET_ID':102})
         h.update()
         self.assertEqual(h.get('F22_AAM_SHOT_00_SEQUENCE'),3)
         self.assertEqual(h.get('F22_AAM_SHOT_00_PHASE'),2)
-        self.assertEqual(h.get('F22_AAM_SHOT_00_TIME_VALID'),0)
-        h.seed({'F22_SHOT_03_SEEKER_ACQUIRED_EVER':1});h.update()
+        self.assertEqual(h.get('F22_AAM_SHOT_00_SECONDS'),8)
+        h.state.time=20;h.update()
         self.assertEqual(h.get('F22_AAM_SHOT_00_PHASE'),3)
-        self.assertEqual(h.get('F22_AAM_SHOT_00_SECONDS'),28)
+        self.assertEqual(h.get('F22_AAM_SHOT_00_SECONDS'),20)
+        self.assertEqual(h.get('F22_MSL_03_ACTIVE'),0)
+        self.assertEqual(h.get('F22_MSL_03_SELF_GUIDING'),0)
+        self.assertEqual(h.get('F22_MSL_03_SUPPORT_REQUIRED'),1)
         h.seed({'F22_SHOT_01_ALIVE':0,'F22_SHOT_03_ALIVE':0});h.update()
         self.assertEqual(h.get('F22_AAM_SHOT_00_VALID'),0)
         self.assertEqual(h.get('F22_AAM_SHOT_01_SEQUENCE'),2)
@@ -216,10 +218,10 @@ class AmraamWorkflow(unittest.TestCase):
         h=Host()
         h.execute("computer=dofile(LockOn_Options.script_path..'Systems/AMRAAM_Display.lua')")
         h.execute("shots={}; for i=1,8 do shots[i]={sequence=i,mode=2,alive=true,tta=0,ttg=10} end")
-        h.execute("function update() computer.update_shots(function(k,v)get_param_handle(k):set(v)end,shots) end")
+        h.execute("function update() computer.update_shots(function(k,v)get_param_handle(k):set(v)end,shots,get_model_time()) end")
         h.update()
         self.assertEqual(h.get('F22_AAM_SHOT_00_SEQUENCE'),8)
-        self.assertEqual(h.get('F22_AAM_SHOT_00_PHASE'),1)
+        self.assertEqual(h.get('F22_AAM_SHOT_00_PHASE'),2)
         self.assertEqual(h.get('F22_AAM_SHOT_07_SEQUENCE'),7)
         h.execute("shots[1]={sequence=9,mode=2,alive=true,visual=true,tta=10,ttg=20}")
         h.update()
@@ -232,15 +234,16 @@ class AmraamWorkflow(unittest.TestCase):
     def test_single_right_slot_and_numbered_left_rows_use_actual_hud(self):
         h=marker();h.seed(hud_state());nodes=hud(h)
         h.seed({'F22_AAM_SHOT_00_VALID':1,'F22_AAM_SHOT_00_SEQUENCE':3,
-                'F22_AAM_SHOT_00_PHASE':1,'F22_AAM_SHOT_00_TIME_VALID':1,'F22_AAM_SHOT_00_SECONDS':10,
+                'F22_AAM_SHOT_00_PHASE':2,'F22_AAM_SHOT_00_TIME_VALID':1,'F22_AAM_SHOT_00_SECONDS':10,
                 'F22_AAM_SHOT_01_VALID':1,'F22_AAM_SHOT_01_SEQUENCE':1,
                 'F22_AAM_SHOT_01_PHASE':3,'F22_AAM_SHOT_01_TIME_VALID':1,'F22_AAM_SHOT_01_SECONDS':8,
-                'F22_AAM_SHOT_02_VALID':1,'F22_AAM_SHOT_02_SEQUENCE':2,'F22_AAM_SHOT_02_PHASE':2})
+                'F22_AAM_SHOT_02_VALID':1,'F22_AAM_SHOT_02_SEQUENCE':2,'F22_AAM_SHOT_02_PHASE':2,
+                'F22_AAM_SHOT_02_TIME_VALID':1,'F22_AAM_SHOT_02_SECONDS':5})
         def visible_text():
             return [fixed_bounds(h,nodes,n)[4] for n in nodes.values()
                 if n['kind']=='ceStringSLine' and shown(h,nodes,n['name']) and fixed_bounds(h,nodes,n)]
         text=visible_text()
-        for expected in ('ACT 10','M1:','TTG 8','M2:','TTA --'):self.assertIn(expected,text)
+        for expected in ('TTA 10','M1:','TTG 8','M2:','TTA 5'):self.assertIn(expected,text)
         self.assertFalse(any(any(word in t for word in ('THIS TGT','OTHER TGT','MSL ','TOF ')) for t in text))
         self.assertFalse(shown(h,nodes,'HUD_AAM_PRE_NO_SHOT'))
         positions=[]
