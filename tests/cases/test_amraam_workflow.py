@@ -46,7 +46,7 @@ def hud_state(**overrides):
     state = dict(HUD_POWER=1, HUD_MODE=2, HUD_ARMED=1, HUD_TD_VALID=1,
         F22_AAM_VISIBLE=1, F22_FC_TARGET_VALID=1, F22_FC_DLZ_VALID=1,
         F22_FC_DLZ_DYNAMIC=1, F22_WEAPON_NAME='AIM-120C', F22_WEAPON_COUNT=6,
-        F22_RADAR_MODE_CODE=5, F22_FC_RANGE_NM=199.9, F22_FC_CLOSURE_KTS=-1999,
+        F22_MRM_VISUAL_PROFILE=1, F22_RADAR_MODE_CODE=5, F22_FC_RANGE_NM=199.9, F22_FC_CLOSURE_KTS=-1999,
         F22_FC_MIN_NM=9.9, F22_FC_TURN_NM=99.9, F22_FC_MAX_NM=199.9,
         F22_AAM_AERO_VALID=1, F22_AAM_AERO_NM=299.9,
         F22_AAM_PRE_VALID=1, F22_AAM_PRE_TOF=999, F22_AAM_PRE_ACT_VALID=1,
@@ -233,6 +233,44 @@ end
         self.assertEqual(h.env.launches,1)
         h.command(10803,0);h.command(10803,1);visual_ack(h);h.tick()
         self.assertEqual(h.env.launches,2)
+
+    def test_custom_amraams_publish_profile_and_release_without_track(self):
+        for clsid, kind, profile in (('{AIM-120C-7}', 475, 1), ('{AIM-120C-8}', 811, 1),
+                                      ('{AIM-120D-3}', 477, 2), ('{LAU_115_2xAIM-120D-3}', 912, 2)):
+            with self.subTest(clsid=clsid):
+                h = weapon_host()
+                h.execute("payload[3].CLSID='%s'; payload[3].weapon.level4=%d" % (clsid, kind))
+                for _ in range(15): h.tick()
+                h.command(10814, 1); h.command(10814, 0)
+                self.assertEqual(h.get('F22_MRM_VISUAL_PROFILE'), profile)
+                self.assertEqual(h.get('F22_MRM_SELECTED_TYPE'), kind)
+                self.assertEqual(h.get('F22_MRM_SELECTED_STATION'), 3)
+                h.command(10803, 1)
+                for _ in range(30): visual_ack(h); h.tick()
+                self.assertEqual(h.env.launches, 1)
+                self.assertEqual(h.get('F22_MRM_HOLD_REASON'), 0)
+
+    def test_replacement_store_retires_native_ack(self):
+        h = weapon_host(); h.command(10814, 1); h.command(10814, 0)
+        visual_ack(h)
+        old = h.get('F22_MRM_MODE_ACK')
+        h.execute("payload[3].CLSID='{AIM-120D-3}'; payload[3].weapon.level4=477")
+        for _ in range(15): h.tick()
+        self.assertNotEqual(h.get('F22_MRM_MODE_SEQUENCE'), old)
+        self.assertEqual(h.get('F22_MRM_VISUAL_PROFILE'), 2)
+        h.command(10803, 1); h.tick()
+        self.assertEqual(h.env.launches, 0)
+        self.assertEqual(h.get('F22_MRM_HOLD_REASON'), 7)
+
+    def test_unknown_custom_missile_cannot_inherit_visual_profile(self):
+        h = weapon_host()
+        h.execute("payload[3].CLSID='{UNKNOWN}'; payload[3].weapon.level4=477")
+        for _ in range(15): h.tick()
+        h.command(10814, 1); h.command(10814, 0)
+        h.command(10803, 1)
+        for _ in range(30): visual_ack(h); h.tick()
+        self.assertEqual(h.get('F22_MRM_VISUAL_PROFILE'), 0)
+        self.assertEqual(h.env.launches, 0)
 
     def test_visual_keeps_physical_interlocks(self):
         for key,value in [('MASTER_ARM',0),('WoW',1),('EFM_MISSION_POWER_AVAILABLE',0),

@@ -1,5 +1,6 @@
 -- DCS Hornet analogue. Targeted steering layout sizes remain mod choices.
--- Stock AIM-120B/C sensor.FOV is 15 degrees full width (aim120_family.lua).
+-- B/C/C7/C8 use a 15-degree full-width cone. D3 uses the same aiming
+-- reference, marked WIDE because its configured 140-degree FOV exceeds the HUD.
 local visual_half_angle = math.rad(7.5)
 local function ring(api, radius, parent, dashed, clear_dials)
     for index = 0, 63 do
@@ -86,12 +87,16 @@ return function(api)
     group("HUD_AAM_VISUAL_REFERENCE", 0, api.boresight_y, {}, {}, visual)
     -- The collimator uses focal-plane slopes. Project the half-angle, keeping
     -- the initial search cone centered on the aircraft forward reference.
-    for _, kind in ipairs({24, 106}) do
-        local supported = gate("HUD_AAM_VISUAL_TYPE_" .. kind, "F22_WEAPON_TYPE4", kind,
+    for profile = 1, 2 do
+        local supported = gate("HUD_AAM_VISUAL_PROFILE_" .. profile, "F22_MRM_VISUAL_PROFILE", profile,
             "HUD_AAM_VISUAL_REFERENCE")
         ring(api, math.tan(visual_half_angle) / api.layout_scale, supported, true, true)
     end
-    static(0, -0.93, "VISUAL", 0.023, visual)
+    local wide = gate("HUD_AAM_VISUAL_WIDE", "F22_MRM_VISUAL_PROFILE", 2, visual)
+    static(0, -0.93, "VISUAL WIDE", 0.023, wide)
+    local normal = "HUD_AAM_VISUAL_NORMAL"
+    group(normal, 0, 0, { "F22_MRM_VISUAL_PROFILE" }, {{ "parameter_in_range", 0, -0.1, 1.1 }}, visual)
+    static(0, -0.93, "VISUAL", 0.023, normal)
     local targeted = gate("HUD_AAM_TARGETED", "F22_MRM_VISUAL", 0, "HUD_AAM")
     local bvr = gate("HUD_AAM_MODE_BVR", "F22_ACM_MODE", 0, targeted)
     static(0, -0.93, "BVR", 0.023, bvr)

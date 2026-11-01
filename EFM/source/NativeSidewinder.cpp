@@ -384,12 +384,15 @@ AmraamLaunch::Selection amraam_selection;
 
 void update_amraam_selection(EDPARAM& p) {
     double visual = 0, sequence = 0, after = 0, stamp = -100;
+    double type = 0, station = -1, profile = 0;
     AmraamLaunch::Selection next;
     const double now = api.clock ? api.clock() : -100;
     if (read(p, "F22_MRM_MODE_SEQUENCE", sequence) && read(p, "F22_MRM_VISUAL", visual)
-        && read(p, "F22_MRM_MODE_TIME", stamp) && read(p, "F22_MRM_MODE_SEQUENCE", after)
+        && read(p, "F22_MRM_MODE_TIME", stamp) && read(p, "F22_MRM_SELECTED_TYPE", type)
+        && read(p, "F22_MRM_SELECTED_STATION", station) && read(p, "F22_MRM_VISUAL_PROFILE", profile)
+        && read(p, "F22_MRM_MODE_SEQUENCE", after)
         && sequence == after) {
-        next = AmraamLaunch::selection(visual, sequence, stamp, now);
+        next = AmraamLaunch::selection(visual, sequence, stamp, now, type, station, profile);
     }
     AcquireSRWLockExclusive(&amraam_selection_lock);
     amraam_selection = next;
@@ -499,7 +502,10 @@ unsigned __fastcall record_payload_launch(void* self,unsigned station,unsigned s
     const auto selection = amraam_selection;
     ReleaseSRWLockShared(&amraam_selection_lock);
     const bool visual = mode == 2 && selection.visual;
-    if (mode == 2 && ((visual && type != 24 && type != 106)
+    const bool visual_store = readable(reinterpret_cast<std::uintptr_t>(wt), sizeof(WeaponType))
+        && wt->level1 == 4 && wt->level2 == 4 && wt->level3 == 7
+        && type == selection.type && station == selection.station;
+    if (mode == 2 && ((visual && !visual_store)
         || !AmraamLaunch::prepare(selection, api.clock ? api.clock() : -100, target, point))) {
         return record_attempt(station, sub, mode, type, armed, 7, 0);
     }

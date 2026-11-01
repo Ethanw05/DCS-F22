@@ -135,7 +135,14 @@ local air_oride = 0
 local detent_pos = 0
 local pickle_pos = 0
 local release_runtime = { input_down = false, checks = {}, main_clear_until = 0,
-    mrm = { visual = false, held = false, sequence = 2 } }
+    mrm = { visual = false, held = false, sequence = 2, type = 0, station = -1, profile = 0 } }
+function release_runtime.select_mrm(kind, station, profile)
+    local mrm = release_runtime.mrm
+    if mrm.type ~= kind or mrm.station ~= station or mrm.profile ~= profile then
+        mrm.type, mrm.station, mrm.profile = kind, station, profile
+        mrm.sequence = mrm.sequence % 16777214 + 2
+    end
+end
 function release_runtime.hold_clearance(station, now)
     if type(now) ~= "number" or now ~= now or math.abs(now) >= 1e9 then
         return
@@ -267,6 +274,9 @@ local function publish_control_state()
     end
     get_param_handle("F22_MRM_MODE_SEQUENCE"):set(0)
     get_param_handle("F22_MRM_VISUAL"):set(release_runtime.mrm.visual and 1 or 0)
+    get_param_handle("F22_MRM_SELECTED_TYPE"):set(release_runtime.mrm.type)
+    get_param_handle("F22_MRM_SELECTED_STATION"):set(release_runtime.mrm.station)
+    get_param_handle("F22_MRM_VISUAL_PROFILE"):set(release_runtime.mrm.profile)
     get_param_handle("F22_MRM_MODE_TIME"):set(type(get_model_time) == "function" and get_model_time() or -100)
     get_param_handle("F22_MRM_MODE_SEQUENCE"):set(release_runtime.mrm.sequence)
     parameters.MASTER_ARM:set(master_arm_state)
@@ -772,6 +782,8 @@ local function choose_station(native, step)
     get_param_handle("F22_WEAPON_KIND"):set(selected.kind or 0)
     get_param_handle("F22_WEAPON_SUPPORTED"):set(selected.supported and 1 or 0)
     get_param_handle("F22_WEAPON_TYPE4"):set(w.level4 or 0)
+    release_runtime.select_mrm(w.level4 or 0, selected_station, mode_state == 2 and selected.visual_profile or 0)
+    publish_control_state()
     local bomb = mode_state == 7 and selected_station >= 0 and w.level2 == 5
     get_param_handle("F22_AG_BOMB_SELECTED"):set(bomb and 1 or 0)
     get_param_handle("F22_AG_GUIDED_SELECTED"):set(bomb and w.level3 == 36 and 1 or 0)
@@ -806,6 +818,7 @@ end
 
 function post_initialize()
     release_runtime.mrm.visual, release_runtime.mrm.held, release_runtime.mrm.sequence = false, false, 2
+    release_runtime.select_mrm(0, -1, 0)
     local old = ground_parameter("F22_AG_DELIVERY_TARGET_PACKET_EPOCH")
     delivery_epoch = type(old) == "number" and old == old and old >= 0 and old < 16777215 and old % 1 == 0 and old + 1
         or 1
@@ -868,6 +881,8 @@ withdraw_native = function()
     cancel_release()
     native_ready = false
     selected_station, station_refresh = -1, 0
+    release_runtime.select_mrm(0, -1, 0)
+    publish_control_state()
     station_infos = ag_stores:refresh({})
     vehicle_inventory_stamp = -1
     if native_arm then
@@ -1648,8 +1663,8 @@ function update()
         and get_param_handle("F22_TWS_GUIDANCE_BACKEND_READY"):get() > 0.5
     if release_runtime.mrm.visual then
         local age = exposure_time - get_param_handle("F22_MRM_MODE_ACK_TIME"):get()
-        local kind = get_param_handle("F22_WEAPON_TYPE4"):get()
-        mrm_supported = (kind == 24 or kind == 106)
+        local profile = release_runtime.mrm.profile
+        mrm_supported = (profile == 1 or profile == 2)
             and get_param_handle("F22_MRM_VISUAL_READY"):get() == 1
             and get_param_handle("F22_MRM_MODE_ACK"):get() == release_runtime.mrm.sequence
             and age >= 0 and age <= 0.15

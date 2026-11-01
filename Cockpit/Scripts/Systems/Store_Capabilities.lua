@@ -166,9 +166,9 @@ function M.describe(info)
         cap.supported = true
         cap.guided = w.level3 == 36
         cap.bomb = true
-    elseif w.level1 == 4 and w.level2 == 4 and w.level3 == 7 and w.level4 == 106 then
+    elseif w.level1 == 4 and w.level2 == 4 and w.level3 == 7 and (w.level4 == 24 or w.level4 == 106) then
         cap.label = 7
-        cap.name = "AIM-120C"
+        cap.name = w.level4 == 24 and "AIM-120B" or "AIM-120C"
         cap.kind = 2
         cap.delivery = "radar"
         cap.supported = true
@@ -200,6 +200,17 @@ function M.describe(info)
         cap.supported = false
     end
     cap.identity = cap.identity or cap.name
+    -- Registration IDs for custom missiles vary with the installed mod set.
+    -- Identify reviewed AMRAAMs by store identity, then bind their live type.
+    cap.visual_profile = 0
+    if cap.supported and w.level1 == 4 and w.level2 == 4 and w.level3 == 7 and cap.type4 > 0 then
+        if cap.identity == "AIM-120D3" then
+            cap.visual_profile = 2
+        elseif cap.identity == "AIM-120C7" or cap.identity == "AIM-120C8"
+            or cap.identity == "AIM-120C" or cap.identity == "AIM-120B" then
+            cap.visual_profile = 1
+        end
+    end
     cap.hud = cap.hud or cap.identity
     return cap
 end

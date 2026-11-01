@@ -41,28 +41,28 @@ int main() {
     launch_master_mode = 2;
     float point[3]{1, 2, 3};
     unsigned failures = 0;
-    amraam_selection = AmraamLaunch::selection(1, 2, now, now);
+    amraam_selection = AmraamLaunch::selection(1, 2, now, now, store.level4, 3, 1);
     const auto first = record_payload_launch(nullptr, 3, 0, 42, point, true);
     failures += !check(first && calls == 1 && received_target == 0 && received_point
         && received_coordinates == std::array<float, 3>{},
         "VISUAL must supply a readable neutral point without the previous radar target");
     failures += !check(launched[0].visual && launched[0].target == 0 && !launched[0].estimate.valid,
         "VISUAL acquired target-specific bookkeeping");
-    amraam_selection = AmraamLaunch::selection(0, 4, now, now);
+    amraam_selection = AmraamLaunch::selection(0, 4, now, now, store.level4, 3, 1);
     const auto second = record_payload_launch(nullptr, 3, 0, 42, point, true);
     failures += !check(second && received_target == 42 && received_point == point
         && launched[1].target == 101 && !launched[1].visual && launched[0].visual,
         "TARGET handoff or immutable previous launch was changed");
     for (double age : {.16, -1.0}) {
-        amraam_selection = AmraamLaunch::selection(1, 6, now - age, now);
+        amraam_selection = AmraamLaunch::selection(1, 6, now - age, now, store.level4, 3, 1);
         failures += !check(!record_payload_launch(nullptr, 3, 0, 42, point, true) && calls == 2,
             "Stale/future selection reached the native launch port");
     }
-    amraam_selection = AmraamLaunch::selection(1, 8, now, now);
+    amraam_selection = AmraamLaunch::selection(1, 8, now, now, store.level4, 3, 1);
     now += .2;
     failures += !check(!record_payload_launch(nullptr, 3, 0, 42, point, true) && calls == 2,
         "Lease expired between selection and callback but still launched");
-    amraam_selection = AmraamLaunch::selection(1, 10, now, now);
+    amraam_selection = AmraamLaunch::selection(1, 10, now, now, store.level4, 3, 1);
     store.level4 = 478;
     failures += !check(!record_payload_launch(nullptr, 3, 0, 42, point, true) && calls == 2,
         "Unreviewed store inherited AIM-120 VISUAL launch");
@@ -70,19 +70,52 @@ int main() {
     failures += !check(record_payload_launch(nullptr, 3, 0, 42, point, true)
         && received_target == 42 && received_point == point, "VISUAL selection redirected an IR missile");
     launch_master_mode = 2;
-    for (unsigned supported : {24u, 106u}) {
+    for (unsigned supported : {24u, 106u, 475u, 476u, 477u, 910u}) {
         store.level4 = supported;
-        amraam_selection = AmraamLaunch::selection(1, 12, now, now);
+        amraam_selection = AmraamLaunch::selection(1, 12, now, now, store.level4, 3, 1);
         failures += !check(record_payload_launch(nullptr, 3, 0, 0, nullptr, true)
             && received_target == 0 && received_point
             && received_coordinates == std::array<float, 3>{},
             "Targetless AIM-120 launch requires readable neutral coordinate storage");
     }
+    // Exercise the production parameter reader, not just manually seeded state.
+    EDPARAM parameters;
+    WeaponParameterPort::bind(parameters);
+    auto& cells = WeaponParameterPort::cells;
+    api.profile_valid = true;
+    cells["F22_MRM_MODE_SEQUENCE"].value = 20;
+    cells["F22_MRM_VISUAL"].value = 1;
+    cells["F22_MRM_MODE_TIME"].value = now;
+    cells["F22_MRM_SELECTED_TYPE"].value = store.level4;
+    cells["F22_MRM_SELECTED_STATION"].value = 3;
+    cells["F22_MRM_VISUAL_PROFILE"].value = 2;
+    update_amraam_selection(parameters);
+    failures += !check(cells["F22_MRM_VISUAL_READY"].value == 1
+        && record_payload_launch(nullptr, 3, 0, 42, point, true)
+        && received_target == 0, "D3 packet failed targetless handoff");
+    failures += !check(!record_payload_launch(nullptr, 4, 0, 42, point, true),
+        "Acknowledgement followed a different station");
+    ++store.level4;
+    failures += !check(!record_payload_launch(nullptr, 3, 0, 42, point, true),
+        "Acknowledgement followed a replacement store");
+    --store.level4;
+    store.level3 = 8;
+    failures += !check(!record_payload_launch(nullptr, 3, 0, 42, point, true),
+        "Incorrect weapon hierarchy accepted");
+    store.level3 = 7;
+    cells["F22_MRM_VISUAL_PROFILE"].success = false;
+    update_amraam_selection(parameters);
+    failures += !check(cells["F22_MRM_VISUAL_READY"].value == 0
+        && !record_payload_launch(nullptr, 3, 0, 42, point, true), "Missing profile retained consent");
+    for (double profile : {0., 3., 1.5}) {
+        failures += !check(!AmraamLaunch::selection(1, 2, now, now, store.level4, 3, profile).valid,
+            "Unknown profile accepted");
+    }
     for (double sequence : {0., 1., 2.5, 16777216.}) {
-        failures += !check(!AmraamLaunch::selection(1, sequence, now, now).valid,
+        failures += !check(!AmraamLaunch::selection(1, sequence, now, now, store.level4, 3, 1).valid,
             "Malformed selection sequence accepted");
     }
-    failures += !check(!AmraamLaunch::selection(2, 2, now, now).valid,
+    failures += !check(!AmraamLaunch::selection(2, 2, now, now, store.level4, 3, 1).valid,
         "Non-boolean mode accepted");
     std::cout << "AMRAAM production callback: " << failures << " failures; DCS flight pending\n";
     return failures ? 1 : 0;

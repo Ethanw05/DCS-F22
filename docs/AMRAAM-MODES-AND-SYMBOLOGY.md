@@ -186,3 +186,10 @@ confirmation.
 - Primary simulator sources: Eagle Dynamics' Hornet and F-15C guides linked above; BMS's own acquisition article and 4.38 manual describe BMS behavior and assumptions, not verified DCS or F-22 implementation.
 - Local Hornet manual inspected: `D:\DCS\Mods\aircraft\FA-18C\Doc\DCS FA-18C Early Access Guide EN.pdf`, pages 289–297. Online editions have different pagination. Web PDF fetch returned HTTP 403, so the installed official copy supplied the full text and diagrams.
 - Source searches covered weapon, engagement, combat, radar, HUD and PMFD Lua plus native launch/DLZ/state owners. Absence findings are scoped to this review. No flight test, private-ABI qualification or weapons simulation was run.
+
+## Custom AMRAAM release fix, 31 October 2026
+
+B/C/C7/C8/D3 now share the reviewed visual launch path. Custom store identity,
+live type and station replace the stock numeric-type whitelist; stale selection
+acknowledgements cannot authorize replacement stores. See [boundary notes](MADDOG-BOUNDARY.md)
+for the D3 aiming-reference distinction and current verification limits.
