@@ -303,6 +303,7 @@ function M.solution(self, own, sequence_enabled)
     end
     s.points = {}
     s.legs = {}
+    s.route_legs = {} -- Unclipped mission geometry for other displays' independent scales.
     local first = math.max(1, math.min(self.selected - 8, #self.route - M.slots + 1))
     for i = first, math.min(#self.route, first + M.slots - 1) do
         local p = self.route[i]
@@ -319,6 +320,8 @@ function M.solution(self, own, sequence_enabled)
             previous = self.direct_origin
         end
         if previous then
+            s.route_legs[#s.route_legs + 1] = {n1=previous.x,e1=previous.y,
+                n2=p.x,e2=p.y,active=i == self.selected}
             local px, py = map(previous)
             local leg = M.clip(px, py, x, y)
             if leg then

@@ -8,6 +8,8 @@
 #include <map>
 #include <string>
 #include <vector>
+namespace NativeIFF { void sample() noexcept { std::abort(); } void retire() noexcept { std::abort(); } }
+namespace NativeIRST { void sample() noexcept { std::abort(); } void retire() noexcept { std::abort(); } }
 namespace NativeGroundSensor {
 AesaRadar::SurfaceRequest pointing(double, const AesaRadar::Pose &) noexcept {
     std::abort();
@@ -358,6 +360,7 @@ public:
         return true;
     }
 };
+void* fixture_group(const void*) { static int group; return &group; }
 void coalition_getter_cases() {
     NativeAesaRadar::api.coalition = fixture_coalition;
     for (int own = -1; own <= 3; ++own) {
@@ -371,12 +374,19 @@ void coalition_getter_cases() {
     require(NativeAesaRadar::coalition_affiliation(nullptr, nullptr) == -1, "absent owner cannot identify");
     int known_side = 1;
     require(NativeAesaRadar::coalition_affiliation(&known_side, nullptr) == -1, "absent target cannot identify");
+    NativeAesaRadar::api.group = fixture_group;
+    int friend_side = 1, enemy_side = 2;
+    require(NativeAesaRadar::coalition_affiliation(&known_side, &friend_side) == 3,
+            "received radar observation of own flight has cyan display membership");
+    require(NativeAesaRadar::coalition_affiliation(&known_side, &enemy_side) == 0,
+            "group pointer never overrides opposing coalition");
+    NativeAesaRadar::api.group = nullptr;
     NativeAesaRadar::api.coalition = nullptr;
     int side = 1;
     require(NativeAesaRadar::coalition_affiliation(&side, &side) == -1, "optional export absence stays unknown");
 }
 void coalition_sensor_cases() {
-    for (int affiliation : {-1, 0, 1}) {
+    for (int affiliation : {-1, 0, 1, 3}) {
         static AesaRadar::Model sensor;
         sensor.reset();
         CoalitionEnvironment environment;
@@ -402,11 +412,11 @@ void coalition_sensor_cases() {
     }
 }
 void coalition_publication_cases() {
-    for (int affiliation : {-1, 0, 1, 2}) {
+    for (int affiliation : {-1, 0, 1, 2, 3}) {
         baseline();
         packet.measurements[0].coalition_affiliation = affiliation;
         publish(10);
-        const bool known = affiliation == 0 || affiliation == 1;
+        const bool known = affiliation == 0 || affiliation == 1 || affiliation == 3;
         require(value("F22A_01_COALITION_KNOWN") == (known ? 1 : 0), "explicit coalition known flag");
         require(value("F22A_01_COALITION_AFFILIATION") == (known ? affiliation : -1), "coherent coalition code");
         packet.measurements[0].association_valid = false;

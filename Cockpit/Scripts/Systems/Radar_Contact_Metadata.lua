@@ -26,7 +26,8 @@ local function record(get, prefix)
         signal = current(age, signal > 1 and 3.5 or 6) and signal or 0,
         source = get(prefix .. 'SOURCE'),
         sources = mask,
-        affiliation = get(prefix .. 'AFFILIATION'),
+        affiliation = get(prefix .. 'DISPLAY_SCHEMA') == 1
+            and get(prefix .. 'DISPLAY_AFFILIATION') or get(prefix .. 'AFFILIATION'),
         conflict = get(prefix .. 'IDENTITY_CONFLICT') == 1,
         datalink = get(prefix .. 'DATALINK'),
         irst = mask % 32 >= 16 and current(get(prefix .. 'IRST_AGE'), 2.5),
@@ -57,6 +58,7 @@ function M.read(get, now, radar_epoch)
 end
 
 function M.affiliation(local_identity, correlated)
+    if local_identity == 3 then return 3 end
     if not correlated then return local_identity end
     local identity = correlated.affiliation
     if identity == 3 or identity == 1 or identity == 0 then return identity end

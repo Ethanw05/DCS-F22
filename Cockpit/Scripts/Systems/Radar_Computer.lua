@@ -31,15 +31,12 @@ end
 local function clamp(x, a, b)
 	return math.max(a, math.min(b, x))
 end
-local function angular(a, b)
-	return (a - b + math.pi) % (2 * math.pi) - math.pi
-end
 local function cursor_inside(x, y, maximum, tangent)
 	local squared = x * x + y * y
 	return y >= 0 and math.abs(x) <= y * tangent and squared >= 40 * 40 and squared <= maximum * maximum
 end
 local function cursor_scale(self)
-	return self.cursor_display_range or self:range() / (self.expand and 2 or 1)
+	return self.cursor_display_range or self:range() / (self.zoom_factor or 1)
 end
 local function cursor_inner_fraction(x, y, dx, dy)
 	local a = dx * dx + dy * dy
@@ -70,7 +67,7 @@ local function move_cursor(self, dx, dy, scale, half_azimuth)
 	if not finite(dx) or not finite(dy) or (dx == 0 and dy == 0) then return end
 	scale = scale or cursor_scale(self)
 	if not finite(scale) or scale < 40 then return end
-	local maximum = math.min(scale, self:range())
+	local maximum = self.expand and self:range() or math.min(scale, self:range())
 	local limit = rad(half_azimuth or self.azimuth)
 	local bearing = clamp(self.cursor_az, -limit, limit)
 	local distance = clamp(self.cursor_range, 40, maximum)
@@ -105,6 +102,7 @@ function M.new()
 		locked = false,
 		vertical_span = 20,
 		expand = false,
+        zoom_factor = 1,
 		return_mode = "RWS",
 	}
 	r.move_cursor = move_cursor
@@ -225,12 +223,14 @@ function M.new()
 				end
 				self.lock_scope_nm = current
 			end
-			return current * 1852
+			return current * 1852 / (self.zoom_factor or 1)
 		end
 		self.lock_scope_nm = nil
-		return self:range() / (self.expand and 2 or 1)
+		return self:range() / (self.zoom_factor or 1)
 	end
 	function r:reset()
+        self.expand, self.zoom_factor = false, 1
+        self.expand_n, self.expand_e = nil, nil
 		self.tracks = {}
 		self.plots = {}
 		self.selected = nil
@@ -265,7 +265,8 @@ function M.new()
 		elseif c == "vertical_span" then
 			self.vertical_span = self.vertical_span == 10 and 20 or self.vertical_span == 20 and 40 or 10
 		elseif c == "expand" then
-			self.expand = not self.expand
+            self.zoom_factor = self.zoom_factor < 32 and self.zoom_factor*2 or 1
+            self.expand = self.zoom_factor > 1
 			self.cursor_display_range = nil
 		elseif c == "elevation_up" then
 			self.elevation = clamp(self.elevation + rad(2), rad(-40), rad(40))
@@ -280,6 +281,7 @@ function M.new()
 		elseif c == "cursor_down" then
 			self:move_cursor(0, -0.025)
 		elseif c == "recenter" then
+            self.expand, self.zoom_factor, self.cursor_display_range = false, 1, nil
 			self.cursor_az = 0
 			self.cursor_range = self:range() / 2
 			self.elevation = 0
@@ -297,6 +299,9 @@ function M.new()
 				self.selected, self.secondary, self.acquire_id, self.cursor_follow = nil, nil, nil, false
 				for _, track in pairs(self.tracks) do track.designated = false end
 			end
+            if self.mode == "VSR" or self:profile() then
+                self.expand, self.zoom_factor, self.cursor_display_range = false, 1, nil
+            end
 			self.return_mode = self.mode
 			self.acquire = false
 			self.locked = false
@@ -358,9 +363,11 @@ function M.new()
 			end
 			local best, score = nil, math.huge
 			for id, t in pairs(self.tracks) do
-				local cost = (angular(t.scope_az or t.current_az or t.az, self.cursor_az) / rad(5)) ^ 2
-					+ (((t.scope_range or t.current_range or t.range) - self.cursor_range) / (self:range() * 0.06))
-						^ 2
+                local bearing = t.scope_az or t.current_az or t.az
+                local distance = t.scope_range or t.current_range or t.range
+                local dx = distance*math.sin(bearing)-self.cursor_range*math.sin(self.cursor_az)
+                local dy = distance*math.cos(bearing)-self.cursor_range*math.cos(self.cursor_az)
+                local cost = (dx*dx+dy*dy)/(cursor_scale(self)*.06)^2
 				if self.mode == "VSR" then cost = self.velocity_view:cost(self, t) end
 				if self.clock - t.observed <= self:memory_time() and cost < 1 and cost < score then
 					best = id

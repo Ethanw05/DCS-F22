@@ -235,10 +235,10 @@ function update()
     put("F22_FC_DLZ_RANGE_Y", range / scale * 0.46)
     local radar_mode = get("F22_RADAR_MODE_CODE")
     local lar_kind = get("F22N_RADAR_MODE") == 3 and "STT"
-        or (radar_mode == 2 or radar_mode == 3) and get("F22_SOI") == 2 and "TWS"
+        or (radar_mode == 2 or radar_mode == 3) and "TWS"
         or nil
     -- The radar's LAR uses a real target-specific solution, rather than the
-    -- HUD's nominal weapon-range fallback. TWS/LTWS is TDC-assigned only.
+    -- HUD's nominal weapon-range fallback. Selection survives changing SOI.
     local lar = native_dlz
         and valid
         and lar_kind
@@ -250,7 +250,8 @@ function update()
             turn,
             get("F22_RADAR_RANGE_NM") * 1852,
             display,
-            lar_kind
+            lar_kind,
+            get("F22_RADAR_PAN_X"), get("F22_RADAR_PAN_Y")
         )
     put("F22_RDR_LAR_VISIBLE", lar and 1 or 0)
     for _, name in ipairs(launch_zone.segments) do

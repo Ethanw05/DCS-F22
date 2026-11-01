@@ -26,7 +26,8 @@ local function clip(x1, y1, x2, y2)
 	end
 	return { x1 + lo * dx, y1 + lo * dy, x1 + hi * dx, y1 + hi * dy }
 end
-function M.project(relative, heading, minimum, maximum, turn, scope_range, layout, kind)
+function M.project(relative, heading, minimum, maximum, turn, scope_range, layout, kind, pan_x, pan_y)
+    pan_x, pan_y = pan_x or 0, pan_y or 0
 	if
 		not relative
 		or not finite(heading)
@@ -58,7 +59,7 @@ function M.project(relative, heading, minimum, maximum, turn, scope_range, layou
 		return math.sqrt(math.max(0, slant * slant - alt * alt)) / scope_range * layout.radius
 	end
 	local function point(d)
-		return d * ax, layout.origin_y + d * ay
+		return pan_x + d * ax, pan_y + layout.origin_y + d * ay
 	end
 	local result = {}
 	local half_tick = 0.045
@@ -70,23 +71,24 @@ function M.project(relative, heading, minimum, maximum, turn, scope_range, layou
 			x+half_tick*ay, y-half_tick*ax)
 	end
 	local low, high = distance(minimum), distance(maximum)
-	if low <= layout.radius then
+	if low <= layout.radius or pan_x ~= 0 or pan_y ~= 0 then
 		tick("MIN", low)
 	end
-	if high <= layout.radius then
+	if high <= layout.radius or pan_x ~= 0 or pan_y ~= 0 then
 		tick("MAX", high)
 	end
 	if finite(turn) and turn >= minimum and turn <= maximum then
 		local d = distance(turn)
-		if d <= layout.radius then
+		if d <= layout.radius or pan_x ~= 0 or pan_y ~= 0 then
 			tick("TURN", d)
 		end
 	end
 	-- Both modes use the same full-scale ray, starting at the aircraft's
 	-- centre and continuing through the selected contact. It is not a
 	-- TWS-only line connecting range ticks, nor a separate steering cue.
-	local x, y = point(layout.radius)
-	result.AXIS = clip(0, layout.origin_y, x, y)
+	local extent = math.max(layout.radius, math.sqrt(north*north+east*east)/scope_range*layout.radius, high)
+    local x, y = point(extent)
+	result.AXIS = clip(pan_x, layout.origin_y+pan_y, x, y)
 	return result
 end
 M.clip = clip -- shared normalized LCD viewport for real map overlays

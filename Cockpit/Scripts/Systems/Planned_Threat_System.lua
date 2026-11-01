@@ -1,6 +1,7 @@
 -- luacheck: globals update SetCommand post_initialize need_to_be_closed
 -- GPL-3.0-or-later. Mission intelligence, not radar/RWR detections.
 local P = dofile(LockOn_Options.script_path .. 'Systems/Planned_Threat_Data.lua')
+local Ring = dofile(LockOn_Options.script_path .. 'Systems/Threat_Ring_Geometry.lua')
 local plot = dofile(LockOn_Options.script_path .. 'Systems/Tactical_Plot.lua')
 local dev, sensors = GetSelf(), get_base_data()
 local active, pending = {}, {}
@@ -12,6 +13,9 @@ local ready = get_param_handle('F22_PLANNED_READY')
 local limited = get_param_handle('F22_PLANNED_LIMIT')
 local total = get_param_handle('F22_PLANNED_COUNT')
 local power = get_param_handle('MAIN_POWER')
+local pan_x = get_param_handle('F22_RADAR_PAN_X')
+local pan_y = get_param_handle('F22_RADAR_PAN_Y')
+local zoom = get_param_handle('F22_RADAR_ZOOM')
 local views = {
     {name='RADAR', radius=1.25, cy=-.40, range='F22_RADAR_RANGE_NM'},
     {name='DEF', radius=.84, cy=.045, range='F22_DEF_DISPLAY_RANGE_NM'},
@@ -25,8 +29,14 @@ for _, view in ipairs(views) do
         local prefix = string.format('F22_PLAN_%s_%02d_', view.name, i)
         local out = {points={}}
         for _, key in ipairs({'VALID','ICON','X','Y'}) do out[key] = get_param_handle(prefix .. key) end
-        for j = 0, 2*(P.segments+2)-1 do
-            out.points[j+1] = {get_param_handle(prefix..'PX'..j), get_param_handle(prefix..'PY'..j)}
+        out.strips, out.geometry = {}, {}
+        for j=1,Ring.strips do
+            local strip={valid=get_param_handle(prefix..'STRIP_'..j..'_VALID'),points={}}
+            for k=1,Ring.points do
+                local key=prefix..'STRIP_'..j..'_'
+                strip.points[k]={get_param_handle(key..'X'..k),get_param_handle(key..'Y'..k)}
+            end
+            out.strips[j]=strip
         end
         view.outputs[i] = out
     end
@@ -81,36 +91,39 @@ function SetCommand(command, value)
         rejected = true
     end
 end
-local function vertex(r, j, n, e, heading, nm, view)
-    local sector = r.b-r.a < 2*math.pi-1e-5
-    local angle = r.heading+r.a+(r.b-r.a)*math.max(0,math.min(P.segments,j-1))/P.segments
-    local radius = sector and (j == 0 or j == P.segments+2) and 0 or r.radius
-    return plot.project(r.n+radius*math.cos(angle), r.e+radius*math.sin(angle),
-        n, e, heading, nm, view.radius, view.cy)
-end
-local function geometry(r, out, n, e, heading, nm, view)
-    local x, y = vertex(r, 0, n, e, heading, nm, view)
-    for j = 1, P.segments+2 do
-        local u, v = vertex(r, j, n, e, heading, nm, view)
-        local ax, ay, bx, by = plot.clip(x, y, u, v, view.radius, view.cy)
-        local first, last = out.points[2*j-1], out.points[2*j]
-        first[1]:set(ax or 0); first[2]:set(ay or 0)
-        last[1]:set(bx or 0); last[2]:set(by or 0)
-        x, y = u, v
+local function geometry(r, out, x, y, heading, nm, view)
+    local radius=r.radius*view.radius/(nm*1852)
+    -- Plot uses clockwise bearing from the top of the heading-up display.
+    local runs, overflowed=Ring.build(out.geometry,x,y,radius,
+        r.heading+r.a-heading,r.b-r.a,view.clip_radius,view.clip_y)
+    if overflowed then limited:set(1) end
+    for j=1,Ring.strips do
+        local strip, points=out.strips[j],out.geometry[j]
+        local valid=j<=runs and points.count>=2
+        strip.valid:set(valid and 1 or 0)
+        if valid then
+            for k=1,Ring.points do
+                local point=points[math.min(k,points.count)]
+                strip.points[k][1]:set(point[1]);strip.points[k][2]:set(point[2])
+            end
+        end
     end
 end
 local function publish(view, n, e, heading, nm)
+    local expanded = view.name == "RADAR" and zoom:get() > 1
+    view.clip_radius, view.clip_y = expanded and 4 or view.radius, expanded and 0 or view.cy
     for i = 1, P.capacity do
         local out, r = view.outputs[i], active[i]
         local visible, inside = false, false
         if i <= count then
             local x, y = plot.project(r.n, r.e, n, e, heading, nm, view.radius, view.cy)
-            local distance = math.sqrt(x*x+(y-view.cy)^2)
+            if view.name == "RADAR" then x, y = x+pan_x:get(), y+pan_y:get() end
+            local distance = math.sqrt(x*x+(y-view.clip_y)^2)
             local radius = r.radius*view.radius/(nm*1852)
-            visible = distance-radius <= view.radius
-            inside = plot.inside(x, y, view.radius, view.cy, .05)
+            visible = distance-radius <= view.clip_radius
+            inside = plot.inside(x, y, view.clip_radius, view.clip_y, .05)
             out.X:set(x); out.Y:set(y)
-            if visible then geometry(r, out, n, e, heading, nm, view) end
+            if visible then geometry(r, out, x, y, heading, nm, view) end
         end
         out.VALID:set(visible and 1 or 0); out.ICON:set(inside and 1 or 0)
     end
@@ -128,7 +141,7 @@ function update()
     for _, view in ipairs(views) do
         view.ready:set(0)
         local nm = view.range:get()
-        if valid and P.finite(nm) and nm >= 1 and nm <= 320 then
+        if valid and P.finite(nm) and nm >= .03125 and nm <= 320 then
             publish(view, n, e, -heading, nm)
             view.ready:set(1)
         end

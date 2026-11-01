@@ -1,6 +1,7 @@
 -- GPL-3.0-or-later. Bounded flight evidence for association and actual link cadence.
 -- Two-second snapshots; no disk ownership and no simulator control.
 local M = {}
+local config = dofile(LockOn_Options.script_path .. 'Systems/Radar_Config.lua')
 local order = {'radar','rf','mws','datalink','irst'}
 local function emit(text)
     log.write('F22_FUSION', log.INFO, text)
@@ -32,7 +33,8 @@ end
 function M.new(get)
     local s = {last=-100}
     function s:update(now, store)
-        if not log or not log.write or now>=self.last and now-self.last<2 then return end
+        if not config.telemetry_enabled or not log or not log.write
+            or now>=self.last and now-self.last<2 then return end
         self.last = now
         emit(string.format('t=%.3f epoch=%.0f tracks=%d rx=%.0f raw=%.0f rejected=%.0f'
             ..' newest_receive_age=%.3f oldest_receive_age=%.3f'

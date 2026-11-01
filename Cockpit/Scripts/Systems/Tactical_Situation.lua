@@ -78,7 +78,7 @@ function M.new(get, put, sensors)
 		local enabled = power
 			and frame
 			and finite(range)
-			and range >= 1
+			and range >= .03125
 			and range <= 320
 			and get("F22_AG_RADAR_PAGE") < 0.5
 		local stamp = get("F22_NAV_STEER_STAMP")
@@ -92,28 +92,22 @@ function M.new(get, put, sensors)
 			and now - stamp >= -0.05
 			and now - stamp <= 0.5
 		local factor = Layout.radius / (range * 1852)
-		local nav_scale = get("F22_NAV_SCALE_NM")
-		local nav_heading = get("F22_NAV_COMPASS_ROT")
-		if get("F22_NAV_REFERENCE") > 0.5 and get("F22_MAG_VALID") > 0.5 then
-			nav_heading = nav_heading + get("F22_MAG_DECL")
-		end
-		nav = nav and finite(nav_scale) and nav_scale >= 1 and nav_scale <= 320 and finite(nav_heading)
-		local delta = nav_heading - heading
-		local function map(x, y)
-			if not finite(x) or not finite(y) then
-				return
-			end
-			local f = nav_scale * 1852 / 0.56 * factor
-			return (x * math.cos(delta) + y * math.sin(delta)) * f,
-				Layout.origin_y + (y * math.cos(delta) - x * math.sin(delta)) * f
-		end
+        local pan_x, pan_y = get("F22_RADAR_PAN_X"), get("F22_RADAR_PAN_Y")
+        local own_n, own_e = get("F22_NAV_OWN_N"), get("F22_NAV_OWN_E")
+        nav = nav and finite(own_n) and finite(own_e)
+        local function map(n, e)
+            if not finite(n) or not finite(e) then return end
+            n, e = n-own_n, e-own_e
+            return (-n*math.sin(heading)+e*math.cos(heading))*factor+pan_x,
+                Layout.origin_y+(n*math.cos(heading)+e*math.sin(heading))*factor+pan_y
+        end
 		for i = 1, 32 do
 			local p = string.format("F22_TSD_NAV_LEG_%02d_", i)
-			local origin = string.format("F22_NAV_LEG_%02d_", i)
+			local origin = string.format("F22_NAV_ROUTE_%02d_", i)
 			local segment
 			if nav and get(origin .. "VALID") > 0.5 then
-				local x1, y1 = map(get(origin .. "X1"), get(origin .. "Y1"))
-				local x2, y2 = map(get(origin .. "X2"), get(origin .. "Y2"))
+				local x1, y1 = map(get(origin .. "N1"), get(origin .. "E1"))
+				local x2, y2 = map(get(origin .. "N2"), get(origin .. "E2"))
 				if x1 and x2 then
 					segment = Clip(x1, y1, x2, y2)
 				end
@@ -129,8 +123,8 @@ function M.new(get, put, sensors)
 			local n = get("F22_NAV_TARGET_N") - get("F22_NAV_OWN_N")
 			local e = get("F22_NAV_TARGET_E") - get("F22_NAV_OWN_E")
 			if finite(n) and finite(e) then
-				x = (-n * math.sin(heading) + e * math.cos(heading)) * factor
-				y = Layout.origin_y + (n * math.cos(heading) + e * math.sin(heading)) * factor
+				x = (-n * math.sin(heading) + e * math.cos(heading)) * factor+pan_x
+				y = Layout.origin_y + (n * math.cos(heading) + e * math.sin(heading)) * factor+pan_y
 				id = get("HUD_WP_INDEX")
 			end
 		end
@@ -162,8 +156,8 @@ function M.new(get, put, sensors)
 				local q = Datalink.position(t.datalink, now)
 				if q and not on_map[t.source] then
 					local n,e = q.n-own.n,q.e-own.e
-					local x = (-n*math.sin(heading)+e*math.cos(heading))*factor
-					local y = Layout.origin_y+(n*math.cos(heading)+e*math.sin(heading))*factor
+					local x = (-n*math.sin(heading)+e*math.cos(heading))*factor+pan_x
+					local y = Layout.origin_y+(n*math.cos(heading)+e*math.sin(heading))*factor+pan_y
 					local dx,dy=x,y-Layout.origin_y
 					local scale=1
 					if math.abs(dx)>.85 then scale=math.min(scale,.85/math.abs(dx))end
@@ -195,8 +189,8 @@ function M.new(get, put, sensors)
 					and Geolocation.relative(t.geolocation,now,own)
 				if geo then
 					local n,e=geo.n-own.n,geo.e-own.e
-					local gx=(-n*math.sin(heading)+e*math.cos(heading))*factor
-					local gy=Layout.origin_y+(n*math.cos(heading)+e*math.sin(heading))*factor
+					local gx=(-n*math.sin(heading)+e*math.cos(heading))*factor+pan_x
+					local gy=Layout.origin_y+(n*math.cos(heading)+e*math.sin(heading))*factor+pan_y
 					if inside(gx,gy)then
 						estimates[#estimates+1]={x=gx,y=gy,radius=geo.radius*factor,source=t.source,age=geo.age,affiliation=Identity.normalize(t.affiliation)}
 						if #estimates<=8 then located[t.source]=true end
@@ -227,7 +221,7 @@ function M.new(get, put, sensors)
 			if t.selected then
 				selected = t
 			end
-			if enabled and self.passive and not on_map[t.source] and not located[t.source]
+			if enabled and get("F22_RADAR_ZOOM") <= 1 and self.passive and not on_map[t.source] and not located[t.source]
 				and not offboard_shown[t.source] then
 				local o, sensor = Threat.awareness_direction(t, now)
 				if o then

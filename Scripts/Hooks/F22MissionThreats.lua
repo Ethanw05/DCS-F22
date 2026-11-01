@@ -17,10 +17,12 @@ if type(device_id) ~= 'number' then return end
 local callbacks, records = {}, nil
 local identity, side, last, next_send, logged = nil, nil, -1, 0, false
 local overflow = false
+local last_members, next_members_log = nil, 0
 local fields = {'n','e','radius','heading','a','b'}
 local function runtime_id(id) return DCS.getUnitProperty(id, DCS.UNIT_RUNTIME_ID) end
 local function object(id) return Export.LoGetObjectById(id) end
 local function reset()
+    last_members, next_members_log = nil, 0
     records, identity, side, last, next_send, logged = nil, nil, nil, -1, 0, false
 end
 local function send(device, list, limited)
@@ -49,6 +51,7 @@ local function step(now)
     if id ~= identity or coalition ~= side then
         device:SetCommand(11280, 0)
         records, identity, side, logged = nil, id, coalition, false
+        last_members, next_members_log = nil, 0
     end
     if not coalition then return end
     if not records then
@@ -63,11 +66,15 @@ local function step(now)
     local displayed, live_limit = records, false
     if dynamic then displayed, live_limit = live.refresh(records, runtime_id, object) end
     send(device, displayed, overflow or live_limit)
-    if not logged then
-        local message = 'mission sites=%d displayed=%d dynamic=%s coalition=%d limited=%s time=%.2f'
+    local members = {}
+    for i = 1, math.min(32, #displayed) do members[i] = tostring(displayed[i].id) end
+    local signature = table.concat(members, ',')
+    if not logged or signature ~= last_members and now >= next_members_log then
+        local message = 'mission sites=%d displayed=%d dynamic=%s coalition=%d limited=%s time=%.2f members=%s'
         log.write('F22_PLAN', log.INFO, string.format(message,
-            #records, #displayed, tostring(not not dynamic), coalition, tostring(overflow), now))
-        logged = true
+            #records, #displayed, tostring(not not dynamic), coalition,
+            tostring(overflow or live_limit), now, signature))
+        logged, last_members, next_members_log = true, signature, now+5
     end
 end
 function callbacks.onSimulationStart() reset() end

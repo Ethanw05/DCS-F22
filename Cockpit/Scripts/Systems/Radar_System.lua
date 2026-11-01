@@ -105,6 +105,7 @@ local publish_sequence = 0
 local last_acquire_request = -100
 local previous_acquire_mode = -1
 local cursor_clock = nil
+local expansion = dofile(LockOn_Options.script_path .. "Systems/Radar_Expansion.lua")
 local ag = nil
 local function bind_slew(value)
 	-- Releases and neutral jitter cannot adopt another display's held axis.
@@ -354,6 +355,7 @@ function SetCommand(command, value)
 	if computer.velocity_view:refresh(computer, latest_pose, measured_motion, computer.clock) then
 		pending_unlock = true
 	end
+    if name == "expand" then expansion.capture(computer, latest_pose) end
 	computer:command(name)
 	if name == "power" then
         emission_inhibited = not computer.power
@@ -687,6 +689,9 @@ function update()
 	end
 	local scope_range = computer:scope_range(stt_valid and sr or nil, envelope_range)
 	computer.cursor_display_range = scope_range
+    local pan_x, pan_y = expansion.pan(computer, pose, scope_range, display)
+    put("F22_RADAR_PAN_X", pan_x); put("F22_RADAR_PAN_Y", pan_y)
+    put("F22_RADAR_ZOOM", computer.zoom_factor)
 	put("F22_RADAR_RANGE_NM", scope_range / 1852)
 	put("F22_RADAR_HALF_RANGE_NM", scope_range / 3704)
 	put("F22_RADAR_AZ_DEG", computer.azimuth)
@@ -747,6 +752,7 @@ function update()
 	if velocity_scope then
 		cursor_x, cursor_y = computer.velocity_view:point(computer, computer.velocity_view.cursor, computer.cursor_az)
 	end
+    if not velocity_scope then cursor_x, cursor_y = cursor_x+pan_x, cursor_y+pan_y end
 	put("F22_RADAR_CURSOR_X", cursor_x)
 	put("F22_RADAR_CURSOR_Y", cursor_y)
 	local locked_track = stt_observation and computer:source(stt_observation.native_id)
@@ -784,12 +790,21 @@ function update()
 			end
 		end
 	end
+    if computer.expand then
+        for _, track in ipairs(visible) do
+            local x, y = display.plot(track, pose, scope_range,
+                track.observed and math.max(0, computer.clock-track.observed) or 0)
+            x, y = x+pan_x, y+pan_y
+            track.in_expansion = math.abs(x)<.95 and y>-.93 and y<.96
+        end
+    end
 	table.sort(visible, function(a, b)
 		local ab = a.stt or (a.id and a.id == computer.selected)
 		local bb = b.stt or (b.id and b.id == computer.selected)
 		if not not ab ~= not not bb then
 			return not not ab
 		end
+        if computer.expand and a.in_expansion ~= b.in_expansion then return a.in_expansion end
 		return a.range < b.range
 	end)
 	put("F22_RADAR_TRACK_COUNT", #visible)
@@ -816,12 +831,13 @@ function update()
 		local valid = t
 			and current_range >= 40
 			and math.abs(current_az) <= math.rad(60)
-			and current_range <= scope_range
+			and (computer.expand or current_range <= scope_range)
 		put(p .. "VALID", valid and 1 or 0)
 		local age = t and t.observed and math.max(0, computer.clock - t.observed) or 0
 		local x, y = 0, 0
 		if t then
 			x, y = display.plot(t, pose, scope_range, age)
+            x, y = x+pan_x, y+pan_y
 			if velocity_scope then x, y = computer.velocity_view:point(computer, t.vsr_closure, t.current_az) end
 		end
 		valid = valid and math.abs(x) < 0.95 and y > -0.93 and y < 0.96

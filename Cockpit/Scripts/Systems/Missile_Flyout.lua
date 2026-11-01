@@ -11,7 +11,7 @@ local function usable(m, now)
 end
 function M.predict(m, track, pose, now, nm, radius, cy)
     if not usable(m, now) or not track or not plot.finite(track.age) or track.age > 20
-        or not plot.finite(nm) or nm < 1 or nm > 320 then return end
+        or not plot.finite(nm) or nm < .03125 or nm > 320 then return end
     local n, e = track.position[1], track.position[3]
     if not plot.finite(n) or not plot.finite(e) or not plot.finite(pose.north)
         or not plot.finite(pose.east) or not plot.finite(pose.heading) then return end
@@ -45,6 +45,10 @@ function M.new(get, put)
     end
     function instance:publish(p, m, track, pose, now, view, radius, cy, nm)
         local x,y,rot,phase,seconds,lost = M.predict(m,track,pose,now,nm,radius,cy)
+        if x and view == "RADAR" then
+            x, y = x+self.get("F22_RADAR_PAN_X"), y+self.get("F22_RADAR_PAN_Y")
+            if self.get("F22_RADAR_ZOOM") > 1 then radius, cy = 4, 0 end
+        end
         local valid = x and plot.inside(x,y,radius,cy,.06)
         self.put(p..view..'_VALID',valid and 1 or 0)
         if not valid then return end

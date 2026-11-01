@@ -256,7 +256,7 @@ function update()
             signature = state
         end
         if now >= next_sample then
-            next_sample = now + 0.2
+            next_sample = now + 5 -- Keep warning state changes immediate; sample diagnostics sparingly.
             local source_ids = {}
             for _, contact in ipairs(contacts) do
                 source_ids[#source_ids + 1] = string.format("%.0f", contact.source)

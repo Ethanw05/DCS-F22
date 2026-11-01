@@ -46,7 +46,7 @@ struct Truth {
     Vector position{}, velocity{};
     double cross_section_m2 = 1; // Explicit game estimate if provider has none.
     std::array<char,64> type_name{};
-    int coalition_affiliation = -1; // Simulator metadata: 1 friendly, 0 hostile.
+    int coalition_affiliation = -1; // Display metadata: 3 own flight, 1 friendly, 0 hostile.
 };
 struct QueryStats {
     std::uint32_t visited{}, terrain_blocked{}, object_blocked{}, visibility_queries{};

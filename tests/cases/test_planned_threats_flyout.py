@@ -88,12 +88,19 @@ class PlannedThreats(unittest.TestCase):
         h.update()
         self.assertAlmostEqual(h.get('F22_PLAN_DEF_01_X'), -20000*.84/(80*1852))
         self.assertAlmostEqual(h.get('F22_PLAN_DEF_01_Y'), .045+10000*.84/(80*1852))
-        for j in range(132):
-            px, py = h.get('F22_PLAN_DEF_01_PX'+str(j)), h.get('F22_PLAN_DEF_01_PY'+str(j))
-            self.assertLessEqual(abs(px), .860001)
-            self.assertGreaterEqual(py, -.840001)
-            self.assertLessEqual(py, .860001)
-            self.assertLessEqual(px*px+(py-.045)**2, .84**2+1e-6)
+        drawn = 0
+        for strip in range(1, 7):
+            prefix = f'F22_PLAN_DEF_01_STRIP_{strip}_'
+            if h.get(prefix+'VALID') != 1:
+                continue
+            drawn += 1
+            for j in range(1, 25):
+                px, py = h.get(prefix+'X'+str(j)), h.get(prefix+'Y'+str(j))
+                self.assertLessEqual(abs(px), .860001)
+                self.assertGreaterEqual(py, -.840001)
+                self.assertLessEqual(py, .860001)
+                self.assertLessEqual(px*px+(py-.045)**2, .84**2+1e-6)
+        self.assertGreater(drawn, 0)
 
     def test_invalid_row_and_empty_commit(self):
         h = self.host()

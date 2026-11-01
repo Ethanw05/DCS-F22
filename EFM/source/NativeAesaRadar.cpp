@@ -86,6 +86,7 @@ struct Api {
     using Type = const unsigned char*(__fastcall*)(const void*);
     using Dead = bool(__fastcall*)(const void*);
     using Coalition = int(__fastcall*)(const void*);
+    using Group = void*(__fastcall*)(const void*);
     using Flag = bool(__fastcall*)(const void*, int);
     using Position = const float*(__fastcall*)(void*);
     using Intersection = const char*(__fastcall*)(const Scene&, const Vector&, const Vector&, Vector&, double&, Vector&);
@@ -96,6 +97,7 @@ struct Api {
     Type type{}; Dead dead{}; Position position{}; Intersection intersect{};
     Flag flag{};
     Coalition coalition{}; // Optional metadata; absence must not disable sensing.
+    Group group{}; // Optional common-object membership, not IFF evidence.
     void** ecm_vtable{};
     void* ecm_active{}; void* ecm_strength{};
     void** manager{}; void** land{}; void** registry{};
@@ -136,6 +138,8 @@ struct Api {
         dead = reinterpret_cast<Dead>(GetProcAddress(general, "?IsDead@MovingObject@@UEBA_NXZ"));
         coalition = reinterpret_cast<Coalition>(GetProcAddress(general,
             "?Coalition@MovingObject@@QEBA?BW4wcCoalitionName@@XZ"));
+        group = reinterpret_cast<Group>(GetProcAddress(general,
+            "?getGroup@@YAPEAVwControl@@PEBVMovingObject@@@Z"));
         position = reinterpret_cast<Position>(GetProcAddress(general, "?Position@MovingObject@@UEAAAEBV?$wPosition3@M@@XZ"));
         intersect = reinterpret_cast<Intersection>(GetProcAddress(objects,
             "?intersectSegment@@YAPEBDAEBVISceneObject@@AEBVVec3d@osg@@1AEAV23@AEAN2@Z"));
@@ -220,7 +224,9 @@ int coalition_affiliation(void* own_unit, void* other_unit) noexcept {
     if (!api.coalition || !own_unit || !other_unit) return -1;
     const int own = api.coalition(own_unit), other = api.coalition(other_unit);
     if ((own != 1 && own != 2) || (other != 1 && other != 2)) return -1;
-    return own == other ? 1 : 0;
+    if (own != other) return 0;
+    const auto own_group = api.group ? api.group(own_unit) : nullptr;
+    return own_group && api.group(other_unit) == own_group ? 3 : 1;
 }
 class Provider final : public Environment {
     void* own_{};
@@ -590,7 +596,8 @@ struct Parameters {
     }
     void publish_authority(EDPARAM &p, std::size_t i, const Measurement &m, bool valid) noexcept {
         const bool associated = valid && m.association_valid;
-        const bool identified = associated && (m.coalition_affiliation == 0 || m.coalition_affiliation == 1);
+        const bool identified = associated && (m.coalition_affiliation == 0
+            || m.coalition_affiliation == 1 || m.coalition_affiliation == 3);
         write_number(p, contacts[i][fields.size() - 3], associated ? 1 : 0);
         write_number(p, contacts[i][fields.size() - 2], identified ? 1 : 0);
         write_number(p, contacts[i].back(), identified ? m.coalition_affiliation : -1);

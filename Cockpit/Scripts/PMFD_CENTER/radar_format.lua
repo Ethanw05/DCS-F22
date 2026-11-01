@@ -127,9 +127,13 @@ text("TDC %+.0f", .52, .81, "F22_RADAR_VSR_CURSOR_KTS", "white", "F22_RDR_VELOCI
 group("F22_RDR_VELOCITY_UNAVAILABLE", {"F22_RADAR_VSR_READY"},
     {{"parameter_in_range", 0, -.1, .1}}, "F22_RDR_VELOCITY")
 text("VELOCITY UNAV", 0, .15, nil, "yellow", "F22_RDR_VELOCITY_UNAVAILABLE", .0052)
-default_parent = "F22_RDR_POLAR"
+group("F22_RDR_NORMAL", {"F22_RADAR_ZOOM"}, {{"parameter_in_range",0,-.1,1.1}}, "F22_RDR_POLAR")
+group("F22_RDR_EXP", {"F22_RADAR_ZOOM"}, {{"parameter_in_range",0,1.9,32.1}}, "F22_RDR_POLAR")
+text("EXP x%.0f", -.55, .81, "F22_RADAR_ZOOM", "white", "F22_RDR_EXP", .0052)
+text("SCALE %.1f NM", .5, .81, "F22_RADAR_RANGE_NM", "blue", "F22_RDR_EXP", .004)
+default_parent = "F22_RDR_NORMAL"
 -- Antialiased original static range geometry; no baked measurements.
-add(art.quad("aa_grid",0,0,2*content_scale,2*content_scale,"blue"),"F22_RDR_GRID","F22_RDR_POLAR")
+add(art.quad("aa_grid",0,0,2*content_scale,2*content_scale,"blue"),"F22_RDR_GRID","F22_RDR_NORMAL")
 for i = 1, 19 do
 	local p = string.format("F22_COMPASS_%02d_", i)
 	local name = "F22_RDR_COMPASS_" .. i
@@ -182,13 +186,13 @@ group("F22_RDR_IFF_UNAVAILABLE", { "F22_RADAR_IFF_REQUESTED", "F22_RADAR_IFF_UNA
 text("IFF UNAV", 0.79, 0.875, nil, "white", "F22_RDR_IFF_UNAVAILABLE")
 group("F22_RDR_IFF_PENDING", { "F22_RADAR_IFF_PENDING" }, { { "parameter_in_range", 0, 0.9, 1.1 } })
 text("IFF WAIT", 0.79, 0.875, nil, "white", "F22_RDR_IFF_PENDING")
-text("%.0f", 0.68, 0.75, "F22_RADAR_RANGE_NM", "white", "F22_RDR_POLAR", 0.006)
-text("%.0f", 0.41, -0.065, "F22_RADAR_HALF_RANGE_NM", "blue", "F22_RDR_POLAR", 0.0055)
+text("%.0f", 0.68, 0.75, "F22_RADAR_RANGE_NM", "white", "F22_RDR_NORMAL", 0.006)
+text("%.0f", 0.41, -0.065, "F22_RADAR_HALF_RANGE_NM", "blue", "F22_RDR_NORMAL", 0.0055)
 -- Coverage rays originate at ownship; width follows the selected search sector.
 group("F22_RDR_COVERAGE_CENTER", { "F22_RADAR_COVERAGE_CENTER_ROT", "F22_RADAR_COVERAGE_VALID" }, {
 	{ "rotate_using_parameter", 0, 1 },
 	{ "parameter_in_range", 1, 0.9, 1.1 },
-}, "F22_RDR_POLAR", 0, layout.origin_y)
+}, "F22_RDR_NORMAL", 0, layout.origin_y)
 group("F22_RDR_SEARCH_COVERAGE", { "F22N_RADAR_MODE" }, {
 	{ "parameter_in_range", 0, -0.1, 3.1 },
 }, "F22_RDR_COVERAGE_CENTER")
@@ -200,7 +204,7 @@ end
 -- A track symbol has its own measured position. A missing weapon envelope
 -- does not create a full-scale forward ray.
 add(art.quad("ownship",0,layout.origin_y*content_scale,.15*content_scale,.20*content_scale,"white"),
-    "F22_RDR_OWNSHIP","F22_RDR_POLAR")
+    "F22_RDR_OWNSHIP","F22_RDR_NORMAL")
 group(
 	"F22_RDR_CURSOR",
 	{ "F22_RADAR_CURSOR_X", "F22_RADAR_CURSOR_Y", "RADAR_PWR" },

@@ -503,6 +503,7 @@ local function clear()
     for i = 1, nav.slots do
         set(string.format("F22_NAV_PT_%02d_VALID", i), 0)
         set(string.format("F22_NAV_LEG_%02d_VALID", i), 0)
+        set(string.format("F22_NAV_ROUTE_%02d_VALID", i), 0)
     end
 end
 
@@ -1089,6 +1090,15 @@ function update()
             set(root .. "ACTIVE", p.active and 1 or 0)
         end
         local l = s.legs[i]
+        local route_leg = s.route_legs and s.route_legs[i]
+        local route_root = string.format("F22_NAV_ROUTE_%02d_", i)
+        set(route_root .. "VALID", route_leg and get("F22_NAV_SEQUENCE_VISIBLE") == 1 and 1 or 0)
+        if route_leg then
+            for _, key in ipairs({"n1", "e1", "n2", "e2"}) do
+                set(route_root .. key:upper(), route_leg[key])
+            end
+            set(route_root .. "ACTIVE", route_leg.active and 1 or 0)
+        end
         root = string.format("F22_NAV_LEG_%02d_", i)
         set(root .. "VALID", l and get("F22_NAV_SEQUENCE_VISIBLE") == 1 and 1 or 0)
         if l then

@@ -14,7 +14,7 @@ function M.affiliation(identification, track, now)
 		and M.finite(now) and M.finite(track.observed)
 		and now >= track.observed and now - track.observed <= 12 then
 		local side = track.coalition_affiliation
-		if side == 0 or side == 1 then return side end
+        if side == 0 or side == 1 or side == 3 then return side end
 	end
 	if identification == 1 or identification == 0 then
 		return identification

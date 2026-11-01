@@ -10,7 +10,7 @@ local function current(member, runtime_id, object)
     if type(unit) ~= 'table' or type(unit.Position) ~= 'table' then return end
     if unit.UnitName ~= member.name then return end -- Do not inherit reused runtime IDs.
     if unit.Type and unit.Type.level1 == 6 then return end -- wsType_Destroyed.
-    if unit.Flags and unit.Flags.Born == false then return end
+    if unit.Flags and (unit.Flags.Born == false or unit.Flags.Dead == true) then return end
     local p = unit.Position
     if not finite(p.x) or not finite(p.z) or not finite(unit.Heading) then return end
     -- Export headings cross 2*pi by float32 roundoff; transport a wrapped angle.

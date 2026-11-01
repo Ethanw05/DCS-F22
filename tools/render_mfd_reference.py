@@ -203,7 +203,10 @@ def render(h,size):
             else:
                 indices=e.get('indices')or[0,1]
                 width=max(1,round(e['width']/.08*factor)) if e.get('width') else max(1,round(e.get('thickness',1.2)*supersample))
-                for i in range(0,len(indices)-1,2):draw.line([points[indices[i]],points[indices[i+1]]],fill=color,width=width)
+                if e['kind']=='ceSimpleLineObject':
+                    draw.line(points,fill=color,width=width,joint='curve')
+                else:
+                    for i in range(0,len(indices)-1,2):draw.line([points[indices[i]],points[indices[i+1]]],fill=color,width=width)
     return image.convert('RGB').resize((size,size),Image.Resampling.LANCZOS),sorted(used)
 
 
