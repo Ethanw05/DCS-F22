@@ -860,7 +860,12 @@ function update()
 		put(p .. "AFFILIATION", contact_metadata.affiliation(affiliation, joined))
 		put(p .. "ALT_VALID", t and display.finite(t.altitude) and 1 or 0)
 		put(p .. "ALT_FT", t and t.altitude and t.altitude * 3.280839895 or 0)
-		local length, rotation, moving = motion.radar(t, computer.clock, heading, scope_range, display.radius)
+        -- STT's display record contains current LOS geometry, not measured velocity.
+        -- Keep motion tied to its matching sensor track and original observation time.
+        local motion_track = t
+        if t and t.stt then motion_track = locked_track or stt_observation end
+		local length, rotation, moving = motion.radar(
+            motion_track, computer.clock, heading, scope_range, display.radius)
         local vector_valid = valid and moving and not velocity_scope
         if not vector_valid then length = 0 end
         local vx, vy = -length * math.sin(rotation), length * math.cos(rotation)
@@ -900,7 +905,8 @@ function update()
 			"F22_RADAR_SCOPE",
 			log.INFO,
 			string.format(
-				"pattern=%s native=%.0f raw=%d plots=%d drawn=%d page=%.0f opacity=%.2f scale=%.6f cue=(%.1f,%.4f,%.4f) first=(%.3f,%.3f) tws_backend=%.0f weapon_target=%.0f support_calls=%.0f support_ok=%.0f shot_seq=%.0f",
+				"pattern=%s native=%.0f raw=%d plots=%d drawn=%d page=%.0f opacity=%.2f scale=%.6f cue=(%.1f,%.4f,%.4f) first=(%.3f,%.3f) tws_backend=%.0f weapon_target=%.0f support_calls=%.0f support_ok=%.0f shot_seq=%.0f"
+                    .. " motion_source=%.0f motion_valid=%.0f motion_rot=%.4f own_heading=%.4f",
 				computer.mode,
 				native_mode,
 				#observations,
@@ -918,7 +924,11 @@ function update()
 				get("F22_RADAR_WEAPON_TARGET_ID"),
 				get("F22_TWS_SUPPORT_QUERIES"),
 				get("F22_TWS_SUPPORT_ACCEPTS"),
-				get("F22_LAUNCH_SEQUENCE")
+				get("F22_LAUNCH_SEQUENCE"),
+                get("F22_SCOPE_01_SOURCE"),
+                get("F22_SCOPE_01_VECTOR_VALID"),
+                get("F22_SCOPE_01_VECTOR_ROT"),
+                heading
 			)
 		)
 	end

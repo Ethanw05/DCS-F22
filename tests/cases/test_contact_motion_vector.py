@@ -3,7 +3,7 @@ import math
 import unittest
 
 from host import Host
-from test_radar_source_contract import system_host, current_frame
+from test_radar_source_contract import system_host, current_frame, selected_host
 from test_fusion_presentation import picture_host
 from test_radar_pilot_presentation import page_host, array
 
@@ -35,6 +35,54 @@ class ContactMotionVector(unittest.TestCase):
         self.assertEqual(h.get(p+'VECTOR_LEN'),0)
         h.seed({'EFM_PHYSICAL_VALID':0});h.update()
         self.assertEqual(h.get(p+'VALID'),0)
+
+    def test_locked_aircraft_keeps_measured_course_through_target_and_own_turns(self):
+        h=selected_host()
+        h.env.SetCommand(10632,1)
+        h.update()
+        p='F22_SCOPE_01_'
+        cases=[(0,200,0,-math.pi/2), (200,0,0,0),
+               (0,-200,0,math.pi/2), (0,200,math.pi/6,-math.pi/3)]
+        for i,(vn,ve,heading,expected) in enumerate(cases):
+            with self.subTest(vn=vn,ve=ve,heading=heading):
+                current_frame(h,10.2+i*.1,6+i*2)
+                h.sensor('getHeading',-heading)
+                h.seed({'F22A_01_VN':vn,'F22A_01_VE':ve})
+                h.update()
+                self.assertEqual(h.get('F22N_RADAR_MODE'),3)
+                self.assertEqual(h.get(p+'VALID'),1)
+                self.assertEqual(h.get(p+'VECTOR_VALID'),1)
+                self.assertAlmostEqual(h.get(p+'VECTOR_ROT'),expected)
+                self.assertAlmostEqual(h.get(p+'VECTOR_LEN'),
+                    200*10*1.25/(h.get('F22_RADAR_RANGE_NM')*1852))
+        # The display must not keep a valid motion bar after source velocity fails.
+        current_frame(h,10.6,14)
+        h.seed({'F22A_01_VELOCITY_VALID':0})
+        h.update()
+        self.assertEqual(h.get(p+'VECTOR_VALID'),0)
+        self.assertEqual(h.get(p+'VECTOR_LEN'),0)
+
+    def test_search_aircraft_each_keep_their_own_course(self):
+        h=system_host()
+        current_frame(h,10)
+        fields=['VALID','ID','TIME','N','U','E','VN','VU','VE',
+                'ASSOCIATION_VALID','FILTER_VALID','VELOCITY_VALID',
+                'VELOCITY_SIGMA_MPS','RANGE_SIGMA_M','HITS']
+        courses=[(101,200,0,0),(102,0,200,-math.pi/2),
+                 (103,-200,0,math.pi),(104,0,-200,math.pi/2)]
+        for i,(source,vn,ve,_) in enumerate(courses,1):
+            values={field:h.get('F22A_01_'+field) for field in fields}
+            values.update(ID=source,VN=vn,VE=ve,N=18000+i*1000,E=i*200)
+            h.seed({f'F22A_{i:02}_'+field:value for field,value in values.items()})
+        h.update()
+        for i,(_,_,_,expected) in enumerate(courses,1):
+            p=f'F22_SCOPE_{i:02}_'
+            self.assertEqual(h.get(p+'VALID'),1)
+            self.assertEqual(h.get(p+'VECTOR_VALID'),1)
+            # +/- pi both point aft.
+            delta=h.get(p+'VECTOR_ROT')-expected
+            self.assertAlmostEqual(math.sin(delta),0)
+            self.assertAlmostEqual(math.cos(delta),1)
 
     def test_overview_rotates_whole_aircraft_from_current_radar_motion(self):
         h=picture_host()
