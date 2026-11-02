@@ -2,6 +2,7 @@
 #include "../../EFM/source/NativeMWS.cpp"
 #include "weapon_parameter_port.h"
 #include <iostream>
+#include <chrono>
 
 namespace {
 NativeMWS::Polar bearing(double north, double up, double east) {
@@ -82,8 +83,112 @@ bool publication_commit() {
     NativeMWS::finish_publication(p,true);
     return static_cast<unsigned>(WeaponParameterPort::cells["F22_MWS_NATIVE_SEQUENCE"].value)%2==1;
 }
+bool contact_publication() {
+    using namespace NativeMWS;
+    reset();
+    EDPARAM port;
+    WeaponParameterPort::bind(port);
+    std::vector<Contact> contacts;
+    for (unsigned i = 1; i <= 16; ++i)
+        contacts.push_back({i, 100., .01 * i, -.02 * i, {0, 0, 1000}, false, i, 0});
+    begin_publication(port);
+    publish_contacts(port, contacts);
+    finish_publication(port, true);
+    for (unsigned i = 1; i <= 16; ++i) {
+        const auto prefix = std::string("F22_MWS_NATIVE_") + (i < 10 ? "0" : "") + std::to_string(i) + "_";
+        const std::pair<const char*, double> expected[] = {
+            {"VALID", 1}, {"SOURCE", double(i)}, {"TIME", 100}, {"AZ", .01 * i},
+            {"EL", -.02 * i}, {"THREAT", 0}, {"DECISION", 0}, {"EVIDENCE_TIME", -100}};
+        for (const auto& [field, value] : expected)
+            if (WeaponParameterPort::cells.at(prefix + field).value != value) return false;
+    }
+    contacts.resize(1);
+    approach.observe(1, 100, {0, 0, 1000}, 1);
+    contacts[0].threat = approach.observe(1, 100.15, {0, 0, 850}, 1);
+    contacts[0].time = 100.15;
+    publish_contacts(port, contacts);
+    if (!contacts[0].threat || WeaponParameterPort::cells.at("F22_MWS_NATIVE_01_THREAT").value != 1
+        || WeaponParameterPort::cells.at("F22_MWS_NATIVE_01_EVIDENCE_TIME").value != 100.15
+        || WeaponParameterPort::cells.at("F22_MWS_NATIVE_16_VALID").value != 0
+        || WeaponParameterPort::cells.at("F22_MWS_NATIVE_16_SOURCE").value != 0) return false;
+    contacts.clear();
+    publish_contacts(port, contacts);
+    return WeaponParameterPort::cells.at("F22_MWS_NATIVE_01_THREAT").value == 0
+        && WeaponParameterPort::cells.at("F22_MWS_NATIVE_01_EVIDENCE_TIME").value == -100;
 }
-int main() {
+void publication_benchmark() {
+    EDPARAM port;
+    WeaponParameterPort::bind(port);
+    NativeMWS::reset();
+    std::vector<NativeMWS::Contact> contacts;
+    for (const unsigned count : {0U, 16U}) {
+        contacts.resize(count);
+        for (unsigned i = 0; i < count; ++i) contacts[i].id = i + 1;
+        NativeMWS::publish_contacts(port, contacts);
+        std::array<double, 5> samples{};
+        constexpr unsigned iterations = 10000;
+        for (auto& sample : samples) {
+            const auto start = std::chrono::steady_clock::now();
+            for (unsigned i = 0; i < iterations; ++i)
+                NativeMWS::publish_contacts(port, contacts);
+            sample = std::chrono::duration<double, std::micro>(
+                std::chrono::steady_clock::now() - start).count() / iterations;
+        }
+        std::sort(samples.begin(), samples.end());
+        std::cout << "{\"contacts\":" << count << ",\"median_us\":" << samples[2] << "}\n";
+    }
+}
+std::map<std::string, WeaponParameterPort::Cell> fresh_cells;
+unsigned contact_lookups{};
+bool missing_handle{};
+void* fresh_handle(const char* name) {
+    ++contact_lookups;
+    return missing_handle ? nullptr : &fresh_cells[name];
+}
+bool publication_lifecycle() {
+    using namespace NativeMWS;
+    reset();
+    EDPARAM port;
+    WeaponParameterPort::bind(port);
+    const std::vector<Contact> empty;
+    publish_contacts(port, empty);
+    port.invalidate();
+    WeaponParameterPort::bind(port);
+    port.ed_param_api.pfn_ed_cockpit_get_parameter_handle = fresh_handle;
+    contact_lookups = 0;
+    publish_contacts(port, empty);
+    if (contact_lookups != 128 || fresh_cells.size() != 128) return false;
+    contact_lookups = 0;
+    publish_contacts(port, empty);
+    if (contact_lookups != 0) return false;
+    EDPARAM replacement;
+    WeaponParameterPort::bind(replacement);
+    replacement.ed_param_api.pfn_ed_cockpit_get_parameter_handle = fresh_handle;
+    publish_contacts(replacement, empty);
+    if (contact_lookups != 128) return false;
+    reset();
+    begin_publication(replacement);
+    const double pending = fresh_cells.at("F22_MWS_NATIVE_SEQUENCE").value;
+    missing_handle = true;
+    publish_contacts(replacement, empty);
+    finish_publication(replacement, true);
+    if (fresh_cells.at("F22_MWS_NATIVE_SEQUENCE").value != pending || publication_ok) return false;
+    missing_handle = false;
+    begin_publication(replacement);
+    contact_lookups = 0;
+    publish_contacts(replacement, empty);
+    finish_publication(replacement, true);
+    if (contact_lookups != 128 || !publication_ok) return false;
+    begin_publication(replacement);
+    replacement.ed_param_api.pfn_ed_cockpit_update_parameter_with_number = nullptr;
+    publish_contacts(replacement, empty);
+    finish_publication(replacement, true);
+    if (publication_ok) return false;
+    reset();
+    return true;
+}
+}
+int main(int argc, char**) {
     if (!approaching(10000,0,0,-1000,0,0)) return 1;
     // A native-confirmed closing missile may still be climbing/turning.
     // Its current straight-line extrapolation need not intersect our aircraft.
@@ -108,5 +213,8 @@ int main() {
     if (!sustained_divergence()) return 13;
     if (!outgoing_and_identity()) return 14;
     if (!publication_commit()) return 15;
+    if (!contact_publication()) return 16;
+    if (!publication_lifecycle()) return 17;
+    if (argc > 1) publication_benchmark();
     std::cout<<"MAWS owner: approach, maneuver hold/expiry, pass/divergence/turnback, identity/reset/capacity and publication pass\n";
 }

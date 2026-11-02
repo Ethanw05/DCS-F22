@@ -93,3 +93,48 @@ saved bindings, hooks and audio are preserved. Evidence and the installation
 receipt belong in `F22-Build/hotpath-optimization-20261102` outside distribution.
 The next flight must establish actual CPU/GPU frame-time improvement; these
 microbenchmarks do not prove the earlier 5-FPS combat drop is fully resolved.
+
+## Native publication follow-up
+
+Baseline: `e7f6ba0`. `NativeDatalink` now retains 64 × 20 report handles;
+`NativeMWS` retains 16 × 8 contact handles. Fixed names are formatted in bounded
+stack buffers only when binding a missing handle. Warm publications avoid the
+previous string concatenations and string-keyed map searches. All payload values
+are still written each update, including changed observations, identity withdrawal,
+text, retired MWS slots and original evidence timestamps. Data, scan timing,
+warning decisions, native offsets and ABI qualification are unchanged.
+
+The caches contain 11 KiB of pointers in total. They invalidate on EDPARAM owner
+or epoch changes; the MWS cache also clears on its explicit reset. Missing handles
+are retried, and a failed MWS field prevents the even sequence commit. The existing
+datalink publication/admission behavior is preserved; this is not a new claim of
+host acknowledgement or atomicity. No host-wide GC or scheduler setting changes.
+
+The original publication loops were first extracted unchanged into named functions
+and timed with the same actual-owner test executables used for the candidate.
+Release/MSVC timings below are medians of five warmed 10,000-call runs, using
+stable mock cockpit handles. Text assignment is included for datalink. These
+measure publication only: they exclude native radio/optical work, rendering,
+physics and host scheduling. They cannot be converted directly into FPS gains.
+
+| Publication workload | Before µs/call | After µs/call | Reduction |
+|---|---:|---:|---:|
+| Datalink, 16 reports | 22.72 | 0.64 | 97% |
+| Datalink, 64 reports | 104.99 | 2.25 | 98% |
+| MWS, zero contacts (16 cleared slots) | 8.92 | 0.17 | 98% |
+| MWS, 16 contacts | 10.91 | 2.05 | 81% |
+
+Five native suites pass: datalink controls, retention/capacity, transmission,
+publication and MWS. New tests check every report field through capacity, changing
+values with warm handles, source versus receipt clocks, unavailable/partial ports,
+owner/epoch replacement, recovery, retired warning slots, approach evidence and
+failed commit markers. Both modified native owners compile inside the tests with
+`/W4 /WX /analyze`; the rebuilt DLL and these targets report no warnings. The 73
+focused Lua checks pass against both source and installed runtime scripts.
+
+Evidence, benchmark logs and the scoped DLL installation receipt are under
+`F22-Build/native-publication-20261102`. Installation verifies complete native
+source/build identity and preserves saved bindings, input profiles, hooks and
+audio. Earlier Lua optimizations remain installed. MWS traversal allocations and
+UFC row construction remain candidates requiring their own behavior tests and
+measurements; neither is established as the cause of the combat collapse.

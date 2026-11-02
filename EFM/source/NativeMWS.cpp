@@ -4,6 +4,8 @@
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <cmath>
+#include <array>
+#include <cstdio>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -118,11 +120,24 @@ struct Api {
 };
 Api api;
 std::map<std::string, void *> handles;
+constexpr std::array<const char*, 8> contact_fields{{
+    "VALID", "SOURCE", "TIME", "AZ", "EL", "THREAT", "DECISION", "EVIDENCE_TIME"}};
+std::array<std::array<void*, contact_fields.size()>, 16> contact_handles{};
+const EDPARAM* handle_owner{};
+std::uint64_t handle_epoch{};
 unsigned publication_sequence{}, source_epoch{1};
 bool publication_ok{};
 double last = -100;
 bool was_powered = false;
+void refresh_handles(EDPARAM& p) {
+    if (handle_owner == &p && handle_epoch == p.epoch()) return;
+    handles.clear();
+    for (auto& row : contact_handles) row.fill(nullptr);
+    handle_owner = &p;
+    handle_epoch = p.epoch();
+}
 void put(EDPARAM &p, const std::string &n, double value) {
+    refresh_handles(p);
     auto &h = handles[n];
     if (!h)
         h = p.getParamHandle(n.c_str());
@@ -144,6 +159,7 @@ void finish_publication(EDPARAM& p, bool ready) {
     if (publication_ok) put(p,"F22_MWS_NATIVE_SEQUENCE",publication_sequence);
 }
 bool get(EDPARAM &p, const std::string &n, double& value) {
+    refresh_handles(p);
     auto &h = handles[n];
     if (!h)
         h = p.getParamHandle(n.c_str());
@@ -274,9 +290,40 @@ bool collect(const Api &a, std::uintptr_t object, double now, std::vector<Contac
     }
     return seen.size() == count;
 }
+void bind_contact_handles(EDPARAM& p, std::size_t index) {
+    auto& row = contact_handles[index];
+    for (std::size_t field = 0; field < row.size(); ++field) {
+        if (row[field]) continue;
+        char name[64]{};
+        const int length = std::snprintf(name, sizeof name, "F22_MWS_NATIVE_%02u_%s",
+            static_cast<unsigned>(index + 1), contact_fields[field]);
+        if (length > 0 && static_cast<std::size_t>(length) < sizeof name)
+            row[field] = p.getParamHandle(name);
+    }
+}
+void publish_contacts(EDPARAM& p, const std::vector<Contact>& found) {
+    refresh_handles(p);
+    for (std::size_t i = 0; i < contact_handles.size(); ++i) {
+        bind_contact_handles(p, i);
+        const auto& row = contact_handles[i];
+        const auto *c = i < found.size() ? &found[i] : nullptr;
+        const auto track = c ? approach.diagnostic(c->id) : ApproachFilter::Track{};
+        const std::array<double, contact_fields.size()> values{{
+            c ? 1. : 0., c ? double(c->id) : 0., c ? c->time : 0.,
+            c ? c->az : 0., c ? c->el : 0., c && c->threat ? 1. : 0.,
+            double(track.decision), track.evidence_time}};
+        for (std::size_t field = 0; field < values.size(); ++field) {
+            const bool written = p.setParamNumber(row[field], values[field]);
+            publication_ok = written && publication_ok;
+        }
+    }
+}
 } // namespace
 void reset() {
     handles.clear();
+    for (auto& row : contact_handles) row.fill(nullptr);
+    handle_owner = nullptr;
+    handle_epoch = 0;
     api = {};
     last = -100;
     was_powered = false;
@@ -382,19 +429,7 @@ void update(EDPARAM &p) {
     put(p, "F22_MWS_NATIVE_MISS_M", diagnostic.miss);
     put(p, "F22_MWS_NATIVE_EVIDENCE_TIME", diagnostic.evidence_time);
     put(p, "F22_MWS_NATIVE_OVERFLOW", approach.overflow ? 1 : 0);
-    for (std::size_t i = 0; i < 16; ++i) {
-        auto prefix = std::string("F22_MWS_NATIVE_") + (i < 9 ? "0" : "") + std::to_string(i + 1) + "_";
-        const auto *c = i < found.size() ? &found[i] : nullptr;
-        put(p, prefix + "VALID", c ? 1 : 0);
-        put(p, prefix + "SOURCE", c ? c->id : 0);
-        put(p, prefix + "TIME", c ? c->time : 0);
-        put(p, prefix + "AZ", c ? c->az : 0);
-        put(p, prefix + "EL", c ? c->el : 0);
-        put(p, prefix + "THREAT", c && c->threat ? 1 : 0);
-        const auto track = c ? approach.diagnostic(c->id) : ApproachFilter::Track{};
-        put(p, prefix + "DECISION", static_cast<unsigned>(track.decision));
-        put(p, prefix + "EVIDENCE_TIME", track.evidence_time);
-    }
+    publish_contacts(p, found);
     finish_publication(p,true);
 }
 } // namespace NativeMWS

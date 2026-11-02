@@ -68,12 +68,23 @@ ReportKey report_key(const Report& report) {
 }
 std::map<ReportKey,Report> reports;
 std::map<std::string,void*> handles;
+constexpr std::array<const char*, 20> report_fields{{
+  "SOURCE", "REPORTER", "LINK", "TIME", "N", "U", "E", "VN", "VU", "VE",
+  "AFFILIATION", "FLIGHT", "PPLI", "DISPLAY_SCHEMA", "DISPLAY_AFFILIATION",
+  "DISPLAY_FLIGHT", "RECEIVE_TIME", "OBSERVATION_KNOWN", "OBSERVATION_TIME", "TYPE_NAME"}};
+using ReportHandles = std::array<void*, report_fields.size()>;
+std::array<ReportHandles, 64> report_handles{};
 const EDPARAM* handle_owner{};
 std::uint64_t handle_epoch{};
-void* parameter_handle(EDPARAM& p,const std::string& name) {
+void refresh_handles(EDPARAM& p) {
   if(handle_owner!=&p || handle_epoch!=p.epoch()) {
-    handles.clear();handle_owner=&p;handle_epoch=p.epoch();
+    handles.clear();
+    for (auto& row : report_handles) row.fill(nullptr);
+    handle_owner=&p;handle_epoch=p.epoch();
   }
+}
+void* parameter_handle(EDPARAM& p,const std::string& name) {
+  refresh_handles(p);
   if(!p.numericReady())return nullptr;
   auto& handle=handles[name];
   if(!handle)handle=p.getParamHandle(name.c_str());
@@ -460,6 +471,33 @@ void publish_latency(EDPARAM& p,double now) {
   put(p,"F22_DATALINK_NEWEST_RECEIVE_AGE",newest);
   put(p,"F22_DATALINK_OLDEST_RECEIVE_AGE",reports.empty()?999:oldest);
 }
+unsigned publish_reports(EDPARAM& p) {
+  refresh_handles(p);
+  if (!p.numericReady()) return static_cast<unsigned>(reports.size());
+  unsigned index = 0;
+  for (const auto& [id, q] : reports) {
+    if (index >= report_handles.size()) break;
+    auto& row = report_handles[index++];
+    for (std::size_t field = 0; field < row.size(); ++field) {
+      if (row[field]) continue;
+      char name[64]{};
+      const int length = std::snprintf(name, sizeof name, "F22_DL_RX_%02u_%s", index, report_fields[field]);
+      if (length > 0 && static_cast<std::size_t>(length) < sizeof name)
+        row[field] = p.getParamHandle(name);
+    }
+    // Same payload on every update; only name construction and lookup are cached.
+    const std::array<double, report_fields.size() - 1> values{{
+      double(q.source), double(q.reporter), double(q.link), q.time,
+      q.position.n, q.position.u, q.position.e, q.velocity.n, q.velocity.u, q.velocity.e,
+      double(q.affiliation), q.flight ? 1. : 0., q.ppli ? 1. : 0., 1.,
+      double(q.display_affiliation), q.display_flight ? 1. : 0., q.received,
+      q.observation_known ? 1. : 0., q.observation_known ? q.time : 0.}};
+    for (std::size_t field = 0; field < values.size(); ++field)
+      (void)p.setParamNumber(row[field], values[field]);
+    (void)p.setParamString(row.back(), q.type_name.data());
+  }
+  return index;
+}
 } // namespace
 void reset() {
   if(constructed) {
@@ -506,20 +544,7 @@ void update(EDPARAM &p) {
   }
   if(!power)reports.clear();
   retire_reports(now);
-  unsigned index=0;
-  for(const auto &[id,q]:reports) {
-    char prefix[48];std::snprintf(prefix,sizeof prefix,"F22_DL_RX_%02u_",++index);std::string s=prefix;
-    const std::pair<const char*,double> fields[]={{"SOURCE",double(q.source)},{"REPORTER",double(q.reporter)},
-      {"LINK",double(q.link)},{"TIME",q.time},{"N",q.position.n},{"U",q.position.u},{"E",q.position.e},
-      {"VN",q.velocity.n},{"VU",q.velocity.u},{"VE",q.velocity.e},{"AFFILIATION",double(q.affiliation)},
-      {"FLIGHT",q.flight?1.:0.},{"PPLI",q.ppli?1.:0.},
-      {"DISPLAY_SCHEMA",1.},{"DISPLAY_AFFILIATION",double(q.display_affiliation)},
-      {"DISPLAY_FLIGHT",q.display_flight?1.:0.},
-      {"RECEIVE_TIME",q.received},{"OBSERVATION_KNOWN",q.observation_known?1.:0.},
-      {"OBSERVATION_TIME",q.observation_known?q.time:0.}};
-    for(const auto &[key,value]:fields)put(p,s+key,value);
-    (void)p.setParamString(parameter_handle(p,s+"TYPE_NAME"),q.type_name.data());
-  }
+  const unsigned index=publish_reports(p);
   put(p,"F22_DL_RX_SCHEMA",2);
   put(p,"F22_DL_RX_COUNT",index);put(p,"F22_DL_RX_TIME",now);put(p,"F22_DL_RX_OWN",own_id);
   put(p,"F22_DL_RX_EPOCH",double(epoch));
