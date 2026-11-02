@@ -17,8 +17,8 @@ HAT_NAMES = {
     10733: 'Cursor Control - DEPRESS', 10726: 'S6 - FORWARD - Range Increase',
     10727: 'S6 - AFT - Range Decrease', 10749: 'S6 - RIGHT - Expand In',
     10750: 'S6 - LEFT - Expand Out', 10751: 'S6 - DEPRESS - Radar Normal View',
-    10752: 'WMS - FORWARD (A/A)',
-    10753: 'WMS - LEFT (A/G)', 10754: 'WMS - AFT (NAV)',
+    10728: 'WMS - AFT - A/A Gun / Acquisition', 10729: 'WMS - DOWN - AIM-9 / Step',
+    10730: 'WMS - INWARD - AIM-120 / Step',
 }
 
 
@@ -72,12 +72,9 @@ class HotasNames(unittest.TestCase):
                 self.assertEqual(functional.up, command+4300)
                 self.assertEqual((functional.value_down, functional.value_up), (1, 0))
                 self.assertNotEqual(h.env.key_hash(physical), h.env.key_hash(functional))
-            self.assertEqual(by_command[10730].name, 'Select AIM-120')
-            self.assertEqual(by_command[10729].name, 'Select AIM-9')
-            self.assertEqual(by_command[10728].name, 'Select Gun')
             self.assertEqual(by_command[10721].name, 'Return to NAV')
-            for retired in (15012, 15013, 15021, 15028, 15029, 15030, 15041,
-                            15043, 15044, 15045, 15046, 15047):
+            for retired in (10752, 10753, 10754, 15012, 15013, 15021, 15041,
+                            15043, 15044, 15045, 15046, 15047, 15052, 15053, 15054):
                 self.assertNotIn(retired, by_command)
 
     def test_every_combat_action_has_a_function_label_and_registered_alias(self):
@@ -115,22 +112,22 @@ class HotasNames(unittest.TestCase):
     def test_alias_holds_cannot_restore_after_power_loss_or_invalid_input(self):
         h = combat_host()
         h.seed({'MAIN_POWER': 0})
-        h.env.SetCommand(15053, 16.375)
+        h.env.SetCommand(15051, 16.375)
         h.update()
         h.seed({'MAIN_POWER': 1})
-        h.env.SetCommand(10753, 16.375)
-        h.env.SetCommand(15053, 16.25)
+        h.env.SetCommand(10751, 16.375)
+        h.env.SetCommand(15051, 16.25)
         for value in (None, '1', float('nan'), float('inf'), -float('inf')):
-            h.env.SetCommand(10753, value)
-            h.env.SetCommand(15053, value)
+            h.env.SetCommand(10751, value)
+            h.env.SetCommand(15051, value)
         self.assertEqual(events(h), [])
-        h.env.SetCommand(15053, 16.375)
-        h.env.SetCommand(10753, 16.25)
-        h.env.SetCommand(15053, 16.375)
+        h.env.SetCommand(15051, 16.375)
+        h.env.SetCommand(10751, 16.25)
+        h.env.SetCommand(15051, 16.375)
         self.assertEqual(events(h), [])
-        h.env.SetCommand(15053, 16.25)
-        press(h, 15053)
-        self.assertEqual(h.get('HUD_MODE'), 7)
+        h.env.SetCommand(15051, 16.25)
+        press(h, 15051)
+        self.assertEqual(events(h), [(14, 10660, 1)])
 
     def test_alias_ground_preview_releases_only_after_both_inputs_release(self):
         h = combat_host(7, 2)

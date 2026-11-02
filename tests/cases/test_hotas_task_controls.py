@@ -68,25 +68,25 @@ class HotasTaskControls(unittest.TestCase):
         press(h, 10715)
         self.assertEqual(events(h), [(14, 10616, 1), (14, 10623, 1), (None, 408, 1)])
 
-    def test_master_tasks_are_absolute_and_preserve_display_and_last_missile(self):
-        h = combat_host(3, 4)
-        for command, mode in ((10753, 7), (10753, 7), (10754, 1),
-                              (10754, 1), (10752, 3), (10752, 3)):
-            press(h, command)
-            self.assertEqual(h.get('HUD_MODE'), mode)
-            self.assertEqual(h.get('F22_SOI'), 4)
-        self.assertEqual([e for e in events(h) if e[1] == 10800],
-                         [(4, 10800, 7), (4, 10800, 1), (4, 10800, 3)])
-        self.assertFalse(any(e[1] in (10803, 10609) for e in events(h)))
+    def test_weapon_selector_enters_aa_and_neutral_does_not_return_to_nav(self):
+        for initial in (1, 7):
+            for command, mode in ((10728, 5), (10729, 3), (10730, 2)):
+                h = combat_host(initial, 4)
+                h.env.SetCommand(command, 16.375)
+                self.assertEqual(h.get('HUD_MODE'), mode)
+                h.env.SetCommand(command, 16.25)
+                self.assertEqual(h.get('HUD_MODE'), mode)
+                self.assertEqual(h.get('F22_SOI'), 4)
+                self.assertFalse(any(e[1] in (10803, 10609) for e in events(h)))
 
     def test_external_mode_change_is_observed_before_next_input(self):
         h = combat_host(2)
         h.seed({'HUD_MODE': 7})  # Another cockpit owner, before the next update.
-        press(h, 10752)
+        press(h, 10730)
         self.assertEqual(h.get('HUD_MODE'), 2)
         h.seed({'HUD_MODE': 3})
-        press(h, 10753)
-        press(h, 10752)
+        press(h, 10730)
+        press(h, 10729)
         self.assertEqual(h.get('HUD_MODE'), 3)
 
     def test_short_step_changes_station_without_rejecting_target(self):
@@ -203,21 +203,46 @@ class HotasTaskControls(unittest.TestCase):
             hold(h, command, 60)
         self.assertEqual(events(h), [])
 
-    def test_wms_reselection_does_not_reset_actual_weapon_station(self):
+    def test_weapon_reselection_steps_actual_missile_without_firing(self):
         h = joined_weapon_host()
         press(h, 10714)
         self.assertEqual(h.get('F22_WEAPON_STATION'), 5)
-        for _ in range(3): press(h, 10752)
+        for expected in (3, 5, 3):
+            press(h, 10730)
+            self.assertEqual(h.get('F22_WEAPON_STATION'), expected)
+            self.assertEqual(h.env.native_station, expected)
+        self.assertEqual(h.env.launches, 0)
+
+    def test_gun_selection_requests_acm_even_when_gun_already_selected(self):
+        h = hat_host()
+        for _ in range(2):
+            press(h, 10728)
+            h.env.radar_update()
+            self.assertEqual(h.get('HUD_MODE'), 5)
+            self.assertEqual(h.get('F22_ACM_MODE'), 3)
+
+    def test_held_and_overlapping_selector_bindings_step_once_until_released(self):
+        h = joined_weapon_host()
+        for command in (10730, 10730, 15030, 15030):
+            h.env.SetCommand(command, 16.375)
+            h.update()
+            self.assertEqual(h.get('F22_WEAPON_STATION'), 5)
+        h.env.SetCommand(10730, 16.25)
+        h.env.SetCommand(10730, 16.375)
+        h.env.SetCommand(15030, 16.25)
         self.assertEqual(h.get('F22_WEAPON_STATION'), 5)
-        self.assertEqual(h.env.native_station, 5)
+        h.env.SetCommand(10730, 16.25)
+        press(h, 15030)
+        self.assertEqual(h.get('F22_WEAPON_STATION'), 3)
+        self.assertEqual(h.env.launches, 0)
 
     def test_task_change_preserves_actual_radar_range_and_display_focus(self):
         h = hat_host()
         # Lock/selection preservation is covered by the numerical-owner case
         # in test_hotas_workflows; this case checks the live Lua view routing.
         before = h.get('F22_RADAR_RANGE_NM')
-        press(h, 10753)
-        press(h, 10752)
+        press(h, 10732)
+        press(h, 10730)
         h.env.radar_update()
         self.assertEqual(h.get('HUD_MODE'), 2)
         self.assertEqual(h.get('F22_RADAR_RANGE_NM'), before)

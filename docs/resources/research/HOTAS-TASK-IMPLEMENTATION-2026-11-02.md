@@ -1,5 +1,10 @@
 # Adopted HOTAS task controls — 2 November 2026
 
+**WMS correction:** the three-task WMS mapping described below is historical
+and removed. The [documented weapon selector](WMS-DOCUMENTED-SELECTOR-2026-11-02.md)
+supersedes it. Its source observations remain research evidence, not current
+binding instructions.
+
 Implemented after the [F-22 evidence review](F22-HOTAS-CROSS-AIRCRAFT-2026-11-02.md)
 and [F-35 research](F35-HOTAS-DEEP-RESEARCH-2026-11-02.md).
 The [pilot control map](../../HOTAS-BINDING-NAMES.md) supersedes the earlier

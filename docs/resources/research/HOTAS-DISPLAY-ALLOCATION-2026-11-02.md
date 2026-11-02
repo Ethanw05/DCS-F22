@@ -1,5 +1,9 @@
 # HOTAS and display allocation — 2 November 2026
 
+**WMS correction:** the task-selector allocation below is superseded by the
+[documented weapon selector](WMS-DOCUMENTED-SELECTOR-2026-11-02.md). Forward-A/A,
+left-A/G and aft-NAV are removed. Other allocation evidence remains applicable.
+
 Decision record for the user's single spare hat. This supplements the
 [task-control implementation](HOTAS-TASK-IMPLEMENTATION-2026-11-02.md) and
 supersedes its forward/aft zoom direction example. Production F-22 detents
@@ -64,7 +68,7 @@ those records. Do not label an invented detent “MIL standard.”
 | --- | --- | --- |
 | Designate/reject, step targets, interrogate | TMS / cursor press | Existing context-dependent owner; not display-focus commands. |
 | Choose display of interest | DMS | Focus only; four MFDs and HUD. |
-| Select A/A, A/G, NAV; station/family step | WMS and weapon-step button | Existing task/family separation; no fourth WMS direction fabricated. |
+| A/A weapon selection; station/family step | Documented weapon selector and weapon-step button | WMS selects gun/AIM-9/AIM-120. NAV/A/G use separate interfaces. See the correction above. |
 | Range and expansion | S6 | Forward/aft: range increase/decrease. Right/left: expand in/out. Depress: radar normal view. Directions/reset are adaptations requested for the spare hat. |
 | Move scan center vertically | Antenna-elevation up/down | Existing discrete throttle-function rows and MFD EL buttons. No spare hat required; no proportional axis added. |
 | Change scan width / vertical extent | Radar MFD AZ / HT | Existing bezel actions. Individually bindable auxiliary functions remain; an extra radar hat is not prescribed. |

@@ -33,9 +33,12 @@ M.controls = {
         category = "F-22 HOTAS - S6"},
     [10727] = {name = "Decrease Focused Display Range", hat = "S6 - AFT - Range Decrease",
         category = "F-22 HOTAS - S6"},
-    [10728] = {name = "Select Gun"},
-    [10729] = {name = "Select AIM-9"},
-    [10730] = {name = "Select AIM-120"},
+    [10728] = {name = "Select A/A Gun and Gun Acquisition", hat = "WMS - AFT - A/A Gun / Acquisition",
+        category = "F-22 HOTAS - WMS"},
+    [10729] = {name = "Select AIM-9; Reselect: Next Missile", hat = "WMS - DOWN - AIM-9 / Step",
+        category = "F-22 HOTAS - WMS"},
+    [10730] = {name = "Select AIM-120; Reselect: Next Missile", hat = "WMS - INWARD - AIM-120 / Step",
+        category = "F-22 HOTAS - WMS"},
     [10731] = {name = "Select A/A / Return to NAV"},
     [10732] = {name = "Select A/G / Return to NAV"},
     [10733] = {name = "Designate Target / Enter STT", hat = "Cursor Control - DEPRESS"},
@@ -59,9 +62,6 @@ M.controls = {
         category = "F-22 HOTAS - S6", generated = true},
     [10751] = {name = "Restore Radar Normal View", hat = "S6 - DEPRESS - Radar Normal View",
         category = "F-22 HOTAS - S6", generated = true},
-    [10752] = {name = "WMS - Select A/A Task", hat = "WMS - FORWARD (A/A)", generated = true},
-    [10753] = {name = "WMS - Select A/G Task", hat = "WMS - LEFT (A/G)", generated = true},
-    [10754] = {name = "WMS - Select NAV Task", hat = "WMS - AFT (NAV)", generated = true},
 }
 
 M.aliases = {}
@@ -81,7 +81,7 @@ local function functional_category(command)
     if command <= 10703 then return "F-22 Targeting" end
     if command <= 10707 then return "F-22 Displays" end
     if command <= 10712 then return "F-22 Countermeasures" end
-    if command <= 10740 or command >= 10752 then return "F-22 Weapons" end
+    if command <= 10740 then return "F-22 Weapons" end
     return "F-22 Radar"
 end
 

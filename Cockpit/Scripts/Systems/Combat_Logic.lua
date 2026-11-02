@@ -25,7 +25,8 @@ local hud_actions = {
 }
 local ground_inputs = {tdc = "ground_tdc", tms_up = "ground_acquire"}
 local release_inputs = {trigger_first = true, trigger_second = true, pickle = true}
-local task_modes = {wms_ag = 7, wms_nav = 1, nav = 1, gun = 5, srm = 3, mrm = 2}
+local task_modes = {nav = 1, gun = 5, srm = 3, mrm = 2}
+local missile_selectors = {srm = true, mrm = true}
 local display_focus = {dms_up = 1, dms_left = 3, dms_right = 4, display_lower = 5}
 local radar_actions = {
 	radar_range = "range_cycle", radar_azimuth = "azimuth", radar_search = "search_toggle",
@@ -40,7 +41,7 @@ local utility_actions = {
 }
 function M.new(emit)
 	local s =
-		{ mode = 1, last_aa = 2, last_missile = 2, dogfight = false, saved = 1, soi = 2, held = {}, clock = 0 }
+		{ mode = 1, last_aa = 2, dogfight = false, saved = 1, soi = 2, held = {}, clock = 0 }
 	function s:cancel_ground_preview()
 		for _, h in pairs(self.held) do
 			if h.ground_action and not h.done then
@@ -55,7 +56,6 @@ function M.new(emit)
 		if mode == 2 or mode == 3 or mode == 5 then
 			self.last_aa = mode
 		end
-		if mode == 2 or mode == 3 then self.last_missile = mode end
 		-- A mode change must not erase the physical down latch. DCS can repeat
 		-- down events; only the matching release permits another press.
 		for _, h in pairs(self.held) do
@@ -113,12 +113,18 @@ function M.new(emit)
 		if self.dogfight then self:set_mode(self.mode == 5 and 3 or 5)
 		else self:set_mode(weapon_cycle[self.mode] or 2) end
 	end
+	-- Hornet WSS analogue: select the weapon, reselect a missile to step,
+	-- and command gun acquisition without a separate dogfight toggle.
+	function s:select_weapon(name, mode)
+		self.dogfight = false
+		if self.mode == mode and missile_selectors[name] then emit("station_step")
+		else self:set_mode(mode) end
+		if name == "gun" then emit("wide") end
+	end
 	function s:master_action(n)
 		local requested = task_modes[n]
-		if n == "wms_aa" then requested = self.last_missile end
 		if requested then
-			self.dogfight = false
-			self:set_mode(requested)
+			self:select_weapon(n, requested)
 		elseif n == "dogfight" then self:override()
 		elseif n == "weapon_select" then self:cycle_weapon()
 		elseif n == "aa" then
