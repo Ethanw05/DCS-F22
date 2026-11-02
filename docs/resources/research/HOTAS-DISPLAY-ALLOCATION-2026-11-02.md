@@ -111,3 +111,28 @@ native DLL are preserved byte-for-byte. Installation identity and the checks
 are recorded outside distribution in
 `F22-Build/hotas-s6-research-20261102/INSTALLATION.json` and `validation.json`.
 No in-DCS flight test or cockpit UI verification is claimed.
+
+## User-supplied F-16 stick evidence, subsequent review
+
+The supplied screenshots show T.O. GR1F-16CJ-1, figure 1-46 sheets 1–2,
+printed 1-128–1-129. They directly establish stick-control identities, trim
+directions, NWS/refueling-disconnect contexts, selected-display FOV cycling,
+trigger/release functions and a paddle that interrupts AP while held. DMS,
+TMS and CMS detail is explicitly referred to GR1F-16CJ-34-1-1; the screenshots
+do not themselves authenticate a complete directional matrix.
+
+The pasted table matches [xflight's Side Stick Controller page](https://www.xflight.de/pe_org_par_ssc.htm).
+Its CMS paragraph explicitly gives an assumed SP3 setup. The
+[Falcon 4.0 SuperPAK 3 manual](https://www.f-16.net/downloads/Falcon_4_Manuals/f4_manual_SP3.pdf)
+also describes an assumed CMS mapping. Treat that portion as simulator
+guidance, not a primary aircraft requirement. The pasted right-trim wording
+also differs from the supplied manual: right input lowers the right wing.
+
+Current mod differences remain explicit: DMS left/right focus the side MFDs,
+whereas the F-16 format-stepping scheme changes their selected formats; the
+mod paddle disconnects AP rather than providing the pictured held override.
+The mod's simplified targeting/rejection paths are not a complete F-16
+SAM/STT/TWS/ACM transition matrix. These findings do not authenticate the
+same gestures for the F-22 or justify copying aircraft-specific sensor modes
+that this mod does not implement. No runtime or saved-binding change is made
+by this evidence annotation.
