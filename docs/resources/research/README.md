@@ -16,6 +16,8 @@ This directory is the **implementation-facing supplement** to [the existing 176-
 5. **Non-F-22 military engineering**: assumptions for generic rates/filters/control-model structure; explicitly mark parameters provisional.
 
 ## Entries
+
+- [F-35 cockpit workflows, 1 November 2026](F35-COCKPIT-WORKFLOWS-2026-11-01.md) — twelve public references, transcript timestamps, retrieval limits, and proposed improvements mapped to existing F-22 owners. Research/design guidance; no runtime or installation change.
 
 - [BIBLIOGRAPHY.md](BIBLIOGRAPHY.md) — clickable primary resources, public links and attribution.
 - [HUD_SYMBOL_LEDGER.md](HUD_SYMBOL_LEDGER.md) — trace the user's F-22 display illustration without guessing tactical semantics.

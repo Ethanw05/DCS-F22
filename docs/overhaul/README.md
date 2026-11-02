@@ -4,6 +4,8 @@
 
 # Expanded F-22 implementation plan
 
+**F-35 analogue supplement, 1 November 2026:** [cockpit/HOTAS/radar research and owner-specific acceptance criteria](../resources/research/F35-COCKPIT-WORKFLOWS-2026-11-01.md) informs existing P-NAV-002/008, P-RAD-002/004/008 and P-WPN-001/002/004 work. It adds no service, changes no package completion status, and supplies no authenticated F-22 parameters. SAR remains retired; helmet/night vision remain excluded.
+
 **All 46 packages are planned.** This successor retains43 earlier packages and adds3 focused native/input/provenance packages from8 new findings. Current implemented behavior, offline probe evidence and unqualified actual host/aircraft behavior remain separate.
 
 Repository `C:\Users\Ethans Desktop 2.0\Desktop\DCS MODDING\DCS-F22`, primary checkout `main`, captured HEAD `7513f931a8bf1016a72e8eb184a9c98074786e81` with its recorded dirty/untracked files. [BASELINE.json](<C:/Users/Ethans Desktop 2.0/Desktop/DCS MODDING/F22-Audit/Deep-Audit-2026-10-28-1351/BASELINE.json>) and [SOURCE-DRIFT.json](<C:/Users/Ethans Desktop 2.0/Desktop/DCS MODDING/F22-Audit/Deep-Audit-2026-10-28-1351/SOURCE-DRIFT.json>) pin per-file hashes; this is a non-atomic review baseline. All 5,515 captured source files and the earlier package's257 manifest entries match the final reconciliation. Source/installed/load/build identities remain separate; sampled DLL/default-input/hook comparisons are in [FINAL-PRESERVATION.json](<C:/Users/Ethans Desktop 2.0/Desktop/DCS MODDING/F22-Audit/Deep-Audit-2026-10-28-1351/FINAL-PRESERVATION.json>).
