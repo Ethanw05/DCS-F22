@@ -5,14 +5,24 @@ local layout=dofile(LockOn_Options.script_path..'MFD_COMMON/display_layout.lua')
 local M={}
 function M.new(param,send,ground_override)
  local s={panels={},held={},forwarded={},powered=false}
- local function get(k)return param(k):get()end
- local function put(k,v)param(k):set(v)end
- local function control(panel,b)return C.for_page(s.panels[panel].page,s.panels[panel].view,get)[b]end
+ local handles = {}
+ local function handle(key)
+  if not handles[key] then handles[key] = param(key) end
+  return handles[key]
+ end
+ local function get(k)return handle(k):get()end
+ local function put(k,v)handle(k):set(v)end
+ local function control(panel,b)
+  local p=s.panels[panel]
+  return p.controls:read(p.page,p.view)[b]
+ end
  for i,name in ipairs(R.panels)do
   local p=({R.pages.nav,R.pages.def,R.pages.stores,R.pages.tsd})[i]
-  s.panels[i]={page=p,last=p,view=0}
+  s.panels[i]={page=p,last=p,view=0,controls=C.cached(get),labels={},outputs={}}
   put('F22_SMS_UI_PAGE_'..name,0)
   for b=1,20 do
+   local prefix='F22_MFD_'..name
+   s.panels[i].outputs[b]={key=prefix..'_KEY_'..b,span=prefix..'_SPAN_'..b,selected=prefix..'_SEL_'..b}
    put('F22_MFD_'..name..'_KEY_'..b,'');put('F22_MFD_'..name..'_SEL_'..b,0)
    put('F22_MFD_'..name..'_SPAN_'..b,layout.label_span(''))
   end
@@ -149,15 +159,20 @@ function M.new(param,send,ground_override)
   return a.selected or false
  end
  local function publish_controls(name,p)
-  local controls=C.for_page(p.page,p.view,get)
+  local controls=p.controls:read(p.page,p.view)
   local track_pair=controls[4] and controls[4].track_step==-1
    and controls[5] and controls[5].track_step==1
   put('F22_MFD_'..name..'_TRACK_PAIR',s.powered and track_pair and 1 or 0)
   for b=1,20 do
    local a=controls[b];local label=button_label(a)
-   put('F22_MFD_'..name..'_KEY_'..b,label)
-   put('F22_MFD_'..name..'_SPAN_'..b,layout.label_span(label))
-   put('F22_MFD_'..name..'_SEL_'..b,button_selected(a)and 1 or 0)
+   local output=p.outputs[b]
+   -- These label/span parameters have one owner. Selection remains live, and
+   -- all format/power publications keep their existing update cadence.
+   if p.labels[b] ~= label then
+    put(output.key,label);put(output.span,layout.label_span(label))
+    p.labels[b]=label
+   end
+   put(output.selected,button_selected(a)and 1 or 0)
   end
  end
  function s:publish()

@@ -3,23 +3,25 @@
 local M = {}
 local History = dofile(LockOn_Options.script_path .. 'Systems/Tactical_Radar_History.lua')
 local positions, velocities = {'n', 'u', 'e'}, {'vn', 'vu', 've'}
+-- Match consumes the estimate immediately and returns only a boolean. Nothing
+-- retains this scratch position; exact history samples remain read-only.
+local estimate = {}
 
 local function finite(v)
     return type(v) == 'number' and v == v and math.abs(v) < 1e9
 end
 
 local function motion(o, dt, moving)
-    local p = {}
     for i, axis in ipairs(positions) do
         local position, velocity = o[axis], o[velocities[i]]
         if not finite(position) or moving and not finite(velocity) then return end
-        p[axis] = position + (moving and velocity * dt or 0)
+        estimate[axis] = position + (moving and velocity * dt or 0)
     end
-    return p
+    return estimate
 end
 
 local function radar_estimate(radar, stamp, history)
-    local measured = History.at(history, stamp)
+    local measured = History.at(history, stamp, estimate)
     if measured then return measured, measured.position_sigma_m end
     local dt = stamp - radar.time
     if math.abs(dt) > 6 or math.abs(dt) > .25 and radar.velocity_valid ~= true then return end
@@ -43,8 +45,8 @@ end
 local function aligned(position, sigma, rf, identity_cone)
     if not position then return false end
     local origin, w = rf.bearing_origin, rf.world
-    local d = {position.n - origin.n, position.u - origin.u, position.e - origin.e}
-    local range = math.sqrt(d[1] ^ 2 + d[2] ^ 2 + d[3] ^ 2)
+    local n, u, e = position.n - origin.n, position.u - origin.u, position.e - origin.e
+    local range = math.sqrt(n ^ 2 + u ^ 2 + e ^ 2)
     if range < 40 then return false end
     local cone = identity_cone
     if not cone then
@@ -53,7 +55,7 @@ local function aligned(position, sigma, rf, identity_cone)
         if sigma / range > math.rad(3) then return false end
         cone = math.sqrt(math.rad(3) ^ 2 + (3 * sigma / range) ^ 2)
     end
-    local cosine = (d[1] * w[1] + d[2] * w[2] + d[3] * w[3]) / range
+    local cosine = (n * w[1] + u * w[2] + e * w[3]) / range
     return cosine >= math.cos(cone)
 end
 

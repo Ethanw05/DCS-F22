@@ -182,4 +182,33 @@ function M.for_page(page,view,get)
  end
  return c
 end
+-- A page's descriptors depend only on its page/view and the parameters read
+-- while building it. Poll those inputs every update; rebuild only on change.
+-- Labels/selection parameters referenced by descriptors remain live in the
+-- controller. Each panel owns its cache so held-button descriptors stay intact.
+function M.cached(get)
+ local state = {keys={}, values={}}
+ local function observed(key)
+  local value = get(key)
+  if state.values[key] == nil then state.keys[#state.keys+1] = key end
+  state.values[key] = value
+  return value
+ end
+ function state:read(page, view)
+  local changed = self.page ~= page or self.view ~= view or not self.controls
+  if not changed then
+   for i=1,#self.keys do
+    local key = self.keys[i]
+    if get(key) ~= self.values[key] then changed = true; break end
+   end
+  end
+  if changed then
+   for i=#self.keys,1,-1 do self.values[self.keys[i]]=nil;self.keys[i]=nil end
+   self.controls = M.for_page(page, view, observed)
+   self.page, self.view = page, view
+  end
+  return self.controls
+ end
+ return state
+end
 return M

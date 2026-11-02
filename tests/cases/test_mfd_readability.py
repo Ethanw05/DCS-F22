@@ -32,7 +32,7 @@ class Readability(unittest.TestCase):
     def test_real_radar_page_contains_live_cone_and_cursor(self):
         h,records=page_host()
         h.seed({'TEST_PMFD_PAGE':1,'MFD_OPACITY':1,'F22_AG_RADAR_PAGE':0,
-                'F22_RADAR_VSR_ACTIVE':0,'RADAR_PWR':1,'F22_RADAR_COVERAGE_VALID':1,
+                'F22_RADAR_VSR_ACTIVE':0,'F22_RADAR_ZOOM':1,'RADAR_PWR':1,'F22_RADAR_COVERAGE_VALID':1,
                 'F22N_RADAR_MODE':1,'F22_RADAR_COVERAGE_ROT':1.0472})
         self.assertTrue(visible(h,records,'TEST_F22_RDR_CURSOR_ICON'))
         self.assertTrue(visible(h,records,'TEST_F22_RDR_COVERAGE_-1'))

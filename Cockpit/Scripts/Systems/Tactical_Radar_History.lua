@@ -7,23 +7,30 @@ local function usable(o)
     for _,axis in ipairs(axes)do if not finite(o[axis])then return false end end
     return o.position_sigma_m>=0
 end
-function M.at(history,stamp)
-    if not history then return end
-    local previous
-    for offset=history.count-1,0,-1 do
-        local b=history.samples[(history.head-offset-1)%M.capacity+1]
-        if b.time==stamp then return b end
-        if previous and stamp>previous.time and stamp<b.time and b.time-previous.time<=.5 then
-            local f=(stamp-previous.time)/(b.time-previous.time)
-            local p={time=stamp}
-            for _,axis in ipairs(axes)do p[axis]=previous[axis]*(1-f)+b[axis]*f end
-            -- Bounded CV interpolation error, using the estimator's declared
-            -- process intensity. This does not refresh either sensor's epoch.
-            p.position_sigma_m=p.position_sigma_m+math.sqrt(100*(b.time-previous.time)^3/3)
-            return p
-        end
-        previous=b
+function M.at(history,stamp,output)
+    if not history or history.count == 0 or not finite(stamp) then return end
+    -- Accepted timestamps strictly increase. Search the chronological indices
+    -- of the ring, rather than walking all 128 samples for every RF pairing.
+    local first = history.head - history.count
+    local lo, hi = 1, history.count
+    for _ = 1, 8 do
+        if lo > hi then break end
+        local middle = math.floor((lo + hi) / 2)
+        local sample = history.samples[(first + middle - 1) % M.capacity + 1]
+        if sample.time == stamp then return sample end
+        if sample.time < stamp then lo = middle + 1 else hi = middle - 1 end
     end
+    if hi < 1 or lo > history.count then return end
+    local a = history.samples[(first + hi - 1) % M.capacity + 1]
+    local b = history.samples[(first + lo - 1) % M.capacity + 1]
+    if b.time - a.time > .5 then return end
+    local f = (stamp - a.time) / (b.time - a.time)
+    local p = output or {}
+    p.time = stamp
+    for _,axis in ipairs(axes)do p[axis]=a[axis]*(1-f)+b[axis]*f end
+    -- Preserve the existing interpolation error and both sensor epochs.
+    p.position_sigma_m=p.position_sigma_m+math.sqrt(100*(b.time-a.time)^3/3)
+    return p
 end
 function M.new()
     local state={tracks={}}
