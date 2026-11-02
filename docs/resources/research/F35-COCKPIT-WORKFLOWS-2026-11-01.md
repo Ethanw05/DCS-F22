@@ -1,5 +1,7 @@
 # F-35 cockpit research applied to the F-22 mod
 
+Follow-up: [2 November HOTAS/control research](F35-HOTAS-DEEP-RESEARCH-2026-11-02.md) adds the Air Force switch inventory, supplier evidence, cockpit-design paper, directional demonstrations and unresolved mappings.
+
 Reviewed 1 November 2026. Comparison baseline: primary checkout `main`, HEAD
 `3b5ce3b`, including existing working changes. This supplements the
 [first demonstrator review](F35-DEMONSTRATOR-88vCjQ8fCb0-2026-11-01.md).
