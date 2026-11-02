@@ -9,4 +9,5 @@ return {tms_up=10700,tms_right=10701,tms_down=10702,tms_left=10703,
  ag_gun=10734,ag_ccip=10735,ag_auto=10736,ag_cycle=10737,ag_waypoint=10738,ag_mark=10739,ag_clear=10740,
  display_lower=10741,
  radar_range=10743,radar_height=10744,radar_azimuth=10745,radar_search=10746,aa_ag=10747,
- mrm_visual=10748,zoom_in=10749,zoom_out=10750,zoom_normal=10751}
+ mrm_visual=10748,zoom_in=10749,zoom_out=10750,zoom_normal=10751,
+ selector_ag=10755,selector_depress=10756}

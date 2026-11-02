@@ -25,9 +25,8 @@ this complete combination. Current instructions:
   captured parameters; changing selection does not restart or mutate it.
   EW_System owns execution, supply qualification and observed effects. The
   new previous-bank command is 11117; no second dispenser or consent owner.
-- A/A STORES exposes GUN/AIM9/MRM and STEP using existing Combat/Weapon routes,
-  so removing the WMS hat does not strand weapon selection. Function-only
-  weapon selection remains available without claiming a physical hat map.
+- A/A STORES exposes GUN/AIM9/MRM and STEP using existing Combat/Weapon routes.
+  The subsequent user-selected WMS amendment below adds physical hat names.
   Radar SETUP exposes BORE/VERT/WIDE entry and SEARCH return, including after
   AIM-9 selection; no range/proximity heuristic invents an ACM transition.
 
@@ -153,3 +152,60 @@ input structure, recorded audio, hooks, native DLL and unrelated source/runtime
 files remain intact. Any retired assigned WMS functional alias is migrated to
 its corresponding function command without moving the physical control; no
 new physical button number is invented.
+
+
+## Subsequent WMS amendment — user clarification, 2 November 2026
+
+The user explicitly selected forward = gun, up = AIM-120, aft = Sidewinder,
+down = the last selected A/G munition. Short depress steps stations carrying
+the same munition, including A/A missiles. Long depress does not cycle A/A
+weapons; it cycles A/G munition types only. This amendment supersedes the
+initial removal of WMS labels above; it does not authenticate an F-22 layout.
+
+Existing direction IDs 10728/10730/10729 now select absolutely, with no
+reselection stepping. New 10755/10756 supply down/depress; all five have
+physical WMS labels and function-name aliases (+4300). Retired task-select
+commands 10752–10754 remain absent. Saved physical assignments are preserved;
+new controls need manual assignment.
+
+Combat_Logic classifies depress on release at 0.5 seconds, exactly once.
+Held repeats and overlapping function/hat inputs share the existing latch.
+Master-mode, power or station/type/group changes cancel the pending gesture;
+focus changes alone do not cancel this nonsensor control. Power loss at the
+release callback cancels even without an intervening update.
+
+Combat_System routes short depress to private Weapon_System command 10816.
+The existing choose_station owner refreshes native inventory and filters
+by the selected store capability key (CLSID, or weapon-type tuple when absent).
+It cannot select another missile variant merely because the family matches.
+A/G selection stays within the existing selected group. Empty inventory and
+failed native reads/selection withdraw authority through existing paths. The
+existing MFD station STEP (10804) retains its behavior.
+
+Long A/G depress uses the existing 10971 munition-group selection handler;
+it does not cycle delivery modes. Down selects mode 7 without cycling the
+stored group, and 10817 restores that group's saved delivery profile when
+leaving ground gun. Repeated down while already carrying a bomb is idempotent.
+All target slots, profiles, release consent, inventory and native selection
+remain owned by Weapon_System/AG_Stores. No second stores/release service is
+introduced.
+
+Focused evidence: 112 offline checks pass in Lua 5.1, including mixed missile
+variants, A/A long-hold inactivity, A/G same-rack stepping/type cycling, saved
+A/G selection restoration, ground-gun exit, alias overlap, cancellation,
+empty matching inventory and failed native reads/selection. New code adds no
+Luacheck 1.2.0 diagnostics relative to ecfb887. Detailed source hashes,
+if/elseif decision-outcome counts, function review and installation receipt
+are outside distribution in F22-Build/weapon-selector-20261102/. These checks
+do not establish physical HOTAS or DCS flight qualification.
+
+Scoped coding-standard exceptions: choose_station remains the existing
+bounded 11-station owner (complexity 84 → 85, 113 lines); handle_command
+retains existing dispatch and release-cancellation branches (188 → 191,
+351 lines). The new exact-munition predicate and ground-weapon restore helper
+are each complexity 3. No native station/release owner is duplicated. Review
+covers the added finite command branches, native failure withdrawal, retained
+consent cancellation and the cases above. The pre-existing large unrelated
+branches are not claimed compliant or newly flight qualified. Combat_Logic's
+existing method factory remains a factory rather than per-update work; its
+new/refactored individual methods remain at complexity 15 or below.

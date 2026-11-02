@@ -302,7 +302,7 @@ publish_control_state()
 for _, c in ipairs({ 10800, 10801, 10802, 10803, 10804, 10805, 10806 }) do
     dev:listen_command(c)
 end
-for _, c in ipairs({ 10807, 10808, 10809, 10813, 10814, 10815 }) do
+for _, c in ipairs({ 10807, 10808, 10809, 10813, 10814, 10815, 10816, 10817 }) do
     dev:listen_command(c)
 end
 local store_caps = dofile(LockOn_Options.script_path .. "Systems/Store_Capabilities.lua")
@@ -692,7 +692,14 @@ local function active_bay(ground_contact, station, manual_selection)
     return 2
 end
 
-local function choose_station(native, step)
+local function matches_munition(infos, station, same_munition)
+    if not same_munition then return true end
+    local selected = infos[selected_station]
+    if not selected then return false end
+    return store_caps.key(infos[station]) == store_caps.key(selected)
+end
+
+local function choose_station(native, step, same_munition)
     if not native_ready or not native or type(native.select_station) ~= "function" then
         withdraw_native()
         return false
@@ -730,7 +737,7 @@ local function choose_station(native, step)
                 end
             end
         end
-        if matches then
+        if matches and matches_munition(infos, i, same_munition) then
             eligible[#eligible + 1] = i
             total = total + (info.count or 0)
         end
@@ -1026,7 +1033,20 @@ local function set_mrm_visual(visual)
     publish_control_state()
 end
 
+local function restore_ground_weapon()
+    if mode_state ~= 7 or ag_submode ~= 1 then return end
+    cancel_release()
+    ag_submode = ag_stores:profile().mode
+    ag_first_selection = false
+    selected_station, station_refresh = -2, 0
+    get_param_handle("F22_AG_SOLUTION_VALID"):set(0)
+end
+
 local function handle_command(command, value)
+    if command == 10817 then
+        if value == 1 then restore_ground_weapon() end
+        return
+    end
     if command == 10814 then
         local down = type(value) == "number" and value > 0.5
         local pressed = down and not release_runtime.mrm.held
@@ -1233,7 +1253,7 @@ local function handle_command(command, value)
             native_pickle_active = false
         end
         return
-    elseif command == 10804 then
+    elseif command == 10804 or command == 10816 then
         -- The MFD forwards both DOWN and UP. UP must not step back to the
         -- previous rack or cancel a program begun after the selection.
         local down = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")(value, devices.WEAPON_SYSTEM)
@@ -1263,7 +1283,7 @@ local function handle_command(command, value)
             end
             local ok, native = pcall(GetDevice, devices.WEAPON_NATIVE)
             if ok and native and native_ready then
-                choose_station(native, true)
+                choose_station(native, true, command == 10816)
             end
         end
         return

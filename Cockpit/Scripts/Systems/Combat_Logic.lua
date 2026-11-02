@@ -23,8 +23,7 @@ local hud_actions = {
 }
 local ground_inputs = {tdc = "ground_tdc", tms_up = "ground_acquire"}
 local release_inputs = {trigger_first = true, trigger_second = true, pickle = true}
-local task_modes = {nav = 1, gun = 5, srm = 3, mrm = 2}
-local missile_selectors = {srm = true, mrm = true}
+local task_modes = {nav = 1, gun = 5, srm = 3, mrm = 2, selector_ag = 7}
 local display_focus = {dms_up = 1, dms_left = 3, dms_right = 4, display_lower = 5}
 local radar_actions = {
 	radar_range = "range_cycle", radar_azimuth = "azimuth", radar_search = "search_toggle",
@@ -47,6 +46,10 @@ function M.new(emit)
 				h.done = true
 			end
 		end
+	end
+	function s:cancel_inputs()
+		self:cancel_ground_preview()
+		for _, held in pairs(self.held) do held.done = true end
 	end
 	function s:observe_mode(mode)
 		self:cancel_ground_preview()
@@ -112,13 +115,19 @@ function M.new(emit)
 		if long or self.mode == 1 then self:set_mode(self.last_aa)
 		else self:set_mode(air_modes[self.mode] and 7 or 1) end
 	end
-	-- Hornet WSS analogue: select the weapon, reselect a missile to step,
-	-- and command gun acquisition without a separate dogfight toggle.
+	-- User-selected directions are absolute. Depress owns station stepping.
 	function s:select_weapon(name, mode)
 		self.dogfight = false
-		if self.mode == mode and missile_selectors[name] then emit("station_step")
-		else self:set_mode(mode) end
+		self:set_mode(mode)
 		if name == "gun" then emit("wide") end
+		if name == "selector_ag" then emit("restore_ground_weapon") end
+	end
+	function s:selector_depress(long)
+		if self.mode == 7 then
+			emit(long and "munition_cycle" or "same_munition_step")
+		elseif not long and (self.mode == 2 or self.mode == 3) then
+			emit("same_munition_step")
+		end
 	end
 	function s:master_action(n)
 		local requested = task_modes[n]
@@ -160,6 +169,7 @@ function M.new(emit)
 		elseif n == "coverage" then emit(long and "vertical_span" or "azimuth")
 		elseif n == "pinky" then self:pinky(c)
 		elseif n == "master_mode" then self:master_mode(long)
+		elseif n == "selector_depress" then self:selector_depress(long)
 		elseif n == "cage" then emit(self.mode == 1 and "nav_cage" or "cage")
 		elseif ground_modes[n] then
 			if self.mode ~= 7 then self:set_mode(7) end
@@ -220,12 +230,19 @@ function M.new(emit)
 		if self.mode == 2 and (n == "tms_up" or n == "tms_right") then emit("mrm_target") end
 		if not self:utility_action(n, long, c) then self:target_action(n, long, c) end
 	end
-	local release_only = {tms_up = true, tms_right = true, tms_down = true, tms_left = true}
+	local release_only = {
+		tms_up = true, tms_right = true, tms_down = true, tms_left = true, selector_depress = true,
+	}
 	local delayed = {coverage = true, master_mode = true}
 	local function threshold(name)
 		return name == "tms_right" and 1 or .5
 	end
+	local function same_weapon(a, b)
+		return a.weapon_station == b.weapon_station and a.weapon_type == b.weapon_type
+			and a.weapon_group == b.weapon_group
+	end
 	local function same_context(n, held, c, focus)
+		if n == "selector_depress" then return same_weapon(held.context, c) end
 		if sensor_actions[n] and held.sensor_page ~= display.page(c, focus) then return false end
 		if (n == "tms_up" or n == "tms_right") and held.context.acm ~= c.acm then return false end
 		return n ~= "tms_up" or held.context.selected == c.selected

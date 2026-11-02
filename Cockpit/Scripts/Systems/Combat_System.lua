@@ -65,7 +65,9 @@ local routes = {
 	trigger_second = {devices.WEAPON_SYSTEM, 10802},
 	pickle = {devices.WEAPON_SYSTEM, 10803},
 	arm = {devices.WEAPON_SYSTEM, 10008},
-	station_step = {devices.WEAPON_SYSTEM, 10804},
+	same_munition_step = {devices.WEAPON_SYSTEM, 10816, pulse = true},
+	munition_cycle = {devices.WEAPON_SYSTEM, 10971, pulse = true},
+	restore_ground_weapon = {devices.WEAPON_SYSTEM, 10817, pulse = true},
 	cage = {devices.WEAPON_SYSTEM, 10805},
 	nav_cage = {devices.HUD_FLIGHT_DATA, 11840},
 	ground_preview_cancel = {devices.RADAR_COMPUTER, radar.preview_cancel},
@@ -111,6 +113,9 @@ local function context()
 	return {
 		acm = get("F22_RADAR_ACM_CONTEXT") > .5 or get("F22_ACM_MODE") > .5,
 		selected = get("F22_RADAR_SELECTED_ID"),
+		weapon_station = get("F22_WEAPON_STATION"),
+		weapon_type = get("F22_WEAPON_TYPE4"),
+		weapon_group = get("F22_SMS_SELECTED_INDEX"),
 		nav_target = get("F22_NAV_DESIGNATED") > .5,
 		ground = get("WoW") > 0.5,
 		primary_page = get("F22_PMFD_PAGE"),
@@ -158,6 +163,7 @@ function SetCommand(c, v)
 			if power_blocked[n] then return end
 		else
 			physical_down[n], power_blocked[n] = nil, nil
+			if get('MAIN_POWER') < .5 then logic:cancel_inputs() end
 		end
 		if log and log.write then
 			log.write("F22_HOTAS", log.INFO, n .. " value=" .. tostring(v) .. string.format(
@@ -175,8 +181,7 @@ function update()
 	if get("MAIN_POWER") > 0.5 then
 		logic:update(dt, context())
 	else
-		logic:cancel_ground_preview()
-		for _, held in pairs(logic.held) do held.done = true end
+		logic:cancel_inputs()
 		for name in pairs(physical_down) do power_blocked[name] = true end
 		-- The weapon owner cancels consent from its physical supply snapshot.
 		-- Fabricated UP events here erase physical ownership across recovery.

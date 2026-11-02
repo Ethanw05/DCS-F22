@@ -68,11 +68,22 @@ Bind **Master Mode Control Button** to the small index-finger side button and
 The existing red release, paddle, trim, TMS, DMS and CMS assignments retain their
 command identities and take the behaviors above. S6 remains manually bindable.
 
-The previous WMS directional labels and aliases 15028–15030 are retired.
-A/A STORES provides GUN / AIM9 / MRM selection and station STEP. Function-named
-weapon selectors remain available; repeating a missile selection steps its
-station. They do not define another physical hat. The auxiliary dogfight
-function is not required by this layout.
+The user's subsequent WMS selection adds these controls:
+
+| WMS input | Action |
+| --- | --- |
+| Forward | Select A/A gun and gun acquisition. |
+| Up | Select AIM-120 / medium-range missile mode. |
+| Aft | Select AIM-9 / Sidewinder mode. |
+| Down | Enter A/G and restore the last selected A/G munition and its delivery profile, including when leaving ground gun. |
+| Depress — short release | Step to the next station carrying the same munition; works for A/A missiles and A/G stores. |
+| Depress — hold 0.5 s, then release | Cycle A/G munition types once. No action for A/A weapons, gun or NAV. |
+
+Direction reselection does not step stations. Depress executes on release so a
+long hold cannot also trigger the short action. Power/master-mode or selected
+station/munition changes cancel a pending depress. A/A STORES retains its
+existing selection and STEP controls. The auxiliary dogfight function remains
+optional. These WMS directions are the user's chosen convention.
 
 Radar SETUP provides BORE / VERT / WIDE acquisition entry and SEARCH return.
 Gun selection requests gun acquisition; AIM-9 retains its saved search/pattern
@@ -81,8 +92,10 @@ until you choose one. A nearby target does not automatically enter ACM.
 Pinky uses 10714, mode button 10720; their alternate function-named bindings
 15014/15020 feed the same held-input owner. Other hat/function pairs retain the
 base-command + 4300 convention. Existing saved physical bindings are preserved;
-any assigned retired weapon-selector alias is converted to its equivalent
-function command without changing buttons, axes, reformers or removals.
+buttons, axes, reformers and removals are unchanged. WMS uses 10728/10730/10729
+for forward/up/aft and new commands 10755/10756 for down/depress; alternate
+function names use the same +4300 convention, including restored 15028–15030.
+Bind the new WMS entries manually; no hardware button numbers are guessed.
 
 ## IFF status
 

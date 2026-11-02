@@ -206,10 +206,12 @@ class HotasTaskControls(unittest.TestCase):
         hold(h, 10715, 60)
         self.assertEqual(events(h), [(None, 408, 1)])
 
-    def test_functional_weapon_reselection_still_steps_owned_station(self):
+    def test_weapon_direction_is_absolute_and_depress_steps_owned_station(self):
         h = joined_weapon_host()
         for expected in (5, 3):
             press(h, 10730)
+            self.assertEqual(h.get('F22_WEAPON_STATION'), 3 if expected == 5 else 5)
+            press(h, 10756)
             self.assertEqual(h.get('F22_WEAPON_STATION'), expected)
             self.assertEqual(h.env.native_station, expected)
         self.assertEqual(h.env.launches, 0)
