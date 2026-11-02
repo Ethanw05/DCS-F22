@@ -1,5 +1,10 @@
 # HOTAS correction and pilot control map — 2 November 2026
 
+For the wider F-22 evidence review and cross-aircraft differences, see
+[F-22 HOTAS source review](F22-HOTAS-CROSS-AIRCRAFT-2026-11-02.md).
+The retained weapon-hat directions remain mod conventions; this implementation
+does not establish an authenticated production F-22 switch layout.
+
 Implemented in the existing combat input route; no second service. Physical
 command IDs and saved button assignments remain unchanged. “Sensor Hat” is now
 **DMS Hat** and “Weapon Hat” is **WMS Hat**. These describe roles, not proof of
