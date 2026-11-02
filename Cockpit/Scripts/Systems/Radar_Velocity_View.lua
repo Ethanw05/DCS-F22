@@ -49,6 +49,12 @@ function M:move(c, dx, dy)
     if dx ~= 0 or dy ~= 0 then c.cursor_follow = false end
 end
 function M:command(c, name)
+    if name == "zoom_in" or name == "zoom_out" or name == "zoom_normal" then
+        self.expanded = name == "zoom_in"
+        local low, high = self:limits()
+        self.cursor = clamp(self.cursor, low, high)
+        return true
+    end
     if name == "range_up" or name == "range_down" or name == "range_cycle" or name == "expand" then
         if name == "expand" then
             self.expanded = not self.expanded

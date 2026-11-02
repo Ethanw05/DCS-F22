@@ -56,4 +56,7 @@ return {
     vsr = 10655,
     range_cycle = 10656,
     search_toggle = 10657,
+    zoom_in = 10658,
+    zoom_out = 10659,
+    zoom_normal = 10660,
 }

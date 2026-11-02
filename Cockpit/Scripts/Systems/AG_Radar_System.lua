@@ -1229,6 +1229,19 @@ function M:control_command(name, powered, now)
         return true
     end
     local level = ({ exp1 = 1, exp2 = 2, exp3 = 3 })[name]
+    if name == "zoom_in" or name == "zoom_out" or name == "zoom_normal" then
+        if not powered or Modes.ranging(m.mode) or self.video_frozen then return true end
+        local current = c.pending > 0 and c.pending or c.expansion
+        level = name == "zoom_normal" and 0
+            or math.max(0, math.min(3, current + (name == "zoom_in" and 1 or -1)))
+        if level == 0 then
+            c.expansion, c.pending = 0, 0
+            c.epoch = (c.epoch or 0) + 1
+            m.exp_view = nil
+            return true
+        end
+        if level == current then return true end
+    end
     if name == "expand" then
         level = c.expansion % 3 + 1
     end

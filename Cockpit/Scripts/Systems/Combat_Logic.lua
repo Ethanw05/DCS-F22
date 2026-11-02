@@ -12,6 +12,9 @@ local sensor_actions = {
 	coverage = true,
 	range_up = true,
 	range_down = true,
+	zoom_in = true,
+	zoom_out = true,
+	zoom_normal = true,
 }
 function M.new(emit)
 	local s =
@@ -21,7 +24,7 @@ function M.new(emit)
 			if h.ground_action and not h.done then emit("ground_preview_cancel");h.done=true end
 		end
 	end
-	function s:set_mode(mode)
+	function s:observe_mode(mode)
 		self:cancel_ground_preview()
 		self.mode = mode
 		if mode == 2 or mode == 3 or mode == 5 then
@@ -32,6 +35,9 @@ function M.new(emit)
 		for _, h in pairs(self.held) do
 			h.done = true
 		end
+	end
+	function s:set_mode(mode)
+		self:observe_mode(mode)
 		emit("weapon_mode", mode)
 		-- Master-mode changes retain the pilot's display arrangement.
 		-- Change the return search even during STT; the radar owner preserves lock.
@@ -88,14 +94,17 @@ function M.new(emit)
 			end
 			return
 		end
-		local acm = self.mode == 2 or self.mode == 3 or self.mode == 5
+		-- Selecting AMRAAM is not selecting an ACM acquisition pattern.
+		local acm = self.mode == 3 or self.mode == 5
+			or self.mode == 2 and (c.acm or self.soi == 1)
 		local hud_ag = self.soi == 1 and (self.mode == 7 and (n == "tdc" or n == "tms_up" or n == "tms_down")
 			or self.mode == 1 and (n == "tdc" or n == "tms_down"))
 		-- A/A acquisition patterns control the weapon's radar search, not a
 		-- display page. A previous bezel/focus selection must not disable them.
 		local weapon_acm = acm and (n == "tms_up" or n == "tms_down" or n == "tms_right")
-			or self.mode == 2 and n == "tms_left"
 		local radar_focus=display.is_radar(c,self.soi)
+		local scale_action = display.scale(c, self.soi, n)
+		if scale_action then emit(scale_action); return end
 		if sensor_actions[n] and not radar_focus and not hud_ag and not weapon_acm then
 			return
 		end
@@ -138,7 +147,7 @@ function M.new(emit)
 				emit("next_track")
 			end
 		elseif n == "tms_left" then
-			emit(self.mode == 2 and "mrm_visual" or long and "interrogate_los" or "interrogate")
+			emit(long and "interrogate_los" or "interrogate")
 		elseif n == "dms_up" then
 			self:focus(1)
 		elseif n == "dms_down" then
@@ -159,6 +168,10 @@ function M.new(emit)
 			emit("defense_consent", 1)
 		elseif n == "expand" then
 			emit("expand")
+		elseif n == "zoom_in" or n == "zoom_out" or n == "zoom_normal" then
+			emit(n)
+		elseif n == "mrm_visual" then
+			emit("mrm_visual")
 		elseif n == "coverage" then
 			emit(long and "vertical_span" or "azimuth")
 		elseif n == "missile_step" then
@@ -209,15 +222,15 @@ function M.new(emit)
 	local delayed = { tms_right = true, tms_left = true, coverage = true, missile_step = true }
 	local function defer_input(n, mode, c)
 		if n == 'missile_step' then return not c.ground end
-		if n == 'tms_left' and mode == 2 then return false end
-		return delayed[n] and not (n == 'tms_right' and (mode == 2 or mode == 3 or mode == 5))
+		return delayed[n] and not (n == 'tms_right' and (mode == 3 or mode == 5 or c.acm))
 	end
-	local function same_context(n, held, c)
+	local function same_context(n, held, c, focus)
+		if sensor_actions[n] and held.sensor_page ~= display.page(c, focus) then return false end
 		return n ~= 'missile_step' or held.context.ground == c.ground
 	end
 	function s:input(n, v, c)
 		local held = self.held[n]
-		if (n=="tdc" or n=="scs_depress" or n=="dms_down") and
+		if (n=="tdc" or n=="scs_depress" or n=="tms_up") and
 			((held and held.ground_action) or (v>0 and self.mode==7 and display.is_radar(c,self.soi))) then
 			if v>0 then
 				if held then return end
@@ -237,7 +250,8 @@ function M.new(emit)
 			if self.held[n] then
 				return
 			end
-			self.held[n] = { start = self.clock, done = false, context = c }
+			self.held[n] = { start = self.clock, done = false, context = c,
+				sensor_page = display.page(c, self.soi) }
 			self.held[n].delayed = defer_input(n, self.mode, c)
 			if not self.held[n].delayed then
 				self:act(n, false, c)
@@ -246,7 +260,7 @@ function M.new(emit)
 			local h = self.held[n]
 			self.held[n] = nil
 			if h and h.delayed and not h.done then
-				if same_context(n, h, c) then
+				if same_context(n, h, c, self.soi) then
 					self:act(n, false, c)
 				end
 			end
@@ -257,10 +271,11 @@ function M.new(emit)
 		if self.mode~=7 or not display.is_radar(c,self.soi)then self:cancel_ground_preview()end
 
 		for n, h in pairs(self.held) do
+			if not same_context(n, h, c, self.soi) then h.done = true end
 			local threshold = n == "tms_right" and 1 or 0.5
 			if h.delayed and not h.done and self.clock - h.start >= threshold then
 				h.done = true
-				if same_context(n, h, c) then
+				if same_context(n, h, c, self.soi) then
 					self:act(n, true, c)
 				end
 			end

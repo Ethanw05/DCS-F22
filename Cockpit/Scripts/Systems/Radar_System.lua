@@ -355,7 +355,7 @@ function SetCommand(command, value)
 	if computer.velocity_view:refresh(computer, latest_pose, measured_motion, computer.clock) then
 		pending_unlock = true
 	end
-    if name == "expand" then expansion.capture(computer, latest_pose) end
+    if name == "expand" or name == "zoom_in" then expansion.capture(computer, latest_pose) end
 	computer:command(name)
 	if name == "power" then
         emission_inhibited = not computer.power

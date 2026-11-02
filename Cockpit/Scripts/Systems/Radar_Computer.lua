@@ -268,6 +268,11 @@ function M.new()
             self.zoom_factor = self.zoom_factor < 32 and self.zoom_factor*2 or 1
             self.expand = self.zoom_factor > 1
 			self.cursor_display_range = nil
+		elseif c == "zoom_in" or c == "zoom_out" or c == "zoom_normal" then
+			self.zoom_factor = c == "zoom_normal" and 1
+				or clamp(self.zoom_factor * (c == "zoom_in" and 2 or 0.5), 1, 32)
+			self.expand = self.zoom_factor > 1
+			self.cursor_display_range = nil
 		elseif c == "elevation_up" then
 			self.elevation = clamp(self.elevation + rad(2), rad(-40), rad(40))
 		elseif c == "elevation_down" then

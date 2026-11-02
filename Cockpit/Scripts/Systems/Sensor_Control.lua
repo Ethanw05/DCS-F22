@@ -13,6 +13,16 @@ function M.is_radar(context,focus)
 	if context.common_formats then return M.page(context,focus)==1 end
 	return focus==2 and M.page(context,focus)==1
 end
+-- Range steps use the focused format's existing scale owner. Zoom on NAV
+-- changes map scale; radar zoom remains distinct from radar range selection.
+function M.scale(context, focus, name)
+	local page = M.page(context, focus)
+	local nav = focus >= 2 and (context.common_formats and page == 7
+		or not context.common_formats and (focus == 2 and page == 7 or focus >= 3 and page == 8))
+	if not nav then return end
+	if name == "range_up" or name == "zoom_out" then return "nav_range_out" end
+	if name == "range_down" or name == "zoom_in" or name == "expand" then return "nav_zoom" end
+end
 function M.action(focus, page, mode, context)
 	if focus == 1 then
 		if mode == 7 then

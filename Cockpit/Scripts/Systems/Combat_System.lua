@@ -77,6 +77,8 @@ local function emit(n, v)
 		send(devices.RWR_SYSTEM, 10902)
 	elseif n == "nav_zoom" then
 		send(devices.NAV_SYSTEM, navigation.range_in)
+	elseif n == "nav_range_out" then
+		send(devices.NAV_SYSTEM, navigation.range_out)
 	elseif n == 'nav_undesignate' then
 		send(devices.NAV_SYSTEM, navigation.undesignate, 1)
 		send(devices.NAV_SYSTEM, navigation.undesignate, 0)
@@ -128,6 +130,7 @@ local physical_down, power_blocked = {}, {}
 local function context()
 	return {
 		locked = get("F22_RADAR_STT_VALID") > 0.5,
+		acm = get("F22_ACM_MODE") > 0.5,
 		selected = get("F22_RADAR_SELECTED_VALID") > 0.5,
 		ground = get("WoW") > 0.5,
 		primary_page = get("F22_PMFD_PAGE"),
@@ -181,10 +184,7 @@ function update()
 	-- Mirror keyboard/cockpit mode changes without re-emitting them.
 	local mode = get("HUD_MODE")
 	if mode >= 1 and mode <= 7 and mode ~= logic.mode then
-		logic.mode = mode
-		if mode == 2 or mode == 3 or mode == 5 then
-			logic.last_aa = mode
-		end
+		logic:observe_mode(mode)
 	end
 	if get("MAIN_POWER") > 0.5 then
 		logic:update(dt, context())
