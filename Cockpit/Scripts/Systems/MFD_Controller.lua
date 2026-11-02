@@ -18,7 +18,8 @@ function M.new(param,send,ground_override)
  end
  for i,name in ipairs(R.panels)do
   local p=({R.pages.nav,R.pages.def,R.pages.stores,R.pages.tsd})[i]
-  s.panels[i]={page=p,last=p,view=0,controls=C.cached(get),labels={},outputs={}}
+  s.panels[i]={page=p,last=p,view=0,controls=C.cached(get),
+   labels={},selections={},outputs={}}
   put('F22_SMS_UI_PAGE_'..name,0)
   for b=1,20 do
    local prefix='F22_MFD_'..name
@@ -166,13 +167,16 @@ function M.new(param,send,ground_override)
   for b=1,20 do
    local a=controls[b];local label=button_label(a)
    local output=p.outputs[b]
-   -- These label/span parameters have one owner. Selection remains live, and
-   -- all format/power publications keep their existing update cadence.
+   -- Label/span/selection outputs have one owner. Read selections every update,
+   -- and publish changes immediately without repeating identical native writes.
    if p.labels[b] ~= label then
     put(output.key,label);put(output.span,layout.label_span(label))
     p.labels[b]=label
    end
-   put(output.selected,button_selected(a)and 1 or 0)
+   local selected=button_selected(a)and 1 or 0
+   if p.selections[b] ~= selected then
+    put(output.selected,selected);p.selections[b]=selected
+   end
   end
  end
  function s:publish()

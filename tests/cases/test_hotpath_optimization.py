@@ -136,6 +136,20 @@ class DisplayCaching(unittest.TestCase):
         self.assertEqual(h.get('F22_MFD_PMFD_KEY_14'), 'RNG+')
         self.assertEqual(h.get('F22_MFD_PMFD_KEY_7'), 'RWS/TWS')
 
+    def test_live_selection_changes_publish_without_repeating_unchanged_values(self):
+        h = self.fixture()
+        h.seed({'F22_NAV_SOURCE': 0, 'F22_NAV_SEQUENCE_VISIBLE': 0})
+        h.execute('c:update(true,false);writes=0;c:update(true,false);stable_writes=writes')
+        self.assertEqual(h.get('F22_MFD_LMFD_SEL_6'), 1)
+        h.seed({'F22_NAV_SOURCE': 1, 'F22_NAV_SEQUENCE_VISIBLE': 1})
+        h.execute('writes=0;c:update(true,false);changed_writes=writes')
+        self.assertEqual(h.get('F22_MFD_LMFD_SEL_6'), 0)
+        self.assertEqual(h.get('F22_MFD_LMFD_SEL_7'), 1)
+        self.assertEqual(h.get('F22_MFD_LMFD_SEL_1'), 1)
+        self.assertEqual(h.env.changed_writes - h.env.stable_writes, 3)
+        h.execute('c:select(1,0)')
+        self.assertEqual(h.get('F22_MFD_LMFD_SEL_7'), 0)
+
     def test_power_changes_and_panel_selection_update_labels_immediately(self):
         h = self.fixture()
         h.execute('c:update(false,true)')

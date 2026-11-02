@@ -138,3 +138,73 @@ source/build identity and preserves saved bindings, input profiles, hooks and
 audio. Earlier Lua optimizations remain installed. MWS traversal allocations and
 UFC row construction remain candidates requiring their own behavior tests and
 measurements; neither is established as the cause of the combat collapse.
+
+## UFC and MFD follow-up
+
+Baseline: `59d1e7b`. UFC presentation now polls the parameters used to build a
+page and reuses its rows while those inputs are unchanged. The dependency list
+is capped at 64; overflow rebuilds every update. COM pages still evaluate their
+model-clock freshness every update. STPT draft/hemisphere editing and the
+status-setting HUD/DVR pages also bypass the cache. Button actions always build
+fresh descriptors, so a command cannot use an old displayed selection. Pending
+acknowledgements, errors, cancellation, AP-off confirmation and timeouts retain
+the original update cadence. All 15 UFC publications remain live.
+
+MFD button selections now suppress identical writes, matching the existing label
+cache. Selection inputs are still read every update. These outputs have one
+owner; the cache is per panel and rebuilt with its controller. Format, power,
+page and other publications keep their existing cadence.
+
+`tools/benchmark_ufc.py --baseline 59d1e7b --output <outside-checkout>/benchmark.json`
+uses the actual baseline/current UFC owner and the previous Lua 5.1 benchmark
+ports. Stable NAV/AP/ALT/STORES updates measured 3.47/3.57/4.33/4.97 µs before
+and 1.80/1.63/1.97/1.80 µs after. Their temporary allocation falls from roughly
+2.2–2.9 KiB/update to the probe's 0.001–0.002 KiB/update floor. This is primarily
+an allocation reduction, not evidence that menus caused the combat stall.
+Changing the TACAN channel every update costs 4.41 µs versus 3.72 µs before:
+dependency tracking has a rebuild cost. Uncached STPT/COM measurements were
+5.21/4.70 µs versus 4.45/5.20 µs; their allocation is unchanged. No device rate
+was reduced to improve these results.
+
+The four-panel MFD workload drops from 172 to 92 native parameter writes/update
+when stable, and from 174 to 94 with HT changing. Controller time measured
+31.07 → 26.19 µs stable and 37.90 → 30.04 µs changing. These gains are additional
+to the earlier MFD optimization, not comparisons against the original controller.
+
+86 focused checks pass, covering every UFC page against freshly constructed rows
+as read inputs change, immediate action selection, dependency overflow, entry
+acknowledgement/timeout, waypoint modifiers, COM expiry, power transitions,
+MFD selections, held-button ownership, page routing and existing navigation/stores
+flows. Luacheck reports no added findings and four retained UFC baseline findings.
+Broader exploratory checks found two unrelated failures, reproduced with baseline
+owners: the SDB catalogue fixture looks for `port/FM/AI_SFM.lua`, and the flight
+feedback identity test expects a display affiliation to expire at time 127.
+Neither test nor its runtime owner was changed in this pass. Their transcripts
+are recorded alongside the focused results.
+
+Evidence and scoped three-file installation receipt:
+`F22-Build/ufc-optimization-20261102`. Native DLLs, saved/default controls, audio
+and hooks are preserved. Installation verifies the new helper and both modified
+controllers; focused checks also run against the installed Lua tree.
+
+### Combat load measurement
+
+The current association owner was also exercised with filled radar histories and
+synthetic current reports at the actual source capacities (64 radar, 16 RF,
+16 MWS, 64 datalink, 16 IRST). This is not a replay of the reported flight.
+
+| Total admitted observations | Association ms/update |
+|---|---:|
+| 0 | 0.0013 |
+| 48 | 1.60 |
+| 96 | 4.36 |
+| 176 | 11.34 |
+
+The all-pairs matcher permits 15,400 geometry comparisons at capacity. Its cost
+grows with combat contact load and is more relevant to stalls than UFC row
+construction. These timings exclude snapshot readers, downstream track/display
+publication, native sensors, DCS AI/weapon simulation and rendering. The log's
+42 fused tracks are not the same quantity as admitted sensor observations. A
+5-FPS frame is roughly 200 ms; these isolated measurements cannot assign that
+frame time to our mod or exonerate unmeasured paths. Combat CPU/GPU frame-time
+capture remains necessary to locate the dominant cost.

@@ -2,6 +2,7 @@
 local Nav = dofile(LockOn_Options.script_path .. "Systems/Nav_Entry.lua")
 local Transaction = dofile(LockOn_Options.script_path .. "Systems/Entry_Transaction.lua")
 local COM = dofile(LockOn_Options.script_path .. "Systems/COM_UFC.lua")
+local Presentation = dofile(LockOn_Options.script_path .. "Systems/UFC_Presentation.lua")
 local M = {}
 local ap_off_fields =
     { "F22_AP_ACTIVE", "F22_AP_AT", "F22_AP_ROLL_MODE", "F22_AP_PITCH_MODE", "F22_AP_OVERRIDE", "F22_AP_NAV_OVERRIDE" }
@@ -20,6 +21,7 @@ end
 
 function M.new(get, put, send, _sensors)
     local s = { page = "", entry = nil, pending = nil, status = "", clock = 0, point = nil }
+    local presentation = Presentation.new(get)
     local channels = {}
     for owner, lane in pairs({
         FLIGHT_GUIDANCE = "GUIDANCE",
@@ -39,8 +41,8 @@ function M.new(get, put, send, _sensors)
             )
         end
     end
-    local function text(k, default)
-        local v = get(k)
+    local function text(read, k, default)
+        local v = read(k)
         return type(v) == "string" and v ~= "" and v or (default or "--")
     end
     local function number(label, value, commit, maximum, begin, on_digit, on_erase)
@@ -202,18 +204,19 @@ function M.new(get, put, send, _sensors)
             self.status = "AP OFF NOT CONFIRMED"
         end
     end
-    function s:rows()
+    function s:rows(read)
+        read = read or get
         local page = self.page
         local rows = {}
         if page == "NAV" then
-            rows[1] = number(string.format("TCN %03d", get("F22_TCN_CHANNEL")), get("F22_TCN_CHANNEL"), function(b)
+            rows[1] = number(string.format("TCN %03d", read("F22_TCN_CHANNEL")), read("F22_TCN_CHANNEL"), function(b)
                 local v, e = integer(b, 1, 126)
                 if not v then
                     return nil, e
                 end
                 return request("FLIGHT_GUIDANCE", 10946, v, equal("F22_TCN_CHANNEL", v))
             end, 3)
-            rows[2] = number(string.format("ILS %.2f", get("F22_ILS_FREQ_KHZ") / 1000), 0, function(b)
+            rows[2] = number(string.format("ILS %.2f", read("F22_ILS_FREQ_KHZ") / 1000), 0, function(b)
                 local v = tonumber(b)
                 if #b == 5 then
                     v = v and v * 10
@@ -229,33 +232,33 @@ function M.new(get, put, send, _sensors)
                 end
                 return request("FLIGHT_GUIDANCE", 10947, v, equal("F22_ILS_FREQ_KHZ", v))
             end, 6)
-            rows[3] = number(text("F22_NAV_CRS_TEXT", "CRS 000"), 0, function(b)
+            rows[3] = number(text(read, "F22_NAV_CRS_TEXT", "CRS 000"), 0, function(b)
                 local v, e = integer(b, 0, 359)
                 if not v then
                     return nil, e
                 end
                 return request("FLIGHT_GUIDANCE", 10949, v, equal("F22_NAV_COURSE", v))
             end, 3)
-            rows[4] = action(get("F22_TCN_BAND") > 0.5 and "BAND Y" or "BAND X", function()
+            rows[4] = action(read("F22_TCN_BAND") > 0.5 and "BAND Y" or "BAND X", function()
                 send("FLIGHT_GUIDANCE", 10935, 1)
             end)
             rows[5] = action(
-                "TCN " .. (({ "OFF", "REC", "T/R", "A/A REC", "A/A T/R" })[get("F22_TCN_MODE") + 1] or "--"),
+                "TCN " .. (({ "OFF", "REC", "T/R", "A/A REC", "A/A T/R" })[read("F22_TCN_MODE") + 1] or "--"),
                 function()
                     send("FLIGHT_GUIDANCE", 10936, 1)
                 end
             )
         elseif page == "NAV SETUP" then
-            rows[1] = action(get("F22_NAV_REFERENCE") > 0.5 and "REF MAG" or "REF TRUE", function()
+            rows[1] = action(read("F22_NAV_REFERENCE") > 0.5 and "REF MAG" or "REF TRUE", function()
                 send("FLIGHT_GUIDANCE", 10939, 1)
             end)
-            rows[2] = action(get("F22_GPS_AID") > 0.5 and "GPS AID ON" or "GPS AID OFF", function()
+            rows[2] = action(read("F22_GPS_AID") > 0.5 and "GPS AID ON" or "GPS AID OFF", function()
                 send("FLIGHT_GUIDANCE", 10940, 1)
             end)
             rows[3] = action("GINS REFERENCES", function()
                 self:open("GINS REFERENCES", true)
             end)
-            rows[4] = action(text("F22_INS_STATUS_TEXT"), function()
+            rows[4] = action(text(read, "F22_INS_STATUS_TEXT"), function()
                 self:open("NAV QUALITY", true)
             end)
             rows[5] = action("MARK/TIME", function()
@@ -265,7 +268,7 @@ function M.new(get, put, send, _sensors)
             for index, role in ipairs({ "NAV", "HUD", "SFG" }) do
                 local name = role
                 local command = 11849 + index
-                local selected = get("F22_GINS_" .. name .. "_SOURCE")
+                local selected = read("F22_GINS_" .. name .. "_SOURCE")
                 rows[index] = action(name .. " GINS " .. selected, function()
                     self:request_action("FLIGHT_GUIDANCE", command, selected == 1 and 2 or 1)
                 end)
@@ -284,27 +287,27 @@ function M.new(get, put, send, _sensors)
                 end)
             end
             rows[4] = {
-                label = get("F22_GINS_COMMAND_RESULT") == 2 and text("F22_GINS_COMMAND_STATUS")
-                    or text("F22_GINS_NAV_STATUS"),
+                label = read("F22_GINS_COMMAND_RESULT") == 2 and text(read, "F22_GINS_COMMAND_STATUS")
+                    or text(read, "F22_GINS_NAV_STATUS"),
                 kind = "read",
             }
             rows[5] = action("RTN", function()
                 self:open("GINS REFERENCES", true)
             end)
         elseif page == "NAV QUALITY" then
-            local valid = get("F22_INS_ESTIMATE_VALID") > 0.5
+            local valid = read("F22_INS_ESTIMATE_VALID") > 0.5
             rows[1] = { label = valid and "POSITION VALID" or "POSITION UNAVAILABLE", kind = "read" }
             rows[2] = {
-                label = valid and string.format("POS UNC EST %.0f M", get("F22_INS_POSITION_UNCERTAINTY_M"))
+                label = valid and string.format("POS UNC EST %.0f M", read("F22_INS_POSITION_UNCERTAINTY_M"))
                     or "POS UNC --",
                 kind = "read",
             }
             rows[3] = {
-                label = valid and string.format("HDG UNC EST %.2f", get("F22_INS_HEADING_UNCERTAINTY_DEG"))
+                label = valid and string.format("HDG UNC EST %.2f", read("F22_INS_HEADING_UNCERTAINTY_DEG"))
                     or "HDG UNC --",
                 kind = "read",
             }
-            local age = get("F22_INS_LAST_FIX_AGE")
+            local age = read("F22_INS_LAST_FIX_AGE")
             rows[4] = {
                 label = valid and age >= 0 and string.format("LAST FIX %.0f MIN", age / 60) or "LAST FIX --",
                 kind = "read",
@@ -316,7 +319,7 @@ function M.new(get, put, send, _sensors)
             rows[1] = action("CAPTURE OWN MARK", function()
                 self:request_action("NAV_SYSTEM", 11810, 1)
             end)
-            rows[2] = number(text("F22_NAV_MARK_TEXT", "MARK 1 EMPTY"), 0, function(buffer)
+            rows[2] = number(text(read, "F22_NAV_MARK_TEXT", "MARK 1 EMPTY"), 0, function(buffer)
                 local value, error = integer(buffer, 1, 9)
                 if not value then
                     return nil, error
@@ -338,7 +341,7 @@ function M.new(get, put, send, _sensors)
                 { "F22_NAV_ARRIVAL_TEXT", 11814, "F22_NAV_ARRIVAL_INPUT" },
             }) do
                 local spec = item
-                rows[index] = number(text(spec[1]), 0, function(buffer)
+                rows[index] = number(text(read, spec[1]), 0, function(buffer)
                     if #buffer ~= 6 then
                         return nil, "HHMMSS"
                     end
@@ -349,30 +352,30 @@ function M.new(get, put, send, _sensors)
                     return request("NAV_SYSTEM", spec[2], value, equal(spec[3], value))
                 end, 6)
             end
-            rows[3] = number(text("F22_NAV_TIMING_DEST_TEXT", "DEST --"), 0, function(buffer)
+            rows[3] = number(text(read, "F22_NAV_TIMING_DEST_TEXT", "DEST --"), 0, function(buffer)
                 local value, error = integer(buffer, 1, 256)
                 if not value then
                     return nil, error
                 end
                 return request("NAV_SYSTEM", 11815, value, equal("F22_NAV_TIMING_DESTINATION", value))
             end, 3)
-            rows[4] = action(get("F22_NAV_ARRIVAL_DAY") > 0.5 and "DAY +1" or "DAY +0", function()
-                self:request_action("NAV_SYSTEM", 11816, 1 - get("F22_NAV_ARRIVAL_DAY"))
+            rows[4] = action(read("F22_NAV_ARRIVAL_DAY") > 0.5 and "DAY +1" or "DAY +0", function()
+                self:request_action("NAV_SYSTEM", 11816, 1 - read("F22_NAV_ARRIVAL_DAY"))
             end)
             rows[5] = action("RTN", function()
                 self:open("MARK/TIME", true)
             end)
         elseif page == "HEADING" then
-            rows[1] = number(text("F22_AP_HDG_TEXT", "HDG ---"), 0, function(b)
+            rows[1] = number(text(read, "F22_AP_HDG_TEXT", "HDG ---"), 0, function(b)
                 local v, e = integer(b, 0, 359)
                 if not v then
                     return nil, e
                 end
-                if get("F22_NAV_REFERENCE") > 0.5 and get("F22_MAG_VALID") > 0.5 then
-                    v = (v + math.deg(get("F22_MAG_DECL"))) % 360
+                if read("F22_NAV_REFERENCE") > 0.5 and read("F22_MAG_VALID") > 0.5 then
+                    v = (v + math.deg(read("F22_MAG_DECL"))) % 360
                 end
                 return request("FLIGHT_GUIDANCE", 11010, v, function()
-                    return math.abs((get("F22_AP_HEADING") - v + 180) % 360 - 180) < 0.1
+                    return math.abs((read("F22_AP_HEADING") - v + 180) % 360 - 180) < 0.1
                 end)
             end, 3)
         elseif page == "STPT" then
@@ -414,8 +417,8 @@ function M.new(get, put, send, _sensors)
                 )
             end
         elseif page == "ALT" then
-            local hpa = get("F22_ALT_UNITS") > 0.5
-            local pressure = get("F22_ALT_PRESSURE_MMHG")
+            local hpa = read("F22_ALT_UNITS") > 0.5
+            local pressure = read("F22_ALT_PRESSURE_MMHG")
             rows[1] = number(
                 hpa and string.format("BARO %.0f HPA", pressure / 0.750061683)
                     or string.format("BARO %.2f IN", pressure / 25.4),
@@ -435,7 +438,7 @@ function M.new(get, put, send, _sensors)
                 { "AGL FLOOR", "F22_ALT_RADAR_FLOOR", 11026, 5000 },
             }) do
                 local d = spec
-                rows[i + 1] = number(string.format("%s %.0f", d[1], get(d[2])), 0, function(b)
+                rows[i + 1] = number(string.format("%s %.0f", d[1], read(d[2])), 0, function(b)
                     local v, e = integer(b, 0, d[4])
                     if not v then
                         return nil, e
@@ -446,26 +449,26 @@ function M.new(get, put, send, _sensors)
             rows[4] = action(hpa and "UNIT HPA" or "UNIT INHG", function()
                 send("ALTITUDE_SYSTEM", 11023, 1)
             end)
-            rows[5] = action(get("F22_ALT_STD") > 0.5 and "STD" or "QNH", function()
+            rows[5] = action(read("F22_ALT_STD") > 0.5 and "STD" or "QNH", function()
                 send("ALTITUDE_SYSTEM", 11020, 1)
             end)
         elseif page == "ALT DISPLAY" then
-            local selected = get("F22_ALT_SELECTION")
+            local selected = read("F22_ALT_SELECTION")
             rows[1] = action("HUD " .. (({ "BARO", "RDR", "STBY" })[selected + 1] or "--"), function()
                 self:request_action("ALTITUDE_SYSTEM", 11027, (selected + 1) % 3)
             end)
-            rows[2] = number(string.format("MINIMA %.0f FT", get("F22_ALT_MINIMA_FT")), 0, function(buffer)
+            rows[2] = number(string.format("MINIMA %.0f FT", read("F22_ALT_MINIMA_FT")), 0, function(buffer)
                 local value, error = integer(buffer, 0, 25000)
                 if not value then
                     return nil, error
                 end
                 return request("ALTITUDE_SYSTEM", 11028, value, equal("F22_ALT_MINIMA_FT", value))
             end, 5)
-            rows[3] = action(get("F22_ALT_MINIMA_SOURCE") == 1 and "MINIMA BARO" or "MINIMA RDR", function()
-                self:request_action("ALTITUDE_SYSTEM", 11029, 1 - get("F22_ALT_MINIMA_SOURCE"))
+            rows[3] = action(read("F22_ALT_MINIMA_SOURCE") == 1 and "MINIMA BARO" or "MINIMA RDR", function()
+                self:request_action("ALTITUDE_SYSTEM", 11029, 1 - read("F22_ALT_MINIMA_SOURCE"))
             end)
             rows[4] = action(
-                get("F22_ALT_LOW_DISABLED") == 1 and "RDR LOW DISABLED" or "DISABLE CURRENT RDR LOW",
+                read("F22_ALT_LOW_DISABLED") == 1 and "RDR LOW DISABLED" or "DISABLE CURRENT RDR LOW",
                 function()
                     self:request_action("PILOT_WARNING_SYSTEM", 11035, 1)
                 end
@@ -474,20 +477,20 @@ function M.new(get, put, send, _sensors)
                 self:open("RECOVERY", true)
             end)
         elseif page == "RECOVERY" then
-            local intent = get("F22_RECOVERY_INTENT")
+            local intent = read("F22_RECOVERY_INTENT")
             rows[1] = action("INTENT " .. (({ "NONE", "ILS", "VISUAL" })[intent + 1] or "--"), function()
                 self:request_action("ALTITUDE_SYSTEM", 11036, (intent + 1) % 3)
             end)
-            rows[2] = { label = text("F22_RECOVERY_STATE_TEXT", "RECOVERY UNAVAILABLE"), kind = "read" }
+            rows[2] = { label = text(read, "F22_RECOVERY_STATE_TEXT", "RECOVERY UNAVAILABLE"), kind = "read" }
             rows[3] = { label = "MANUAL FLIGHT / NO AUTOLAND", kind = "read" }
-            rows[4] = { label = text("F22_ALT_ALERT_SOURCE", "NO ALTITUDE ALERT"), kind = "read" }
+            rows[4] = { label = text(read, "F22_ALT_ALERT_SOURCE", "NO ALTITUDE ALERT"), kind = "read" }
             rows[5] = action("RTN", function()
                 self:open("ALT DISPLAY", true)
             end)
         elseif page == "AP" then
-            local active = get("F22_AP_ACTIVE") > 0.5
-            local roll = get("F22_AP_ROLL_MODE")
-            local pitch = get("F22_AP_PITCH_MODE")
+            local active = read("F22_AP_ACTIVE") > 0.5
+            local roll = read("F22_AP_ROLL_MODE")
+            local pitch = read("F22_AP_PITCH_MODE")
             for i, d in ipairs({
                 { "ATTH", 10951, active and (roll == 1 or pitch == 1) },
                 { "HSEL", 10954, active and roll == 2 },
@@ -501,7 +504,7 @@ function M.new(get, put, send, _sensors)
                 end)
             end
         elseif page == "STORES" then
-            local spacing = get("F22_SMS_INTERVAL_MODE") > 0.5
+            local spacing = read("F22_SMS_INTERVAL_MODE") > 0.5
             for i, d in ipairs({
                 { "QTY", "F22_SMS_QUANTITY", 10975, 2 },
                 { "MULT", "F22_SMS_PAIR", 10990, 2 },
@@ -514,20 +517,20 @@ function M.new(get, put, send, _sensors)
             }) do
                 local item = d
                 rows[i] = number(
-                    string.format("%s %.0f", item[1], get(item[2])),
+                    string.format("%s %.0f", item[1], read(item[2])),
                     0,
                     function()
                         local wanted = tonumber(self.entry.buffer)
                         local pending, error = request("WEAPON_SYSTEM", 10979, wanted, function()
-                            return get("F22_SMS_ENTRY_FIELD") == 0 and equal(item[2], wanted)()
+                            return read("F22_SMS_ENTRY_FIELD") == 0 and equal(item[2], wanted)()
                         end)
                         if not pending then
                             return nil, error
                         end
                         local owner_error = pending.error
                         pending.error = function()
-                            if get("F22_SMS_ENTRY_ERROR") > 0 then
-                                return text("F22_SMS_ENTRY_ERROR_TEXT", "CHECK VALUE")
+                            if read("F22_SMS_ENTRY_ERROR") > 0 then
+                                return text(read, "F22_SMS_ENTRY_ERROR_TEXT", "CHECK VALUE")
                             end
                             return owner_error()
                         end
@@ -550,7 +553,7 @@ function M.new(get, put, send, _sensors)
                 send("WEAPON_SYSTEM", 10983, 1)
             end)
         elseif page == "IFF" then
-            rows[1] = action(get("F22_RADAR_IFF_AUTO") > 0.5 and "AUTO ON" or "AUTO OFF", function()
+            rows[1] = action(read("F22_RADAR_IFF_AUTO") > 0.5 and "AUTO ON" or "AUTO OFF", function()
                 send("RADAR_COMPUTER", 10631, 1)
             end)
             rows[2] = action("SCAN IFF", function()
@@ -559,13 +562,13 @@ function M.new(get, put, send, _sensors)
             rows[3] = action("LOS IFF", function()
                 send("RADAR_COMPUTER", 10625, 1)
             end)
-            rows[4] = action(get("F22_IFF_RESPONDER_REQUESTED") == 1 and "XPDR ON" or "XPDR OFF", function()
+            rows[4] = action(read("F22_IFF_RESPONDER_REQUESTED") == 1 and "XPDR ON" or "XPDR OFF", function()
                 send("RWR_SYSTEM", 11130, 1)
                 send("RWR_SYSTEM", 11130, 0)
             end)
-            rows[5] = { label = get("F22_IFF_RESPONDER_READY") == 1 and "XPDR ACTIVE"
-                or get("F22_IFF_RESPONDER_REQUESTED") ~= 1 and "XPDR OFF"
-                or get("F22_IFF_RESPONDER_HOST_READY") == 1 and "XPDR WAIT" or "XPDR UNAV", kind = "read" }
+            rows[5] = { label = read("F22_IFF_RESPONDER_READY") == 1 and "XPDR ACTIVE"
+                or read("F22_IFF_RESPONDER_REQUESTED") ~= 1 and "XPDR OFF"
+                or read("F22_IFF_RESPONDER_HOST_READY") == 1 and "XPDR WAIT" or "XPDR UNAV", kind = "read" }
         elseif page == "OTHR" then
             rows[1] = action("AUDIO", function()
                 self:open("AUDIO", true)
@@ -573,7 +576,7 @@ function M.new(get, put, send, _sensors)
             rows[2] = action("KNEEBOARD", function()
                 send(nil, 1587, 1)
             end)
-            if get("WoW") > 0.5 then
+            if read("WoW") > 0.5 then
                 rows[3] = action("GROUND SERVICES", function()
                     send(nil, 1560, 1)
                 end)
@@ -585,10 +588,10 @@ function M.new(get, put, send, _sensors)
                 self:open("IFF", true)
             end)
         elseif page == "AUDIO" then
-            rows[1] = action(get("F22_PILOT_AUDIO_MUTED") > 0.5 and "VOICE OFF" or "VOICE ON", function()
+            rows[1] = action(read("F22_PILOT_AUDIO_MUTED") > 0.5 and "VOICE OFF" or "VOICE ON", function()
                 send("PILOT_WARNING_SYSTEM", 11004, 1)
             end)
-            rows[2] = number(string.format("VOLUME %.0f", get("F22_PILOT_AUDIO_VOLUME") * 100), 0, function(b)
+            rows[2] = number(string.format("VOLUME %.0f", read("F22_PILOT_AUDIO_VOLUME") * 100), 0, function(b)
                 local v, e = integer(b, 0, 100)
                 if not v then
                     return nil, e
@@ -596,7 +599,7 @@ function M.new(get, put, send, _sensors)
                 if v % 10 ~= 0 then
                     return nil, "STEP 10"
                 end
-                local difference = math.floor(v / 10 - get("F22_PILOT_AUDIO_VOLUME") * 10 + 0.5)
+                local difference = math.floor(v / 10 - read("F22_PILOT_AUDIO_VOLUME") * 10 + 0.5)
                 for i = 1, math.abs(difference) do
                     send("PILOT_WARNING_SYSTEM", difference > 0 and 11002 or 11003, 1)
                     send("PILOT_WARNING_SYSTEM", difference > 0 and 11002 or 11003, 0)
@@ -613,7 +616,7 @@ function M.new(get, put, send, _sensors)
             for i, label in ipairs({ "CANOPY TINT", "FLOOD COLOR", "VISOR", "PHOTO", "WINDOW CLING" }) do
                 local index = i
                 rows[i] = action(label, function()
-                    if get("WoW") > 0.5 then
+                    if read("WoW") > 0.5 then
                         send("PMFD_SYSTEM", 11300 + index, 1)
                     else
                         self.status = "GROUND ONLY"
@@ -621,7 +624,7 @@ function M.new(get, put, send, _sensors)
                 end)
             end
         elseif page == "COM1" or page == "COM2" or page == "COM3" or page == "COM SETUP" or page == "COM MENU" then
-            return COM.rows(self, get, send, action, number, integer)
+            return COM.rows(self, read, send, action, number, integer)
         elseif page == "DVR" then
             self.status = "DVR UNAVAILABLE"
         elseif page == "HUD" then
@@ -794,7 +797,7 @@ function M.new(get, put, send, _sensors)
             or self.page == "NAV SETUP" and "NAV SETUP 2/2"
             or self.page == "TIME" and "UTC MANUAL"
             or self.page
-        local rows = self:rows()
+        local rows = presentation:rows(self)
         put(
             "F22_UFC_SCRATCH",
             self.entry and (self.entry.buffer ~= "" and self.entry.buffer .. "_" or "_")
