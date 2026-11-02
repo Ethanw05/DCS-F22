@@ -18,23 +18,16 @@ local function fields(o, axes)
     return true
 end
 
-local function current(entry, now)
-    local o = entry.observation
-    local time = o.time
-    if entry.sensor == 'datalink' and o.observation_known == false then time = o.received end
-    return finite(time) and now - time >= 0 and now - time <= leases[entry.sensor]
-end
-
-function M.position(sensor, o, now)
+local function position(sensor, o, now, output)
     if not fields(o, position_axes) or not fields(o, velocity_axes) then return end
     if sensor == 'datalink' then
         if o.observation_known == false and not finite(o.received) then return end
-        return Datalink.position(o, now)
+        return Datalink.position(o, now, output)
     end
     if sensor ~= 'radar' then return end
     local dt = now - o.time
     if dt < 0 or dt > 6 or dt > .25 and o.velocity_valid ~= true then return end
-    local p = {}
+    local p = output
     for i, axis in ipairs(position_axes) do p[axis] = o[axis] + o[velocity_axes[i]] * dt end
     return p
 end
@@ -46,6 +39,26 @@ local function object_class(entry)
         if entry.observation.general == 2 then return 'surface' end
     end
     return 'air'
+end
+
+-- Entries are prepared once per association pass. No age or geometry result
+-- survives into the next pass, even when its observation timestamp is unchanged.
+function M.prepare(entry, now)
+    local o, sensor = entry.observation, entry.sensor
+    local time = o.time
+    -- A missing receive timestamp must not fall back to the unknown source clock.
+    if sensor == 'datalink' and o.observation_known == false then time = o.received end
+    local age = finite(time) and now - time or nil
+    entry.current = age ~= nil and age >= 0 and age <= leases[sensor]
+    entry.delayed = sensor == 'datalink' and age ~= nil and age > 13 and age <= 26
+    entry.observation_age = math.max(0, now - o.time)
+    entry.class = object_class(entry)
+    entry.position = position(sensor, o, now, entry.position_buffer)
+    entry.participant = nil
+    if sensor == 'datalink' and (o.ppli == true or o.ppli == 1)
+        and o.friendly and o.source == o.reporter then entry.participant = o.source end
+    entry.rf_estimate.stamp = nil
+    entry.rf_estimate.position_valid = fields(o, position_axes)
 end
 
 local function angular_score(x, y, cone)
@@ -61,27 +74,27 @@ local function ppli_rf(a, b, now)
     if not x.friendly or x.source ~= x.reporter or x.source ~= y.source then return end
     -- Native cooperative PPLI sender and qualified RWR source are world IDs.
     -- Own radar / reporter-local surveillance IDs never enter this rule.
-    local matched = RF.match(x, y, now, nil, true, math.rad(6))
+    local matched = RF.match(x, y, now, nil, true, math.rad(6), a.rf_estimate)
     if matched == true then return -1, true end
     if matched == nil and now - y.time <= 1 and angular_score(x, y, math.rad(6)) then return -1, true end
 end
 
-local function position_score(a, b, now)
+local function position_score(a, b)
     local x, y, p, q = a.observation, b.observation, a.position, b.position
-    local distance, velocity = 0, 0
-    for i, axis in ipairs(position_axes) do
-        distance = distance + (p[axis] - q[axis]) ^ 2
-        velocity = velocity + (x[velocity_axes[i]] - y[velocity_axes[i]]) ^ 2
-    end
-    local age = math.max(0, now - x.time) + math.max(0, now - y.time)
+    local dn, du, de = p.n - q.n, p.u - q.u, p.e - q.e
+    local distance = dn * dn + du * du + de * de
+    local age = a.observation_age + b.observation_age
     local margin = math.min(1150, 500 + 25 * age)
-    if distance > margin ^ 2 or velocity > 100 ^ 2 then return end
-    return distance / margin ^ 2 + .1 * velocity / 100 ^ 2, true
+    if distance > margin * margin then return end
+    local vn, vu, ve = x.vn - y.vn, x.vu - y.vu, x.ve - y.ve
+    local velocity = vn * vn + vu * vu + ve * ve
+    if velocity > 10000 then return end
+    return distance / (margin * margin) + .1 * velocity / 10000, true
 end
 
 local function ranged_rf(a, b, now)
     if b.sensor ~= 'rf' or (a.sensor ~= 'radar' and a.sensor ~= 'datalink') then return end
-    return RF.match(a.observation, b.observation, now, a.history, a.sensor == 'datalink')
+    return RF.match(a.observation, b.observation, now, a.history, a.sensor == 'datalink', nil, a.rf_estimate)
 end
 
 local function bearing_score(a, b, now)
@@ -93,29 +106,23 @@ local function bearing_score(a, b, now)
     if angular_score(a.observation, b.observation, math.rad(3)) then return 0, false end
 end
 
-local function unchanged_report(a, b, now)
+local function unchanged_report(a, b)
     if a.sensor ~= 'datalink' or not a.unchanged then return false end
     -- Radar may carry an established pair through a turn between donor updates.
     -- A new unranged RF/IR bearing cannot carry an old range to another object.
-    if b.sensor == 'radar' then return current(b, now) end
+    if b.sensor == 'radar' then return b.current end
     return b.unchanged
 end
 
-local function participant(entry)
-    local o = entry.observation
-    if entry.sensor == 'datalink' and (o.ppli == true or o.ppli == 1)
-        and o.friendly and o.source == o.reporter then return o.source end
-end
-
 local function identity_conflict(a, b)
-    local id = participant(a)
+    local id = a.participant
     if not id then return false end
-    local other = participant(b)
+    local other = b.participant
     if b.sensor == 'rf' then other = b.observation.source end
     return other ~= nil and id ~= other
 end
 
-function M.continuity(a, b, now)
+function M.continuity(a, b)
     -- A slow unchanged report must not create a second aircraft between
     -- updates. Keep its directly established association, not its freshness.
     -- Source keys include epoch; changed/reused reports cannot inherit this.
@@ -123,25 +130,29 @@ function M.continuity(a, b, now)
     -- A shared fused ID is not pair evidence: a third sensor may have moved
     -- between components. Only a directly qualified pair can retain continuity.
     if not a.previous.links[b.key] or not b.previous.links[a.key] then return end
-    if object_class(a) ~= object_class(b) then return end
+    if a.class ~= b.class then return end
     -- A fresh geometrically qualified competing report always outranks coast.
-    if unchanged_report(a, b, now) or unchanged_report(b, a, now) then return 4, true end
+    if unchanged_report(a, b) or unchanged_report(b, a) then return 4, true end
 end
 
 function M.score(a, b, now)
-    if object_class(a) ~= object_class(b) then return end
-    if identity_conflict(a, b) or identity_conflict(b, a) then return nil, nil, true end
+    if a.class ~= b.class then return end
+    if a.participant and identity_conflict(a, b) or b.participant and identity_conflict(b, a) then
+        return nil, nil, true
+    end
     -- An established unchanged donor already belongs to this object. Its old
     -- straight-line estimate must not split the object when radar sees a turn.
-    local coast = M.continuity(a, b, now)
+    local coast = a.identity == b.identity and M.continuity(a, b)
     if coast then return coast, true end
-    local delayed, delayed_ranked, veto, confirm = Stale.score(a, b, now)
-    if confirm then return delayed, delayed_ranked, veto, true end
-    if not current(a, now) or not current(b, now) then return end
-    local identity = ppli_rf(a, b, now) or ppli_rf(b, a, now)
+    if a.delayed or b.delayed then
+        local delayed, delayed_ranked, veto, confirm = Stale.score(a, b, now)
+        if confirm then return delayed, delayed_ranked, veto, true end
+    end
+    if not a.current or not b.current then return end
+    local identity = a.participant and ppli_rf(a, b, now) or b.participant and ppli_rf(b, a, now)
     if identity then return identity, true end
     if a.position and b.position then
-        local score, ranked = position_score(a, b, now)
+        local score, ranked = position_score(a, b)
         return score, ranked, score == nil
     end
     local matched = ranged_rf(a, b, now)

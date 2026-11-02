@@ -65,16 +65,32 @@ local function fresh(ranged, rf, now, datalink)
     return now - rf.time >= 0 and now - rf.time <= 12
 end
 
-function M.match(ranged, rf, now, history, datalink, identity_cone)
+local function at_reception(ranged, stamp, history, datalink, cache)
+    if cache and cache.stamp ~= nil and cache.stamp == stamp then
+        return cache.valid and cache or nil, cache.sigma
+    end
+    local p, sigma
+    if datalink then p, sigma = datalink_estimate(ranged, stamp)
+    else p, sigma = radar_estimate(ranged, stamp, history) end
+    if cache then
+        cache.stamp, cache.valid, cache.sigma = stamp, p ~= nil, sigma
+        if p then cache.n, cache.u, cache.e = p.n, p.u, p.e end
+    end
+    return p, sigma
+end
+
+function M.match(ranged, rf, now, history, datalink, identity_cone, cache)
     if rf.general == 2 or rf.general == 3 then return false end
     if not rf.bearing_origin or not rf.world then return nil end
-    for _, axis in ipairs(positions) do
-        if not finite(ranged[axis]) then return nil end
+    if cache then
+        if not cache.position_valid then return nil end
+    else
+        for _, axis in ipairs(positions) do
+            if not finite(ranged[axis]) then return nil end
+        end
     end
     if not fresh(ranged, rf, now, datalink) then return false end
-    local p, sigma
-    if datalink then p, sigma = datalink_estimate(ranged, rf.bearing_origin.time)
-    else p, sigma = radar_estimate(ranged, rf.bearing_origin.time, history) end
+    local p, sigma = at_reception(ranged, rf.bearing_origin.time, history, datalink, cache)
     return aligned(p, sigma, rf, identity_cone)
 end
 return M

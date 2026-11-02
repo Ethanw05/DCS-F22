@@ -61,7 +61,7 @@ local function position_state(unknown, motion_age)
     return 1
 end
 
-function M.position(o, now)
+function M.position(o, now, output)
     if not valid_motion(o, now) then
         return
     end
@@ -72,19 +72,14 @@ function M.position(o, now)
     local age, unknown = math.max(0, now - o.time), o.observation_known == false
     local receive_age = finite(o.received) and math.max(0, now - o.received) or nil
     local dt = math.min(motion_age, M.prediction)
-    return {
-        n = o.n + o.vn * dt,
-        u = o.u + o.vu * dt,
-        e = o.e + o.ve * dt,
-        age = age,
-        coast = motion_age > M.coast,
-        state = position_state(unknown, motion_age),
-        estimated = unknown or dt > 0,
-        motion_age = dt,
-        receive_age = receive_age,
-        observation_known = not unknown,
-        received = o.received,
-    }
+    -- Association owns a reusable output; other callers still get independent snapshots.
+    local p = output or {}
+    p.n, p.u, p.e = o.n + o.vn * dt, o.u + o.vu * dt, o.e + o.ve * dt
+    p.age, p.coast = age, motion_age > M.coast
+    p.state, p.estimated = position_state(unknown, motion_age), unknown or dt > 0
+    p.motion_age, p.receive_age = dt, receive_age
+    p.observation_known, p.received = not unknown, o.received
+    return p
 end
 
 function M.new(get, sensors)

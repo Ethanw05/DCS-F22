@@ -1,5 +1,9 @@
 # Combat-path performance review — 2 November 2026
 
+Follow-up: [fusion matching optimization](FUSION-PERFORMANCE-20261102.md) cuts
+the measured association cost by 56–62% and warmed transient allocation by over
+99.9%, including a synthetic three-wingman report mix.
+
 Baseline: `9fd89b1`. This pass follows the Sunbeam combat-lag investigation and
 the already-installed SAM-ring/diagnostic reductions in `c9d6c08`. It examines
 Lua device cadence, MFD control publication, tactical association/history,

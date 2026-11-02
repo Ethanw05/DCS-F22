@@ -94,7 +94,7 @@ local function prepare_entry(entry, o, sensor, id, index, now)
     clear(entry.links)
     entry.members[1] = index
     entry.groups[entry.group] = true
-    entry.position = Geometry.position(sensor, o, now)
+    Geometry.prepare(entry, now)
 end
 
 local function unchanged(o, previous)
@@ -177,7 +177,7 @@ function M.new()
                     local entry = self.entries[count]
                     if not entry then
                         entry = {candidates = {}, candidate_pool = {}, groups = {},
-                            members = {}, conflicts = {}, links = {}}
+                            members = {}, conflicts = {}, links = {}, rf_estimate = {}, position_buffer = {}}
                         self.entries[count] = entry
                     end
                     prepare_entry(entry, o, sensor, id, count, now)
