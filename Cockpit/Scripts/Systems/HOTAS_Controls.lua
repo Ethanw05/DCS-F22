@@ -29,8 +29,10 @@ M.controls = {
     [10723] = {name = "Cage NAV Flight Path Marker / Weapon Seeker"},
     [10724] = {name = "Master Arm - Safe / Armed"},
     [10725] = {name = "Radar Emission - Transmit / Standby"},
-    [10726] = {name = "Increase Focused Display Range", hat = "Range Switch - INCREASE"},
-    [10727] = {name = "Decrease Focused Display Range", hat = "Range Switch - DECREASE"},
+    [10726] = {name = "Increase Focused Display Range", hat = "S6 - FORWARD - Range Increase",
+        category = "F-22 HOTAS - S6"},
+    [10727] = {name = "Decrease Focused Display Range", hat = "S6 - AFT - Range Decrease",
+        category = "F-22 HOTAS - S6"},
     [10728] = {name = "Select Gun"},
     [10729] = {name = "Select AIM-9"},
     [10730] = {name = "Select AIM-120"},
@@ -51,9 +53,12 @@ M.controls = {
     [10746] = {name = "Toggle RWS / TWS (A/A), MAP / GMT (A/G)"},
     [10747] = {name = "Toggle A/A / A/G"},
     [10748] = {name = "Toggle AIM-120 Visual / MADDOG", generated = true},
-    [10749] = {name = "Zoom Focused Display In", hat = "Zoom Hat - FORWARD", generated = true},
-    [10750] = {name = "Zoom Focused Display Out", hat = "Zoom Hat - AFT", generated = true},
-    [10751] = {name = "Restore Radar Normal View", generated = true},
+    [10749] = {name = "Zoom Focused Display In", hat = "S6 - RIGHT - Expand In",
+        category = "F-22 HOTAS - S6", generated = true},
+    [10750] = {name = "Zoom Focused Display Out", hat = "S6 - LEFT - Expand Out",
+        category = "F-22 HOTAS - S6", generated = true},
+    [10751] = {name = "Restore Radar Normal View", hat = "S6 - DEPRESS - Radar Normal View",
+        category = "F-22 HOTAS - S6", generated = true},
     [10752] = {name = "WMS - Select A/A Task", hat = "WMS - FORWARD (A/A)", generated = true},
     [10753] = {name = "WMS - Select A/G Task", hat = "WMS - LEFT (A/G)", generated = true},
     [10754] = {name = "WMS - Select NAV Task", hat = "WMS - AFT (NAV)", generated = true},
@@ -64,13 +69,19 @@ for command, control in pairs(M.controls) do
     if control.hat then M.aliases[command + 4300] = command end
 end
 
+local functional_categories = {
+    [10713] = "F-22 Displays", [10721] = "F-22 Navigation", [10722] = "F-22 Radar",
+    [10725] = "F-22 Radar", [10726] = "F-22 Displays", [10727] = "F-22 Displays",
+    [10733] = "F-22 Targeting", [10741] = "F-22 Displays", [10748] = "F-22 Weapons",
+    [10749] = "F-22 Displays", [10750] = "F-22 Displays", [10751] = "F-22 Displays",
+}
 local function functional_category(command)
+    local category = functional_categories[command]
+    if category then return category end
     if command <= 10703 then return "F-22 Targeting" end
-    if command <= 10707 or command == 10741 or command == 10713
-        or command >= 10749 and command <= 10751 then return "F-22 Displays" end
+    if command <= 10707 then return "F-22 Displays" end
     if command <= 10712 then return "F-22 Countermeasures" end
-    if command == 10721 then return "F-22 Navigation" end
-    if command <= 10730 or command >= 10752 then return "F-22 Weapons" end
+    if command <= 10740 or command >= 10752 then return "F-22 Weapons" end
     return "F-22 Radar"
 end
 
@@ -94,6 +105,13 @@ function M.apply(profile, translate)
                 "HOTAS aliases require momentary press/release commands")
             matched[binding.down] = true
             binding.name = translate(control.hat or control.name)
+            -- Physical rows identify the adopted control; auxiliary functions
+            -- belong to their system, not to an invented throttle hat.
+            if control.category then
+                binding.category = translate(control.category)
+            elseif not control.hat then
+                binding.category = translate(functional_category(binding.down))
+            end
             if control.hat then
                 local alias = binding.down + 4300
                 profile.keyCommands[#profile.keyCommands + 1] = {

@@ -3,6 +3,7 @@
 Current adopted layout. These are aircraft analogues with explicit adaptations,
 not an authenticated production F-22 switch matrix.
 [Evidence and implementation decisions](resources/research/HOTAS-TASK-IMPLEMENTATION-2026-11-02.md).
+[HOTAS versus display allocation and primary-aircraft evidence](resources/research/HOTAS-DISPLAY-ALLOCATION-2026-11-02.md).
 
 | Control | Action |
 | --- | --- |
@@ -21,13 +22,15 @@ not an authenticated production F-22 switch matrix.
 | Select Lower MFD Focus | Direct focus access, replacing the generic SCS/DMS-depress execute action. |
 | CMS forward / aft / right / left | Normal selected program / authorize or consent / revoke and stop / direct selected program. |
 | Expand / FOV button | Cycle expansion on the focused supported format. |
-| Zoom forward / aft | Magnify / reduce radar view, or change NAV map scale. Unassigned until bound. |
-| Restore Radar Normal View | Remove radar expansion without designation or antenna reset. |
-| Range increase / decrease | Change focused radar range or NAV scale. Separate from radar expansion. |
+| S6 forward / aft | Increase / decrease focused radar range or NAV scale. Separate from radar expansion. |
+| S6 right / left | Expand in / out on focused radar; change NAV map scale on NAV. |
+| S6 depress | Restore normal radar view without target rejection, antenna reset or a range-scale change. Radar only. |
 | Trigger / weapon release / paddle | Existing gun-trigger stages, missile/bomb release and autopilot disconnect retain their owners. |
 
 Selecting Sidewinder or gun alone no longer turns TMS into ACM commands.
-HUD focus or actual radar acquisition context determines that behavior.
+HUD focus or actual radar acquisition context determines that behavior. The radar
+owner initializes gun acquisition to WIDE; Sidewinder retains its selected search
+until an explicit ACM request. A weapon label alone is not the TMS context flag.
 Ground-designation holds survive updates until release. Changing mode, format,
 focus or power cancels them; a canceled hold cannot commit later.
 
@@ -47,11 +50,35 @@ focus or power cancels them; a canceled hold cannot commit later.
 WMS forward and left follow the public F-35 demonstrator actions. NAV aft and
 four-display DMS selection are adaptations. STECS A/G remains at its existing
 physical button: its WMS-left label describes the logical action, not a claim
-that button 19 lies on the other weapon hat. No new zoom assignment is guessed.
+that button 19 lies on the other weapon hat. S6 rows are grouped under
+**F-22 HOTAS - S6** for manual assignment. Existing range assignments remain;
+no airbrake, zoom or hat-button assignments are guessed or moved. S6 is on the
+real F-35 stick; putting its logical role on the user's spare throttle hat is
+a hardware adaptation, as are these directions and the depress function.
 Direct gun, AIM-9 and AMRAAM selection remain as function-named rows.
 The invented weapon-family hat and five-way radar-hat labels are removed;
 useful radar commands remain individually bindable. The former CMS-depress
 Bank 3 action remains a function-named auxiliary control.
+
+## Radar settings without another hat
+
+Use **Radar Antenna Elevation - Up / Down** for scan tilt. These are existing
+discrete controls, not a new proportional axis or a claimed real-F-22 control.
+A two-way encoder/button pair can operate them. On the radar MFD, AZ changes
+horizontal search width, HT changes vertical coverage, and EL UP / EL DN move
+the scan vertically. Their existing bezel buttons are 20, 19, 18 and 17.
+HT applies to A/A; ground modes keep their own controls and availability rules.
+
+Leave width, height, gain, scan setup, stores programming and navigation data
+entry on their display/UFC pages. Function-named auxiliary binds remain for
+hardware flexibility, without claiming they occupy real hats. The existing
+press-width/hold-height shortcut is a mod convenience, not an aircraft switch
+specification. The mod does not yet provide the Hornet's cursor-to-border
+option-selection interface; use its physical bezels or bezel bindings.
+
+S6 scale actions are admitted only for supported focused formats. Depress does
+nothing on NAV or passive pages. It does not delete NAV designations or change
+the navigation scale. Normal view is not the radar's CNTR/RSET action.
 
 ## Input ownership and migration
 

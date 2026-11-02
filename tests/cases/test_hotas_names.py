@@ -14,9 +14,10 @@ HAT_NAMES = {
     10706: 'DMS Hat - DOWN', 10707: 'DMS Hat - LEFT',
     10708: 'CMS Hat - FORWARD', 10709: 'CMS Hat - RIGHT',
     10710: 'CMS Hat - AFT', 10711: 'CMS Hat - LEFT',
-    10733: 'Cursor Control - DEPRESS', 10726: 'Range Switch - INCREASE',
-    10727: 'Range Switch - DECREASE', 10749: 'Zoom Hat - FORWARD',
-    10750: 'Zoom Hat - AFT', 10752: 'WMS - FORWARD (A/A)',
+    10733: 'Cursor Control - DEPRESS', 10726: 'S6 - FORWARD - Range Increase',
+    10727: 'S6 - AFT - Range Decrease', 10749: 'S6 - RIGHT - Expand In',
+    10750: 'S6 - LEFT - Expand Out', 10751: 'S6 - DEPRESS - Radar Normal View',
+    10752: 'WMS - FORWARD (A/A)',
     10753: 'WMS - LEFT (A/G)', 10754: 'WMS - AFT (NAV)',
 }
 
