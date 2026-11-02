@@ -33,132 +33,138 @@ end
 
 
 class HotasTaskControls(unittest.TestCase):
-    def test_auxiliary_inputs_keep_existing_owner_and_release_edges(self):
-        for command, device, forwarded, pulse in (
-                (10734, 4, 10807, False), (10735, 4, 10808, False),
-                (10736, 4, 10809, False), (10737, 4, 10813, False),
-                (10738, 21, 10812, True), (10739, 21, 10810, True),
-                (10740, 21, 10811, True), (10724, 4, 10008, False),
-                (10713, 14, 10624, False)):
-            h = combat_host(7)
-            if device == 21: device = h.env.devices.AG_MARK_SYSTEM
-            press(h, command)
-            expected = [(device, forwarded, 1)]
-            if pulse: expected.append((device, forwarded, 0))
-            self.assertEqual(events(h), expected, command)
-        for command, forwarded in ((10716, 10801), (10717, 10802), (10718, 10803)):
-            h = combat_host(2)
-            press(h, command)
-            self.assertEqual(events(h), [(4, forwarded, 1), (4, forwarded, 0)])
-
-    def test_retained_override_cycling_cage_and_coverage_have_distinct_actions(self):
+    def test_mmcb_tap_cycles_tasks_and_hold_selects_aa_once(self):
         h = combat_host(1)
-        for command, mode in ((10719, 5), (10720, 3), (10720, 5),
-                              (10719, 1), (10731, 5), (10731, 1),
-                              (10732, 7), (10732, 1)):
-            press(h, command)
+        for mode in (2, 7, 1, 2):
+            h.env.SetCommand(10720, 16.375)
+            self.assertNotEqual(h.get('HUD_MODE'), mode)
+            h.env.SetCommand(10720, 16.25)
             self.assertEqual(h.get('HUD_MODE'), mode)
-        for mode, device, forwarded in ((1, h.env.devices.HUD_FLIGHT_DATA, 11840), (2, 4, 10805)):
-            h = combat_host(mode)
-            press(h, 10723)
-            self.assertEqual(events(h), [(device, forwarded, 1)])
-        h = combat_host(2)
-        press(h, 10722)
-        hold(h, 10722, 30)
-        press(h, 10715)
-        self.assertEqual(events(h), [(14, 10616, 1), (14, 10623, 1), (None, 408, 1)])
-
-    def test_weapon_selector_enters_aa_and_neutral_does_not_return_to_nav(self):
-        for initial in (1, 7):
-            for command, mode in ((10728, 5), (10729, 3), (10730, 2)):
-                h = combat_host(initial, 4)
-                h.env.SetCommand(command, 16.375)
-                self.assertEqual(h.get('HUD_MODE'), mode)
-                h.env.SetCommand(command, 16.25)
-                self.assertEqual(h.get('HUD_MODE'), mode)
-                self.assertEqual(h.get('F22_SOI'), 4)
-                self.assertFalse(any(e[1] in (10803, 10609) for e in events(h)))
-
-    def test_external_mode_change_is_observed_before_next_input(self):
-        h = combat_host(2)
-        h.seed({'HUD_MODE': 7})  # Another cockpit owner, before the next update.
-        press(h, 10730)
+        press(h, 10732)  # A/G through its separate auxiliary function.
+        hold(h, 10720, 100)
         self.assertEqual(h.get('HUD_MODE'), 2)
-        h.seed({'HUD_MODE': 3})
-        press(h, 10730)
-        press(h, 10729)
-        self.assertEqual(h.get('HUD_MODE'), 3)
-
-    def test_short_step_changes_station_without_rejecting_target(self):
-        h = joined_weapon_host()
-        before = h.get('F22_WEAPON_STATION')
-        self.assertEqual(before, 3)
-        press(h, 10714)
-        self.assertEqual(h.get('F22_WEAPON_STATION'), 5)
-        press(h, 10714)
-        self.assertEqual(h.get('F22_WEAPON_STATION'), 3)
+        hold(h, 10720, 100)
         self.assertEqual(h.get('HUD_MODE'), 2)
-        self.assertEqual(h.env.launches, 0)
+        self.assertFalse(any(e[1] == 10803 for e in events(h)))
 
-    def test_long_step_changes_missile_family_once_without_selecting_gun(self):
-        h = joined_weapon_host()
-        hold(h, 10714, 100)
-        self.assertEqual(h.get('HUD_MODE'), 3)
-        h.env.weapon_update()
-        self.assertEqual(h.get('F22_WEAPON_STATION'), 6)
-        hold(h, 10714, 26)
-        self.assertEqual(h.get('HUD_MODE'), 2)
-        h.env.weapon_update()
-        self.assertIn(h.get('F22_WEAPON_STATION'), (3, 5))
-        self.assertEqual(h.env.launches, 0)
-
-    def test_step_does_not_designate_in_nav_or_fire_in_gun(self):
-        for mode in (1, 5):
-            h = combat_host(mode)
-            press(h, 10714)
-            hold(h, 10714, 30)
+    def test_mmcb_external_change_and_power_cancel_held_requests(self):
+        for change in ('mode', 'power'):
+            h = combat_host(1)
+            h.env.SetCommand(10720, 16.375)
+            if change == 'mode': h.seed({'HUD_MODE': 7})
+            else: h.seed({'MAIN_POWER': 0})
+            h.update()
+            h.seed({'MAIN_POWER': 1})
+            for _ in range(50): h.update()
+            h.env.SetCommand(10720, 16.25)
+            self.assertEqual(h.get('HUD_MODE'), 7 if change == 'mode' else 1)
             self.assertEqual(events(h), [])
 
-    def test_step_short_cycles_existing_ground_delivery_and_long_is_inert(self):
+    def test_dms_directions_focus_only_and_down_stays_on_tactical(self):
         h = combat_host(7)
-        press(h, 10714)
-        self.assertEqual(events(h), [(4, 10813, 1)])
-        hold(h, 10714, 60)
-        self.assertEqual(events(h), [(4, 10813, 1)])
+        for command, focus in ((10704, 1), (10706, 2), (10706, 2),
+                               (10707, 3), (10705, 4), (10741, 5)):
+            press(h, command)
+            self.assertEqual(h.get('F22_SOI'), focus)
+            self.assertEqual(events(h), [])
 
-    def test_weight_on_wheels_transition_cancels_delayed_weapon_step(self):
-        h = combat_host(2)
-        h.env.SetCommand(10714, 16.375)
-        h.seed({'WoW': 1})
-        for _ in range(50): h.update()
-        h.env.SetCommand(10714, 16.25)
-        self.assertEqual(events(h), [])
+    def test_tms_air_actions_execute_on_release_only(self):
+        for command, expected in ((10700, 10662), (10701, 10618),
+                                   (10702, 10661), (10703, 10665)):
+            h = combat_host(3)
+            h.env.SetCommand(command, 16.375)
+            for _ in range(3): h.update()
+            self.assertEqual(events(h), [])
+            h.env.SetCommand(command, 16.25)
+            self.assertEqual(events(h), [(14, expected, 1)])
+            h.env.SetCommand(command, 16.25)
+            self.assertEqual(len(events(h)), 1)
 
-    def test_ground_step_reaches_the_physical_steering_owner_immediately(self):
+    def test_tms_holds_emit_one_hold_action_at_release_without_short_action(self):
+        for command, expected in ((10700, 10663), (10701, 10603)):
+            h = combat_host(3)
+            h.env.SetCommand(command, 16.375)
+            for _ in range(100):
+                h.env.SetCommand(command, 16.375)
+                h.update()
+            self.assertEqual(events(h), [])
+            h.env.SetCommand(command, 16.25)
+            self.assertEqual(events(h), [(14, expected, 1)])
+            h.env.SetCommand(command, 16.25)
+            self.assertEqual(len(events(h)), 1)
+
+    def test_tms_holds_cancel_on_focus_page_mode_power_or_selected_target_change(self):
+        for change in ('focus', 'page', 'mode', 'power', 'target', 'acm'):
+            h = combat_host(3)
+            h.seed({'F22_RADAR_SELECTED_ID': 42})
+            h.env.SetCommand(10700, 16.375)
+            if change == 'focus': h.env.SetCommand(10742, 4)
+            elif change == 'page': h.seed({'F22_PMFD_FORMAT': 8})
+            elif change == 'mode': h.seed({'HUD_MODE': 7})
+            elif change == 'power': h.seed({'MAIN_POWER': 0})
+            elif change == 'target': h.seed({'F22_RADAR_SELECTED_ID': 84})
+            else: h.seed({'F22_ACM_MODE': 1})
+            h.update()
+            h.seed({'MAIN_POWER': 1})
+            for _ in range(60): h.update()
+            h.env.SetCommand(10700, 16.25)
+            self.assertEqual(events(h), [], change)
+
+    def test_acm_directions_select_patterns_on_release_for_short_and_long_presses(self):
+        for mode in (2, 3, 5):
+            for command, expected in ((10700, 10605), (10701, 10622), (10702, 10604)):
+                h = combat_host(mode)
+                h.seed({'F22_ACM_MODE': 1})
+                h.env.SetCommand(command, 16.375)
+                self.assertEqual(events(h), [])
+                h.env.SetCommand(command, 16.25)
+                self.assertIn((14, expected, 1), events(h))
+            h = combat_host(mode)
+            h.seed({'F22_ACM_MODE': 1})
+            hold(h, 10700, 40)
+            self.assertIn((14, 10605, 1), events(h))
+
+    def test_hud_acm_accepts_acquisition_patterns_without_commanding_stt(self):
+        h = combat_host(3, 1)
+        h.seed({'F22_ACM_MODE': 1})
+        press(h, 10700)
+        self.assertEqual(events(h), [(14, 10605, 1)])
+        hold(h, 10700, 50)
+        hold(h, 10701, 80)
+        self.assertEqual(events(h), [(14, 10605, 1), (14, 10605, 1), (14, 10622, 1)])
+
+    def test_pinky_airborne_clears_target_without_return_search_or_station_step(self):
+        for mode in (1, 2, 3, 5, 7):
+            h = combat_host(mode, 4)  # Global action, even with a passive format focused.
+            hold(h, 10714, 70)
+            commands = [e[1] for e in events(h)]
+            self.assertEqual(commands, [10609, 10811, 10811] if mode == 7 else [10664])
+            self.assertNotIn(10661, commands)
+            self.assertNotIn(10804, commands)
+
+    def test_pinky_ground_toggles_qualified_steering_immediately_once(self):
         h = combat_host(2)
         h.state.time = 10
         h.seed(dict(WoW=1, EFM_POWER_OWNER=1, EFM_PHYSICAL_VALID=1,
                     EFM_PHYSICAL_GENERATION=1, EFM_PHYSICAL_STAMP=10,
                     EFM_PHYSICAL_CLOCK_KIND=1, F22_AP_CLOCK=10,
                     EFM_NWS_SELECTED=0, EFM_GROUND_VALID=1, EFM_WEIGHT_ON_WHEELS=1))
+        hold(h, 10714, 70)
+        self.assertEqual(events(h), [(None, 11701, 1)])
+        h.seed({'EFM_GROUND_VALID': 0})
+        press(h, 10714)
+        self.assertEqual(len(events(h)), 1)
+
+    def test_pinky_contact_transition_does_not_add_a_late_action(self):
+        h = combat_host(2)
         h.env.SetCommand(10714, 16.375)
-        self.assertEqual(events(h), [(None, 11701, 1)])
-        for _ in range(50): h.update()
+        before = events(h)
+        h.seed({'WoW': 1})
+        for _ in range(60): h.update()
         h.env.SetCommand(10714, 16.25)
-        self.assertEqual(events(h), [(None, 11701, 1)])
+        self.assertEqual(events(h), before)
 
-    def test_weapon_family_alone_does_not_turn_tms_into_acm(self):
-        for mode in (2, 3, 5):
-            h = combat_host(mode)
-            press(h, 10700)
-            self.assertIn((14, 10606, 1), events(h))
-            self.assertNotIn((14, 10605, 1), events(h))
-            h = combat_host(mode)
-            h.seed({'F22_ACM_MODE': 1})
-            press(h, 10700)
-            self.assertIn((14, 10605, 1), events(h))
-
-    def test_ground_designation_survives_normal_hold_and_commits_on_release(self):
+    def test_ground_designation_survives_hold_and_commits_exactly_once(self):
         for command, begin, end in ((10700, 10637, 10633), (10733, 10634, 10635)):
             h = combat_host(7)
             h.env.SetCommand(command, 16.375)
@@ -169,84 +175,50 @@ class HotasTaskControls(unittest.TestCase):
             h.env.SetCommand(command, 16.25)
             self.assertEqual(len(events(h)), 2)
 
-    def test_ground_hold_cancels_on_page_mode_focus_or_power_without_late_commit(self):
-        for change in ('page', 'mode', 'focus', 'power'):
+    def test_ground_hold_cancels_on_page_mode_focus_power_or_return_search(self):
+        for change in ('page', 'mode', 'focus', 'power', 'return'):
             h = combat_host(7)
             h.env.SetCommand(10700, 16.375)
             if change == 'page': h.seed({'F22_PMFD_FORMAT': 8})
             elif change == 'mode': h.seed({'HUD_MODE': 2})
             elif change == 'focus': h.env.SetCommand(10742, 3)
-            else: h.seed({'MAIN_POWER': 0})
+            elif change == 'power': h.seed({'MAIN_POWER': 0})
+            else: press(h, 10702)
             h.update()
             h.env.SetCommand(10700, 16.25)
-            self.assertEqual(events(h), [(14, 10637, 1), (14, 10636, 1)], change)
+            expected = [(14, 10637, 1), (14, 10636, 1)]
+            if change == 'return': expected.append((14, 10661, 1))
+            self.assertEqual(events(h), expected, change)
 
-    def test_page_change_before_next_update_cancels_ground_release(self):
-        h = combat_host(7)
-        h.env.SetCommand(10733, 16.375)
-        h.seed({'F22_PMFD_FORMAT': 8})
-        h.env.SetCommand(10733, 16.25)
-        self.assertEqual(events(h), [(14, 10634, 1), (14, 10636, 1)])
-
-    def test_dms_reaches_four_displays_and_auxiliary_focus_never_executes_sensor(self):
-        h = combat_host(7)
-        for command, focus in ((10704, 1), (10706, 2), (10706, 5),
-                               (10707, 3), (10705, 4), (10741, 5)):
-            press(h, command)
-            self.assertEqual(h.get('F22_SOI'), focus)
-            self.assertEqual(events(h), [])
-
-    def test_iff_and_target_step_do_not_toggle_ground_scan_settings(self):
+    def test_ground_iff_uses_dedicated_intent_and_target_step_does_not_change_scan(self):
         h = combat_host(7)
         for command in (10703, 10701):
-            press(h, command)
-            hold(h, command, 60)
-        self.assertEqual(events(h), [])
+            press(h, command); hold(h, command, 60)
+        self.assertEqual(events(h), [(14, 10665, 1), (14, 10625, 1)])
 
-    def test_weapon_reselection_steps_actual_missile_without_firing(self):
+    def test_release_trigger_and_paddle_reach_existing_owners(self):
+        for mode in (2, 7):
+            for command, forwarded in ((10716, 10801), (10717, 10802), (10718, 10803)):
+                h = combat_host(mode)
+                press(h, command)
+                self.assertEqual(events(h), [(4, forwarded, 1), (4, forwarded, 0)])
+        h = combat_host()
+        hold(h, 10715, 60)
+        self.assertEqual(events(h), [(None, 408, 1)])
+
+    def test_functional_weapon_reselection_still_steps_owned_station(self):
         h = joined_weapon_host()
-        press(h, 10714)
-        self.assertEqual(h.get('F22_WEAPON_STATION'), 5)
-        for expected in (3, 5, 3):
+        for expected in (5, 3):
             press(h, 10730)
             self.assertEqual(h.get('F22_WEAPON_STATION'), expected)
             self.assertEqual(h.env.native_station, expected)
         self.assertEqual(h.env.launches, 0)
 
-    def test_gun_selection_requests_acm_even_when_gun_already_selected(self):
+    def test_gun_selection_retains_existing_close_combat_entry(self):
         h = hat_host()
-        for _ in range(2):
-            press(h, 10728)
-            h.env.radar_update()
-            self.assertEqual(h.get('HUD_MODE'), 5)
-            self.assertEqual(h.get('F22_ACM_MODE'), 3)
-
-    def test_held_and_overlapping_selector_bindings_step_once_until_released(self):
-        h = joined_weapon_host()
-        for command in (10730, 10730, 15030, 15030):
-            h.env.SetCommand(command, 16.375)
-            h.update()
-            self.assertEqual(h.get('F22_WEAPON_STATION'), 5)
-        h.env.SetCommand(10730, 16.25)
-        h.env.SetCommand(10730, 16.375)
-        h.env.SetCommand(15030, 16.25)
-        self.assertEqual(h.get('F22_WEAPON_STATION'), 5)
-        h.env.SetCommand(10730, 16.25)
-        press(h, 15030)
-        self.assertEqual(h.get('F22_WEAPON_STATION'), 3)
-        self.assertEqual(h.env.launches, 0)
-
-    def test_task_change_preserves_actual_radar_range_and_display_focus(self):
-        h = hat_host()
-        # Lock/selection preservation is covered by the numerical-owner case
-        # in test_hotas_workflows; this case checks the live Lua view routing.
-        before = h.get('F22_RADAR_RANGE_NM')
-        press(h, 10732)
-        press(h, 10730)
-        h.env.radar_update()
-        self.assertEqual(h.get('HUD_MODE'), 2)
-        self.assertEqual(h.get('F22_RADAR_RANGE_NM'), before)
-        self.assertEqual(h.get('F22_SOI'), 2)
+        press(h, 10728); h.env.radar_update()
+        self.assertEqual(h.get('HUD_MODE'), 5)
+        self.assertEqual(h.get('F22_ACM_MODE'), 3)
 
 
 if __name__ == '__main__':

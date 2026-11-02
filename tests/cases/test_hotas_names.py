@@ -17,8 +17,7 @@ HAT_NAMES = {
     10733: 'Cursor Control - DEPRESS', 10726: 'S6 - FORWARD - Range Increase',
     10727: 'S6 - AFT - Range Decrease', 10749: 'S6 - RIGHT - Expand In',
     10750: 'S6 - LEFT - Expand Out', 10751: 'S6 - DEPRESS - Radar Normal View',
-    10728: 'WMS - AFT - A/A Gun / Acquisition', 10729: 'WMS - DOWN - AIM-9 / Step',
-    10730: 'WMS - INWARD - AIM-120 / Step',
+    10714: 'Pinky Button', 10720: 'Master Mode Control Button',
 }
 
 
@@ -73,7 +72,7 @@ class HotasNames(unittest.TestCase):
                 self.assertEqual((functional.value_down, functional.value_up), (1, 0))
                 self.assertNotEqual(h.env.key_hash(physical), h.env.key_hash(functional))
             self.assertEqual(by_command[10721].name, 'Return to NAV')
-            for retired in (10752, 10753, 10754, 15012, 15013, 15021, 15041,
+            for retired in (10752, 10753, 10754, 15012, 15013, 15021, 15028, 15029, 15030, 15041,
                             15043, 15044, 15045, 15046, 15047, 15052, 15053, 15054):
                 self.assertNotIn(retired, by_command)
 

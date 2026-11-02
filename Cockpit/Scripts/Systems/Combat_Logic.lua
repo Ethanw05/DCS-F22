@@ -16,9 +16,7 @@ local sensor_actions = {
 	zoom_normal = true,
 }
 local air_modes = {[2] = true, [3] = true, [5] = true}
-local weapon_cycle = {[2] = 3, [3] = 5, [5] = 2}
 local ground_modes = {ag_gun = true, ag_ccip = true, ag_auto = true, ag_cycle = true}
-local acquisition_actions = {tms_up = true, tms_down = true, tms_right = true}
 local hud_actions = {
 	[1] = {tdc = true, tms_down = true},
 	[7] = {tdc = true, tms_up = true, tms_down = true},
@@ -31,8 +29,8 @@ local display_focus = {dms_up = 1, dms_left = 3, dms_right = 4, display_lower = 
 local radar_actions = {
 	radar_range = "range_cycle", radar_azimuth = "azimuth", radar_search = "search_toggle",
 }
-local defense_programs = {cms_up = 1, cms_left = 2, cms_push = 3}
-local defense_consent = {cms_right = 0, cms_down = 1}
+local defense_programs = {cms_up = 1, cms_push = 3}
+local defense_actions = {cms_down = "defense_stop", cms_left = "defense_previous", cms_right = "defense_next"}
 local utility_actions = {
 	expand = "expand", zoom_in = "zoom_in", zoom_out = "zoom_out", zoom_normal = "zoom_normal",
 	mrm_visual = "mrm_visual", paddle = "autopilot_off", arm = "arm", radar_power = "power",
@@ -84,17 +82,17 @@ function M.new(emit)
 		end
 		self.soi = soi
 	end
-	function s:missile_step(long, c)
+	function s:pinky(c)
 		if c.ground then
 			emit("nws")
-		elseif self.mode == 2 or self.mode == 3 then
-			if long then
-				self:set_mode(self.mode == 2 and 3 or 2)
-			else
-				emit("station_step")
-			end
-		elseif self.mode == 7 and not long then
-			emit("ag_cycle")
+		elseif self.mode == 7 then
+			self:cancel_ground_preview()
+			emit("undesignate")
+			emit("ag_clear")
+		elseif self.mode == 1 and c.selected == 0 and c.nav_target then
+			emit("nav_undesignate")
+		else
+			emit("reject_selected")
 		end
 	end
 	-- Master task is distinct from weapon family. Re-selecting the same task
@@ -109,9 +107,10 @@ function M.new(emit)
 			self:set_mode(5)
 		end
 	end
-	function s:cycle_weapon()
-		if self.dogfight then self:set_mode(self.mode == 5 and 3 or 5)
-		else self:set_mode(weapon_cycle[self.mode] or 2) end
+	function s:master_mode(long)
+		self.dogfight = false
+		if long or self.mode == 1 then self:set_mode(self.last_aa)
+		else self:set_mode(air_modes[self.mode] and 7 or 1) end
 	end
 	-- Hornet WSS analogue: select the weapon, reselect a missile to step,
 	-- and command gun acquisition without a separate dogfight toggle.
@@ -126,7 +125,6 @@ function M.new(emit)
 		if requested then
 			self:select_weapon(n, requested)
 		elseif n == "dogfight" then self:override()
-		elseif n == "weapon_select" then self:cycle_weapon()
 		elseif n == "aa" then
 			self.dogfight = false
 			self:set_mode(air_modes[self.mode] and 1 or self.last_aa)
@@ -138,13 +136,10 @@ function M.new(emit)
 	end
 	function s:display_action(n)
 		local focus = display_focus[n]
-		if n == "dms_down" then focus = self.soi == 2 and 5 or 2 end
+		if n == "dms_down" then focus = 2 end
 		if not focus then return false end
 		self:focus(focus)
 		return true
-	end
-	local function acm_context(mode, focus, c)
-		return air_modes[mode] and (c.acm or focus == 1)
 	end
 	function s:radar_action(n)
 		local action = radar_actions[n]
@@ -158,12 +153,13 @@ function M.new(emit)
 		return true
 	end
 	function s:utility_action(n, long, c)
-		local action, program, consent = utility_actions[n], defense_programs[n], defense_consent[n]
+		local action, program, defense = utility_actions[n], defense_programs[n], defense_actions[n]
 		if action then emit(action)
 		elseif program then emit("defense_program", program)
-		elseif consent ~= nil then emit("defense_consent", consent)
+		elseif defense then emit(defense)
 		elseif n == "coverage" then emit(long and "vertical_span" or "azimuth")
-		elseif n == "missile_step" then self:missile_step(long, c)
+		elseif n == "pinky" then self:pinky(c)
+		elseif n == "master_mode" then self:master_mode(long)
 		elseif n == "cage" then emit(self.mode == 1 and "nav_cage" or "cage")
 		elseif ground_modes[n] then
 			if self.mode ~= 7 then self:set_mode(7) end
@@ -171,39 +167,48 @@ function M.new(emit)
 		else return false end
 		return true
 	end
-	function s:target_up(acm)
+	local function acm_context(mode, c)
+		return air_modes[mode] and c.acm
+	end
+	function s:target_up(long, c)
 		if self.mode == 7 and self.soi == 1 then emit("ag_mark")
-		else emit(acm and "boresight" or "designate") end
+		elseif acm_context(self.mode, c) then emit("boresight")
+		elseif long then
+			if display.is_radar(c, self.soi) then emit("stt_selected") end
+		else emit("bug") end
 	end
-	function s:target_down(acm, radar_focus)
-		local ground = self.mode == 7 or self.mode == 1 and self.soi == 1
-		if ground then emit(radar_focus and "undesignate" or "ag_clear")
-		else emit(acm and "vertical" or "undesignate") end
-		if self.mode == 1 then emit("nav_undesignate") end
+	function s:target_down(c)
+		if acm_context(self.mode, c) then emit("vertical")
+		elseif display.is_radar(c, self.soi) then
+			self:cancel_ground_preview()
+			emit("return_search")
+		end
 	end
-	function s:target_right(long, acm)
+	function s:target_right(long, c)
 		if self.mode == 7 then return end
-		if acm then emit("wide")
-		else emit(long and "toggle" or "next_track") end
+		if acm_context(self.mode, c) then emit("wide")
+		elseif long then
+			if display.is_radar(c, self.soi) then emit("toggle") end
+		else emit("next_track") end
 	end
 	function s:target_action(n, long, c)
-		local acm = acm_context(self.mode, self.soi, c)
 		if n == "tdc" then
 			local hud_ground = (self.mode == 7 or self.mode == 1) and self.soi == 1
 			emit(hud_ground and "ag_mark" or "designate")
-		elseif n == "tms_up" then self:target_up(acm)
-		elseif n == "tms_down" then self:target_down(acm, display.is_radar(c, self.soi))
-		elseif n == "tms_right" then self:target_right(long, acm)
+		elseif n == "tms_up" then self:target_up(long, c)
+		elseif n == "tms_down" then self:target_down(c)
+		elseif n == "tms_right" then self:target_right(long, c)
 		elseif n == "tms_left" then
-			-- The ground backend overloads interrogation as scan interleave.
-			-- IFF input must not silently change an unrelated ground-radar setting.
-			if self.mode ~= 7 then emit(long and "interrogate_los" or "interrogate") end
+			-- Dedicated scan intent bypasses the saved ground INTL command.
+			emit(long and "interrogate_los" or "iff_scan")
 		end
 	end
 	function s:sensor_allowed(n, c)
 		if not sensor_actions[n] then return true end
 		if display.is_radar(c, self.soi) then return true end
-		if acm_context(self.mode, self.soi, c) and acquisition_actions[n] then return true end
+		if self.soi == 1 and acm_context(self.mode, c) then
+			return n == "tms_up" or n == "tms_down" or n == "tms_right" or n == "tms_left"
+		end
 		local hud = self.soi == 1 and hud_actions[self.mode]
 		return hud and hud[n] or false
 	end
@@ -212,17 +217,18 @@ function M.new(emit)
 		local scale_action = display.scale(c, self.soi, n)
 		if scale_action then emit(scale_action); return end
 		if not self:sensor_allowed(n, c) then return end
-		if self.mode == 2 and acquisition_actions[n] then emit("mrm_target") end
+		if self.mode == 2 and (n == "tms_up" or n == "tms_right") then emit("mrm_target") end
 		if not self:utility_action(n, long, c) then self:target_action(n, long, c) end
 	end
-	local delayed = { tms_right = true, tms_left = true, coverage = true, missile_step = true }
-	local function defer_input(n, mode, c)
-		if n == 'missile_step' then return not c.ground end
-		return delayed[n] and not (n == 'tms_right' and acm_context(mode, s.soi, c))
+	local release_only = {tms_up = true, tms_right = true, tms_down = true, tms_left = true}
+	local delayed = {coverage = true, master_mode = true}
+	local function threshold(name)
+		return name == "tms_right" and 1 or .5
 	end
 	local function same_context(n, held, c, focus)
 		if sensor_actions[n] and held.sensor_page ~= display.page(c, focus) then return false end
-		return n ~= 'missile_step' or held.context.ground == c.ground
+		if (n == "tms_up" or n == "tms_right") and held.context.acm ~= c.acm then return false end
+		return n ~= "tms_up" or held.context.selected == c.selected
 	end
 	function s:ground_input(n, v, c)
 		local action = ground_inputs[n]
@@ -259,7 +265,7 @@ function M.new(emit)
 			end
 			self.held[n] = { start = self.clock, done = false, context = c,
 				sensor_page = display.page(c, self.soi) }
-			self.held[n].delayed = defer_input(n, self.mode, c)
+			self.held[n].delayed = release_only[n] or delayed[n]
 			if not self.held[n].delayed then
 				self:act(n, false, c)
 			end
@@ -268,7 +274,7 @@ function M.new(emit)
 			self.held[n] = nil
 			if h and h.delayed and not h.done then
 				if same_context(n, h, c, self.soi) then
-					self:act(n, false, c)
+					self:act(n, self.clock - h.start >= threshold(n), c)
 				end
 			end
 		end
@@ -284,8 +290,7 @@ function M.new(emit)
 				if h.ground_action then emit("ground_preview_cancel") end
 				h.done = true
 			end
-			local threshold = n == "tms_right" and 1 or 0.5
-			if h.delayed and not h.done and self.clock - h.start >= threshold then
+			if h.delayed and not h.done and not release_only[n] and self.clock - h.start >= threshold(n) then
 				h.done = true
 				if same_context(n, h, c, self.soi) then
 					self:act(n, true, c)

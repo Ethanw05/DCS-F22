@@ -1,0 +1,155 @@
+# User-selected pilot layout — 2 November 2026
+
+Authority: the user's explicit button/hat table and subsequent clarification
+that ACM TMS controls acquisition patterns and pinky should reject one selected
+target. This replaces the prior Hornet WMS layout. It is a chosen mod interface,
+not an authenticated F-22 mapping or a claim that a single real aircraft uses
+this complete combination. Current instructions:
+[HOTAS-BINDING-NAMES.md](../../HOTAS-BINDING-NAMES.md).
+
+## Behavior and ownership
+
+- Combat_Logic interprets input; Combat_System forwards to existing owners.
+  Command 10720 is the mode button: short release cycles NAV/A/A/A/G, and a
+  0.5-second hold selects the saved A/A mode once. Releasing a consumed long
+  hold does not also cycle. External master-mode changes cancel pending input.
+- Command 10714 is pinky: qualified on-ground NWS toggle, airborne selected
+  target rejection, or the current ground/NAV designation as applicable. It
+  no longer steps missiles or toggles A/G delivery. Paddle and red release
+  retain their actual autopilot/Weapon_System owners and paired release edges.
+- DMS chooses HUD, primary/tactical, left or right focus. Down is absolute;
+  it no longer toggles to the lower MFD. Explicit lower focus remains available.
+- CMS forward dispenses the normal selected bank; aft stops the existing
+  dispenser; left/right decrement/increment that same bank with 1–10 wrap.
+  Editing bank and direct bank are separate. An active program retains its
+  captured parameters; changing selection does not restart or mutate it.
+  EW_System owns execution, supply qualification and observed effects. The
+  new previous-bank command is 11117; no second dispenser or consent owner.
+- A/A STORES exposes GUN/AIM9/MRM and STEP using existing Combat/Weapon routes,
+  so removing the WMS hat does not strand weapon selection. Function-only
+  weapon selection remains available without claiming a physical hat map.
+  Radar SETUP exposes BORE/VERT/WIDE entry and SEARCH return, including after
+  AIM-9 selection; no range/proximity heuristic invents an ACM transition.
+
+## Release-based TMS
+
+All TMS actions are classified and emitted on release. Normal-mode forward
+hold threshold is 0.5 seconds, right is 1 second, and IFF left SCAN/LOS uses
+0.5 seconds. These timing choices are explicit mod policy except where noted
+in the reference below. A long forward/right press does not first issue the
+short bug/step action. Mode, focus, format, power, selected-file and ACM-context
+changes cancel applicable held input. Aliases share physical ownership, so
+overlapping bindings and repeated downs cannot multiply an action.
+
+Normal radar forward short uses a soft cursor designation even in RWS; it
+does not request native acquisition. Long requests STT only for an existing,
+fresh selected file and never falls back to a different cursor target. Right
+short steps priority; right long toggles RWS/TWS. Aft cancels current tracking
+and restores the saved search. The radar's native acquisition/confirmation
+chain remains authoritative; a pilot request does not fabricate a lock.
+
+In actual ACM context, forward/aft/right choose boresight/vertical/wide for
+both short and long presses. Left remains SCAN/LOS IFF. ACM control context
+survives the native STT indication hiding its acquisition box. Weapon name or
+HUD focus alone does not infer ACM. The simplified direct vertical selection
+is a mod adaptation; it is not the F-16 MLU's complete NO-RAD two-step behavior.
+
+Ground TMS forward/TDC retain their preview-on-press, commit-on-release chain.
+Return-to-search cancels track/preview while preserving the last coordinate;
+pinky clears the current designation. The ground owner does not expose the
+multiple air-target designation model, and these actions do not erase stored
+PP bomb-target slots.
+
+## Selected-target rejection
+
+Radar_Pilot_Control is stateless intent handling over the existing
+Radar_Computer files, not another radar/filter/tracker. New command identities
+are 10661 return-search, 10662 soft-bug, 10663 STT-selected and 10664
+reject-selected. NEXT/PREV use the same priority-step handling.
+
+Rejecting the selected file cancels its pending/confirmed native acquisition,
+removes only its designation and promotes an existing secondary. It does not
+delete measured returns, other designated files or separately required missile
+support. The rejected file is excluded from immediate automatic ACM
+reacquisition until a deliberate acquisition-pattern selection or manual
+designation rearms it. The flag lives on the bounded existing file and retires
+with that file/source reset. No exclusion list or second track database exists.
+
+## IFF evidence and actual path
+
+Primary aircraft reference: [Lockheed Martin 16PR15269, F-16 MLU Tape M2
+pilot's guide, 15 March 2000](https://pdfcoffee.com/f-16-mlu-manual-part-2-pdf-free.html),
+printed p.34, RDP-1236, documents short-left SCAN and long-left LOS; its p.43
+describes the separate ACM NO-RAD behavior. TMS left is not a documented fourth
+ACM acquisition pattern in this reference. These are F-16 evidence, not F-22
+authentication. The primary [2014 F-16AM weapons manual mirror](https://pdfcoffee.com/ci1f-16am-34-1-1-20141001-fach-3-20141007pdf-pdf-free.html)
+also identifies AIFF interrogation in its ACM control material; configurations
+and software tapes must not be silently combined.
+
+Actual source trace: Combat_System → Radar_System → Radar_IFF → IFF_Provider
+control mailbox → NativeIFF → shared DCS IwWorldIFF query → native result
+mailbox → IFF_Native_State → Radar_IFF matching owned track/request/epoch.
+AESA_Control initializes each own measurement's IFF to unknown. NativeIFF
+queries only current uniquely bound owned-radar candidates; it does not obtain
+target team truth from a scene enumeration. A positive matched reply can supply
+friendly evidence; missing, invalid or negative replies remain unknown.
+
+Automatic interrogation is enabled by default and uses the same owner/provider.
+Manual SCAN/LOS is an alternate request mode, not a duplicate identity service.
+Dedicated HOTAS scan command 10665 bypasses the saved A/G INTL overload on
+10619, while keeping that surface control working. Existing radar/electrical,
+native service/profile, context, clock and association gates remain in force.
+
+The current NativeIFF.cpp includes a version/signature-qualified shared-service
+adapter. The saved current-host qualification record still marks live service
+registration and actual replies unqualified. Passing request/provider/consumer
+checks cannot establish loaded DLL identity, successful in-flight queries or
+real RF behavior. No new native DLL or IFF simulation is installed here.
+
+## Verification and scope
+
+102 focused checks pass. The prior NWS missile-step/family-toggle, WMS and
+primary/lower DMS expectations were remade against the user's new contract;
+the underlying station-step behavior is verified through function/MFD selection.
+
+Focused actual-owner checks exercise mode taps/holds; physical NWS; release-only
+TMS; state/focus/power cancellation; STT selection without cursor fallback;
+per-target rejection and ACM reacquisition suppression; native acquisition
+mailbox request/cancel; ground coordinate preservation; CMS bank selection and
+actual dispensing/stop; MFD weapon choice; IFF request/provider/consumer state;
+input row identity and Lua 5.1 compilation. New code passes pinned Luacheck
+1.2.0 against f640510 without new diagnostics.
+
+An additional pre-existing IFF indicator-layout test fails its old position
+assertion (.6478 expected versus .7505 actual). The indicator source is unchanged
+from f640510; its functional IFF consumer cases pass. That cosmetic test is
+recorded separately, not reported as passed or used to establish host effects.
+The removed legacy cockpit fixture also prevents the obsolete test_nws_hud.py
+script from running; physical pinky/NWS behavior is covered by the current
+actual-owner cases rather than reviving that fixture.
+
+Validation, decision-outcome coverage, per-function baseline review and install
+receipts are outside distribution in `F22-Build/pilot-layout-20261102/`.
+Coverage is scoped if/elseif outcome evidence, not MC/DC or whole-module branch
+completion. No DCS/VR/MP flight qualification is claimed.
+
+### Focused coding-standard exceptions
+
+The new intent helpers and refactored EW command handlers stay within complexity
+15 and bounded work. Existing larger owner routines are not claimed compliant:
+Radar_Computer.update adds only the rejected-file gate to its bounded existing
+ACM scan; Radar_System's legacy SetCommand/update retain dispatch/publication
+integration; AG_Radar_System.control_command adds guarded return-search; and
+MFD_Controls.for_page calls the small weapon-choice helper. Their prior/new
+complexity and lengths are recorded in changed-function-review.json. This is
+an explicit scoped exception for integration into those pre-existing routines,
+not a blanket waiver or a whole-owner refactor. Review covers bounded 64-file
+selection, no added native acquisition owner, fixed command maps, target/request
+cancellation, and the failure/cancellation cases listed above. Larger unrelated
+sensor/geometry/label branches remain outside this change's qualification.
+
+Installation copies only the validated Lua files to the normal mod. Saved
+input structure, recorded audio, hooks, native DLL and unrelated source/runtime
+files remain intact. Any retired assigned WMS functional alias is migrated to
+its corresponding function command without moving the physical control; no
+new physical button number is invented.

@@ -1153,6 +1153,14 @@ end
 
 function M:control_command(name, powered, now)
     local c, m = self.controls, self.model
+    if name == "return_search" then
+        if powered then
+            self:cancel_preview()
+            self:cancel_track()
+            c.pending = 0
+        end
+        return true
+    end
     local modes = { rws = 1, tws = 2, sea = 4, ta = 6, agr = 7 }
     if modes[name] or name == "toggle" or name == "search_toggle" then
         if not powered or self.video_frozen or self.preview_pose then

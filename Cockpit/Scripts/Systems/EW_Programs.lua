@@ -56,6 +56,8 @@ function M:command(command)
         self.dirty, self.error = false, false
     elseif command == 11105 then
         self.normal = self.normal % M.bank_count + 1
+    elseif command == 11117 then
+        self.normal = (self.normal - 2) % M.bank_count + 1
     elseif command == 11106 then
         self.direct = self.direct % M.bank_count + 1
     elseif command >= 10911 and command <= 10914 then

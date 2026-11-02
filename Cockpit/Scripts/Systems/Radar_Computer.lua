@@ -635,6 +635,7 @@ function M.new()
 					and o.el <= rad(profile.hi)
 					and o.iff ~= 1
 					and (not t or t.iff ~= 1)
+					and (not t or not t.acm_rejected)
 					and (not candidate or o.range < candidate.range)
 				then
 					candidate = o

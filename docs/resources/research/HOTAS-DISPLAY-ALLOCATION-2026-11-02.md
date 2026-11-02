@@ -1,5 +1,8 @@
 # HOTAS and display allocation — 2 November 2026
 
+**Current controls:** [user-selected pilot layout](USER-PILOT-LAYOUT-2026-11-02.md)
+supersedes physical allocations below. Source observations remain research.
+
 **WMS correction:** the task-selector allocation below is superseded by the
 [documented weapon selector](WMS-DOCUMENTED-SELECTOR-2026-11-02.md). Forward-A/A,
 left-A/G and aft-NAV are removed. Other allocation evidence remains applicable.

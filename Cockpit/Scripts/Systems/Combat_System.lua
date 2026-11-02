@@ -69,6 +69,9 @@ local routes = {
 	cage = {devices.WEAPON_SYSTEM, 10805},
 	nav_cage = {devices.HUD_FLIGHT_DATA, 11840},
 	ground_preview_cancel = {devices.RADAR_COMPUTER, radar.preview_cancel},
+	defense_stop = {devices.EW_SYSTEM, 11113, pulse = true},
+	defense_previous = {devices.EW_SYSTEM, 11117, pulse = true},
+	defense_next = {devices.EW_SYSTEM, 11105, pulse = true},
 }
 local ground_requests = {
 	ground_tdc = {radar.designate_begin, radar.designate_end},
@@ -98,10 +101,6 @@ local function emit(n, v)
 		local command = 11099 + v
 		send(devices.EW_SYSTEM, command, 1)
 		send(devices.EW_SYSTEM, command, 0)
-	elseif n == "defense_consent" then
-		local command = v > 0 and 11111 or 11112
-		send(devices.EW_SYSTEM, command, 1)
-		send(devices.EW_SYSTEM, command, 0)
 	elseif radar[n] then
 		radar_request(n)
 	end
@@ -110,7 +109,9 @@ local logic = dofile(LockOn_Options.script_path .. "Systems/Combat_Logic.lua").n
 local physical_down, power_blocked = {}, {}
 local function context()
 	return {
-		acm = get("F22_ACM_MODE") > 0.5,
+		acm = get("F22_RADAR_ACM_CONTEXT") > .5 or get("F22_ACM_MODE") > .5,
+		selected = get("F22_RADAR_SELECTED_ID"),
+		nav_target = get("F22_NAV_DESIGNATED") > .5,
 		ground = get("WoW") > 0.5,
 		primary_page = get("F22_PMFD_PAGE"),
 		left_page = get("LMFD_PAGE"),

@@ -22,7 +22,7 @@ def press(h, command):
 class DisplayFocus(unittest.TestCase):
     def test_every_display_and_hud_are_reachable_without_sensor_execution(self):
         h = cockpit()
-        for command, focus in ((10704, 1), (10706, 2), (10706, 5),
+        for command, focus in ((10704, 1), (10706, 2), (10706, 2),
                                (10707, 3), (10705, 4), (10741, 5)):
             press(h, command)
             self.assertEqual(h.get('F22_SOI'), focus)
@@ -36,11 +36,11 @@ class DisplayFocus(unittest.TestCase):
         for _ in range(80):
             h.env.SetCommand(10706, 16.375)
             h.update()
-        self.assertEqual(h.get('F22_SOI'), 5)
+        self.assertEqual(h.get('F22_SOI'), 2)
         h.env.SetCommand(10706, 16.25)
         h.seed({'MAIN_POWER': 0})
         press(h, 10741)
-        self.assertEqual(h.get('F22_SOI'), 5)
+        self.assertEqual(h.get('F22_SOI'), 2)
         self.assertEqual(len(h.state.actions), 0)
 
 

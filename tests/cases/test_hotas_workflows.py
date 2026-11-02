@@ -25,10 +25,10 @@ class HotasWorkflows(unittest.TestCase):
         for mode in (1, 2):
             h = combat_host(mode)
             press(h, 10700)
-            self.assertIn((14, 10606, 1), events(h))
+            self.assertIn((14, 10662, 1), events(h))
             self.assertNotIn((14, 10605, 1), events(h))
             press(h, 10703)
-            self.assertIn((14, 10619, 1), events(h))
+            self.assertIn((14, 10665, 1), events(h))
             self.assertFalse(any(e[1] == 10814 for e in events(h)))
         h = combat_host(2)
         press(h, 10748)

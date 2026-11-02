@@ -151,6 +151,7 @@ function post_initialize()
     publish_control()
 end
 
+local program_commands = {[11103] = true, [11104] = true, [11105] = true, [11106] = true, [11117] = true}
 local function cm_command(command)
     if command == 11100 then
         runner:request(programs.normal, ready)
@@ -158,7 +159,7 @@ local function cm_command(command)
         runner:request(programs.direct, ready)
     elseif command == 11102 then
         runner:request(3, ready) -- Preserved CMS-push direct bank.
-    elseif command >= 11103 and command <= 11106 then
+    elseif program_commands[command] then
         programs:command(command)
     elseif command == 11107 then
         runner:set_mode(runner.mode % 3 + 1)
@@ -208,22 +209,26 @@ local function single(command)
     end
 end
 
-function SetCommand(command, value)
-    update_clock()
-    refresh_supply()
-    refresh_events()
-    if command >= 10910 and command <= 10914 or command >= 11100 and command <= ecm_toggle then
+local legacy_commands = {[357] = true, [358] = true, [136] = true}
+local function accept_input(command, value)
+    if command >= 10910 and command <= 10914 or command >= 11100 and command <= 11117 then
         local down = decode(value, devices.EW_SYSTEM) > 0.5
         local previous = held[command]
         held[command] = down
         if not down or previous then
-            return
+            return false
         end
-    elseif command ~= 357 and command ~= 358 and command ~= 136 then
-        return
-    elseif value ~= nil and value <= 0 then
-        return
+        return true
     end
+    if not legacy_commands[command] then return false end
+    if value == nil then return true end
+    return type(value) == "number" and value > 0 and value < math.huge
+end
+function SetCommand(command, value)
+    update_clock()
+    refresh_supply()
+    refresh_events()
+    if not accept_input(command, value) then return end
     if not supply.electrical or not clock_valid then
         publish_control()
         return
@@ -231,7 +236,7 @@ function SetCommand(command, value)
     if command >= 10910 and command <= 10914 then
         programs:command(command)
         publish_control()
-    elseif command >= 11100 and command <= 11113 then
+    elseif command >= 11100 and command <= 11113 or command == 11117 then
         cm_command(command)
     elseif command == ecm_toggle or command == 136 then
         if supply.mission then
@@ -364,5 +369,6 @@ end
 for command = 11100, 11113 do
     dev:listen_command(command)
 end
+dev:listen_command(11117) -- Previous normal dispense program; no edit-bank change.
 make_default_activity(0.05)
 need_to_be_closed = false

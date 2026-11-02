@@ -6,12 +6,23 @@ local nav=dofile(LockOn_Options.script_path..'Systems/Nav_Display_Controls.lua')
 local defensive=dofile(LockOn_Options.script_path..'Systems/Defensive_Controls.lua')
 local M={}
 local function row(label,action,value)return {label=label,action=action,value=value}end
+local aa_choices={{1,'GUN',10728,5},{2,'AIM9',10729,3},{3,'MRM',10730,2}}
+local function aa_stores(c,get)
+ for _,spec in ipairs(aa_choices)do
+  c[spec[1]]={label=spec[2],device='COMBAT_SYSTEM',command=spec[3],selected=get('HUD_MODE')==spec[4]}
+ end
+ c[18]={label='STEP',device='WEAPON_SYSTEM',command=10804}
+end
 local function radar_setup(get)
  local c={[13]=row('MENU','menu'),[12]=row('RTN','view',0)}
  c[1]={label='DL',device='RWR_SYSTEM',command=10917,selected=get('F22_DATALINK_ENABLE')==1}
  c[2]=row('DONOR','view',6)
  c[9]={label='NAV',device='RWR_SYSTEM',command=10915,selected=get('F22_TSD_NAV_LAYER')>.5}
  c[10]={label='SAM',device='RADAR_COMPUTER',command=10654,selected=get('F22_RADAR_SAM_SELECTED')==1}
+ for _,spec in ipairs({{3,'BORE',10605,1},{4,'VERT',10604,2},{5,'WIDE',10622,3}})do
+  c[spec[1]]={label=spec[2],device='RADAR_COMPUTER',command=spec[3],selected=get('F22_ACM_MODE')==spec[4]}
+ end
+ c[6]={label='SEARCH',device='RADAR_COMPUTER',command=10661}
  return c
 end
 local function ground_submenu(view,get)
@@ -76,7 +87,8 @@ function M.for_page(page,view,get)
    c[19]={label='CLEAR',device='ICP_SYSTEM',command=3026}
   else
    c[10]=row('DOORS','view',2)
-   if aa then c[18]={label='STEP',device='WEAPON_SYSTEM',command=10804}
+   if aa then
+    aa_stores(c,get)
    else
     for b=1,5 do
      local p='F22_SMS_STORE_'..b..'_';local code=get(p..'LABEL');local index=get(p..'INDEX')

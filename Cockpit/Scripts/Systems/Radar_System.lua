@@ -7,6 +7,7 @@ local resource_policy = dofile(LockOn_Options.script_path .. "Systems/Radar_Reso
 local commands = dofile(LockOn_Options.script_path .. "Systems/Radar_Commands.lua")
 local closure_math = dofile(LockOn_Options.script_path .. "Systems/Radar_Closure.lua")
 local computer = dofile(LockOn_Options.script_path .. "Systems/Radar_Computer.lua").new()
+local pilot_control = dofile(LockOn_Options.script_path .. "Systems/Radar_Pilot_Control.lua")
 computer.velocity_view = dofile(LockOn_Options.script_path .. "Systems/Radar_Velocity_View.lua").new()
 local task_library = dofile(LockOn_Options.script_path .. "Systems/Radar_Sensor_Tasking.lua")
 local sensor_tasks = task_library.new()
@@ -195,6 +196,42 @@ local function request_identification(name)
 	identification:request(name, computer.clock, az, el)
 	identification:publish(put)
 end
+local function pilot_input(name)
+    if not pilot_control.handles[name] then return false end
+    if not computer.power or get("MAIN_POWER") <= .5 then return true end
+    if latest_pose then computer:geometry(display, latest_pose) end
+    local tracking = computer.locked or computer.acquire or get("F22N_RADAR_MODE") == 3
+    local changed = pilot_control[name](computer)
+    if name == "return_search" or name == "reject_selected" or changed and tracking then
+        pending_unlock, acquiring = true, false
+        sensor_tasks:reset()
+    end
+    return true
+end
+local function iff_input(name, value, now)
+    if value <= 0 then return false end
+    -- The saved surface INTL command is not the dedicated HOTAS IFF intent.
+    if name == "interrogate" and get("HUD_MODE") == 7 and ag then
+        ag:command(name, value, computer.power and get("MAIN_POWER") > .5, now)
+        return true
+    end
+    if name == "iff_auto" then
+        identification:toggle_auto()
+        identification:update(computer.clock, computer.power and get("MAIN_POWER") > .5)
+        identification:publish(put)
+        return true
+    end
+    if name == "interrogate" or name == "interrogate_los" or name == "iff_scan" then
+        request_identification(name == "iff_scan" and "interrogate" or name)
+        return true
+    end
+    return false
+end
+local function publish_pilot_context(powered, ready, selected)
+    local valid = powered and ready
+    put("F22_RADAR_SELECTED_ID", valid and selected and selected.id or 0)
+    put("F22_RADAR_ACM_CONTEXT", valid and computer:profile() and 1 or 0)
+end
 function SetCommand(command, value)
 	local command_time = sync_model_clock()
 	if not command_time then
@@ -235,25 +272,10 @@ function SetCommand(command, value)
 		end
 		return
 	end
-	if command >= 10600 and command <= 10657 then
+	if command >= 10600 and command <= 10665 then
 		value = input_value(value, devices.RADAR_COMPUTER)
 	end
-	local iff_name = by_id[command]
-	-- Saved A/G INTL selects surface image/GMT service, not IFF.
-	if value > 0 and iff_name == "interrogate" and get("HUD_MODE") == 7 and ag then
-		ag:command("interrogate", value, computer.power and get("MAIN_POWER") > 0.5, command_time)
-		return
-	end
-	if value > 0 and iff_name == "iff_auto" then
-		identification:toggle_auto()
-		identification:update(computer.clock, computer.power and get("MAIN_POWER") > 0.5)
-		identification:publish(put)
-		return
-	end
-	if value > 0 and (iff_name == "interrogate" or iff_name == "interrogate_los") then
-		request_identification(iff_name)
-		return
-	end
+	if iff_input(by_id[command], value, command_time) then return end
 	if get("HUD_MODE") == 7 and ag then
 		local name = command == 10620 and "axis_x" or command == 10621 and "axis_y" or by_id[command] or legacy[command]
 		if name == "axis_x" or name == "axis_y" then
@@ -293,6 +315,7 @@ function SetCommand(command, value)
 	if not name or value <= 0 then
 		return
 	end
+	if pilot_input(name) then return end
 	if name == "operate" then
 		if not emission_inhibited then computer.power = true end
 		return
@@ -305,6 +328,7 @@ function SetCommand(command, value)
 		end
 	end
 	local pattern = ({ vertical = "VACQ", boresight = "BORE", wide = "WIDE" })[name]
+	if pattern then pilot_control.reset_rejections(computer) end
 	if not emission_inhibited and (name == "rws" or name == "tws" or name == "sam" or name == "vsr"
 		or name == "toggle" or name == "designate") then
 		computer.power = true
@@ -400,6 +424,8 @@ function post_initialize()
 	put("F22_RADAR_BACKEND_READY", 0)
 	put("F22_RADAR_FC_ENABLE", 1)
 	put("F22_RADAR_STT_VALID", 0)
+	put("F22_RADAR_SELECTED_ID", 0)
+	put("F22_RADAR_ACM_CONTEXT", 0)
 	put("F22_RADAR_EMISSION_INHIBIT", 0)
 end
 local function native_command(c)
@@ -426,7 +452,8 @@ local function withdraw_clock()
     tactical.publish(computer,put,false,nil,aesa.generation)
     for _,name in ipairs({"RADAR_PWR","F22_RADAR_SUPPLY","F22_RADAR_BACKEND_READY","F22_RADAR_STT_VALID",
         "F22_RADAR_SUPPORT_ENABLED","F22_RADAR_OBSERVATION_BACKEND_READY","F22_RADAR_FC_ENABLE",
-        "F22_RADAR_DESIGNATION_VALID","F22_RADAR_SELECTED_VALID","F22_RADAR_SECONDARY_VALID",
+        "F22_RADAR_DESIGNATION_VALID","F22_RADAR_SELECTED_VALID","F22_RADAR_SELECTED_ID","F22_RADAR_ACM_CONTEXT",
+        "F22_RADAR_SECONDARY_VALID",
         "F22_RADAR_SELECTED_CLOSURE_VALID","F22_RADAR_STT_CLOSURE_VALID","F22_RADAR_COVERAGE_VALID",
         "F22_RADAR_SEARCH_REQUEST_VALID","F22_RADAR_SECONDARY_SWAP_AVAILABLE",
         "F22_RADAR_TRACK_COUNT","F22_RADAR_DRAWN_COUNT","F22_TWS_ACTIVE","F22_TWS_TARGET_ID",
@@ -524,6 +551,8 @@ function update()
 	put("F22_RADAR_BACKEND_READY", ready and 1 or 0)
 	put("F22_AG_RADAR_PAGE", hud_mode == 7 and 1 or 0)
 	if hud_mode == 7 then
+		put("F22_RADAR_SELECTED_ID", 0)
+		put("F22_RADAR_ACM_CONTEXT", 0)
 		put("F22_RADAR_SEARCH_REQUEST_VALID", 0)
 		donor_cue:retire(computer.clock)
 		sensor_tasks:reset()
@@ -995,6 +1024,7 @@ function update()
 	put("F22_RADAR_SUPPORT_ENABLED", requested_power and aesa.ready and 1 or 0)
 	put("F22_TWS_ACTIVE", powered and ready and computer.mode == "TWS" and native_mode ~= 3 and 1 or 0)
 	put("F22_TWS_TARGET_ID", computer:supportable(selected) and selected.native_id or 0)
+	publish_pilot_context(powered, ready, selected)
 	put("F22_TWS_TARGET_AGE", selected and math.max(0, computer.clock - selected.observed) or 999)
 	put("F22_TWS_TARGET_RANGE", selected and (selected.current_range or selected.range) or 0)
 	tactical.publish(computer, put, powered and ready, stt_observation,aesa.generation)

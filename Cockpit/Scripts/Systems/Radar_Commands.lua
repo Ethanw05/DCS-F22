@@ -59,4 +59,9 @@ return {
     zoom_in = 10658,
     zoom_out = 10659,
     zoom_normal = 10660,
+    return_search = 10661,
+    bug = 10662,
+    stt_selected = 10663,
+    reject_selected = 10664,
+    iff_scan = 10665,
 }

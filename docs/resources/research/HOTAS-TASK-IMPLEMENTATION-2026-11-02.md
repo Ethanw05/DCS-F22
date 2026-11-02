@@ -1,5 +1,8 @@
 # Adopted HOTAS task controls — 2 November 2026
 
+**Current controls:** [user-selected pilot layout](USER-PILOT-LAYOUT-2026-11-02.md)
+supersedes the earlier task/WMS and NWS/missile-step allocations below.
+
 **WMS correction:** the three-task WMS mapping described below is historical
 and removed. The [documented weapon selector](WMS-DOCUMENTED-SELECTOR-2026-11-02.md)
 supersedes it. Its source observations remain research evidence, not current

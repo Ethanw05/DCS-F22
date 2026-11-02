@@ -1,5 +1,10 @@
 # Documented weapon selector — 2 November 2026
 
+**Superseded implementation:** the user subsequently specified a mode button,
+pinky and revised hat layout. [Current implementation](USER-PILOT-LAYOUT-2026-11-02.md)
+replaces the WMS directional bindings below. The NATOPS reference remains valid
+aircraft evidence; it no longer defines the mod's physical controls.
+
 Supersedes the earlier forward-A/A / left-A/G / aft-NAV mapping. The user
 requires a documented directional selector from an actual aircraft. The F-35
 public demonstrator is insufficient evidence for that invented three-task map.
