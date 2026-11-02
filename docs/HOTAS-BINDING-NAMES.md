@@ -1,88 +1,71 @@
-# HOTAS binding names
+# HOTAS controls — 2 November 2026
 
-31 October 2026: the pilot's existing command IDs now display physical hat names.
-Each has a separate function-named row for keyboards, individual buttons or other
-controllers. Saved bindings and default key combinations are preserved. Both rows
-use the same contextual action, including holds and release handling.
+Current adopted layout. These are aircraft analogues with explicit adaptations,
+not an authenticated production F-22 switch matrix.
+[Evidence and implementation decisions](resources/research/HOTAS-TASK-IMPLEMENTATION-2026-11-02.md).
 
-| Existing binding name | Function-named counterpart |
+| Control | Action |
 | --- | --- |
-| Weapon Hat - FORWARD | Select Gun |
-| Weapon Hat - UP | Select AIM-120 |
-| Weapon Hat - AFT | Select AIM-9 |
-| Weapon Hat - DOWN | Return to NAV |
-| Radar Hat - UP | Cycle Radar Range |
-| Radar Hat - RIGHT | Cycle Radar HT 10 / 20 / 40 (A/A Only) |
-| Radar Hat - DOWN | Cycle Radar Azimuth |
-| Radar Hat - LEFT | Toggle RWS / TWS (A/A), MAP / GMT (A/G) |
-| Radar Hat - DEPRESS | Toggle A/A / A/G |
-| TMS Hat - FORWARD | Select Boresight / Designate Target |
-| TMS Hat - AFT | Select Vertical Scan / Clear Target |
-| TMS Hat - RIGHT | Select Wide Scan / Next Target; Hold: Search Mode |
-| TMS Hat - LEFT | Toggle MADDOG / IFF Interrogate; Hold: IFF Line of Sight |
-| Sensor Hat - UP | Select HUD Focus |
-| Sensor Hat - RIGHT | Select Right MFD Focus |
-| Sensor Hat - DOWN | Select Primary MFD Focus / Acquire Ground Target |
-| Sensor Hat - LEFT | Select Left MFD Focus |
-| Sensor Hat - DEPRESS | Execute Focused Display Function |
-| Countermeasure Hat - UP | Countermeasures - Run Normal Selected Program |
-| Countermeasure Hat - RIGHT | Countermeasures - Revoke Consent and Stop |
-| Countermeasure Hat - DOWN | Countermeasures - Authorize / SEMI Consent |
-| Countermeasure Hat - LEFT | Countermeasures - Run Direct Selected Program |
-| Countermeasure Hat - DEPRESS | Countermeasures - Run Direct Bank 3 |
-| Radar Cursor - DEPRESS | Designate Target / Enter STT |
+| WMS forward | Select A/A, restoring the last missile family. Repeated selection does not toggle to NAV. |
+| WMS left | Select A/G. Repeated selection retains delivery programming. |
+| WMS aft | Select NAV. This direction is our adaptation. |
+| NWS / Missile Step, on the ground | Toggle steering through the qualified physical steering owner. |
+| NWS / Missile Step, airborne A/A | Short: next station in the current MRM/SRM family. Hold 0.5 s: switch MRM/SRM. Never rejects a target. |
+| NWS / Missile Step, A/G | Short: cycle supported CCIP/AUTO delivery. Hold has no additional action. |
+| TMS forward | Designate through focused TSD/radar; HUD ground designation in A/G. In an actual ACM context, select boresight. |
+| TMS aft | Reject/clear designation; in ACM, select vertical acquisition. NAV also clears its shared designation. |
+| TMS right | Short: step air targets. Hold 1 s: RWS/TWS. In ACM, wide acquisition. No ground-scan side effect. |
+| TMS left | Short/held air interrogation. No MADDOG or ground-interleave side effect. |
+| DMS up / left / right | Focus HUD / left / right display. No sensor execution on repeated focus selection. |
+| DMS down | Focus primary; when already there, focus lower display. Another press returns to primary. |
+| Select Lower MFD Focus | Direct focus access, replacing the generic SCS/DMS-depress execute action. |
+| CMS forward / aft / right / left | Normal selected program / authorize or consent / revoke and stop / direct selected program. |
+| Expand / FOV button | Cycle expansion on the focused supported format. |
+| Zoom forward / aft | Magnify / reduce radar view, or change NAV map scale. Unassigned until bound. |
+| Restore Radar Normal View | Remove radar expansion without designation or antenna reset. |
+| Range increase / decrease | Change focused radar range or NAV scale. Separate from radar expansion. |
+| Trigger / weapon release / paddle | Existing gun-trigger stages, missile/bomb release and autopilot disconnect retain their owners. |
 
-Other actions remain available by function across the existing system categories:
-weapons, ground delivery, navigation, autopilot, IRST, radar, communications, EW,
-lighting, engines, displays and aircraft systems. Axes are unchanged. No extra
-physical hat assignments are invented for controls without an existing hat role.
+Selecting Sidewinder or gun alone no longer turns TMS into ACM commands.
+HUD focus or actual radar acquisition context determines that behavior.
+Ground-designation holds survive updates until release. Changing mode, format,
+focus or power cancels them; a canceled hold cannot commit later.
 
-TMS retains existing weapon/master-mode and focus behavior. Its left action is
-MADDOG in AIM-120 mode and IFF in other modes; this naming change does not add a
-functional FLOOD weapon backend. Direct weapon and radar commands remain present.
-The names are the user's mod layout, not authenticated F-22 hardware nomenclature.
+## Saved physical assignments
 
-`Cockpit/Scripts/Systems/HOTAS_Controls.lua` owns names for all 47 Combat_System
-inputs and the 24 paired function aliases. Both keyboard and joystick profiles
-apply it after control cleanup. Original device 16 command IDs retain their saved
-hashes. Each paired function ID is original ID + 4300 (15000..15047); the gaps are
-deliberate. DCS hashes command/value/device fields, not display names, so two rows
-must have separate command IDs to remain independently bindable.
+| Device | Button | Result |
+| --- | --- | --- |
+| STECS | 32, previously direct gun | WMS A/A |
+| STECS | 30, previously direct AIM-9 | WMS NAV |
+| STECS | 19, previously A/G–NAV toggle | WMS A/G |
+| STECS | 31 | Auxiliary direct AMRAAM selection retained |
+| STECS | 24 / 25 | Range increase / decrease retained |
+| Warthog stick | 3 | Corrected NWS / station-step / family-change behavior |
+| Warthog stick | 5 | Expand / FOV button retained |
+| Warthog stick | Existing TMS, DMS, CMS, trigger, release and paddle buttons | Same assignments, corrected context rules above |
 
-Combat_System listens to the aliases and normalizes them before existing routing.
-The bounded router preallocates one state per paired input and counts the two
-physical sources. Releasing one cannot release the other; repeated down events
-still reach the existing power/held-input guards. Power recovery cannot replay
-held consent. No weapon, radar or release behavior is reimplemented here.
+WMS forward and left follow the public F-35 demonstrator actions. NAV aft and
+four-display DMS selection are adaptations. STECS A/G remains at its existing
+physical button: its WMS-left label describes the logical action, not a claim
+that button 19 lies on the other weapon hat. No new zoom assignment is guessed.
+Direct gun, AIM-9 and AMRAAM selection remain as function-named rows.
+The invented weapon-family hat and five-way radar-hat labels are removed;
+useful radar commands remain individually bindable. The former CMS-depress
+Bank 3 action remains a function-named auxiliary control.
 
-`test_hotas_names.py` verifies actual profile generation, independent binding
-hashes, 480 paired short/held contextual paths, actual weapon/radar owner dispatch,
-overlap, malformed input, power recovery and ground acquisition release. The
-focused regression run and installed DCS hash/default-binding comparison are
-recorded outside distribution in `F22-Build/hotas-names-20261031`. In-game control
-menu and flight confirmation remain separate from offline tests.
+## Input ownership and migration
 
-## Control cleanup, 31 October 2026
+HOTAS_Controls.lua supplies both profiles. Adopted hat roles have independent
+function-named rows, using base ID + 4300. Both normalize through one held-input
+router into the existing owners; these are alternative bindings for one action.
 
-Reviewed both complete DCS profiles, including inherited keyboard/joystick
-controls and axes. This cleanup preserves every existing native DCS row, default
-combination, assigned mod binding, and the paired hat/function controls.
+WMS commands: 10752 A/A, 10753 A/G, 10754 NAV. Direct selectors 10728/10729/10730
+and NAV 10721 keep their functional identities and default keyboard combinations.
+Only the three STECS assignments above migrate; affected display names refresh.
+All other command/value/device tuples, axes, removals and reformers survive.
 
-- Removed unbound AIR override command 10006, which toggled on both edges;
-  use the existing AIR override toggle 10024.
-- Removed unbound SMFD Page Swap 10027 and its obsolete listener;
-  use UFD ADI / cautions swap 10910 or either cockpit swap button.
-- Bay selectors 10000..10004 now select bays without changing radar or weapon mode.
-- Battery and generator switch bindings 10009/10011/10013 now have explicit 1/0
-  positions and follow the selected position. Their toggle alternatives remain.
-  None of these three switch bindings had a saved assignment at the audit.
-- Search-mode, azimuth and HT labels now state their actual context. The combined
-  width/height and A/A/NAV and A/G/NAV controls remain, including saved assignments.
+Unassigned aliases for retired hat labels are removed: 15012, 15013, 15021,
+15028–15030, 15041 and 15043–15047. Saved profiles are checked for these hashes
+before installation. No compatibility controller is added.
 
-Refueling, parking brake, lighting, engine, navigation, display, communications,
-EW, ground-delivery, emergency and maintenance controls remain available.
-Validation: 65 focused checks, Lua 5.1 compilation and no additional Luacheck
-findings. Complete profiles retain 259 keyboard and 220 joystick native-command
-rows; all 33 matched saved mod combinations and all axes survive. Evidence is in
-`F22-Build/controls-cleanup-20261031`. Actual DCS flight behavior is not verified
-by these offline checks.
+Offline checks and installation hashes do not establish in-DCS flight results.

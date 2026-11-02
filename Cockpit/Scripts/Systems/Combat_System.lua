@@ -45,61 +45,51 @@ for alias in pairs(hotas.aliases) do dev:listen_command(alias) end
 local function send(id, c, v)
 	dispatch_action(id, c, v or 1)
 end
+-- Fixed commands forward to their existing owner; dynamic requests below
+-- only translate input gestures. No release or sensor state is owned here.
+local routes = {
+	weapon_mode = {devices.WEAPON_SYSTEM, 10800},
+	mrm_visual = {devices.WEAPON_SYSTEM, 10814, pulse = true},
+	mrm_target = {devices.WEAPON_SYSTEM, 10815},
+	ag_gun = {devices.WEAPON_SYSTEM, 10807},
+	ag_ccip = {devices.WEAPON_SYSTEM, 10808},
+	ag_auto = {devices.WEAPON_SYSTEM, 10809},
+	ag_cycle = {devices.WEAPON_SYSTEM, 10813},
+	ag_mark = {devices.AG_MARK_SYSTEM, 10810, pulse = true},
+	ag_clear = {devices.AG_MARK_SYSTEM, 10811, pulse = true},
+	ag_waypoint = {devices.AG_MARK_SYSTEM, 10812, pulse = true},
+	nav_zoom = {devices.NAV_SYSTEM, navigation.range_in},
+	nav_range_out = {devices.NAV_SYSTEM, navigation.range_out},
+	nav_undesignate = {devices.NAV_SYSTEM, navigation.undesignate, pulse = true},
+	trigger_first = {devices.WEAPON_SYSTEM, 10801},
+	trigger_second = {devices.WEAPON_SYSTEM, 10802},
+	pickle = {devices.WEAPON_SYSTEM, 10803},
+	arm = {devices.WEAPON_SYSTEM, 10008},
+	station_step = {devices.WEAPON_SYSTEM, 10804},
+	cage = {devices.WEAPON_SYSTEM, 10805},
+	nav_cage = {devices.HUD_FLIGHT_DATA, 11840},
+	ground_preview_cancel = {devices.RADAR_COMPUTER, radar.preview_cancel},
+}
+local ground_requests = {
+	ground_tdc = {radar.designate_begin, radar.designate_end},
+	ground_acquire = {radar.acquire_begin, radar.acquire},
+}
+local function radar_request(n)
+	if log and log.write then
+		log.write("F22_RADAR_REQUEST", log.INFO, string.format(
+			"action=%s hud=%.0f soi=%.0f native=%.0f", n,
+			get("HUD_MODE"), get("F22_SOI"), get("F22N_RADAR_MODE")))
+	end
+	send(devices.RADAR_COMPUTER, radar[n])
+end
 local function emit(n, v)
-	if n == "weapon_mode" then
-		send(devices.WEAPON_SYSTEM, 10800, v)
-	elseif n == "mrm_visual" then
-		send(devices.WEAPON_SYSTEM, 10814, 1)
-		send(devices.WEAPON_SYSTEM, 10814, 0)
-	elseif n == "mrm_target" then
-		send(devices.WEAPON_SYSTEM, 10815, 1)
-	elseif n == "ag_gun" then
-		send(devices.WEAPON_SYSTEM, 10807)
-	elseif n == "ag_ccip" then
-		send(devices.WEAPON_SYSTEM, 10808)
-	elseif n == "ag_auto" then
-		send(devices.WEAPON_SYSTEM, 10809)
-	elseif n == "ag_cycle" then
-		send(devices.WEAPON_SYSTEM, 10813)
-	elseif n == "ag_mark" then
-		send(devices.AG_MARK_SYSTEM, 10810, 1);send(devices.AG_MARK_SYSTEM, 10810, 0)
-	elseif n == "ag_clear" then
-		send(devices.AG_MARK_SYSTEM, 10811, 1);send(devices.AG_MARK_SYSTEM, 10811, 0)
-	elseif n == "ground_tdc" then
-		send(devices.RADAR_COMPUTER, v > 0 and radar.designate_begin or radar.designate_end)
-	elseif n == "ground_acquire" then
-		send(devices.RADAR_COMPUTER, v > 0 and radar.acquire_begin or radar.acquire)
-	elseif n == "ground_preview_cancel" then
-		send(devices.RADAR_COMPUTER, radar.preview_cancel)
-	elseif n == "ag_waypoint" then
-		send(devices.AG_MARK_SYSTEM, 10812, 1);send(devices.AG_MARK_SYSTEM, 10812, 0)
-	elseif n == "ew_priority" then
-		send(devices.RWR_SYSTEM, 10902)
-	elseif n == "nav_zoom" then
-		send(devices.NAV_SYSTEM, navigation.range_in)
-	elseif n == "nav_range_out" then
-		send(devices.NAV_SYSTEM, navigation.range_out)
-	elseif n == 'nav_undesignate' then
-		send(devices.NAV_SYSTEM, navigation.undesignate, 1)
-		send(devices.NAV_SYSTEM, navigation.undesignate, 0)
-	elseif n == "trigger_first" then
-		send(devices.WEAPON_SYSTEM, 10801, v)
-	elseif n == "trigger_second" then
-		send(devices.WEAPON_SYSTEM, 10802, v)
-	elseif n == "pickle" then
-		send(devices.WEAPON_SYSTEM, 10803, v)
-	elseif n == "radar_operate" then
-		send(devices.RADAR_COMPUTER, radar.operate)
-	elseif n == "radar_page" then
-		send(devices.PMFD_SYSTEM, 10005)
-	elseif n == "arm" then
-		send(devices.WEAPON_SYSTEM, 10008)
-	elseif n == "station_step" then
-		send(devices.WEAPON_SYSTEM, 10804)
-	elseif n == "cage" then
-		send(devices.WEAPON_SYSTEM, 10805)
-	elseif n == "nav_cage" then
-		send(devices.HUD_FLIGHT_DATA, 11840)
+	local route = routes[n]
+	local ground = ground_requests[n]
+	if route then
+		send(route[1], route[2], v)
+		if route.pulse then send(route[1], route[2], 0) end
+	elseif ground then
+		send(devices.RADAR_COMPUTER, ground[v > 0 and 1 or 2])
 	elseif n == "nws" then
 		toggle_steering()
 	elseif n == "autopilot_off" then
@@ -112,26 +102,15 @@ local function emit(n, v)
 		local command = v > 0 and 11111 or 11112
 		send(devices.EW_SYSTEM, command, 1)
 		send(devices.EW_SYSTEM, command, 0)
-	elseif n == "expand" then
-		send(devices.RADAR_COMPUTER, 10624)
-	elseif n == "interrogate_los" then
-		send(devices.RADAR_COMPUTER, 10625)
 	elseif radar[n] then
-		if log and log.write then
-			log.write("F22_RADAR_REQUEST", log.INFO, string.format(
-				"action=%s hud=%.0f soi=%.0f native=%.0f", n,
-				get("HUD_MODE"), get("F22_SOI"), get("F22N_RADAR_MODE")))
-		end
-		send(devices.RADAR_COMPUTER, radar[n])
+		radar_request(n)
 	end
 end
 local logic = dofile(LockOn_Options.script_path .. "Systems/Combat_Logic.lua").new(emit)
 local physical_down, power_blocked = {}, {}
 local function context()
 	return {
-		locked = get("F22_RADAR_STT_VALID") > 0.5,
 		acm = get("F22_ACM_MODE") > 0.5,
-		selected = get("F22_RADAR_SELECTED_VALID") > 0.5,
 		ground = get("WoW") > 0.5,
 		primary_page = get("F22_PMFD_PAGE"),
 		left_page = get("LMFD_PAGE"),
@@ -146,18 +125,26 @@ end
 local function publish_display_control()
 	put("F22_SOI", logic.soi)
 end
+local function observe_master_mode()
+	local mode = get("HUD_MODE")
+	local valid = mode == 1 or mode == 2 or mode == 3 or mode == 5 or mode == 7
+	if valid and mode ~= logic.mode then logic:observe_mode(mode) end
+end
 function post_initialize()
 	put("F22_SOI", 2)
+	publish_display_control()
+end
+local function select_display_focus(value)
+	local focus = input_value(value, devices.COMBAT_SYSTEM)
+	if get("MAIN_POWER") <= 0.5 then return end
+	if focus ~= math.floor(focus) or focus < 1 or focus > 5 then return end
+	logic:focus(focus)
 	publish_display_control()
 end
 function SetCommand(c, v)
 	if type(v) ~= "number" or v ~= v or math.abs(v) == math.huge then return end
 	if c == 10742 then
-		v = input_value(v, devices.COMBAT_SYSTEM)
-		if get("MAIN_POWER") > 0.5 and v == math.floor(v) and v >= 1 and v <= 5 then
-			logic:focus(v)
-			publish_display_control()
-		end
+		select_display_focus(v)
 		return
 	end
 	local decoded
@@ -176,16 +163,14 @@ function SetCommand(c, v)
 				" decoded=%.3f mode=%d soi=%d primary=%.0f", decoded,
 				logic.mode, logic.soi, get("F22_PMFD_PAGE")))
 		end
+		observe_master_mode()
 		logic:input(n, decoded, context())
 		publish_display_control()
 	end
 end
 function update()
 	-- Mirror keyboard/cockpit mode changes without re-emitting them.
-	local mode = get("HUD_MODE")
-	if mode >= 1 and mode <= 7 and mode ~= logic.mode then
-		logic:observe_mode(mode)
-	end
+	observe_master_mode()
 	if get("MAIN_POWER") > 0.5 then
 		logic:update(dt, context())
 	else

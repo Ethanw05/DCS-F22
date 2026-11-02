@@ -1,5 +1,9 @@
 # HOTAS correction and pilot control map — 2 November 2026
 
+Historical record, superseded later the same day by the
+[task-control implementation](HOTAS-TASK-IMPLEMENTATION-2026-11-02.md) and
+[current pilot map](../../HOTAS-BINDING-NAMES.md).
+
 For the wider F-22 evidence review and cross-aircraft differences, see
 [F-22 HOTAS source review](F22-HOTAS-CROSS-AIRCRAFT-2026-11-02.md).
 The retained weapon-hat directions remain mod conventions; this implementation

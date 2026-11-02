@@ -114,6 +114,7 @@ end
 ''')
         h.load('Systems/Combat_System.lua')
         h.env.post_initialize()
+        press(h, 10721)  # The weapon fixture starts in A/G; begin in NAV.
         for command_id, mode in ((10728, 5), (10729, 3), (10730, 2)):
             press(h, 10747)
             self.assertEqual(h.get('HUD_MODE'), 7)

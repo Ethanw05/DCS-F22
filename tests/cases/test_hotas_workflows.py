@@ -38,6 +38,7 @@ class HotasWorkflows(unittest.TestCase):
         h = combat_host(7)
         press(h, 10706)
         self.assertEqual(events(h), [])
+        h.env.SetCommand(10742, 2)
         h.env.SetCommand(10700, 16.375)
         self.assertEqual(events(h), [(14, 10637, 1)])
         h.env.SetCommand(10700, 16.25)

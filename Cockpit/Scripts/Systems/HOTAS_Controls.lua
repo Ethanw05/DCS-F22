@@ -1,7 +1,7 @@
 -- GPL-3.0-or-later. Function names and physical aliases share the same actions.
 local M = {}
 -- Existing command IDs retain the pilot's physical bindings and get hat names.
--- Functional aliases occupy 15000..15051 so DCS keeps both rows independently.
+-- Functional aliases use command + 4300 and share the same input owner.
 M.controls = {
     [10700] = {name = "Designate Target; ACM: Boresight", hat = "TMS Hat - FORWARD"},
     [10701] = {name = "Select Wide Scan / Next Target; Hold: Search Mode", hat = "TMS Hat - RIGHT"},
@@ -11,29 +11,29 @@ M.controls = {
     [10705] = {name = "Select Right MFD Focus", hat = "DMS Hat - RIGHT"},
     [10706] = {name = "Select Primary MFD Focus", hat = "DMS Hat - DOWN"},
     [10707] = {name = "Select Left MFD Focus", hat = "DMS Hat - LEFT"},
-    [10708] = {name = "Countermeasures - Run Normal Selected Program", hat = "Countermeasure Hat - UP"},
-    [10709] = {name = "Countermeasures - Revoke Consent and Stop", hat = "Countermeasure Hat - RIGHT"},
-    [10710] = {name = "Countermeasures - Authorize / SEMI Consent", hat = "Countermeasure Hat - DOWN"},
-    [10711] = {name = "Countermeasures - Run Direct Selected Program", hat = "Countermeasure Hat - LEFT"},
-    [10712] = {name = "Countermeasures - Run Direct Bank 3", hat = "Countermeasure Hat - DEPRESS"},
-    [10713] = {name = "Cycle Focused Display Expansion", hat = "Zoom Hat - DEPRESS"},
-    [10714] = {name = "Undesignate / Nosewheel Steering; Hold: Next Weapon Station"},
+    [10708] = {name = "Countermeasures - Run Normal Selected Program", hat = "CMS Hat - FORWARD"},
+    [10709] = {name = "Countermeasures - Revoke Consent and Stop", hat = "CMS Hat - RIGHT"},
+    [10710] = {name = "Countermeasures - Authorize / SEMI Consent", hat = "CMS Hat - AFT"},
+    [10711] = {name = "Countermeasures - Run Direct Selected Program", hat = "CMS Hat - LEFT"},
+    [10712] = {name = "Countermeasures - Run Direct Bank 3"},
+    [10713] = {name = "Expand / FOV - Cycle Focused Display"},
+    [10714] = {name = "NWS / Missile Step; Hold: Change Missile Family"},
     [10715] = {name = "Disengage Autopilot"},
     [10716] = {name = "Weapon Trigger - First Stage"},
     [10717] = {name = "Fire Gun / Weapon Trigger - Second Stage"},
     [10718] = {name = "Fire Selected Weapon"},
     [10719] = {name = "Toggle Dogfight Override"},
     [10720] = {name = "Cycle Weapons"},
-    [10721] = {name = "Return to NAV", hat = "WMS Hat - DOWN"},
+    [10721] = {name = "Return to NAV"},
     [10722] = {name = "Cycle Radar Width; Hold: Cycle Radar Height"},
     [10723] = {name = "Cage NAV Flight Path Marker / Weapon Seeker"},
     [10724] = {name = "Master Arm - Safe / Armed"},
     [10725] = {name = "Radar Emission - Transmit / Standby"},
     [10726] = {name = "Increase Focused Display Range", hat = "Range Switch - INCREASE"},
     [10727] = {name = "Decrease Focused Display Range", hat = "Range Switch - DECREASE"},
-    [10728] = {name = "Select Gun", hat = "WMS Hat - FORWARD"},
-    [10729] = {name = "Select AIM-9", hat = "WMS Hat - AFT"},
-    [10730] = {name = "Select AIM-120", hat = "WMS Hat - UP"},
+    [10728] = {name = "Select Gun"},
+    [10729] = {name = "Select AIM-9"},
+    [10730] = {name = "Select AIM-120"},
     [10731] = {name = "Select A/A / Return to NAV"},
     [10732] = {name = "Select A/G / Return to NAV"},
     [10733] = {name = "Designate Target / Enter STT", hat = "Cursor Control - DEPRESS"},
@@ -44,16 +44,19 @@ M.controls = {
     [10738] = {name = "Designate Waypoint as Ground Target"},
     [10739] = {name = "Designate HUD Ground Point"},
     [10740] = {name = "Clear Ground Designation"},
-    [10741] = {name = "Execute Focused Display Function", hat = "DMS Hat - DEPRESS"},
-    [10743] = {name = "Cycle Radar Range", hat = "Radar Hat - UP"},
-    [10744] = {name = "Cycle Radar HT 10 / 20 / 40 (A/A Only)", hat = "Radar Hat - RIGHT"},
-    [10745] = {name = "Cycle Radar Azimuth", hat = "Radar Hat - DOWN"},
-    [10746] = {name = "Toggle RWS / TWS (A/A), MAP / GMT (A/G)", hat = "Radar Hat - LEFT"},
-    [10747] = {name = "Toggle A/A / A/G", hat = "Radar Hat - DEPRESS"},
+    [10741] = {name = "Select Lower MFD Focus"},
+    [10743] = {name = "Cycle Radar Range"},
+    [10744] = {name = "Cycle Radar HT 10 / 20 / 40 (A/A Only)"},
+    [10745] = {name = "Cycle Radar Azimuth"},
+    [10746] = {name = "Toggle RWS / TWS (A/A), MAP / GMT (A/G)"},
+    [10747] = {name = "Toggle A/A / A/G"},
     [10748] = {name = "Toggle AIM-120 Visual / MADDOG", generated = true},
     [10749] = {name = "Zoom Focused Display In", hat = "Zoom Hat - FORWARD", generated = true},
     [10750] = {name = "Zoom Focused Display Out", hat = "Zoom Hat - AFT", generated = true},
     [10751] = {name = "Restore Radar Normal View", generated = true},
+    [10752] = {name = "WMS - Select A/A Task", hat = "WMS - FORWARD (A/A)", generated = true},
+    [10753] = {name = "WMS - Select A/G Task", hat = "WMS - LEFT (A/G)", generated = true},
+    [10754] = {name = "WMS - Select NAV Task", hat = "WMS - AFT (NAV)", generated = true},
 }
 
 M.aliases = {}
@@ -63,10 +66,11 @@ end
 
 local function functional_category(command)
     if command <= 10703 then return "F-22 Targeting" end
-    if command <= 10707 or command == 10741 then return "F-22 Displays" end
+    if command <= 10707 or command == 10741 or command == 10713
+        or command >= 10749 and command <= 10751 then return "F-22 Displays" end
     if command <= 10712 then return "F-22 Countermeasures" end
     if command == 10721 then return "F-22 Navigation" end
-    if command <= 10730 then return "F-22 Weapons" end
+    if command <= 10730 or command >= 10752 then return "F-22 Weapons" end
     return "F-22 Radar"
 end
 
@@ -75,7 +79,7 @@ function M.apply(profile, translate)
         if control.generated then
             profile.keyCommands[#profile.keyCommands + 1] = {
                 down = command, up = command, value_down = 1, value_up = 0, cockpit_device_id = 16,
-                name = translate(control.name), category = translate("F-22 HOTAS - Stick"),
+                name = translate(control.name), category = translate(functional_category(command)),
             }
         end
     end

@@ -5,6 +5,10 @@ Research date: 2 November 2026. This supplements the
 our [current control map](HOTAS-CONTROL-CORRECTION-2026-11-02.md).
 Research only: no runtime, saved binding or installation changes.
 
+Subsequent implementation: [adopted task controls](HOTAS-TASK-IMPLEMENTATION-2026-11-02.md).
+The current-mod table below records the pre-change research baseline; use
+the linked implementation and pilot map for installed behavior.
+
 ## Finding
 
 Public manufacturer material establishes that the F-22 grip manages displays,

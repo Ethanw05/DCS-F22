@@ -455,15 +455,15 @@ join(res.axisCommands,{
 -- BEGIN F22 COMBAT CONTROLS
 join(res.keyCommands,{
  {down=10743,up=10743,value_down=1,value_up=0,cockpit_device_id=16,
-  name=_('Radar Hat Up - Cycle Range'),category=_('F-22 HOTAS - Throttle')},
+  name=_('Radar - Cycle Range'),category=_('F-22 HOTAS - Throttle')},
  {down=10744,up=10744,value_down=1,value_up=0,cockpit_device_id=16,
-  name=_('Radar Hat Right - Cycle HT 10 / 20 / 40 (A/A Only)'),category=_('F-22 HOTAS - Throttle')},
+  name=_('Radar - Cycle HT 10 / 20 / 40 (A/A Only)'),category=_('F-22 HOTAS - Throttle')},
  {down=10745,up=10745,value_down=1,value_up=0,cockpit_device_id=16,
-  name=_('Radar Hat Down - Cycle Azimuth'),category=_('F-22 HOTAS - Throttle')},
+  name=_('Radar - Cycle Azimuth'),category=_('F-22 HOTAS - Throttle')},
  {down=10746,up=10746,value_down=1,value_up=0,cockpit_device_id=16,
-  name=_('Radar Hat Left - RWS / TWS (A/A), MAP / GMT (A/G)'),category=_('F-22 HOTAS - Throttle')},
+  name=_('Radar - RWS / TWS (A/A), MAP / GMT (A/G)'),category=_('F-22 HOTAS - Throttle')},
  {down=10747,up=10747,value_down=1,value_up=0,cockpit_device_id=16,
-  name=_('Radar Hat Press - Toggle A/A / A/G'),category=_('F-22 HOTAS - Throttle')},
+  name=_('Master Mode - Toggle A/A / A/G'),category=_('F-22 HOTAS - Throttle')},
  {down=10714,up=10714,value_down=1,value_up=0,cockpit_device_id=16,name=_('Nosewheel Steering / Undesignate; Hold: Next Weapon Station'),category=_('F-22 HOTAS - Stick')},
  {down=10701,up=10701,value_down=1,value_up=0,cockpit_device_id=16,name=_('Target Management Right - Next Target; Hold: RWS / TWS; ACM: Wide Scan'),category=_('F-22 HOTAS - Stick')},
  {down=10727,up=10727,value_down=1,value_up=0,cockpit_device_id=16,name=_('Radar Range - Decrease'),category=_('F-22 HOTAS - Throttle')},
@@ -596,7 +596,7 @@ join(res.keyCommands,{
  {down=10738,up=10738,value_down=1,value_up=0,cockpit_device_id=16,name=_('Air-to-Ground - Designate Selected Steerpoint'),category=_('F-22 HOTAS - Stick')},
  {down=10739,up=10739,value_down=1,value_up=0,cockpit_device_id=16,name=_('Air-to-Ground - Designate HUD Line of Sight'),category=_('F-22 HOTAS - Stick')},
  {down=10740,up=10740,value_down=1,value_up=0,cockpit_device_id=16,name=_('Air-to-Ground - Clear Ground Designation'),category=_('F-22 HOTAS - Stick')},
- {down=10741,up=10741,value_down=1,value_up=0,cockpit_device_id=16,name=_('Sensor Control Switch Depress - Execute Focused Screen Function'),category=_('F-22 HOTAS - Stick')},
+ {down=10741,up=10741,value_down=1,value_up=0,cockpit_device_id=16,name=_('Select Lower MFD Focus'),category=_('F-22 HOTAS - Stick')},
 })
 
 -- Independent navigation and EFM flight guidance.
