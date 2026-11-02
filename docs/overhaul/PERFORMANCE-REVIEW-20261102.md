@@ -212,3 +212,7 @@ publication, native sensors, DCS AI/weapon simulation and rendering. The log's
 5-FPS frame is roughly 200 ms; these isolated measurements cannot assign that
 frame time to our mod or exonerate unmeasured paths. Combat CPU/GPU frame-time
 capture remains necessary to locate the dominant cost.
+
+The subsequent [tactical publication pass](TACTICAL-PUBLICATION-PERFORMANCE-20261102.md)
+reduces redundant packet writes, with another 7.3% improvement in a busy moving
+scene's full tactical-picture update. See its separate measurements and checks.
