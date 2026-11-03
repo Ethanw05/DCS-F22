@@ -312,12 +312,16 @@ function M.new()
 			self.locked = false
 			self.plots = {}
 		elseif c == "undesignate" then
-			for _, t in pairs(self.tracks) do
+			local rejected = self.selected or self.acquire_id
+			for id, t in pairs(self.tracks) do
 				t.designated = false
+				if id == rejected then t.acm_rejected_at = self.clock end
 			end
 			self.selected = nil
 			self.secondary = nil
 			self.acquire = false
+			self.acquire_id = nil
+			self.cursor_follow = false
 			self.locked = false
 			self.mode = self.return_mode
 		elseif c == "next_track" or c == "previous_track" then
@@ -533,6 +537,8 @@ function M.new()
                 if not o.association_valid or not o.velocity_valid or not o.filter_valid then t.velocity_valid=false end
 				local stamp = o.observed or self.clock - o.age
 				if stamp > t.observed + 0.01 and stamp <= self.clock + 0.001 then
+					-- Reject the retained return, not every later measurement of this target.
+					if t.acm_rejected_at and stamp > t.acm_rejected_at then t.acm_rejected_at = nil end
 					local delta = stamp - t.observed
 					t.revisit_s = delta
 					if o.north and t.north and t.velocity_valid then
@@ -635,7 +641,7 @@ function M.new()
 					and o.el <= rad(profile.hi)
 					and o.iff ~= 1
 					and (not t or t.iff ~= 1)
-					and (not t or not t.acm_rejected)
+					and (not t or not t.acm_rejected_at)
 					and (not candidate or o.range < candidate.range)
 				then
 					candidate = o

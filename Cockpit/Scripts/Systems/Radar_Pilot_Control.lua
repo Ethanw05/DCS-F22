@@ -44,20 +44,20 @@ function M.bug(c)
     end
     c.selected, c.cursor_follow = best, true
     c.tracks[best].designated = true
-    c.tracks[best].acm_rejected = nil
+    c.tracks[best].acm_rejected_at = nil
     return true
 end
 function M.stt_selected(c)
     local track = c.selected and c.tracks[c.selected]
     if not track or c:age(track) > c:memory_time() then return end
     if c.mode == "VSR" and not c.velocity_view:eligible(c, track) then return end
-    track.acm_rejected = nil
+    track.acm_rejected_at = nil
     c:command("stt") -- Existing native acquisition chain; never a cursor fallback.
 end
 function M.reject_selected(c)
     local rejected = c.selected or c.acquire_id
     local track = rejected and c.tracks[rejected]
-    if track then track.designated, track.acm_rejected = false, true end
+    if track then track.designated, track.acm_rejected_at = false, c.clock end
     c.acquire, c.acquire_id, c.locked = false, nil, false
     c.selected, c.secondary = c.secondary, nil
     c.cursor_follow = c.selected ~= nil
@@ -65,7 +65,7 @@ function M.reject_selected(c)
     return true -- Retire native acquisition even before its status is published.
 end
 function M.reset_rejections(c)
-    for _, track in pairs(c.tracks) do track.acm_rejected = nil end
+    for _, track in pairs(c.tracks) do track.acm_rejected_at = nil end
 end
 local function step(c, name)
     local previous = c.selected

@@ -18,11 +18,11 @@ INPUTS += [f'F22_AESA_PRIORITY_{i:02}' for i in range(1, 11)]
 
 
 class OwnerBridge:
-    def __init__(self):
+    def __init__(self, mode='--bridge'):
         binary = Path(os.environ.get('F22_RADAR_INTERLEAVE_EXE', DEFAULT_BINARY))
         if not binary.is_file():
             raise RuntimeError('Build the actual interleave native target externally and set F22_RADAR_INTERLEAVE_EXE')
-        self.process = subprocess.Popen([str(binary), '--bridge'], stdin=subprocess.PIPE,
+        self.process = subprocess.Popen([str(binary), mode], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
         if self.process.stdout.readline().strip() != 'READY':
             raise RuntimeError('Actual native adapter fixture failed initialization')

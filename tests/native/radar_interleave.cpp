@@ -150,7 +150,7 @@ void original_publication_times(const NativeAesaRadar::Snapshot& packet) {
                 "native publication replaced original model observation time with receipt time");
     }
 }
-void bridge() {
+void bridge(bool acm) {
     using NativeAesaRadar::parameters;
     port.ed_param_api.pfn_ed_cockpit_get_parameter_handle = resolve;
     port.ed_param_api.pfn_ed_cockpit_parameter_value_to_number = number;
@@ -158,7 +158,7 @@ void bridge() {
     port.ed_param_api.pfn_ed_cockpit_update_parameter_with_string = text;
     require(parameters.bind(port), "actual native parameter adapter did not bind explicit ports");
     Model& radar = NativeAesaRadar::model;
-    Scene scene; scene.edge_initial = true;
+    Scene scene; scene.edge_initial = !acm; scene.late = !acm;
     Pose pose; pose.position.u = 5000;
     std::string line;
     double allocated_seconds = 0;
@@ -202,7 +202,7 @@ void bridge() {
     }
 }
 }
-int main(int argc, char**) {
-    if (argc > 1) bridge();
+int main(int argc, char** argv) {
+    if (argc > 1) bridge(std::string(argv[1]) == "--acm-bridge");
     else { priority_before_surface(); finite_discovery_under_support(); }
 }
