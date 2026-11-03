@@ -196,11 +196,11 @@ ui:update(true,false)''')
             self.assertEqual(h.get('HUD_MODE'), mode)
             self.assertEqual(h.env.launches, 0)
 
-    def test_aim9_acm_is_entered_from_radar_setup_then_tms_selects_patterns(self):
+    def test_aim9_enters_acm_then_setup_and_tms_can_change_patterns(self):
         h = hat_host()
         press(h, 10729)
         h.env.radar_update()
-        self.assertEqual(h.get('F22_ACM_MODE'), 0)
+        self.assertEqual(h.get('F22_ACM_MODE'), 1)
         h.execute('''combat_command=SetCommand
 ui=dofile(LockOn_Options.script_path..'Systems/MFD_Controller.lua').new(get_param_handle,
  function(owner,command,value)

@@ -120,6 +120,7 @@ function M.new(emit)
 		self.dogfight = false
 		self:set_mode(mode)
 		if name == "gun" then emit("wide") end
+		if name == "srm" then emit("boresight") end
 		if name == "selector_ag" then emit("restore_ground_weapon") end
 	end
 	function s:selector_depress(long)

@@ -98,8 +98,8 @@ local was_stt = false
 local lock_iff = nil
 local previous_hud_mode = 0
 -- ACM is a weapon-specific request, not a global return mode. GUN starts in
--- WIDE; SRM keeps search until the pilot explicitly selects an ACM pattern.
-local weapon_patterns = { [5] = "WIDE" }
+-- WIDE; SRM starts in BORE so the HOTAS can select ACM patterns immediately.
+local weapon_patterns = { [3] = "BORE", [5] = "WIDE" }
 local last_fusion = nil
 local latest_pose = nil
 local publish_sequence = 0
@@ -144,6 +144,12 @@ local function sync_model_clock()
 	computer.clock = now
 	return now
 end
+local function remembered_weapon_pattern(mode)
+	if computer:profile() then return computer.mode end
+	-- Returning to Sidewinder must retain a HOTAS path into acquisition even
+	-- after the pilot temporarily used a normal radar search in that mode.
+	return mode == 3 and "BORE" or "SEARCH"
+end
 local function sync_weapon_mode()
 	local mode = get("HUD_MODE")
 	if mode == previous_hud_mode or not ({[1]=true,[2]=true,[3]=true,[5]=true,[7]=true})[mode] then
@@ -151,7 +157,7 @@ local function sync_weapon_mode()
 	end
 	local old_mode, old_pattern = previous_hud_mode, computer.return_mode
 	if old_mode == 3 or old_mode == 5 then
-		weapon_patterns[old_mode] = computer:profile() and computer.mode or "SEARCH"
+		weapon_patterns[old_mode] = remembered_weapon_pattern(old_mode)
 	end
 	previous_hud_mode = mode
 	local pattern = weapon_patterns[mode]

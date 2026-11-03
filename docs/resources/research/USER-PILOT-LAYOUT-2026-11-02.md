@@ -27,8 +27,9 @@ this complete combination. Current instructions:
   new previous-bank command is 11117; no second dispenser or consent owner.
 - A/A STORES exposes GUN/AIM9/MRM and STEP using existing Combat/Weapon routes.
   The subsequent user-selected WMS amendment below adds physical hat names.
-  Radar SETUP exposes BORE/VERT/WIDE entry and SEARCH return, including after
-  AIM-9 selection; no range/proximity heuristic invents an ACM transition.
+  Radar SETUP exposes BORE/VERT/WIDE entry and SEARCH return. The 3 November
+  AIM-9 amendment below adds automatic ACM entry on weapon selection;
+  no range/proximity heuristic invents a transition.
 
 ## Release-based TMS
 
@@ -209,3 +210,48 @@ consent cancellation and the cases above. The pre-existing large unrelated
 branches are not claimed compliant or newly flight qualified. Combat_Logic's
 existing method factory remains a factory rather than per-update work; its
 new/refactored individual methods remain at complexity 15 or below.
+
+
+## AIM-9 ACM entry correction - 3 November 2026
+
+The user reported that AIM-9 selection offered no practical HOTAS entry into
+ACM. The prior mapping deliberately inherited normal search and required a
+radar SETUP selection before TMS would control ACM patterns. That gate is now
+removed from the Sidewinder workflow.
+
+Explicit AIM-9 selection through the WMS or existing Combat/MFD route requests
+boresight ACM. Radar_System also defaults its saved Sidewinder pattern to BORE,
+covering external weapon-mode changes and restoration through the mode button.
+Leaving AIM-9 in normal search cannot make a later restored AIM-9 entry inherit
+SEARCH again; its fallback is boresight. A saved vertical/wide ACM pattern can
+still be restored by a master-mode change. Explicit weapon selection requests
+boresight. TMS forward/aft/right then select BORE/VACQ/WIDE with HUD or radar
+focus. The existing native acquisition owner must still confirm a real lock.
+
+Existing Radar_System mode/command paths preserve confirmed STT while updating
+the return pattern. Pinky rejection or genuine track loss returns to the chosen
+ACM pattern. AIM-120 selection restores the saved BVR search. Silent radar
+intent is retained; selecting Sidewinder does not force transmission. No new
+sensor, acquisition service, binding or native DLL is introduced.
+
+This automatic missile-to-ACM mapping is an adopted mod workflow. The official
+DCS Hornet guide documents Sensor Control forward as ACM boresight entry and
+weapon selection separately; it does not establish automatic AIM-9 ACM entry
+for an F-22:
+[ED F/A-18C guide](https://www.digitalcombatsimulator.com/upload/iblock/8d7/2s3e89jqknz7xmti8hrhe1bjt2uw1s3e/DCS%20FA-18C%20Early%20Access%20Guide%20EN.pdf).
+
+74 focused checks pass using the actual Lua 5.1 Combat/Radar owners, with
+instrumented if/elseif outcomes and no new Luacheck 1.2.0 diagnostics against
+f91965c. They cover WMS and external/mode-button entry, HUD TMS patterns,
+reselection from normal search, BVR restoration, retained confirmed lock,
+pinky return and silent radar. Backend packets in these checks are explicit
+host fixtures; these are not DCS flight measurements. Source hashes, static
+review and installation receipt: F22-Build/aim9-acm-20261103/ outside distribution.
+
+Scoped coding-standard exception: sync_weapon_mode is a pre-existing 40-line
+mode coordinator above complexity 15. Extracting its saved-pattern policy
+reduces measured complexity from 25 to 23. The new helper and changed individual
+Combat methods stay below 15; the factory declaration itself contains existing
+method definitions. There are no new loops or per-frame allocations in this
+change. Existing native lock/power ownership and the tested boundaries above
+remain authoritative; unrelated large radar routines are not newly qualified.

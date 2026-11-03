@@ -74,7 +74,7 @@ The user's subsequent WMS selection adds these controls:
 | --- | --- |
 | Forward | Select A/A gun and gun acquisition. |
 | Up | Select AIM-120 / medium-range missile mode. |
-| Aft | Select AIM-9 / Sidewinder mode. |
+| Aft | Select AIM-9 / Sidewinder and request boresight ACM. A confirmed radar lock is retained. |
 | Down | Enter A/G and restore the last selected A/G munition and its delivery profile, including when leaving ground gun. |
 | Depress — short release | Step to the next station carrying the same munition; works for A/A missiles and A/G stores. |
 | Depress — hold 0.5 s, then release | Cycle A/G munition types once. No action for A/A weapons, gun or NAV. |
@@ -86,8 +86,13 @@ existing selection and STEP controls. The auxiliary dogfight function remains
 optional. These WMS directions are the user's chosen convention.
 
 Radar SETUP provides BORE / VERT / WIDE acquisition entry and SEARCH return.
-Gun selection requests gun acquisition; AIM-9 retains its saved search/pattern
-until you choose one. A nearby target does not automatically enter ACM.
+Gun selection requests gun acquisition. AIM-9 selection requests boresight ACM,
+so TMS forward/aft/right immediately choose boresight/vertical/wide acquisition
+with HUD or radar focus. An existing confirmed lock is retained; rejection or
+track loss returns to the requested acquisition pattern. The mode button or an
+external entry into AIM-9 restores its saved ACM pattern, defaulting to boresight
+if it previously used normal search. Selecting AIM-120 restores the saved BVR
+search. A silent radar stays silent. A nearby target does not switch modes.
 
 Pinky uses 10714, mode button 10720; their alternate function-named bindings
 15014/15020 feed the same held-input owner. Other hat/function pairs retain the
