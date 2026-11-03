@@ -32,6 +32,7 @@ add_test(NAME replacement_altitude_snapshot COMMAND f22_altitude_snapshot)
 # Reviewed Chat 1 replacement callback ports; no legacy fixture registration.
 include(native/flight.cmake)
 include(native/weapons.cmake)
+include(native/tactical.cmake)
 
 add_executable(f22_navigation_inputs native/navigation_inputs.cpp)
 target_compile_features(f22_navigation_inputs PRIVATE cxx_std_23)

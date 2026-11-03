@@ -3,6 +3,7 @@ import math
 import unittest
 
 from host import Host
+from native_tactical_host import connect
 from test_radar_pilot_presentation import page_host, visible
 
 
@@ -16,6 +17,7 @@ def rwr_host():
         h.sensor(field, 0)
     h.sensor('getSelfCoordinates', (0, 10000, 0))
     h.execute('native={set_power=function()end};function GetDevice()return native end')
+    connect(h)
     h.load('Systems/RWR_System.lua')
     h.env.post_initialize()
     return h

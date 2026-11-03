@@ -45,6 +45,7 @@
 #include "NativeAGWeapons.h"
 #include "NativeAltimetry.h"
 #include "NativeDatalink.h"
+#include "NativeTactical.h"
 #include "NativeIFF.h"
 #include "NativeRadios.h"
 #include "NativeContactIdentity.h"
@@ -1014,6 +1015,13 @@ void ed_fm_set_command(int command, float value) {
     // Cockpit-scheduled work continues during active pause, independently of
     // physics integration. The Lua device supplies its fixed activity period.
     if (command == 10851) { cockpit_manager.updateGun(); return; }
+    if (command == 10852) { cockpit_manager.updateTactical(); return; }
+    if (command == 10853) {
+        if (std::isfinite(value) && std::floor(value) == value &&
+            ((value >= 11140 && value <= 11146) || (value >= 10906 && value <= 10908)))
+            cockpit_manager.commandTactical(static_cast<int>(value));
+        return;
+    }
     if (command == 10850) {
         cockpit_manager.updateCombat(static_cast<double>(value));
         return;
@@ -1889,6 +1897,14 @@ void CockpitManager::updateGun() {
     NativeAGWeapons::update(param_api_);
 }
 
+void CockpitManager::updateTactical() {
+    if (parameters_ready_) NativeTactical::update(param_api_);
+}
+
+void CockpitManager::commandTactical(int command) {
+    if (parameters_ready_) NativeTactical::command(command);
+}
+
 void CockpitManager::updateCombat(double dt) {
     if (!parameters_ready_) return;
     NativeRadios::update(param_api_);
@@ -1912,6 +1928,7 @@ void CockpitManager::updateCombat(double dt) {
 }
 
 void CockpitManager::retireParameters() {
+    NativeTactical::reset();
     NativeRadios::reset(param_api_);
     NativeIFF::reset();
     NativeIRST::retire();

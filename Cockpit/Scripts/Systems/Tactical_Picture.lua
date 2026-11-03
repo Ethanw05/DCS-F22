@@ -1,194 +1,153 @@
--- GPL-3.0-or-later. Consumer of complete sensor snapshots; never a launch input.
-local Tracks = dofile(LockOn_Options.script_path .. "Systems/Tactical_Tracks.lua")
-local Situation = dofile(LockOn_Options.script_path .. "Systems/Tactical_Situation.lua")
-local Geolocation = dofile(LockOn_Options.script_path .. "Systems/EW_Geolocation.lua")
-local Datalink = dofile(LockOn_Options.script_path .. "Systems/Datalink_Tracks.lua")
+-- GPL-3.0-or-later. Cockpit ingress for native tactical processing.
+-- DCS sensors and pilot controls stay here; fusion and display math live in C++.
 local Identification = dofile(LockOn_Options.script_path .. 'Systems/Identification_State.lua')
-local Donor = dofile(LockOn_Options.script_path .. 'Systems/Donor_Selection.lua')
+local LinkStatus = dofile(LockOn_Options.script_path .. 'Systems/Datalink_Status.lua')
+local Cue = dofile(LockOn_Options.script_path .. 'Systems/Radar_Donor_Link.lua')
+local Geo = dofile(LockOn_Options.script_path .. 'Systems/EW_Geolocation.lua')
+local Labels = dofile(LockOn_Options.script_path .. 'Systems/RWR_Computer.lua')
 local M = {}
-local MWS = dofile(LockOn_Options.script_path..'Systems/Tactical_MWS_Snapshot.lua')
-local Diagnostics = dofile(LockOn_Options.script_path..'Systems/Tactical_Diagnostics.lua')
-local RadarSnapshot=dofile(LockOn_Options.script_path.."Systems/Radar_Tactical_Snapshot.lua")
-local IRSTSnapshot=dofile(LockOn_Options.script_path..'Systems/IRST_Snapshot.lua')
-local Labels=dofile(LockOn_Options.script_path..'Systems/RWR_Computer.lua')
-local LinkStatus=dofile(LockOn_Options.script_path..'Systems/Datalink_Status.lua')
-local DisplayIdentity=dofile(LockOn_Options.script_path..'Systems/Tactical_Display_Identity.lua')
+local prefix = 'F22_TACTICAL_INPUT_'
+local fields = {
+    'SOURCE', 'AGE', 'AZ', 'EL', 'SIGNAL', 'POWER_VALID', 'POWER', 'LABEL', 'GENERAL',
+    'FRIENDLY', 'HOSTILE', 'IDENTITY_KNOWN', 'IDENTITY_TIME', 'HOSTILE_KNOWN', 'HOSTILE_TIME',
+    'WORLD_VALID', 'WN', 'WU', 'WE', 'ORIGIN_VALID', 'ON', 'OU', 'OE', 'OT',
+    'GEO_VALID', 'GEO_N', 'GEO_U', 'GEO_E', 'GEO_TIME', 'GEO_RADIUS', 'GEO_SAMPLES', 'GEO_EXPIRY', 'GEO_GROWTH',
+    'GEO_STATUS',
+}
+local donor_fields = {
+    'SOURCE', 'EPOCH', 'OBS_TIME', 'RECEIVE_TIME', 'N', 'U', 'E', 'VN', 'VU', 'VE', 'REPORTER', 'LINK',
+}
+local donor_keys = {'source', 'epoch', 'time', 'received', 'n', 'u', 'e', 'vn', 'vu', 've', 'reporter', 'link'}
+local function finite(v)
+    return type(v) == 'number' and v == v and math.abs(v) < 1e12
+end
+local function flag(value) return value and 1 or 0 end
+local function numeric(value) return finite(value) and value or 0 end
+local function dispatch(command, value)
+    if type(dispatch_action) == 'function' then dispatch_action(nil, command, value) end
+end
+local function invalidate(put)
+    put('F22_TACTICAL_SEQUENCE', 1)
+    put('F22_TACTICAL_COUNT', 0)
+    put('F22_TSD_VALID', 0)
+    put('F22_DONOR_VALID', 0)
+    put('F22_TACTICAL_DONOR_VALID', 0)
+    put('F22_DEFENSIVE_VALID', 0)
+    put('F22_DEF_OV_VALID', 0)
+end
+local function donor(get, now, generation)
+    if get('F22_TACTICAL_NATIVE_READY') ~= 1 or get('F22_TACTICAL_NATIVE_GENERATION') ~= generation then return end
+    local p = 'F22_TACTICAL_DONOR_'
+    local sequence, stamp = get(p .. 'SEQUENCE'), get(p .. 'TIME')
+    if not finite(sequence) or sequence < 2 or sequence % 2 ~= 0 or not finite(stamp)
+        or now - stamp < -.05 or now - stamp > .25 or get(p .. 'VALID') ~= 1 then return end
+    local result = {}
+    for i = 1, #donor_fields do result[donor_keys[i]] = get(p .. donor_fields[i]) end
+    result.observation_known = get(p .. 'OBSERVATION_KNOWN') == 1
+    if sequence ~= get(p .. 'SEQUENCE') or stamp ~= get(p .. 'TIME') then return end
+    return result
+end
+local function ownship(put, sensors)
+    local ok, n, u, e = pcall(sensors.getSelfCoordinates)
+    local valid = ok and finite(n) and finite(u) and finite(e)
+    put(prefix .. 'POSITION_VALID', flag(valid))
+    put(prefix .. 'N', valid and n or 0); put(prefix .. 'U', valid and u or 0); put(prefix .. 'E', valid and e or 0)
+    local heading_ok, heading = pcall(sensors.getHeading)
+    local pitch_ok, pitch = pcall(sensors.getPitch)
+    local roll_ok, roll = pcall(sensors.getRoll)
+    valid = heading_ok and pitch_ok and roll_ok and finite(heading) and finite(pitch) and finite(roll)
+    put(prefix .. 'POSE_VALID', flag(valid))
+    put(prefix .. 'HEADING', valid and -heading or 0)
+    put(prefix .. 'PITCH', valid and pitch or 0); put(prefix .. 'ROLL', valid and roll or 0)
+end
+local function rf_values(v, c, now)
+    local world, origin = c.bearing_world, c.bearing_origin
+    local fix = Geo.current(c.geolocation, now)
+    local valid = finite(c.source) and finite(c.age) and finite(c.az) and finite(c.el)
+    v.SOURCE, v.AGE, v.AZ, v.EL = valid and c.source or 0, numeric(c.age), -numeric(c.az), numeric(c.el)
+    v.SIGNAL, v.GENERAL, v.LABEL = numeric(c.signal), numeric(c.general), Labels.label_code(c.label)
+    v.POWER_VALID, v.POWER = flag(finite(c.power)), numeric(c.power)
+    v.FRIENDLY, v.HOSTILE = flag(c.affiliation == 1), flag(c.affiliation == 0 or c.hostile_act)
+    v.IDENTITY_KNOWN, v.IDENTITY_TIME = flag(finite(c.identity_time)), numeric(c.identity_time)
+    v.HOSTILE_KNOWN, v.HOSTILE_TIME = flag(finite(c.hostile_time)), numeric(c.hostile_time)
+    if type(world) ~= 'table' then world = nil end
+    v.WORLD_VALID = flag(world and finite(world[1]) and finite(world[2]) and finite(world[3]))
+    v.WN, v.WU = world and numeric(world[1]) or 0, world and numeric(world[2]) or 0
+    v.WE = world and numeric(world[3]) or 0
+    if type(origin) ~= 'table' then origin = nil end
+    v.ORIGIN_VALID = flag(origin and finite(origin.n) and finite(origin.u) and finite(origin.e) and finite(origin.time))
+    v.ON, v.OU = origin and numeric(origin.n) or 0, origin and numeric(origin.u) or 0
+    v.OE = origin and numeric(origin.e) or 0
+    v.OT = origin and numeric(origin.time) or 0
+    v.GEO_VALID = flag(fix ~= nil)
+    v.GEO_N, v.GEO_U, v.GEO_E = fix and fix.n or 0, fix and fix.u or 0, fix and fix.e or 0
+    v.GEO_TIME, v.GEO_RADIUS = fix and fix.time or 0, fix and fix.radius or 0
+    v.GEO_SAMPLES = fix and fix.samples or 0
+    v.GEO_EXPIRY, v.GEO_GROWTH = fix and fix.time + 6 or 0, 30
+    v.GEO_STATUS = numeric(c.geolocation_status)
+end
 function M.new(get, put, sensors)
-	put('F22_DATALINK_ENABLE',1)
-    -- These 64 slots have one writer. Commit headers remain unconditional;
-    -- unchanged fields retain the same value across successive snapshots.
-    local slots = {}
-    for i = 1, 64 do
-        slots[i] = {prefix = string.format("F22_TACTICAL_%02d_", i), names = {}, values = {}}
+    local state = {sequence = 0, generation = 0, nav = false, passive = true, slots = {}}
+    state.responder, state.cue = Identification.responder(get, put), Cue.new(get, put)
+    for i = 1, 16 do
+        local slot = {names = {}, previous = {}, values = {}}
+        for j = 1, #fields do slot.names[j] = string.format('%sRF_%02d_%s', prefix, i, fields[j]) end
+        state.slots[i] = slot
     end
-    local function put_slot(slot, field, value)
-        if slot.values[field] == value then return end
-        local name = slot.names[field]
-        if not name then
-            name = slot.prefix .. field
-            slot.names[field] = name
-        end
-        put(name, value)
-        slot.values[field] = value
+    put('F22_DATALINK_ENABLE', 1)
+    function state:reset()
+        local prior = get(prefix .. 'GENERATION')
+        self.generation = (finite(prior) and math.floor(math.max(0, prior)) or 0) % 15999998 + 1
+        self.sequence, self.nav, self.passive = 0, false, true
+        self.responder, self.cue = Identification.responder(get, put), Cue.new(get, put)
+        for i = 1, 16 do for key in pairs(self.slots[i].previous) do self.slots[i].previous[key] = nil end end
+        put('F22_TACTICAL_NATIVE_READY', 0)
+        invalidate(put)
+        self:update(0, {}, false)
     end
-	local s = { radar = RadarSnapshot.new(get), irst = IRSTSnapshot.new(get,'F22_IRST_'),
-        store = Tracks.new(), sequence = 0, diagnostics = Diagnostics.new(get),
-        situation = Situation.new(get, put, sensors),
-        datalink = Datalink.new(get, sensors), responder = Identification.responder(get, put),
-        donor = Donor.new(get, put) }
-	function s:reset()
-        for i = 1, 64 do
-            for field in pairs(slots[i].values) do slots[i].values[field] = nil end
+    function state:command(c)
+        if c >= 11130 and c <= 11132 then self.responder:command(c); return end
+        if c >= 10906 and c <= 10908 then dispatch(10853, c); return end
+        if c == 10915 then self.nav = not self.nav
+        elseif c == 10916 then self.passive = not self.passive
+        elseif c == 10917 then put('F22_DATALINK_ENABLE', get('F22_DATALINK_ENABLE') > .5 and 0 or 1)
+        elseif c == 11143 then dispatch(10853, self.cue:command() and 11146 or 11145)
+        elseif c >= 11140 and c <= 11144 then
+            if c <= 11142 then self.cue:cancel(true) end
+            dispatch(10853, c)
         end
-		self.store:reset()
-		self.datalink:reset()
-		self.situation:reset()
-        self.responder = Identification.responder(get, put)
-        self.donor = Donor.new(get, put)
-		self:update(0, {}, false)
-	end
-	function s:command(c)
-        if c>=11130 and c<=11132 then self.responder:command(c);return end
-        if c>=11140 and c<=11144 then self.donor:command(c);return end
-		if c==10917 then put('F22_DATALINK_ENABLE',get('F22_DATALINK_ENABLE')>.5 and 0 or 1) end
-		self.situation:command(c)
-	end
-	function s:update(now, rf, power)
-        put('F22_LINK16_DISPLAY_STATE',LinkStatus.read(get,now,power))
+    end
+    function state:update(now, rf, power, critical)
+        if not finite(now) or now < 0 then invalidate(put); self.cue:update(-100, nil, false); return end
         self.responder:update(now)
-		self.sequence = self.sequence % 15999998 + 2
-		local radar_packet=self.radar:read(now)
-		local infrared=self.irst:read(now)
-		local batches = {
-			irst={sequence=infrared.sequence,time=infrared.time,epoch=infrared.epoch,contacts={}},
-			datalink = self.datalink:update(now, power),
-			rf = { sequence = self.sequence, time = now, epoch = self.store.epoch, contacts = {} },
-			radar = {
-                sequence=radar_packet and radar_packet.sequence or -1,
-                time=radar_packet and radar_packet.time or now,
-                epoch=radar_packet and radar_packet.epoch or 0,contacts={},
-            },
-            mws = MWS.read(get, now),
-		}
-		for _, c in ipairs(rf) do
-			batches.rf.contacts[#batches.rf.contacts + 1] = {
-				source = c.source,
-				age = c.age,
-				az = -c.az,
-				el = c.el,
-				signal = c.signal,
-				power = c.power,
-				label = c.label,
-				general = c.general,
-				world = c.bearing_world,
-                bearing_origin=c.bearing_origin,
-				geolocation = c.geolocation,
-				geolocation_status = c.geolocation_status,
-				friendly = c.affiliation == 1,
-				hostile = c.affiliation == 0 or c.hostile_act,
-                identity_time = c.identity_time,
-                hostile_time = c.hostile_time,
-			}
-		end
-        if radar_packet then
-            for i=1,#radar_packet.contacts do
-                local v=radar_packet.contacts[i]
-                batches.radar.contacts[i]={source=v.SOURCE,age=v.AGE,az=v.AZ,el=v.EL,
-                    range=v.RANGE,measured_range=v.MEASURED_RANGE,quality=v.QUALITY,
-                    label=Labels.label(v.TYPE_NAME,1),n=v.POSITION_VALID==1 and v.N or nil,
-                    u=v.U,e=v.E,vn=v.VN,vu=v.VU,ve=v.VE,epoch=radar_packet.epoch,
-                    measurement_source=v.MEASUREMENT_SOURCE,velocity_valid=v.VELOCITY_VALID==1,
-                    position_sigma_m=v.POSITION_SIGMA_M,velocity_sigma_mps=v.VELOCITY_SIGMA_MPS,
-                    association_valid=v.ASSOCIATION_VALID==1,
-                    coalition_known=v.COALITION_KNOWN,coalition_affiliation=v.COALITION_AFFILIATION,
-                    selected=v.SELECTED==1,identity_known=v.IDENTITY_KNOWN==1,
-                    identity_time=v.IDENTITY_KNOWN==1 and v.IDENTITY_TIME or nil,
-                    friendly=v.FRIENDLY==1,
-                    hostile=v.HOSTILE==1}
+        put('F22_LINK16_DISPLAY_STATE', LinkStatus.read(get, now, power))
+        local stamp = get('F22_TACTICAL_NATIVE_TIME')
+        local current = get('F22_TACTICAL_NATIVE_READY') == 1
+            and get('F22_TACTICAL_NATIVE_GENERATION') == self.generation
+            and finite(stamp) and now - stamp >= -.05 and now - stamp <= .25
+        if not power or not current then invalidate(put) end
+        self.cue:update(now, current and donor(get, now, self.generation) or nil, power and current)
+        self.sequence = self.sequence % 15999998 + 2
+        put(prefix .. 'SEQUENCE', self.sequence - 1)
+        put(prefix .. 'SCHEMA', 1); put(prefix .. 'GENERATION', self.generation)
+        put(prefix .. 'TIME', now); put(prefix .. 'POWER', flag(power))
+        put(prefix .. 'NAV', flag(self.nav)); put(prefix .. 'PASSIVE', flag(self.passive))
+        put(prefix .. 'CRITICAL', flag(critical))
+        ownship(put, sensors)
+        local count = math.min(16, #rf)
+        for i = 1, count do
+            local slot = self.slots[i]
+            rf_values(slot.values, rf[i], now)
+            for j = 1, #fields do
+                local value = slot.values[fields[j]]
+                if slot.previous[j] ~= value then put(slot.names[j], value); slot.previous[j] = value end
             end
         end
-
-		for i=1,#infrared.contacts do
-			local t=infrared.contacts[i]
-			batches.irst.contacts[i]={source=t.id,age=infrared.time-t.time,az=t.az,el=t.el,
-				epoch=infrared.epoch,label='U'}
-		end
-		if not infrared.ready then self.store.batches.irst=nil end
-		self.store:update(now, batches, power)
-        self.donor:update(now, self.store.contacts, power)
-		self.situation:update(now, self.store.contacts, power)
-        put('F22_TACTICAL_SEQUENCE', self.sequence-1)
-        put('F22_TACTICAL_SCHEMA', 2)
-        put('F22_TACTICAL_EPOCH', self.store.epoch)
-		for i = 1, 64 do
-			local slot = slots[i]
-			local t = self.store.contacts[i]
-			put_slot(slot, "SOURCE", t and t.source or 0)
-			put_slot(slot, "SOURCES", t and t.mask or 0)
-			put_slot(slot, "AGE", t and t.age or 999)
-			put_slot(slot, "AZ", t and t.az or 0)
-			put_slot(slot, "EL", t and t.el or 0)
-			put_slot(slot, "AFFILIATION", t and t.affiliation or -1)
-            put_slot(slot, 'DISPLAY_SCHEMA', 1)
-            put_slot(slot, 'DISPLAY_AFFILIATION', DisplayIdentity.affiliation(t, now))
-            put_slot(slot, 'LABEL_CODE',Labels.label_code(t and t.label or 'U'))
-            put_slot(slot, 'IDENTITY_CONFLICT', t and t.identity_conflict and 1 or 0)
-            put_slot(slot, 'FRIENDLY_PROTECTED', t and t.friendly_protected and 1 or 0)
-			put_slot(slot, "RANGE_VALID", t and t.range and 1 or 0)
-			put_slot(slot, "RANGE_M", t and t.range or 0)
-			put_slot(slot, "RANGE_ESTIMATED", t and t.range_estimated and 1 or 0)
-			put_slot(slot, "MEASURED_RANGE_M", t and t.measured_range or 0)
-			put_slot(slot, "RANGE_TIME", t and t.range_time or 0)
-			put_slot(slot, "RADAR_AGE", t and t.radar_age or 999)
-			put_slot(slot, "UNCERTAINTY_VALID", t and t.uncertainty and 1 or 0)
-			put_slot(slot, "UNCERTAINTY_RAD", t and t.uncertainty or 0)
-			put_slot(slot, "SELECTED", t and t.selected and 1 or 0)
-            local radar=t and t.observations.radar
-            put_slot(slot, 'RADAR_SOURCE',radar and radar.source or 0)
-            put_slot(slot, 'RADAR_EPOCH',radar and radar.epoch or 0)
-            put_slot(slot, 'IRST_AGE',t and t.irst_age or 999)
-            put_slot(slot, 'RADAR_MEASUREMENT_SOURCE',radar and radar.measurement_source or 0)
-            put_slot(slot, 'WEAPON_AUTHORITY',0) -- This picture is never the release provider.
-			local dl = t and t.datalink
-			put_slot(slot, "DATALINK", dl and dl.link or 0)
-			put_slot(slot, "DATALINK_AGE", t and t.datalink_age or 999)
-			put_slot(slot, "DATALINK_REPORTER", dl and dl.reporter or 0)
-			put_slot(slot, "DATALINK_COAST", dl and Datalink.coasting(dl, now) and 1 or 0)
-            put_slot(slot, 'DATALINK_OBSERVATION_KNOWN', dl and dl.observation_known and 1 or 0)
-            put_slot(slot, 'DATALINK_RECEIVE_AGE', dl and dl.received and math.max(0,now-dl.received)or 999)
-			put_slot(slot, "RF_SIGNAL", t and t.signal or 0)
-			local rf=t and t.observations.rf
-			put_slot(slot, "RF_GENERAL",rf and rf.general or 0)
-			put_slot(slot, 'RF_POWER_VALID',rf and rf.power~=nil and 1 or 0)
-			put_slot(slot, 'RF_POWER',rf and rf.power or 0)
-			put_slot(slot, "RF_DIRECTION_VALID",rf and rf.world and 1 or 0)
-			put_slot(slot, "RF_WORLD_N",rf and rf.world and rf.world[1] or 0)
-			put_slot(slot, "RF_WORLD_U",rf and rf.world and rf.world[2] or 0)
-			put_slot(slot, "RF_WORLD_E",rf and rf.world and rf.world[3] or 0)
-			local geo=t and Geolocation.current(t.geolocation,now)
-			put_slot(slot, "GEO_VALID",geo and 1 or 0)
-			put_slot(slot, "GEO_N",geo and geo.n or 0)
-			put_slot(slot, "GEO_U",geo and geo.u or 0)
-			put_slot(slot, "GEO_E",geo and geo.e or 0)
-			put_slot(slot, "GEO_RADIUS_M",geo and geo.radius or 0)
-			put_slot(slot, "GEO_AGE",geo and geo.age or 999)
-			put_slot(slot, "GEO_SAMPLES",geo and geo.samples or 0)
-			put_slot(slot, "OPTICAL", t and t.optical and 1 or 0)
-			put_slot(slot, "RF_AGE", t and t.rf_age or 999)
-			put_slot(slot, "RF_COAST", t and t.rf_coast and 1 or 0)
-			put_slot(slot, "OPTICAL_AGE", t and t.optical_age or 999)
-			put_slot(slot, "OPTICAL_COAST", t and t.optical_coast and 1 or 0)
-			put_slot(slot, "THREAT_PRIORITY", t and t.threat_priority or 0)
-			put_slot(slot, "DIRECTION_SOURCE", t and Tracks.bits[t.direction_sensor] or 0)
-			put_slot(slot, "VALID", t and 1 or 0)
-		end
-		put("F22_TACTICAL_COUNT", math.min(64, #self.store.contacts))
-		put("F22_TACTICAL_OVERFLOW", math.max(0, #self.store.contacts - 64))
-		put("F22_TACTICAL_TIME", now)
-		put("F22_TACTICAL_SEQUENCE", self.sequence)
-        self.diagnostics:update(now, self.store)
-	end
-	s:reset()
-	return s
+        put(prefix .. 'RF_COUNT', count)
+        put(prefix .. 'SEQUENCE', self.sequence)
+        dispatch(10852, 0)
+    end
+    state:reset()
+    return state
 end
 return M

@@ -1,0 +1,202 @@
+{
+  "source_baseline": "7e55e1e1613a4f2ddfbd3a03c53335508c6ef16d",
+  "source_test_cases": 146,
+  "native_ctest_suites": 6,
+  "pure_fusion_requirements": 131,
+  "zero_allocation_capacity_updates": 200,
+  "differential": {
+    "updates": 500,
+    "matched": true,
+    "cluster_tie_order": "Intentional canonical-ID change; bearing total checked, tied cluster representatives/counts excluded"
+  },
+  "geometry": {
+    "pairs": 10000,
+    "scores_ranks_vetoes_confirmation": "equal",
+    "seed": 220120
+  },
+  "dll_contract": {
+    "matched_busy_updates": 100,
+    "actual_dll_exports": true,
+    "command_conversion_clock_release_restart": "pass",
+    "dcs_flight": false,
+    "aircraft": "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\amraam-20261031\\build\\artifacts\\Release\\f22.dll",
+    "scripts": "source"
+  },
+  "benchmark": {
+    "scope": "Separate native and Lua component timings; not a DCS frame-time guarantee.",
+    "baseline": "7e55e1e",
+    "cases": {
+      "0": {
+        "old_lua": {
+          "median_ms": 0.409494999985327,
+          "trials_ms": [
+            0.41357800000696443,
+            0.40881000000808854,
+            0.409494999985327,
+            0.417632999997295,
+            0.407271000003675
+          ],
+          "writes_per_update": 1531.0
+        },
+        "lua_bridge": {
+          "median_ms": 0.010801100001117447,
+          "trials_ms": [
+            0.010905499999353196,
+            0.010778199999549543,
+            0.010801100001117447,
+            0.01080319999891799,
+            0.01077629999963392
+          ],
+          "writes_per_update": 58.0
+        },
+        "native_median_ms": 0.0091678,
+        "native_trials_ms": [
+          0.009294,
+          0.009284700000000002,
+          0.0091678,
+          0.009142200000000001,
+          0.0086731
+        ],
+        "component_sum_ms": 0.019968900001117448,
+        "native_calls_per_update": {
+          "reads": 124.0,
+          "writes": 17.0,
+          "resolves": 0.0
+        }
+      },
+      "48": {
+        "old_lua": {
+          "median_ms": 2.04491099999359,
+          "trials_ms": [
+            2.053689000003942,
+            2.071449000013672,
+            2.04491099999359,
+            2.0059959999889543,
+            2.0091820000016014
+          ],
+          "writes_per_update": 1641.0
+        },
+        "lua_bridge": {
+          "median_ms": 0.08959809999942081,
+          "trials_ms": [
+            0.08940889999939827,
+            0.09014539999952831,
+            0.08957579999878362,
+            0.08959809999942081,
+            0.09087469999940367
+          ],
+          "writes_per_update": 122.0
+        },
+        "native_median_ms": 0.0485304,
+        "native_trials_ms": [
+          0.0490251,
+          0.0483113,
+          0.0482451,
+          0.0485304,
+          0.049743899999999994
+        ],
+        "component_sum_ms": 0.1381284999994208,
+        "native_calls_per_update": {
+          "reads": 1593.902,
+          "writes": 232.088,
+          "resolves": 0.0
+        }
+      },
+      "144": {
+        "old_lua": {
+          "median_ms": 6.898467000009987,
+          "trials_ms": [
+            6.730681999997614,
+            6.9270309999956226,
+            6.912430000011227,
+            6.898467000009987,
+            6.86327600000368
+          ],
+          "writes_per_update": 1777.0
+        },
+        "lua_bridge": {
+          "median_ms": 0.13266859999930602,
+          "trials_ms": [
+            0.13266859999930602,
+            0.13069960000029823,
+            0.13325649999933376,
+            0.13117220000094676,
+            0.13444890000027954
+          ],
+          "writes_per_update": 122.0
+        },
+        "native_median_ms": 0.1943875,
+        "native_trials_ms": [
+          0.1943875,
+          0.193257,
+          0.192304,
+          0.1970837,
+          0.19924920000000002
+        ],
+        "component_sum_ms": 0.327056099999306,
+        "native_calls_per_update": {
+          "reads": 4857.902,
+          "writes": 393.12,
+          "resolves": 0.0
+        }
+      },
+      "176_three_wingmen": {
+        "old_lua": {
+          "median_ms": 8.442079000014928,
+          "trials_ms": [
+            8.342458000006445,
+            8.442079000014928,
+            8.85466700001416,
+            8.511508000010508,
+            8.381040999993274
+          ],
+          "writes_per_update": 1707.0
+        },
+        "lua_bridge": {
+          "median_ms": 0.13115099999959057,
+          "trials_ms": [
+            0.13115099999959057,
+            0.1354233000001841,
+            0.13134220000029018,
+            0.12889589999940654,
+            0.1299183000010089
+          ],
+          "writes_per_update": 122.0
+        },
+        "native_median_ms": 0.2521937,
+        "native_trials_ms": [
+          0.25617439999999997,
+          0.2555755,
+          0.2521937,
+          0.2501033,
+          0.2505097
+        ],
+        "component_sum_ms": 0.3833446999995906,
+        "native_calls_per_update": {
+          "reads": 5062.0,
+          "writes": 282.624,
+          "resolves": 0.0
+        }
+      }
+    }
+  },
+  "limits": [
+    "Offline ports, no DCS FPS or hard 1 ms guarantee",
+    "No worker thread: DCS host API threading contract unqualified",
+    "Tied bearing representatives and cluster counts can differ with deterministic IDs",
+    "Full 176 reports include three PPLI identities, not three running AI cockpit instances",
+    "No measured branch-coverage percentage"
+  ],
+  "runtime_files": [
+    "Cockpit/Scripts/Systems/Tactical_Picture.lua",
+    "Cockpit/Scripts/Systems/RWR_System.lua",
+    "bin/f22.dll"
+  ],
+  "native_source_identity": {
+    "path": "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\amraam-20261031\\build\\artifacts\\Release\\f22.dll",
+    "sha256": "81e4ab2bb39bb2a9e2270398c18252ad50464a539c7e0e3a94d787ebe0c9bd38",
+    "identity": "F22_NATIVE_V1|source=1d852e787554bb57315fc7e1cc17737d3ca54700af9aa8f0668bd462edc267bd|cache=29a1abe0b1da6fe17647bac647400bf3e2a17911fce09e7f4163f7d9888fa37a|compiler=MSVC-19.51.36252.0|config=Release|cxx=23"
+  },
+  "evidence_directory": "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\native-tactical-20261102",
+  "installation_receipt": "C:\\Users\\Ethans Desktop 2.0\\Desktop\\DCS MODDING\\F22-Build\\native-tactical-20261102\\INSTALLATION.json"
+}

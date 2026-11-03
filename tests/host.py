@@ -11,6 +11,27 @@ class Host:
         module = self.lua.execute((ROOT / 'tests/host.lua').read_text(encoding='utf-8'))
         self.state = module.new((ROOT / 'Cockpit/Scripts').as_posix() + '/')
         self.env = self.state.env
+        # Named retired owners remain available solely as offline behavioral
+        # references. Active runtime files always win; there is no generic
+        # missing-file fallback and the aircraft never loads this test tree.
+        reference = ROOT / 'tests/reference/tactical'
+        self.env.retired_tactical = self.lua.table_from({
+            (ROOT / 'Cockpit/Scripts/Systems' / p.name).as_posix(): p.as_posix()
+            for p in reference.glob('*.lua') if p.name != 'Tactical_Picture.lua'
+            and not (ROOT / 'Cockpit/Scripts/Systems' / p.name).is_file()
+        })
+        self.execute('''
+            local load=dofile
+            function dofile(path)
+                local normalized=path:gsub('\\\\','/')
+                return load(retired_tactical[normalized] or path)
+            end
+        ''')
+
+    def tactical_reference(self):
+        """Opt into the retired complete Lua owner for a reference-only case."""
+        key = (ROOT / 'Cockpit/Scripts/Systems/Tactical_Picture.lua').as_posix()
+        self.env.retired_tactical[key] = (ROOT / 'tests/reference/tactical/Tactical_Picture.lua').as_posix()
 
     def seed(self, values):
         """Only the case author supplies sample provenance, validity and clocks."""

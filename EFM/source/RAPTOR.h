@@ -383,6 +383,8 @@ public:
 
     void update(double dt);
     void updateCombat(double dt);
+    void updateTactical();
+    void commandTactical(int command);
     void retireParameters();
     void updateGun();
     void navigationFrame(RaptorAP::Frame& frame);

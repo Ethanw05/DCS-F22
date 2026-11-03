@@ -12,7 +12,8 @@ struct Parameter {
     double number = 0.0; // The host creates storage, not a healthy observation.
     bool convertible = true;
 };
-std::array<Parameter, 4096> parameters;
+// Full native tactical input/output contracts plus the flight parameter owner.
+std::array<Parameter, 16384> parameters;
 std::size_t used = 0;
 Parameter* find(const char* name) {
     if (!name || std::strlen(name) >= parameters[0].name.size()) return nullptr;

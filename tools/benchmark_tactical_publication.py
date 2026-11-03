@@ -95,6 +95,7 @@ end
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', required=True)
+    parser.add_argument('--candidate', default='7e55e1e', help='Historical Lua revision; current owner is native')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     bench.MODULES = ('Tactical_Picture',)
@@ -102,7 +103,7 @@ def main():
               'cases': {}}
     for count, moving in ((0, False), (16, False), (64, False), (64, True)):
         case = {}
-        for version, revision in [('before', args.baseline), ('after', None)]:
+        for version, revision in [('before', args.baseline), ('after', args.candidate)]:
             setup = workload(count, moving)
             case[version] = bench.measure(setup, revision, 100)
             h = bench.host(revision);h.execute(setup)

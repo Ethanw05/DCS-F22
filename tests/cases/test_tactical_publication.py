@@ -1,4 +1,4 @@
-"""Actual tactical publisher: sparse writes, snapshot commits and retirement."""
+"""Retired Lua publisher reference: sparse writes, commits and retirement."""
 import sys
 import unittest
 from host import Host, ROOT
@@ -9,6 +9,7 @@ from benchmark_tactical_publication import workload
 
 def fixture(count=16):
     h = Host()
+    h.tactical_reference()
     setup = workload(count).replace("picture=dofile", '''
 write_log={}
 local publish=put

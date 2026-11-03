@@ -3,6 +3,7 @@ import math
 import unittest
 
 from host import Host
+from native_tactical_host import connect
 from test_threat_warning_presentation import defensive_page, showing
 
 
@@ -28,6 +29,7 @@ def receiver(height='0'):
         native={set_power=function()end}
         function GetDevice()return native end
     ''')
+    connect(h)
     h.load('Systems/RWR_System.lua')
     h.env.post_initialize()
     return h

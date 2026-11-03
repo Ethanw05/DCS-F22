@@ -1,10 +1,11 @@
-"""I-DEEP-005: checked own-radar packet through actual reviewed fusion owners."""
+"""Historical Lua oracle for I-DEEP-005; native acceptance is tested separately."""
 import unittest
 from test_radar_tactical_packet import setup
 
 
 def chain():
     h = setup()
+    h.tactical_reference()
     h.execute("function sample(k) return get_param_handle(k):get() end;"
         "function put(k,v) get_param_handle(k):set(v) end;"
         "picture=dofile(LockOn_Options.script_path..'Systems/Tactical_Picture.lua').new(sample,put,get_base_data());"

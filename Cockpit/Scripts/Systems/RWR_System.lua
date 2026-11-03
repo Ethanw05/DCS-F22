@@ -34,9 +34,6 @@ local function put(name, value)
 end
 local supply = dofile(LockOn_Options.script_path .. "Systems/EW_Power.lua").new(get)
 local tactical = dofile(LockOn_Options.script_path .. "Systems/Tactical_Picture.lua").new(get, put, sensors)
-local defensive_library = dofile(LockOn_Options.script_path .. "Systems/EW_Defensive.lua")
-local defensive = defensive_library.new(put, library.label_code, sensors)
-local overview = dofile(LockOn_Options.script_path .. "Systems/Defensive_Overview.lua").new(get, put, sensors)
 local enabled, muted, critical = true, false, false
 local hud_enabled = true
 local volume = 0.8
@@ -80,7 +77,7 @@ function SetCommand(c, v)
     end
     if c >= 10906 and c <= 10908 then
         if not inspection_held[c] and get("MAIN_POWER") > 0.5 then
-            defensive:command(c)
+            tactical:command(c)
         end
         inspection_held[c] = true
         return
@@ -114,7 +111,6 @@ function post_initialize()
     bearings:reset()
     geolocation:reset()
     tactical:reset()
-    defensive = defensive_library.new(put, library.label_code, sensors)
     inspection_held = {}
     audio = audio_library.new()
     identity_memory = {}
@@ -241,10 +237,7 @@ function update()
         ready and powered
     )
     put("F22_RWR_TERRAIN_GEO_STATUS", geolocation.terrain.status)
-    tactical:update(clock, receiver.contacts, supply.electrical)
-    defensive.now = clock
-    defensive:update(tactical.store.contacts, critical)
-    overview:update(clock, tactical.store.contacts, supply.electrical, critical, defensive.source)
+    tactical:update(clock, receiver.contacts, supply.electrical, critical)
     put("F22_RWR_READY", ready and 1 or 0)
     put("F22_RWR_POWER", powered and 1 or 0)
     put("F22_RWR_MUTE", (muted or volume < 0.01) and 1 or 0)
