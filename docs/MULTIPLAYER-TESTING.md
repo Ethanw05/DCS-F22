@@ -2,6 +2,11 @@
 
 Install the same test ZIP on the host and every participating client.
 
+The compact test package includes the default Alaska exterior paint and default
+cockpit livery. Extra paint schemes and the unused alternate default roughness
+texture are omitted to reduce the download. Aircraft, cockpit and weapon
+textures required for the default configuration are included.
+
 1. Close DCS. Extract the ZIP, then place its `F-22A` folder in
    `%USERPROFILE%\Saved Games\DCS\Mods\aircraft\`. Use your actual Saved Games
    profile name, such as `DCS.openbeta`, if different. The resulting file must

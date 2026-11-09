@@ -17,6 +17,7 @@ from build_multiplayer_duel import verify as verify_duel
 ROOT = Path(__file__).resolve().parents[1]
 SKIP_SUFFIXES = {'.psd', '.pdb', '.pyc', '.obj', '.ilk', '.log'}
 STORED_SUFFIXES = {'.zip', '.miz', '.ogg', '.png', '.jpg'}
+RETAINED_LIVERIES = ('Liveries/F-22A/Default/', 'Liveries/Cockpit_F-22A/default/')
 
 
 def git(*args):
@@ -33,6 +34,12 @@ def tracked_files(*paths):
     return sorted(name for name in names if name and (ROOT / name).is_file())
 
 
+def include_livery(name):
+    if not name.startswith('Liveries/'):
+        return True
+    return name.startswith(RETAINED_LIVERIES) and not Path(name).name.startswith('OPTION_')
+
+
 def inventory():
     runtime = tracked_files(*RUNTIME_DIRECTORIES, *RUNTIME_FILES, 'LICENSE', 'README.md')
     source = tracked_files('EFM/source', 'EFM/include', 'EFM/shaders', 'EFM/CMakeLists.txt',
@@ -45,6 +52,8 @@ def inventory():
     for prefix, names in (('F-22A/', runtime), ('SOURCE/', source)):
         for name in names:
             if Path(name).suffix.lower() in SKIP_SUFFIXES:
+                continue
+            if not include_livery(name):
                 continue
             committed = prefix == 'F-22A/' and name in dirty
             members.append((prefix + name, ROOT / name, name if committed else None))
@@ -106,6 +115,7 @@ def verify_archive(output, manifest):
         assert len(archive.namelist()) == len({name.casefold() for name in archive.namelist()})
         assert json.loads(archive.read('BUILD-MANIFEST.json')) == manifest
         assert b'cmake --build' in archive.read('SOURCE/BUILD.md')
+        verify_liveries(archive, lua)
         for index, row in enumerate(manifest['files'], 1):
             with archive.open(row['path']) as stream:
                 assert hashlib.file_digest(stream, 'sha256').hexdigest() == row['sha256']
@@ -122,6 +132,20 @@ def verify_archive(output, manifest):
     return countries
 
 
+def verify_liveries(archive, lua):
+    names = {name.casefold() for name in archive.namelist()}
+    for name in archive.namelist():
+        if name.startswith('F-22A/Liveries/'):
+            assert include_livery(name.removeprefix('F-22A/'))
+    lua.execute('ROUGHNESS_METALLIC=13')
+    lua.execute(archive.read('F-22A/Liveries/F-22A/Default/description.lua').decode('utf-8-sig'))
+    for row in lua.globals().livery.values():
+        if row[4] is False:
+            texture = 'F-22A/Liveries/F-22A/Default/' + row[3] + '.dds'
+            assert texture.casefold() in names, 'Missing retained livery texture: ' + texture
+    assert 'f-22a/liveries/cockpit_f-22a/default/description.lua' in names
+
+
 def verify_source_identity(manifest, expected):
     hashes = {row['path']: row['sha256'] for row in manifest['files']}
     names = []
@@ -136,10 +160,11 @@ def verify_source_identity(manifest, expected):
     assert hashlib.sha256(material.encode('utf-8')).hexdigest() == expected
 
 
-def build(output, receipt):
+def build(output, receipt, replace=False):
     if output.is_relative_to(ROOT) or receipt.is_relative_to(ROOT):
         raise ValueError('Release archive and receipt must be outside the checkout')
-    if output.exists() or receipt.exists():
+    working = output.with_suffix(output.suffix + '.building')
+    if working.exists() or (not replace and (output.exists() or receipt.exists())):
         raise FileExistsError('Choose a new release path; existing artifacts are preserved')
     native = exported_identity(ROOT / 'bin/f22.dll')
     source_digest = native_source_digest()
@@ -152,8 +177,9 @@ def build(output, receipt):
                 'created_utc': datetime.now(timezone.utc).isoformat(),
                 'dcs_host': '2.9.31.29434', 'native_identity': native['token'],
                 'pending_working_changes_excluded': excluded, 'files': [],
+                'included_liveries': list(RETAINED_LIVERIES),
                 'multiplayer_flight_verified': False}
-    with ZipFile(output, 'x', compression=ZIP_DEFLATED, compresslevel=6, allowZip64=True) as archive:
+    with ZipFile(working, 'x', compression=ZIP_DEFLATED, compresslevel=6, allowZip64=True) as archive:
         for index, (name, path, committed) in enumerate(members, 1):
             manifest['files'].append(write_member(archive, name, path, committed))
             if index % 100 == 0:
@@ -169,14 +195,15 @@ def build(output, receipt):
                         'Optional mission/packaging tools also need Python and lupa (Lua 5.1).\n')
     print('Archive written; verifying every member hash and Lua source', flush=True)
     verify_source_identity(manifest, source_digest)
-    countries = verify_archive(output, manifest)
+    countries = verify_archive(working, manifest)
     assert git('rev-parse', 'HEAD').decode().strip() == commit
     assert native_source_digest() == source_digest
     result = {'status': 'ARCHIVE_HASH_AND_STRUCTURE_VERIFIED_FLIGHT_PENDING',
-              'archive': str(output), 'bytes': output.stat().st_size, 'sha256': digest(output),
+              'archive': str(output), 'bytes': working.stat().st_size, 'sha256': digest(working),
               'build_id': manifest['build_id'], 'source_commit': commit,
               'countries': countries, 'members_verified': len(manifest['files']),
               'pending_working_changes_excluded': excluded, 'multiplayer_flight_verified': False}
+    working.replace(output)
     receipt.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
     output.with_suffix('.zip.sha256').write_text(result['sha256'] + '  ' + output.name + '\n', encoding='ascii')
     print(json.dumps(result), flush=True)
@@ -186,5 +213,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--receipt', type=Path, required=True)
+    parser.add_argument('--replace', action='store_true', help='Replace the existing ZIP only after the new ZIP verifies')
     args = parser.parse_args()
-    build(args.output.resolve(), args.receipt.resolve())
+    build(args.output.resolve(), args.receipt.resolve(), args.replace)
