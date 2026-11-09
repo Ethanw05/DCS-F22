@@ -49,7 +49,8 @@ F_22A =
 		},
 	},
 
-	Countries = {"USA","USAF Aggressors"},
+	-- Exercise opponents and generic multiplayer coalitions share this aircraft.
+	Countries = {"USA", "USAF Aggressors", "Russia", "CJTF Blue", "CJTF Red"},
 	
 	mapclasskey 		= "P0091000024",
 	-- Native network participation is separate from the legacy EPLRS flag.
