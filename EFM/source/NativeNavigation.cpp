@@ -78,6 +78,8 @@ struct API {
   using Set = void(__fastcall *)(void *, int);
   using Power = void(__fastcall *)(void *, bool);
   using Number = double(__fastcall *)(const void *);
+  using Level = void(__fastcall *)(void *, float);
+  using Float = float(__fastcall *)(const void *);
   using Valid = bool(__fastcall *)(void *);
   using Declination = float(__cdecl *)(float, float);
   using Coordinates = void(__cdecl *)(double, double, double &, double &);
@@ -95,6 +97,9 @@ struct API {
   Valid receiver_squelch_state{};
   Power receiver_mute{};
   Valid receiver_mute_state{};
+  Level receiver_volume{};
+  Float receiver_volume_state{};
+  Valid outer_marker{}, middle_marker{}, inner_marker{};
   void *electrical_table{};
   Connect connect_tacan{}, connect_ils{};
   Bus ac_bus{}, dc_bus{};
@@ -131,6 +136,11 @@ struct API {
     BIND(receiver_squelch_state, Valid, "?getSquelchIsOn@avReceiver@cockpit@@QEBA_NXZ");
     BIND(receiver_mute, Power, "?mute@avReceiver@cockpit@@QEAAX_N@Z");
     BIND(receiver_mute_state, Valid, "?getMuteIsOn@avReceiver@cockpit@@QEBA_NXZ");
+    BIND(receiver_volume, Level, "?setVolume@avReceiver@cockpit@@QEAAXM@Z");
+    BIND(receiver_volume_state, Float, "?getVolume@avReceiver@cockpit@@QEBAMXZ");
+    BIND(outer_marker, Valid, "?isOuterMarkerSignal@avILS@cockpit@@QEBA_NXZ");
+    BIND(middle_marker, Valid, "?isMiddleMarkerSignal@avILS@cockpit@@QEBA_NXZ");
+    BIND(inner_marker, Valid, "?isInnerMarkerSignal@avILS@cockpit@@QEBA_NXZ");
     electrical_table = GetProcAddress(
         m, "??_7avSimpleElectricSystem@cockpit@@6BccContextRelatedObject@1@@");
     BIND(connect_tacan, Connect,
@@ -206,7 +216,7 @@ void* handle(EDPARAM& p, const char* key) {
     if (!found->second) found->second = p.getParamHandle(key);
     return found->second;
   }
-  if (handles.size() >= 64) return nullptr;
+  if (handles.size() >= 96) return nullptr;
   return handles.emplace(key,p.getParamHandle(key)).first->second;
 }
 bool put(EDPARAM &p, const char* key, double value) {
@@ -391,16 +401,38 @@ bool configure_squelch(void *tacan, void *ils) {
   api.receiver_squelch(i, true);
   return api.receiver_squelch_state(t) && api.receiver_squelch_state(i);
 }
-bool mute_identification(void *tacan, void *ils) {
+bool monitor_identification(EDPARAM& p, void *tacan, void *ils, bool powered) {
   if (!api.receiver_mute || !api.receiver_mute_state) return false;
-  // The mod has no selected NAV identification monitor. The native receiver
-  // mute only closes Sounder::Switcher (+152); measurement/power are separate.
+  // Monitor selection changes Sounder::Switcher only; measurements stay independent.
   // Audited CockpitBase 0x1802E7C60, getMuteIsOn 0x1802E6950.
   auto t = static_cast<char *>(tacan) + RaptorNavigationHost::tacan_receiver_offset;
   auto i = static_cast<char *>(ils) + RaptorNavigationHost::ils_receiver_offset;
-  api.receiver_mute(t, true);
-  api.receiver_mute(i, true);
-  return api.receiver_mute_state(t) && api.receiver_mute_state(i);
+  double selected = 0;
+  if (!powered || !get(p,"F22_NAV_IDENT_MONITOR",selected)
+      || (selected!=1 && selected!=2)) selected=0;
+  api.receiver_mute(t, selected!=1);
+  api.receiver_mute(i, selected!=2);
+  double volume=0.5;
+  if (!get(p,"F22_NAV_IDENT_VOLUME",volume) || !bounded(volume,0,1)) volume=0.5;
+  if (api.receiver_volume && api.receiver_volume_state) {
+    api.receiver_volume(t,static_cast<float>(volume));
+    api.receiver_volume(i,static_cast<float>(volume));
+    const double tv=api.receiver_volume_state(t), iv=api.receiver_volume_state(i);
+    (void)put(p,"F22_NAV_IDENT_VOLUME_READY",bounded(tv,0,1) && bounded(iv,0,1)
+      && std::abs(tv-volume)<.01 && std::abs(iv-volume)<.01 ? 1 : 0);
+  }
+  const bool tm=api.receiver_mute_state(t), im=api.receiver_mute_state(i);
+  (void)put(p,"F22_NAV_IDENT_MUTED",tm && im ? 1 : 0);
+  return tm==(selected!=1) && im==(selected!=2);
+}
+void publish_markers(EDPARAM& p,void* ils,bool powered,double now) {
+  (void)put(p,"F22_ILS_MARKER_VALID",0);
+  if (!powered || !api.outer_marker || !api.middle_marker || !api.inner_marker
+      || !bounded(now,0,1e9)) return;
+  const int marker=api.inner_marker(ils) ? 3 : api.middle_marker(ils) ? 2 : api.outer_marker(ils) ? 1 : 0;
+  (void)put(p,"F22_ILS_MARKER",marker);
+  (void)put(p,"F22_ILS_MARKER_STAMP",now);
+  (void)put(p,"F22_ILS_MARKER_VALID",1);
 }
 bool unavailable(EDPARAM& p, int reason) {
   (void)put(p,"F22_RADIONAV_AVAILABLE",0);
@@ -519,7 +551,10 @@ void update_reception(EDPARAM& p, void* context, void* tacan, void* ils, bool on
   }
   observe_reception(sample,tacan,ils,on);
   double observed = 0;
-  if (NativeAltimetry::model_time(observed)) (void)publish_reception(p,sample,observed);
+  if (NativeAltimetry::model_time(observed)) {
+    (void)publish_reception(p,sample,observed);
+    publish_markers(p,ils,on && sample.ils_power && sample.controls.ils_valid,observed);
+  }
 }
 bool own_position(EDPARAM& p, double& north, double& east) {
   double valid = 0;
@@ -543,6 +578,9 @@ RaptorCni::Power begin_update(EDPARAM& p) {
   (void)put(p,"F22_RADIONAV_VALID",0);
   (void)put(p,"F22_NAV_SQUELCH_VALID",0);
   (void)put(p,"F22_NAV_IDENT_MUTED",0);
+  (void)put(p,"F22_NAV_IDENT_READY",0);
+  (void)put(p,"F22_NAV_IDENT_VOLUME_READY",0);
+  (void)put(p,"F22_ILS_MARKER_VALID",0);
   const auto feed = supply.sample(p);
   (void)put(p,"F22_CNI_SUPPLY_VALID",feed.valid ? 1 : 0);
   (void)put(p,"F22_CNI_RECEIVER_FEED",feed.receiver ? 1 : 0);
@@ -583,7 +621,7 @@ void update(EDPARAM &p) {
   if (!receivers(p,context,tacan,ils)) return;
   (void)put(p,"F22_NAV_SQUELCH_VALID",configure_squelch(tacan,ils) ? 1 : 0);
   connect_receivers(context,ils,feed);
-  (void)put(p,"F22_NAV_IDENT_MUTED",mute_identification(tacan,ils) ? 1 : 0);
+  (void)put(p,"F22_NAV_IDENT_READY",monitor_identification(p,tacan,ils,feed.receiver) ? 1 : 0);
   update_reception(p,context,tacan,ils,feed.receiver);
   if (feed.receiver) update_magnetic(p);
 }

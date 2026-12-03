@@ -73,9 +73,6 @@ enum class Signal : std::size_t {
     GearRightIntegrity, GearRightUpLocked, GearRightDownLocked, GearNoseLamp,
     GearLeftLamp, GearRightLamp, CabinValid, OxygenEffectQualified,
     CanopyEffectQualified,
-    GcasSequence, GcasSchema, GcasValid, GcasGeneration, GcasStamp,
-    GcasNorth, GcasUp, GcasEast, GcasVNorth, GcasVUp, GcasVEast,
-    GcasImpact, GcasImpactSeconds,
     Count
 };
 
@@ -157,12 +154,7 @@ inline constexpr std::array<const char*, static_cast<std::size_t>(Signal::Count)
     "EFM_GEAR_RIGHT_DOOR_VALID", "EFM_GEAR_RIGHT_DOOR_POSITION", "EFM_GEAR_RIGHT_INTEGRITY",
     "EFM_GEAR_RIGHT_UP_LOCKED", "EFM_GEAR_RIGHT_DOWN_LOCKED", "N_GEAR_LIGHT",
     "L_GEAR_LIGHT", "R_GEAR_LIGHT", "EFM_CABIN_VALID",
-    "EFM_OXYGEN_EFFECT_QUALIFIED", "EFM_CANOPY_EFFECT_QUALIFIED",
-    "F22_GCAS_TERRAIN_SEQUENCE", "F22_GCAS_TERRAIN_SCHEMA", "F22_GCAS_TERRAIN_VALID",
-    "F22_GCAS_TERRAIN_GENERATION", "F22_GCAS_TERRAIN_STAMP", "F22_GCAS_TERRAIN_N",
-    "F22_GCAS_TERRAIN_U", "F22_GCAS_TERRAIN_E", "F22_GCAS_TERRAIN_VN",
-    "F22_GCAS_TERRAIN_VU", "F22_GCAS_TERRAIN_VE", "F22_GCAS_TERRAIN_IMPACT",
-    "F22_GCAS_TERRAIN_IMPACT_SECONDS"
+    "EFM_OXYGEN_EFFECT_QUALIFIED", "EFM_CANOPY_EFFECT_QUALIFIED"
 };
 static_assert([] {
     for (const auto* name : signal_names) if (name == nullptr) return false;
