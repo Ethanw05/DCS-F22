@@ -12,7 +12,7 @@ from test_com_ufc import Cockpit
 from test_ufc_numeric_submission import EntryCockpit
 
 MODULE = ROOT / 'tools/diagnostics/AllNavigationCases.lua'
-MAPPING = ROOT / 'docs/overhaul/parity-20261029/nav-offline-to-live.json'
+MAPPING = ROOT / 'tests/fixtures/live-coverage/nav-offline-to-live.json'
 
 
 class Driver:

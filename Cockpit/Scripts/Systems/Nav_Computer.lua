@@ -37,6 +37,14 @@ local function point(p, id, height)
     if type(p) ~= "table" or not position(p.x, p.y) then
         return
     end
+    local elevation = p.elevation
+    local elevation_source = "ENTERED"
+    if not M.finite(elevation) then
+        local ok, ground = pcall(height, p.x, p.y)
+        elevation = ok and ground or nil
+        elevation_source = "TERRAIN"
+    end
+    if not M.finite(elevation) or elevation < -500 or elevation > 20000 then elevation = nil end
     local alt = M.finite(p.alt) and p.alt or nil
     local reference = p.alt_type == "RADIO" and "AGL" or "MSL"
     local msl = alt
@@ -49,7 +57,7 @@ local function point(p, id, height)
     if name == "" then
         name = string.format("WAYPOINT %02d", id)
     end
-    return { x = p.x, y = p.y, alt = alt, msl = msl, reference = reference, id = id, name = name:sub(1, 16),
+    return { x = p.x, y = p.y, elevation = elevation, elevation_source = elevation_source, alt = alt, msl = msl, reference = reference, id = id, name = name:sub(1, 16),
         fly_over = p.fly_over == true or p.flyOver == true or p.type == "Land" or p.action == "Landing" }
 end
 
@@ -125,21 +133,20 @@ function M.new(raw, height)
                 break
             end
         end
-        local next_id = (self.route[#self.route] or self.origin or { id = 1 }).id + 1
+        local next_id = self:next_id()
         if not index and (id ~= next_id or #self.route >= 255) then
             return false
         end
         index = index or #self.route + 1
         self.undo = { index = index, waypoint = self.route[index], selected = self.selected }
-        self.route[index] = {
-            id = id,
-            x = n,
-            y = e,
-            alt = alt,
-            msl = alt,
-            reference = "MSL",
-            name = "USER " .. string.format("%02d", id),
-        }
+        local updated = {}
+        for key, value in pairs(self.route[index] or {}) do updated[key] = value end
+        updated.id, updated.x, updated.y = id, n, e
+        updated.elevation, updated.elevation_source = alt, "ENTERED"
+        if updated.reference == "AGL" and updated.alt then updated.msl = updated.alt + alt end
+        updated.name = updated.name or "USER " .. string.format("%02d", id)
+        updated.reference = updated.reference or "MSL"
+        self.route[index] = updated
         self.selected = index
         self.direct_origin = nil
         self.arrived = false
@@ -151,6 +158,12 @@ function M.new(raw, height)
             return false
         end
         local u = self.undo
+        if u.route then
+            self.route, self.selected = u.route, u.selected
+            self.direct_origin, self.designation, self.undo = nil, nil, nil
+            self.arrived = false
+            return true
+        end
         if u.waypoint then
             self.route[u.index] = u.waypoint
         else
@@ -161,6 +174,50 @@ function M.new(raw, height)
         self.arrived = false
         self.designation = nil
         self.undo = nil
+        return true
+    end
+    function self:next_id()
+        local used = {}
+        for _, w in ipairs(self.route) do used[w.id] = true end
+        for id = 2, 256 do if not used[id] then return id end end
+    end
+    function self:save_edit()
+        local route = {}
+        for i,w in ipairs(self.route) do
+            route[i] = {}; for k,v in pairs(w) do route[i][k] = v end
+        end
+        self.undo = {route=route, selected=self.selected}
+        self.direct_origin, self.designation, self.arrived = nil, nil, false
+    end
+    function self:insert()
+        local w, id = self.route[self.selected], self:next_id()
+        if not w or not id then return false end
+        self:save_edit()
+        local p = {}; for k,v in pairs(w) do p[k] = v end
+        p.id, p.name = id, string.format('USER %02d',id)
+        self.selected = self.selected + 1
+        table.insert(self.route,self.selected,p)
+        return true
+    end
+    function self:remove()
+        if not self.route[self.selected] then return false end
+        self:save_edit()
+        table.remove(self.route,self.selected)
+        self.selected = math.max(1, math.min(self.selected,#self.route))
+        return true
+    end
+    function self:move(index)
+        if not integer(index,1,#self.route) or not self.route[self.selected] then return false end
+        self:save_edit()
+        local p = table.remove(self.route,self.selected)
+        table.insert(self.route,index,p); self.selected = index
+        return true
+    end
+    function self:constraint(feet)
+        local w = self.route[self.selected]
+        if not w or not integer(feet,0,60000) then return false end
+        self:save_edit()
+        w.alt, w.msl, w.reference = feet*.3048, feet*.3048, 'MSL'
         return true
     end
     function self:scale(n)
@@ -296,7 +353,7 @@ function M.solution(self, own, sequence_enabled)
         s.ttg = distance / own.gs
     end
     local scale = M.radius / (M.ranges[self.range_index] * 1852)
-    local sh, ch = math.sin(own.heading), math.cos(own.heading)
+    local sh, ch = math.sin(own.map_heading or own.heading), math.cos(own.map_heading or own.heading)
     local function map(p)
         local n, e = p.x - own.x, p.y - own.y
         return (e * ch - n * sh) * scale, (n * ch + e * sh) * scale

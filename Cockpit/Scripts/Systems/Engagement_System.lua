@@ -5,7 +5,6 @@ local mathlib = dofile(LockOn_Options.script_path .. "Systems/Weapon_Engagement.
 local amraam = dofile(LockOn_Options.script_path .. "Systems/AMRAAM_Display.lua")
 local display = dofile(LockOn_Options.script_path .. "Systems/Radar_Display.lua")
 local launch_zone = dofile(LockOn_Options.script_path .. "Systems/Radar_Launch_Zone.lua")
-local equipment = dofile(LockOn_Options.script_path .. "Systems/Equipment_Profile.lua")
 local physical_supply = dofile(LockOn_Options.script_path .. "Systems/Weapon_Physical_State.lua").new()
 local sensors = get_base_data()
 local dt = 0.05
@@ -164,8 +163,7 @@ end
 
 function update()
     physical_supply:update()
-    local diagnostic_truth = equipment.supports("diagnostic_weapon_truth")
-    put("F22_FC_DIAGNOSTIC_TRUTH", diagnostic_truth and 1 or 0)
+    put("F22_FC_DIAGNOSTIC_TRUTH", 0)
     local now = type(get_model_time) == "function" and get_model_time() or clock + dt
     if now < clock - 0.1 then
         missiles = {}
@@ -353,7 +351,7 @@ function update()
                 alive = false
             end
             m.alive = alive
-            local qualified_state = get(m.p .. "STATE_SOURCE") == 1 or diagnostic_truth
+            local qualified_state = get(m.p .. "STATE_SOURCE") == 1
             m.active = real and qualified_state and get(m.p .. "ACTIVE_VALID") > 0.5 and get(m.p .. "ACTIVE") > 0.5
             -- Emitting alone does not prove the seeker acquired a target.
             m.acquired_ever = m.acquired_ever or real and get(m.p .. "SEEKER_ACQUIRED_EVER") > 0.5
@@ -367,33 +365,7 @@ function update()
             m.ttg = mathlib.countdown(m.launch_tof, m.estimate_time, now)
             m.tta_source = m.tta and 1 or 0
             m.ttg_source = m.ttg and m.estimate_source or 0
-            if diagnostic_truth and real and tm then
-                local pos = vector(m.p, "N", "U", "E")
-                local vel = vector(m.p, "VN", "VU", "VE")
-                local relative = mathlib.sub(tm.position, pos)
-                local rv = mathlib.sub(tm.velocity, vel)
-                local ttg = mathlib.intercept(relative, tm.velocity, mathlib.norm(vel))
-                local tta = not m.active and mathlib.time_to_active(relative, rv, get(m.p .. "ACTIVE_RANGE")) or nil
-                -- Shared launch TOF includes acceleration/drag. Constant
-                -- current-speed geometry is the separately tagged fallback;
-                -- it must not replace a still-valid trajectory countdown.
-                if ttg and not m.ttg then
-                    m.ttg = ttg
-                    m.ttg_source = 2
-                end
-                if tta then
-                    m.tta = tta
-                    m.tta_source = 2
-                end
-                local temp = { north = pos[1], altitude = pos[2], east = pos[3] }
-                local rr, aa = display.body_observation(temp, pose, 0)
-                local x, y = display.point(rr, aa, get("F22_RADAR_RANGE_NM") * 1852)
-                put(p .. "X", x)
-                put(p .. "Y", y)
-                put(p .. "PLOT_VALID", alive and math.abs(x) < 0.95 and y > -0.93 and y < 0.90 and 1 or 0)
-            else
-                put(p .. "PLOT_VALID", 0)
-            end
+            put(p .. "PLOT_VALID", 0)
             supported = alive and m.mode == 2 and not m.visual and m.target > 0 and not m.guiding
             if alive then
                 count = count + 1

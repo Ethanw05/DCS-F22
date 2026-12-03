@@ -95,8 +95,11 @@ void select_radio(void *p, void *q) {
   std::memcpy(static_cast<char *>(p) + 160, &q, sizeof q);
 }
 void set_current(void *p) { native_current = ids[index(p)]; }
+unsigned menu_device = 0;
+bool menu_radio(unsigned id) { menu_device = id; return id >= 31 && id <= 33; }
 void menu(void *p, bool down) {
   CHECK(p == intercom && down);
+  CHECK(menu_device == static_cast<unsigned>(values["F22_COM_REQUEST_SELECTED"]) + 30);
   ++menus;
 }
 void clear(void *p) {
@@ -168,6 +171,7 @@ void bind_api() {
   api.select = select_radio;
   api.current = set_current;
   api.menu = menu;
+  api.menu_radio = menu_radio;
   api.clear = clear;
   api.radio_id = radio_id;
   api.current_radio = current_radio;
@@ -262,6 +266,28 @@ int main() {
     CHECK(menus == 0 && selections == 1 && volumes[2] == .8f);
     CHECK(electrical_on[0] && electrical_on[1] && electrical_on[2]);
     verify_detuned_channels(p);
+    const double original_channel = commanded[0];
+    commanded[0] = actual[0] = 132550000; // Native ATC easy-communication tune.
+    update(p); update(p);
+    CHECK(commanded[0] == 132550000 && actual[0] == 132550000);
+    CHECK(values["F22_COM1_NOMINAL_HZ"] == 132550000);
+    commanded[0] = 327000281; // ATC oscillator copied by native easy comms.
+    actual[0] = 327001242;
+    update(p);
+    CHECK(commanded[0] == 327000000);
+    actual[0] = 327000961; // Our own oscillator offset after retuning.
+    update(p);
+    CHECK(values["F22_COM1_READBACK_VALID"] == 1);
+    CHECK(values["F22_COM1_NOMINAL_HZ"] == 327000000);
+    commanded[0] = actual[0] = 327012000; // Ambiguous/off-channel: don't invent a tune.
+    update(p);
+    CHECK(commanded[0] == 327012000);
+    CHECK(values["F22_COM1_READBACK_VALID"] == 0);
+    values["F22_COM1_REQUEST_HZ"] = 327000000;
+    update(p);
+    CHECK(commanded[0] == 327000000);
+    values["F22_COM1_REQUEST_HZ"] = original_channel;
+    update(p);
     damaged[1] = true;
     update(p);
     CHECK(!on_state[1] && values["F22_COM2_ACTUAL_ON"] == 0);

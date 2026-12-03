@@ -8,7 +8,7 @@ from lupa.lua51 import LuaRuntime
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = ROOT / 'tools/diagnostics/AllRadarCases.lua'
-MAPPING = ROOT / 'docs/overhaul/parity-20261029/radar-offline-to-live.json'
+MAPPING = ROOT / 'tests/fixtures/live-coverage/radar-offline-to-live.json'
 
 
 class AllRadarCases(unittest.TestCase):

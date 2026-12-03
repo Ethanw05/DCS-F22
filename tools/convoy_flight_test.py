@@ -17,7 +17,7 @@ MISSION_NAME = "F22-Convoy-AutoTest.miz"
 
 
 def build(destination, scenario="convoy"):
-    source = ROOT / "Missions/QuickStart/F-22A_Convoy_Stress_40.miz"
+    source = ROOT / "tools/missions/F-22A_Convoy_Stress_40.miz"
     with ZipFile(source) as archive:
         entries = {n: archive.read(n) for n in archive.namelist()}
     mission = read_mission(entries["mission"])

@@ -1,6 +1,7 @@
 """Queued native ballistic response versus fresh moving designation evidence."""
 import unittest
 from host import Host
+from nav_position_ports import navigation_packet
 from test_radar_target_handoff import radar_packet
 
 
@@ -8,6 +9,7 @@ class BallisticHost(Host):
     def __init__(self):
         super().__init__()
         self.state.time = 10
+        navigation_packet(self)
         self.sensor('getSelfCoordinates', (0, 1000, 0))
         for name in ('getHeading', 'getPitch', 'getRoll'):
             self.sensor(name, 0)
@@ -63,6 +65,7 @@ class BallisticHost(Host):
 
     def step(self, refresh=None, response=True):
         self.state.time += .05
+        navigation_packet(self)
         if refresh:
             self.target(**refresh)
         self.update()
@@ -71,6 +74,27 @@ class BallisticHost(Host):
 
 
 class LiveTargetBallistics(unittest.TestCase):
+    def test_preplanned_hud_uses_delivery_target_without_live_designation(self):
+        h = BallisticHost()
+        h.seed({'HUD_AG_TARGET_VALID': 0, 'F22_AG_GUIDANCE_PROFILE': 1,
+            'F22_AG_DELIVERY_TARGET_PACKET_SCHEMA': 2,
+            'F22_AG_DELIVERY_TARGET_SOURCE': 2,
+            'F22_AG_DELIVERY_TARGET_ORIGIN_SOURCE': 4,
+            'F22_AG_DELIVERY_TARGET_SOURCE_LIVE': 0,
+            'F22_AG_DELIVERY_TARGET_OBSERVATION_KNOWN': 0,
+            'F22_AG_DELIVERY_TARGET_OBSERVATION_TIME': -100,
+            'F22_AG_DELIVERY_TARGET_OBSERVATION_SEQUENCE': 0,
+            'F22_AG_DELIVERY_TARGET_SOURCE_EPOCH': 0,
+            'F22_AG_DELIVERY_TARGET_SOURCE_REQUEST': 0,
+            'F22_AG_DELIVERY_TARGET_SOURCE_TYPE': 0})
+        h.update()
+        self.assertEqual(h.get('F22_AG_HUD_TARGET_VALID'), 1)
+        self.assertEqual(h.get('HUD_AG_TARGET_VALID'), 0)
+        h.seed({'F22_AG_DELIVERY_TARGET_VALID': 0})
+        h.update()
+        self.assertEqual(h.get('F22_AG_HUD_TARGET_VALID'), 0)
+        self.assertEqual(h.get('F22_AG_HUD_TARGET_CUE_VALID'), 0)
+
     def test_five_hz_same_track_updates_do_not_discard_twenty_hz_responses(self):
         h = BallisticHost(); h.update(); h.response()
         for index in range(1, 13):

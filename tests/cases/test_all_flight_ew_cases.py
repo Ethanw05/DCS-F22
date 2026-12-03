@@ -44,7 +44,7 @@ class LiveFlightEW(unittest.TestCase):
         self.assertTrue(self.cases['terminal.mws_approach'].terminal)
 
     def test_crosswalk_references_real_cases_and_every_scoped_python_test(self):
-        path = ROOT / 'docs/overhaul/parity-20261029/flight-ew-offline-to-live.json'
+        path = ROOT / 'tests/fixtures/live-coverage/flight-ew-offline-to-live.json'
         entries = json.loads(path.read_text(encoding='utf-8'))['entries']
         identifiers = {entry['offline_test'] for entry in entries}
         self.assertEqual(len(identifiers), len(entries))

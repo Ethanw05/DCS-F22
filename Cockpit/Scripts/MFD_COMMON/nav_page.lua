@@ -40,8 +40,14 @@ local function text(value,x,y,param,color,parent,size)
     return add(e,nil,parent or main)
 end
 local function line(x1,y1,x2,y2,color,parent)
-    local e=CreateElement('ceSMultiLine');e.material=material[color or 'white'];e.vertices={{x1*scale,y1*scale},{x2*scale,y2*scale}};e.indices={0,1}
-    e.thickness=3.0;e.fuzziness=.25;add(e,nil,parent or main)
+    local dx,dy=x2-x1,y2-y1;local length=math.sqrt(dx*dx+dy*dy)
+    if length==0 then return end
+    local nx,ny=-dy/length*.0025,dx/length*.0025
+    local e=CreateElement('ceMeshPoly');e.material=material[color or 'white']
+    e.primitivetype='triangles'
+    e.vertices={{(x1-nx)*scale,(y1-ny)*scale},{(x2-nx)*scale,(y2-ny)*scale},
+        {(x2+nx)*scale,(y2+ny)*scale},{(x1+nx)*scale,(y1+ny)*scale}}
+    e.indices={0,1,2,0,2,3};add(e,nil,parent or main)
 end
 local art=dofile(LockOn_Options.script_path..'MFD_COMMON/texture_art.lua')
 add(art.quad('background',0,0,2,2*aspect),'BACKGROUND',main)
@@ -52,6 +58,22 @@ text('RNG %.0f',-.58,.82,'F22_NAV_SCALE_NM','blue',nil,.0034)
 
 text('NAV %s',0,.85,'F22_NAV_HEADING_TEXT','blue')
 local map=group('MAP',0,.10,{},{});local compass=group('COMPASS',0,0,{'F22_NAV_COMPASS_ROT','F22_NAV_COMPASS_VALID'},{{'rotate_using_parameter',0,1},{'parameter_in_range',1,.9,1.1}},map)
+local terrain_root=group('TERRAIN',0,0,{'F22_NAV_TERRAIN_VALID'},{{'parameter_in_range',0,.9,1.1}},map)
+local terrain_colors={{7,11,7,255},{13,12,7,255},{17,14,11,255},{21,21,20,255}}
+local terrain_materials={}
+for i,c in ipairs(terrain_colors)do terrain_materials[i]=MakeMaterial(nil,c)end
+for i=1,81 do
+ local p=string.format('F22_NAV_TERRAIN_%02d_',i)
+ local tile=group('TERRAIN_TILE_'..i,0,0,{p..'X',p..'Y','F22_NAV_TERRAIN_ROT'},
+  {{'move_left_right_using_parameter',0,1},{'move_up_down_using_parameter',1,1},{'rotate_using_parameter',2,1}},terrain_root)
+ for level=1,4 do
+  local e=CreateElement('ceMeshPoly');local h=.56/9*scale
+  e.material=terrain_materials[level];e.primitivetype='triangles'
+  e.vertices={{-h,-h},{h,-h},{h,h},{-h,h}};e.indices={0,1,2,0,2,3}
+  e.element_params={p..'LEVEL'};e.controllers={{'parameter_in_range',0,level-.1,level+.1}}
+  add(e,nil,tile)
+ end
+end
 for i=0,71 do
     local a=i*2*math.pi/72;local r=i%2==0 and .61 or .59
     line(.56*math.sin(a),.56*math.cos(a),r*math.sin(a),r*math.cos(a),'blue',compass)
@@ -69,6 +91,20 @@ local bearing=group('BEARING',0,0,{'F22_NAV_BRG_ROT'},{{'rotate_using_parameter'
 local bearing_valid=group('BEARING_VALID',0,0,{'F22_NAV_GUIDANCE_VALID'},{{'parameter_in_range',0,.9,1.1}},bearing)
 line(0,.59,-.025,.55,'green',bearing_valid);line(0,.59,.025,.55,'green',bearing_valid)
 line(-.025,.55,.025,.55,'green',bearing_valid)
+local steering=group('COMMANDED_TRACK',0,0,{'F22_NAV_STEER_VALID','F22_NAV_STEER_ROT'},
+ {{'parameter_in_range',0,.9,1.1},{'rotate_using_parameter',1,1}},map)
+line(-.025,.515,0,.535,'green',steering);line(0,.535,.025,.515,'green',steering)
+local track=group('GROUND_TRACK',0,0,{'F22_NAV_TRACK_VALID','F22_NAV_TRACK_ROT'},
+ {{'parameter_in_range',0,.9,1.1},{'rotate_using_parameter',1,1}},map)
+line(0,.49,-.017,.46,'white',track);line(-.017,.46,0,.43,'white',track)
+line(0,.43,.017,.46,'white',track);line(.017,.46,0,.49,'white',track)
+local runway_line=CreateElement('ceSimpleLineObject')
+runway_line.material=material.white;runway_line.vertices={{0,0},{.001,0}}
+runway_line.primitivetype='lines';runway_line.width=.014*physical*scale
+runway_line.element_params={'F22_APP_RWY_X1','F22_APP_RWY_Y1','F22_APP_RWY_X2','F22_APP_RWY_Y2','F22_APP_RWY_DRAW'}
+runway_line.controllers={{'line_object_set_point_using_parameters',0,0,1,physical*scale,physical*scale},
+ {'line_object_set_point_using_parameters',1,2,3,physical*scale,physical*scale},{'parameter_in_range',4,.9,1.1}}
+add(runway_line,'DESTINATION_RUNWAY',map)
 -- The controller was verified in common CockpitBase: point index, X/Y
 -- parameter indices, physical X/Y gains. It updates real line vertices.
 for i=1,32 do
@@ -92,16 +128,30 @@ for i=1,32 do
         text('%.0f',.04,-.04,p..'ID',c,show,.0038)
     end
 end
-line(0,.04,-.027,-.025,'white',map);line(-.027,-.025,0,-.01,'white',map)
-line(0,-.01,.027,-.025,'white',map);line(.027,-.025,0,.04,'white',map)
-local loc=group('ILS_LOCALIZER',0,0,{'HUD_ILS_LOC_VALID','HUD_ILS_LOC'},
- {{'parameter_in_range',0,.9,1.1},{'move_left_right_using_parameter',1,.20}},map)
-line(0,-.20,0,.20,'green',loc)
-local glide=group('ILS_GLIDESLOPE',0,0,{'HUD_ILS_GS_VALID','HUD_ILS_GS'},
+local own_symbol=group('OWNSHIP',0,0,{'F22_NAV_OWN_ROT'},{{'rotate_using_parameter',0,1}},map)
+line(0,.04,-.027,-.025,'white',own_symbol);line(-.027,-.025,0,-.01,'white',own_symbol)
+line(0,-.01,.027,-.025,'white',own_symbol);line(.027,-.025,0,.04,'white',own_symbol)
+local glide=group('ILS_GLIDESLOPE',.48,0,{'HUD_ILS_GS_VALID','HUD_ILS_GS'},
  {{'parameter_in_range',0,.9,1.1},{'move_up_down_using_parameter',1,.20}},map)
-line(-.20,0,.20,0,'green',glide)
+line(-.025,0,0,.018,'green',glide);line(0,.018,.025,0,'green',glide)
+line(.025,0,0,-.018,'green',glide);line(0,-.018,-.025,0,'green',glide)
 local hdg=group('HDG_BUG' ,0,0,{'F22_NAV_HDG_BUG_ROT'},{{'rotate_using_parameter',0,1}},map)
 line(-.025,.62,-.025,.66,'white',hdg);line(-.025,.66,.025,.66,'white',hdg);line(.025,.66,.025,.62,'white',hdg)
+local ils=group('ILS_REFERENCE',0,0,{'F22_NAV_SOURCE'},{{'parameter_in_range',0,1.9,2.1}},map)
+text('LOC',0,-.29,nil,'blue',ils,.0032)
+text('GS',.48,.28,nil,'blue',ils,.0032)
+text('%s',.48,-.28,'F22_ILS_GS_TEXT','white',ils,.0030)
+text('%s',0,-.42,'F22_APPROACH_FD_TEXT','white',ils,.0030)
+text('%s',0,.42,'F22_ILS_COURSE_TEXT','white',ils,.0032)
+text('%s',0,.34,'F22_ILS_MARKER_TEXT','white',ils,.0030)
+for _,v in ipairs({-.20,-.10,0,.10,.20})do
+ local half=v==0 and .035 or .008
+ line(.48-half,v,.48+half,v,'blue',ils)
+end
+local no_loc=group('ILS_NO_LOC',0,0,{'HUD_ILS_LOC_VALID'},{{'parameter_in_range',0,-.1,.1}},ils)
+local no_gs=group('ILS_NO_GS',0,0,{'HUD_ILS_GS_VALID'},{{'parameter_in_range',0,-.1,.1}},ils)
+text('NO LOC',0,-.36,nil,'yellow',no_loc,.0032)
+text('NO GS',.33,-.08,nil,'yellow',no_gs,.0032)
 local cdi=group('CDI',0,0,{'F22_NAV_CDI_VALID','F22_NAV_COURSE_ROT'},
  {{'parameter_in_range',0,.9,1.1},{'rotate_using_parameter',1,1}},map)
 line(0,.43,0,.22,'blue',cdi);line(0,-.22,0,-.43,'blue',cdi)
@@ -112,8 +162,19 @@ for _,x in ipairs({-.20,-.10,.10,.20})do line(x,-.008,x,.008,'blue',cdi)end
 text('%s',.65,.82,'F22_NAV_SOURCE_TEXT','green',nil,.0034)
 text('%s',.65,.75,'F22_NAV_TO_FROM','blue',nil,.0032)
 text('%s',.65,.68,'F22_NAV_CDI_SCALE_TEXT','blue',nil,.0034)
+local designation=group('DESIGNATION',0,0,{'F22_NAV_DESIGNATION_ACTIVE'},{{'parameter_in_range',0,.9,1.1}})
+text('%s',0,-.50,'F22_NAV_DESIGNATION_ELEV_TEXT','green',designation,.0034)
 local unavailable=group('UNAVAILABLE',0,0,{'F22_NAV_DISPLAY_VALID'},{{'parameter_in_range',0,-.1,.1}})
 text('%.22s',0,-.60,'F22_NAV_STATUS_TEXT','yellow',unavailable,.0036)
+local radio_status=group('RADIO_STATUS',0,0,{'F22_NAV_SOURCE','F22_NAV_DISPLAY_VALID'},
+ {{'parameter_in_range',0,.9,2.1},{'parameter_in_range',1,.9,1.1}})
+text('%.26s',0,-.48,'F22_NAV_STATUS_TEXT','yellow',radio_status,.0032)
+local maneuver_status=group('ROUTE_MANEUVER',0,0,{'F22_NAV_SOURCE','F22_MANEUVER_KIND'},
+ {{'parameter_in_range',0,-.1,.1},{'parameter_in_range',1,.9,2.1}})
+text('%.26s',0,-.48,'F22_MANEUVER_TEXT','green',maneuver_status,.0032)
+local procedure_status=group('ROUTE_APPROACH',0,0,{'F22_NAV_SOURCE','F22_PROCEDURE_ACTIVE'},
+ {{'parameter_in_range',0,-.1,.1},{'parameter_in_range',1,.9,1.1}})
+text('%.26s',0,-.48,'F22_PROCEDURE_TEXT','green',procedure_status,.0032)
 for _,state in ipairs({3,4,5,7})do
  local status=group('DESIGNATION_STATUS_'..state,0,0,{'F22_NAV_DESIGNATE_STATUS'},{{'parameter_in_range',0,state-.1,state+.1}})
  text('%.22s',0,-.60,'F22_NAV_DESIGNATE_STATUS_TEXT','yellow',status,.0036)
@@ -132,13 +193,14 @@ for view=1,3 do
   text('%s',0,.52,'F22_NAV_POINT_LABEL','green',data,.0050)
   text('LAT',-.49,.26,nil,'blue',data,.0038);text('%s',.14,.26,'F22_NAV_FIX_LAT_TEXT','white',data,.0045)
   text('LON',-.49,.10,nil,'blue',data,.0038);text('%s',.14,.10,'F22_NAV_FIX_LON_TEXT','white',data,.0045)
-  text('ELEV',-.49,-.06,nil,'blue',data,.0038);text('%s',.14,-.06,'F22_NAV_FIX_ELEV_TEXT','white',data,.0043)
+   text('ELEV MSL',-.49,-.06,nil,'blue',data,.0038);text('%s',.14,-.06,'F22_NAV_FIX_ELEV_TEXT','white',data,.0043)
+  text('%s',0,-.22,'F22_NAV_DESIGNATION_ELEV_TEXT','green',data,.0038)
   text('%s',0,-.38,'F22_NAV_POINT_NAME_TEXT','blue',data,.0038)
   text('%s',-.30,-.55,'F22_NAV_COURSE_TEXT','blue',data,.0036)
   text('%s',.30,-.55,'F22_NAV_XTK_TEXT','blue',data,.0036)
  else
   text('%s',0,.43,view==2 and 'F22_TCN_TUNE_TEXT'or'F22_ILS_TUNE_TEXT','green',data,.005)
-  text('%s',0,.16,'F22_NAV_CRS_TEXT','white',data,.0045)
+  text('%s',0,.16,view==3 and 'F22_ILS_COURSE_TEXT' or 'F22_TCN_COURSE_TEXT','white',data,.0045)
   if view==2 then
    local brg=group('TCN_BRG',0,0,{'F22_NAV_TCN_BRG_AVAILABLE','F22_TCN_MODE'},{{'parameter_in_range',0,.9,1.1},{'parameter_in_range',1,.9,4.1}},data)
    local rng=group('TCN_RANGE',0,0,{'F22_NAV_TCN_RANGE_AVAILABLE','F22_TCN_MODE'},{{'parameter_in_range',0,.9,1.1},{'parameter_in_range',1,.9,4.1}},data)
@@ -168,5 +230,13 @@ for index,key in ipairs({'MARK_TEXT','MARK_LAT_TEXT','MARK_LON_TEXT','MARK_ALT_T
  text('%s',0,.51-(index-1)*.145,'F22_NAV_'..key,index<=4 and'white'or'green',mark_data,.0043)
 end
 text('UTC MANUAL REFERENCE',0,-.76,nil,'blue',mark_data,.0036)
+local destination=group('DESTINATION',0,0,{page_key},{{'parameter_in_range',0,4.9,5.1}},format_root)
+text('AIRFIELD PREVIEW',0,.72,nil,'blue',destination,.0045)
+for i,key in ipairs({'F22_APP_FIELD_TEXT','F22_APP_RUNWAY_TEXT','F22_APP_RUNWAY_DETAILS',
+ 'F22_APP_ELEV_TEXT','F22_APP_ILS_DATABASE','F22_APP_TCN_DATABASE'})do
+ text('%.28s',0,.52-(i-1)*.16,key,'white',destination,.0038)
+end
+text('DEST %.22s',0,-.58,'F22_DEST_FIELD_TEXT','green',destination,.0035)
+text('%s',0,-.70,'F22_DEST_RUNWAY_TEXT','green',destination,.0035)
 
 end

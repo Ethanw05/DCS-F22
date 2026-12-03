@@ -142,8 +142,8 @@ class RadarIFFConsumer(unittest.TestCase):
             self.assertEqual(len(labels), 1)
             label = records[labels[0]]
             self.assertEqual(array(label.formats), [])
-            self.assertAlmostEqual(label.init_pos[1], .79*.82*min(1, aspect))
-            self.assertAlmostEqual(label.init_pos[2], .875*.82*min(1, aspect))
+            self.assertAlmostEqual(label.init_pos[1], .79*.95*min(1, aspect))
+            self.assertAlmostEqual(label.init_pos[2], .875*.95*min(1, aspect))
             h.seed(dict(MFD_OPACITY=1, IFF_PAGE=1, F22_AG_RADAR_PAGE=0,
                         F22_RADAR_IFF_REQUESTED=1, F22_RADAR_IFF_UNAVAILABLE=1))
             self.assertTrue(visible(h, records, labels[0]))

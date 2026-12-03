@@ -3,6 +3,7 @@ import math
 import unittest
 
 from host import Host
+from nav_position_ports import navigation_packet
 from test_sdb_integration import SdbCockpit
 from test_hud_ground_designation import hud, shown, marker, nav_designate, radar_designate
 
@@ -98,6 +99,7 @@ class SdbHud(unittest.TestCase):
         h = cockpit.h
         self.assertEqual(h.get('HUD_SDB_ENVELOPE_VALID'), 1)
         h.state.time += 2
+        navigation_packet(h, u=6100)
         cockpit.mark_update()
         cockpit.weapon_update()
         h.seed({'F22_AG_BOMB_NATIVE_VALID': 0})
@@ -148,7 +150,7 @@ class SdbHud(unittest.TestCase):
             h.seed({'F22_AG_GUIDANCE_PROFILE': profile, 'HUD_AG_SUBMODE': submode})
             self.assertFalse(shown(h, nodes, 'HUD_SDB'))
             if submode == 3:
-                self.assertTrue(shown(h, nodes, 'HUD_AG_AUTO_RELEASE_CUE'))
+                self.assertEqual(shown(h, nodes, 'HUD_AG_AUTO_RELEASE_CUE'), profile == 0)
 
     def test_presentation_of_range_limits_does_not_grant_release(self):
         h = Host()

@@ -1,10 +1,9 @@
 """R-NAV-013: actual write-only native declarations and preserved typography."""
 import subprocess
-import json
 import unittest
 from host import Host, ROOT
-STYLE_BASELINE=json.loads((ROOT/'docs/overhaul/navigation-execution/side-indication-before.json').read_text(
-    encoding='utf-8'))['head']
+# Source revision that defines the preserved pre-change instrument typography.
+STYLE_BASELINE = '361268a67bf6cd943f3b717239e0c89cd970703c'
 
 
 def declarations(path,baseline=False):

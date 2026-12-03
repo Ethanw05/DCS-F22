@@ -88,13 +88,13 @@ MASTERARM.input						= {0,1}
 MASTERARM.output					= {0,1}
 
 LGEN								= CreateGauge("parameter")
-LGEN.parameter_name					= "L_GEN_POWER"
+LGEN.parameter_name					= "F22_L_GEN_REQUEST"
 LGEN.arg_number						= 702
 LGEN.input							= {0,1}
 LGEN.output							= {0,1}
 
 RGEN								= CreateGauge("parameter")
-RGEN.parameter_name					= "R_GEN_POWER"
+RGEN.parameter_name					= "F22_R_GEN_REQUEST"
 RGEN.arg_number						= 703
 RGEN.input							= {0,1}
 RGEN.output							= {0,1}
@@ -106,7 +106,7 @@ DAYNIGHT.input						= {0,1}
 DAYNIGHT.output						= {0,1}
 
 BATTERY							    = CreateGauge("parameter")
-BATTERY.parameter_name				= "BATTERY_POWER"
+BATTERY.parameter_name				= "F22_BATTERY_REQUEST"
 BATTERY.arg_number					= 700
 BATTERY.input						= {0,1}
 BATTERY.output						= {0,1}

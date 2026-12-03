@@ -24,7 +24,7 @@ local common = {
 for _, name in ipairs(common) do bind(name) end
 local radios = {}
 for i, hz in ipairs({305e6, 127500000, 251e6}) do
-    local r = { hz = hz, on = true, volume = .8, presets = {}, keys = {}, preset = 1 }
+    local r = { hz = hz, pending = true, on = true, volume = .8, presets = {}, keys = {}, preset = 1 }
     for n = 1, 20 do r.presets[n] = hz end
     for _, suffix in ipairs({"REQUEST_HZ", "REQUEST_ON", "REQUEST_VOLUME", "TUNED_HZ", "NOMINAL_HZ", "ACTUAL_ON",
         "READBACK_VALID", "ACTUAL_VOLUME", "UI_HZ", "UI_ON", "UI_VOLUME", "UI_VALID", "PRESET"}) do
@@ -104,8 +104,10 @@ function SetCommand(command, value)
     elseif command == 11461 and frequency(value * 1000) then
         if r.hz ~= value * 1000 then ptt_down = false end
         r.hz = value * 1000
+        r.pending = true
     elseif command == 11462 and integer(value, 1, 20) then
         ptt_down = false; r.preset = value; r.hz = r.presets[value]
+        r.pending = true
     elseif command == 11463 and (value == 0 or value == 1) then
         r.on = value == 1
         if not r.on then ptt_down = false end
@@ -117,6 +119,7 @@ function post_initialize()
     for i = 1, 3 do
         local radio = radios[i]
         radio.hz = Preload.radio(i, radio.hz)
+        radio.pending = true
         radio.presets[1] = radio.hz
         radio.preset = 1
     end
@@ -166,10 +169,19 @@ function update()
     put("F22_COM_PTT_SEQUENCE", ptt_sequence)
     for i = 1, 3 do
         local r, key = radios[i], radios[i].keys
-        put(key.REQUEST_HZ, r.hz); put(key.REQUEST_ON, r.on and 1 or 0); put(key.REQUEST_VOLUME, r.volume)
         local valid = powered and result.available and result.valid[i] == 1 and received_channel(i)
             and (result.on[i] == 0 or result.on[i] == 1)
             and finite(result.volume[i]) and result.volume[i] >= 0 and result.volume[i] <= 1
+        if valid then
+            if result.hz[i] == r.hz then r.pending = false
+            elseif not r.pending then
+                -- Adopt host ATC tuning without replacing a pilot edit that
+                -- has not yet been acknowledged by the native radio.
+                r.hz = result.hz[i]
+                if selected == i then ptt_down = false end
+            end
+        end
+        put(key.REQUEST_HZ, r.hz); put(key.REQUEST_ON, r.on and 1 or 0); put(key.REQUEST_VOLUME, r.volume)
         put(key.UI_VALID, valid and 1 or 0)
         put(key.UI_HZ, valid and result.hz[i] or 0)
         put(key.UI_ON, valid and result.on[i] or 0)
@@ -177,6 +189,7 @@ function update()
         put(key.PRESET, r.preset)
     end
     put("F22_COM_SELECTED", selected)
+    put("F22_COM_REQUEST_PTT", ptt_down and 1 or 0)
     put("F22_COM_UI_VALID", powered and result.available and 1 or 0)
     put("F22_COM_UI_LINK", result.link)
     put("F22_COM_STATUS_TEXT", not powered and "COM OFF" or result.available and "CLEAR AM" or "COM NO DATA")

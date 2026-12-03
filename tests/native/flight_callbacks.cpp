@@ -118,6 +118,64 @@ struct Port {
     }
 };
 
+void cold_engine_start_cases(Port& p) {
+    for (double delay_s : {3.0, 15.0, 60.0}) {
+        for (int first : {311, 312}) {
+            p.spawn("ed_fm_cold_start");
+            p.atmosphere(0, 288.15, 340.294, 1.225, 101325, 0, 0, 0);
+            p.world(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+            p.body(0, 9.80665, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            ed_fm_suspension_info contact{};
+            contact.acting_force[1] = 80000;
+            contact.struct_compression = .3;
+            const auto suspension = p.efm.symbol<void(*)(int, const ed_fm_suspension_info*)>("ed_fm_suspension_feedback");
+            unsigned sequence = 0;
+            auto advance_ground = [&](double seconds) {
+                for (unsigned step = 0; step < static_cast<unsigned>(std::round(seconds / .02)); ++step) {
+                    p.put("F22_POWER_REQUEST_SEQUENCE", ++sequence);
+                    for (int leg = 0; leg < 3; ++leg) suspension(leg, &contact);
+                    p.step();
+                }
+                p.combat();
+            };
+            p.put("F22_POWER_REQUEST_VALID", 1);
+            p.put("F22_BATTERY_REQUEST", 1);
+            advance_ground(.2);
+            p.put("F22_APU_REQUEST", 1);
+            advance_ground(.2);
+            p.put("F22_L_GEN_REQUEST", 1);
+            p.put("F22_R_GEN_REQUEST", 1);
+            advance_ground(delay_s);
+            p.command(first, 1);
+            advance_ground(.2);
+            if (delay_s < 9) {
+                require(p.get("EFM_ENGINE_LEFT_RPM_PCT") == 0 && p.get("EFM_ENGINE_RIGHT_RPM_PCT") == 0,
+                    "Early unqualified start unexpectedly spooled an engine");
+                const char* refusal = first == 311 ? "EFM_L_START_REJECTION" : "EFM_R_START_REJECTION";
+                require(p.get(refusal) != 0, "Early refused start provided no rejection reason");
+                advance_ground(12);
+                require(p.get("APU_POWER") == 1, "Healthy cold APU did not reach ready");
+                require(p.get("EFM_ENGINE_LEFT_RPM_PCT") == 0 && p.get("EFM_ENGINE_RIGHT_RPM_PCT") == 0,
+                    "APU readiness replayed a refused start without a new request");
+                p.command(first, 1);
+            }
+            advance_ground(50);
+            const char* first_phase = first == 311 ? "EFM_L_ENGINE_PHASE" : "EFM_R_ENGINE_PHASE";
+            require(p.get(first_phase) == 4, "First engine failed to reach RUN after qualified start");
+            p.command(first == 311 ? 312 : 311, 1);
+            advance_ground(50);
+            require(p.get("EFM_L_ENGINE_PHASE") == 4 && p.get("EFM_R_ENGINE_PHASE") == 4,
+                "Sequential cold start failed to run both engines");
+            require(p.get("EFM_ENGINE_LEFT_RPM_PCT") >= 66 && p.get("EFM_ENGINE_RIGHT_RPM_PCT") >= 66,
+                "RUN state disagreed with achieved idle RPM");
+            require(p.get("L_GEN_POWER") == 1 && p.get("R_GEN_POWER") == 1,
+                "Preselected generators failed to supply power after engine start");
+            std::cout << "Cold start: delay=" << delay_s << "s, first=" << first
+                      << ", both engines RUN and generators online\n";
+        }
+    }
+}
+
 void autopilot_trim_handoff(Port& p) {
     p.spawn("ed_fm_hot_start_in_air");
     // Measured nose-down rate establishes the existing stabilizer's trim.
@@ -296,6 +354,40 @@ void healthy_fingerprint(Port& p) {
         std::cout << x << ',' << y << ',' << z << ',' << mx << ',' << my << ',' << mz
             << ',' << p.rudder() << ',' << p.get("EFM_AIRDATA_CAS_MPS") << '\n';
     }
+}
+void terrain_alert_has_no_control_authority(Port& p) {
+    const auto moment = p.efm.symbol<void(*)(double&, double&, double&)>("ed_fm_add_local_moment");
+    std::array<std::array<double, 3>, 100> baseline{};
+    for (int alerts = 0; alerts < 2; ++alerts) {
+        p.spawn("ed_fm_hot_start_in_air");
+        for (int i = 0; i < 150; ++i) p.step();
+        p.command(2001, .2f); p.command(2002, .6f);
+        for (unsigned i = 0; i < baseline.size(); ++i) {
+            p.body(0, 9.80665, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.2, 1., .05, 0);
+            if (alerts) {
+                // Old cockpit data or bindings must never recover actuator authority.
+                p.command(11761, 1);
+                p.put("F22_GCAS_TERRAIN_SEQUENCE", 2 + 2 * i);
+                p.put("F22_GCAS_TERRAIN_SCHEMA", 1);
+                p.put("F22_GCAS_TERRAIN_VALID", 1);
+                p.put("F22_GCAS_TERRAIN_GENERATION", p.get("EFM_PHYSICAL_GENERATION"));
+                p.put("F22_GCAS_TERRAIN_STAMP", p.now);
+                p.put("F22_GCAS_TERRAIN_N", 0); p.put("F22_GCAS_TERRAIN_U", 10000);
+                p.put("F22_GCAS_TERRAIN_E", 0); p.put("F22_GCAS_TERRAIN_VN", 200);
+                p.put("F22_GCAS_TERRAIN_VU", 0); p.put("F22_GCAS_TERRAIN_VE", 0);
+                p.put("F22_GCAS_TERRAIN_IMPACT", 1); p.put("F22_GCAS_TERRAIN_IMPACT_SECONDS", 1);
+            }
+            p.step();
+            std::array<double, 3> measured{};
+            moment(measured[0], measured[1], measured[2]);
+            if (!alerts) baseline[i] = measured;
+            else for (unsigned axis = 0; axis < 3; ++axis)
+                require(close_to(measured[axis], baseline[i][axis]),
+                    "Terrain alert changed pilot-commanded aircraft moments");
+        }
+    }
+    require(std::abs(baseline.back()[0]) > 1, "Held-roll fixture produced no roll moment");
+    std::cout << "Held roll and pitch retain identical moments with terrain alerts and retired bindings\n";
 }
 void gear_callback_cases(Port& p) {
     const auto damage = p.efm.symbol<void(*)(int, double)>("ed_fm_on_damage");
@@ -530,11 +622,13 @@ int main(int argc, char** argv) {
             if (mode == "--observe-baseline") baseline_observations(port);
             else if (mode == "--yaw-only") yaw_cases(port);
             else if (mode == "--healthy-fingerprint") healthy_fingerprint(port);
+            else if (mode == "--engines-only") cold_engine_start_cases(port);
             else require(false, "Unknown observation option");
             efm.symbol<Void>("ed_fm_release")();
             return 0;
         }
         atmosphere_cases(port);
+        cold_engine_start_cases(port);
         yaw_cases(port);
         gear_callback_cases(port);
         force_and_mass_cases(port);
@@ -542,6 +636,7 @@ int main(int argc, char** argv) {
         carriage_and_refill_cases(port);
         trim_telemetry_cases(port);
         autopilot_trim_handoff(port);
+        terrain_alert_has_no_control_authority(port);
         refuel_callback_cases(port);
         efm.symbol<Void>("ed_fm_release")();
         std::cout << "Actual DLL source-admission/lifecycle cases passed; DCS and aircraft calibration unqualified\n";

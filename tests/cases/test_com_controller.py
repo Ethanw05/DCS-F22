@@ -17,6 +17,17 @@ def result(h, time=0, sequence=2, generation=1, ptt=1):
 
 
 class ComController(unittest.TestCase):
+    def test_atc_retune_is_adopted_but_pending_manual_entry_is_not_overwritten(self):
+        h=controller(); result(h); h.update()
+        h.seed({'F22_COM1_NOMINAL_HZ':132550000, 'F22_COM1_TUNED_HZ':132550000})
+        h.update()
+        self.assertEqual(h.get('F22_COM1_REQUEST_HZ'),132550000)
+        self.assertEqual(h.get('F22_COM1_UI_HZ'),132550000)
+        h.env.SetCommand(11461,327000); h.update()
+        self.assertEqual(h.get('F22_COM1_REQUEST_HZ'),327000000)
+        h.seed({'F22_COM1_NOMINAL_HZ':327000000,'F22_COM1_TUNED_HZ':327000000}); h.update()
+        self.assertEqual(h.get('F22_COM1_UI_HZ'),327000000)
+
     def test_three_independent_channels_and_no_native_operations_in_lua(self):
         h=controller(); h.update()
         self.assertEqual(h.get('F22_COM_REQUEST_VALID'),1)

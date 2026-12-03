@@ -89,7 +89,8 @@ function put(k,v)get_param_handle(k):set(v)end
 local gins=dofile(LockOn_Options.script_path..'Systems/Gins_References.lua').new(read,put,get_base_data())
 gins:reset(true);gins:update()
 function get_mission_route()
- return {{x=0,y=0,alt=1000},{x=1000,y=0,alt=0,alt_type='BARO',name='TARGET'}}
+ return {{x=0,y=0,alt=1000},{x=1000,y=0,alt=2000,alt_type='BARO',name='TEST A'},
+         {x=2500,y=500,alt=1000,alt_type='BARO',name='TEST B'}}
 end
 ''')
         h.seed({'F22_GPS_AID':1,'F22_NAV_SOURCE':0})
@@ -100,12 +101,23 @@ end
         nav_update();nav_command(10841,1);nav_command(10841,0);mark_update();nav_update()
         self.assertEqual(h.get('F22_NAV_DESIGNATE_STATUS_TEXT'),'TARGET DESIGNATED')
         self.assertEqual(h.get('F22_NAV_DESIGNATED'),1)
+        self.assertEqual(h.get('F22_NAV_DESIGNATION_ACTIVE'),1)
+        self.assertEqual(h.get('F22_NAV_FIX_ELEV_TEXT'),'0 FT MSL')
+        self.assertEqual(h.get('F22_NAV_DESIGNATION_ELEV_TEXT'),'DESG TERR 0 FT MSL')
         self.assertEqual(h.get('HUD_WP_OFFSCREEN'),1)
         elements=hud(h)
         self.assertTrue(shown(h,elements,'HUD_GROUND_TARGET_EDGE'))
         self.assertFalse(shown(h,elements,'HUD_NAV_STEERING'))
+        nav_command(10830,1);nav_command(10830,0);mark_update();nav_update()
+        self.assertEqual(h.get('F22_NAV_POINT_LABEL'),'WYPT 3')
+        self.assertEqual(h.get('F22_NAV_DESIGNATED'),0)
+        self.assertEqual(h.get('F22_NAV_DESIGNATION_ACTIVE'),1)
+        self.assertEqual(h.get('F22_NAV_DESIGNATION_ELEV_TEXT'),'DESG TERR 0 FT MSL')
+        self.assertEqual(h.get('HUD_AG_MARK_NORTH'),1000)
         nav_command(10842,1);nav_command(10842,0);mark_update();nav_update()
         self.assertEqual(h.get('F22_NAV_DESIGNATED'),0)
+        self.assertEqual(h.get('F22_NAV_DESIGNATION_ACTIVE'),0)
+        self.assertEqual(h.get('F22_NAV_DESIGNATION_ELEV_TEXT'),'')
         self.assertFalse(shown(h,elements,'HUD_GROUND_TARGET_EDGE'))
 
     def test_nav_acknowledgement_reaches_visible_edge_inside_declared_hud_viewport(self):

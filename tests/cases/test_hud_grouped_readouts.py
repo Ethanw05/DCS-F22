@@ -50,6 +50,21 @@ def flight_calls(h):
 
 
 class HudGroupedReadouts(unittest.TestCase):
+    def test_guided_release_bar_uses_auto_gate_instead_of_ballistic_timer(self):
+        h, nodes = declared(7)
+        h.seed({'HUD_AG_SUBMODE': 3, 'F22_AG_GUIDANCE_PROFILE': 1,
+                'HUD_AG_CCRP_EST_VALID': 1, 'F22_AG_AUTO_RELEASE': 0,
+                'F22_AG_HUD_TARGET_VALID': 1, 'HUD_AG_TARGET_VALID': 0})
+        self.assertFalse(shown(h, nodes, 'HUD_AG_NO_TARGET'))
+        self.assertFalse(shown(h, nodes, 'HUD_AG_AUTO_RELEASE_CUE'))
+        self.assertFalse(shown(h, nodes, 'HUD_AG_UNGUIDED_TIMER'))
+        self.assertFalse(shown(h, nodes, 'HUD_AG_GUIDED_RELEASE_READY'))
+        h.seed({'F22_AG_AUTO_RELEASE': 1})
+        self.assertTrue(shown(h, nodes, 'HUD_AG_GUIDED_RELEASE_READY'))
+        h.seed({'F22_AG_GUIDANCE_PROFILE': 0})
+        self.assertTrue(shown(h, nodes, 'HUD_AG_AUTO_RELEASE_CUE'))
+        self.assertTrue(shown(h, nodes, 'HUD_AG_UNGUIDED_TIMER'))
+
     def test_source_pressure_and_pre_release_estimate_are_absent_from_actual_hud(self):
         h,nodes=declared()
         for field in ['HUD_ALT_SOURCE_TEXT','F22_ALT_DISPLAY_TEXT','F22_TOF_SECONDS']:

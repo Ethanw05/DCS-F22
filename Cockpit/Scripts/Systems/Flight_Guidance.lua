@@ -23,8 +23,9 @@ local function set(k, v)
 end
 local hud_status = dofile(LockOn_Options.script_path .. "Systems/AP_HUD_Status.lua").new(get, set)
 local Magnetic = dofile(LockOn_Options.script_path .. "Systems/Magnetic_Reference.lua")
+local Radio = dofile(LockOn_Options.script_path .. 'Systems/Radio_Navigation.lua')
 local Physical = dofile(LockOn_Options.script_path .. "Systems/Physical_Snapshot.lua")
-local Currentness = dofile(LockOn_Options.script_path .. "Systems/Cockpit_Currentness.lua")
+local Currentness = dofile(LockOn_Options.script_path .. "Systems/Sensor_Freshness.lua")
 local reference_physical = Physical.new(get, { "EFM_PHYSICAL_WORLD_STAMP", "EFM_PHYSICAL_WORLD_CLOCK_KIND" })
 local reference_currentness = Currentness.new()
 local status_clock, status_dirty = nil, true
@@ -109,7 +110,11 @@ end
 for command = 11905, 11912 do
     dev:listen_command(command)
 end
-local course_true = 0
+local courses = {[0]={true_course=0,set=false},[1]={true_course=0,set=false},[2]={true_course=0,set=false}}
+local function course_index()
+    local source=get('F22_NAV_SOURCE')
+    return source==1 and 1 or source==2 and 2 or 0
+end
 local function course_reference()
     local selected = get("F22_NAV_REFERENCE")
     if selected == 0 then
@@ -131,12 +136,23 @@ end
 
 local function publish_course()
     local reference = course_reference()
-    set("F22_NAV_COURSE_SCHEMA", 1)
-    set("F22_NAV_COURSE_TRUE", course_true)
+    local selected=courses[course_index()]
+    set("F22_NAV_COURSE_SCHEMA", 2)
+    set("F22_NAV_COURSE_TRUE", selected.true_course)
+    set('F22_NAV_COURSE_SET',selected.set and 1 or 0)
+    set('F22_ILS_COURSE_TRUE',courses[2].true_course)
+    set('F22_ILS_COURSE_SET',courses[2].set and 1 or 0)
     set("F22_NAV_COURSE_REF_VALID", reference and 1 or 0)
     if reference then
-        set("F22_NAV_COURSE", (course_true - reference) % 360)
+        set("F22_NAV_COURSE", (selected.true_course - reference) % 360)
+        set('F22_ILS_COURSE',(courses[2].true_course-reference)%360)
+        set('F22_TCN_COURSE',(courses[1].true_course-reference)%360)
     end
+end
+local function enter_course(index,value)
+    courses[index]={true_course=value,set=true}
+    if index==2 then set('F22_ILS_COURSE_FREQ_KHZ',get('F22_ILS_FREQ_KHZ'))end
+    publish_course()
 end
 for _, key in ipairs({
     "F22_NAV_COURSE_SCHEMA",
@@ -163,9 +179,18 @@ function post_initialize()
     set("F22_TCN_CHANNEL", channel)
     set("F22_TCN_BAND", band)
     set("F22_TCN_MODE", mode)
+    local startup_ils = Preload.ils(110300)
+    for index, frequency in ipairs(frequencies) do
+        if frequency == startup_ils then frequency_index = index; break end
+    end
     set("F22_ILS_FREQ_KHZ", frequencies[frequency_index])
-    set("F22_NAV_SOURCE", 0)
-    course_true = 0
+    set("F22_NAV_COURSE_SET", 0)
+    set('F22_ILS_COURSE_FREQ_KHZ',0)
+    set("F22_APPROACH_FD", 1)
+    set("F22_APPROACH_SLOPE_DEG", 3)
+    set("F22_NAV_IDENT_MONITOR", 0)
+    set('F22_NAV_IDENT_VOLUME',.5)
+    for index=0,2 do courses[index]={true_course=0,set=false}end
     set("F22_NAV_REFERENCE", 0)
     set("F22_NAV_OBS", 0)
     publish_course()
@@ -183,18 +208,42 @@ for c = 11010, 11016 do
     dev:listen_command(c)
 end
 dev:listen_command(11830)
+dev:listen_command(11854)
+dev:listen_command(11855)
+dev:listen_command(11856)
+for c=11037,11041 do dev:listen_command(c) end
 for command = 11850, 11853 do
     dev:listen_command(command)
 end
-
 local function apply_command(command, value)
+    if command==11854 then
+        if type(value)=='number' and value==value and value>=0 and value<360 and get('MAIN_POWER')>.5 then
+            enter_course(2,value)
+        end
+        return
+    end
+    if command==11041 then
+        if get('MAIN_POWER')<.5 or type(value)~='number' or value~=value or value%1~=0 then return false end
+        local band,channel=math.floor(value/1000),value%1000
+        if band<0 or band>1 or channel<1 or channel>126 then return false end
+        set('F22_TCN_CHANNEL',channel);set('F22_TCN_BAND',band);set('F22_TCN_MODE',2)
+        return true
+    end
+    if command>=11037 and command<=11040 then
+        if type(value)~='number' or value~=value or get('MAIN_POWER')<.5 then return end
+        if command==11037 and (value==0 or value==1) then set('F22_APPROACH_FD',value)
+        elseif command==11038 and value%1==0 and value>=0 and value<=2 then set('F22_NAV_IDENT_MONITOR',value)
+        elseif command==11039 and value>=2 and value<=6 then set('F22_APPROACH_SLOPE_DEG',value)
+        elseif command==11040 and value>=0 and value<=1 then set('F22_NAV_IDENT_VOLUME',value) end
+        return
+    end
     if command >= 11850 and command <= 11852 then
         return references:select(({ "NAV", "HUD", "SFG" })[command - 11849], value)
     elseif command == 11853 then
         return references:align(value)
     end
     if command == 11830 and value > 0 and get("MAIN_POWER") > 0.5 then
-        set("F22_NAV_SOURCE", 0)
+        dispatch_action(devices.NAV_SYSTEM,12039,0)
         return
     end
     if command == 11016 and value > 0 then
@@ -217,7 +266,7 @@ local function apply_command(command, value)
     if changes_guidance and type(value) == "number" and value > 0 then
         set("F22_NAV_STEER_VALID", 0)
     end
-    if command == 10946 or command == 10947 or command == 10949 then
+    if command == 10946 or command == 10947 or command == 10949 or command==11855 or command==11856 then
         if type(value) ~= "number" or value ~= value or get("MAIN_POWER") < 0.5 then
             return
         end
@@ -232,15 +281,15 @@ local function apply_command(command, value)
             for i, f in ipairs(frequencies) do
                 if f == value then
                     frequency_index = i
+                    if get('F22_ILS_FREQ_KHZ')~=value then set('F22_ILS_COURSE_FREQ_KHZ',0) end
                     set("F22_ILS_FREQ_KHZ", value)
                     break
                 end
             end
-        elseif command == 10949 and value >= 0 and value < 360 then
+        elseif (command == 10949 or command==11855 or command==11856) and value >= 0 and value < 360 then
             local reference = course_reference()
             if reference then
-                course_true = (value + reference) % 360
-                publish_course()
+                enter_course(command==11855 and 2 or command==11856 and 1 or course_index(),(value+reference)%360)
             end
         end
         return
@@ -266,11 +315,11 @@ local function apply_command(command, value)
         return
     end
     if command == 10930 then
-        set("F22_NAV_SOURCE", (get("F22_NAV_SOURCE") + 1) % 4)
+        dispatch_action(devices.NAV_SYSTEM,12039,(get("F22_NAV_SOURCE")+1)%4)
     elseif command == 10931 or command == 10932 then
         set("F22_NAV_OBS", 1)
-        course_true = (course_true + (command == 10931 and 1 or -1)) % 360
-        publish_course()
+        local index=course_index()
+        enter_course(index,(courses[index].true_course+(command==10931 and 1 or -1))%360)
     elseif command == 10933 or command == 10934 then
         set("F22_TCN_CHANNEL", math.max(1, math.min(126, get("F22_TCN_CHANNEL") + (command == 10933 and 1 or -1))))
     elseif command == 10935 then
@@ -279,6 +328,7 @@ local function apply_command(command, value)
         set("F22_TCN_MODE", (get("F22_TCN_MODE") + 1) % 5)
     elseif command == 10937 or command == 10938 then
         frequency_index = math.max(1, math.min(#frequencies, frequency_index + (command == 10937 and 1 or -1)))
+        if get('F22_ILS_FREQ_KHZ')~=frequencies[frequency_index] then set('F22_ILS_COURSE_FREQ_KHZ',0) end
         set("F22_ILS_FREQ_KHZ", frequencies[frequency_index])
     elseif command == 10939 then
         set("F22_NAV_REFERENCE", 1 - get("F22_NAV_REFERENCE"))
@@ -291,7 +341,7 @@ local function apply_command(command, value)
     elseif command >= 10943 and command <= 10945 then
         local selected = command - 10943
         local next_source = get("F22_NAV_SOURCE") == selected and 3 or selected
-        set("F22_NAV_SOURCE", next_source)
+        dispatch_action(devices.NAV_SYSTEM,12039,next_source)
         if next_source == 0 then
             dispatch_action(devices.NAV_SYSTEM, 11819, 1)
         end
@@ -321,15 +371,19 @@ function SetCommand(command, value)
         transaction:finish(value, accepted, wanted)
         return
     end
+    if requested==11041 then transaction:finish(value,apply_command(requested,wanted),wanted);return end
     if requested >= 11010 and requested <= 11015 then
         dispatch_action(nil, Entry.command, value)
         return
     end
-    if requested == 10949 and course_reference() == nil then
+    if (requested == 10949 or requested==11855 or requested==11856) and course_reference() == nil then
         transaction:finish(value, false)
         return
     end
-    local key = ({ [10946] = "F22_TCN_CHANNEL", [10947] = "F22_ILS_FREQ_KHZ", [10949] = "F22_NAV_COURSE" })[requested]
+    local key = ({ [10946] = "F22_TCN_CHANNEL", [10947] = "F22_ILS_FREQ_KHZ", [10949] = "F22_NAV_COURSE",
+        [11037]='F22_APPROACH_FD',[11038]='F22_NAV_IDENT_MONITOR',[11039]='F22_APPROACH_SLOPE_DEG',
+        [11040]='F22_NAV_IDENT_VOLUME',
+        [11854]='F22_ILS_COURSE_TRUE',[11855]='F22_ILS_COURSE',[11856]='F22_TCN_COURSE' })[requested]
     if not key then
         transaction:finish(value, false)
         return
@@ -383,11 +437,17 @@ function update()
         )
     )
     set("F22_ILS_TUNE_TEXT", string.format("ILS %.2f", get("F22_ILS_FREQ_KHZ") / 1000))
-    set("F22_NAV_SOURCE_TEXT", ({ "WPT", "TCN", "ILS", "---" })[get("F22_NAV_SOURCE") + 1] or "---")
     set(
         "F22_NAV_CRS_TEXT",
-        get("F22_NAV_COURSE_REF_VALID") > 0.5 and string.format("CRS %03d%s", get("F22_NAV_COURSE"), suffix)
+        get('F22_NAV_COURSE_SET')==1 and get("F22_NAV_COURSE_REF_VALID") > 0.5
+            and string.format("CRS %03d%s", get("F22_NAV_COURSE"), suffix)
             or "CRS ---" .. suffix
     )
+    local ils_course=Radio.ils_course(get)
+    set('F22_TCN_COURSE_TEXT',courses[1].set and get('F22_NAV_COURSE_REF_VALID')==1
+        and string.format('CRS %03d%s',get('F22_TCN_COURSE'),suffix) or 'SET TCN COURSE')
+    set('F22_ILS_COURSE_VALID',ils_course and 1 or 0)
+    set('F22_ILS_COURSE_TEXT',ils_course and get('F22_NAV_COURSE_REF_VALID')==1
+        and string.format('INBD %03d%s',get('F22_ILS_COURSE'),suffix) or 'SET INBD COURSE')
 end
 need_to_be_closed = false

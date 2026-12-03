@@ -21,6 +21,17 @@ class CockpitControlEdges(unittest.TestCase):
         for value in [None,'1',float('nan'),float('inf'),-.1,1.1]:
             h.env.SetCommand(10017,value);h.update()
             self.assertEqual(h.get('DAY_NIGHT'),0)
+        h.execute('function get_absolute_model_time()return 21.25*3600 end')
+        h.env.post_initialize();h.update()
+        self.assertEqual(h.get('DAY_NIGHT'),1)
+        self.assertAlmostEqual(h.get('UFD_OPACITY'),.09)
+        h.env.SetCommand(10017,0);h.update()
+        self.assertEqual(h.get('DAY_NIGHT'),0)
+        self.assertAlmostEqual(h.get('UFD_OPACITY'),.5)
+        h.execute('function get_absolute_model_time()return 12*3600 end')
+        h.env.post_initialize();h.update()
+        self.assertEqual(h.get('DAY_NIGHT'),0)
+        self.assertAlmostEqual(h.get('UFD_OPACITY'),.65)
 
     def test_decoded_maintained_position_and_power_restore_do_not_toggle(self):
         h=self.avionics();device=h.env.devices.AVIONICS

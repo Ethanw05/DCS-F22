@@ -29,6 +29,7 @@ function M.new(param,send,ground_override)
   end
   for page in pairs(R.suffix)do put(R.flag(name,page),0)end
  end
+ put('F22_MFD_CONTROLS_ENABLED',0)
  put('F22_MFD_LABEL_ONE',1);put('F22_MFD_LAYOUT_READY',1);put('F22_DEF_DISPLAY_RANGE_NM',40)
  put('F22_SMS_AA_CONTEXT',0);put('F22_SMS_PROGRAM_PAGE',0)
  function s:release_panel(panel)
@@ -61,7 +62,6 @@ function M.new(param,send,ground_override)
   if p.page~=page or p.view~=0 then self:release_panel(panel)end
   if page==R.pages.menu and p.page~=R.pages.menu then p.last=p.page end
   p.page=page;p.view=0;data_view_changed(previous);self:publish()
-  if log and log.write then log.write('F22_MFD_ROUTE',log.INFO,'panel='..R.panels[panel]..' format='..R.names[page])end
  end
  function s:cycle(panel)
   local current=self.panels[panel].page
@@ -97,16 +97,9 @@ function M.new(param,send,ground_override)
   local action=actions[action_name(a)]
   if action then action(panel,p,a)
   elseif a.device then
-   s.forwarded[key]=a;send(a.device,a.command,a.value or 1)
+   if not a.pulse then s.forwarded[key]=a end
+   send(a.device,a.command,a.value or 1)
    if a.home then p.view=0 end
-  end
- end
- local function trace_input(panel,p,b,a)
-  if log and log.write then
-   local label=tostring(a.label or a.parameter or '')
-   local command=tostring(a.command or a.action or a.page or a.view or '')
-   log.write('F22_MFD_INPUT',log.INFO,'panel='..R.panels[panel]..' format='..R.names[p.page]
-    ..' view='..p.view..' button='..b..' label='..label..' command='..command)
   end
  end
  function s:button(panel,b,down)
@@ -122,7 +115,6 @@ function M.new(param,send,ground_override)
   local p=self.panels[panel];local a=control(panel,b)
   if not a or a.condition and get(a.condition)<.5 then return end
   send('COMBAT_SYSTEM',10742,({3,4,5,2})[panel])
-  trace_input(panel,p,b,a)
   execute(panel,p,a,key)
   self:publish()
  end
@@ -173,7 +165,7 @@ function M.new(param,send,ground_override)
     put(output.key,label);put(output.span,layout.label_span(label))
     p.labels[b]=label
    end
-   local selected=button_selected(a)and 1 or 0
+   local selected=label~='' and button_selected(a) and 1 or 0
    if p.selections[b] ~= selected then
     put(output.selected,selected);p.selections[b]=selected
    end
@@ -212,7 +204,9 @@ function M.new(param,send,ground_override)
   end
   self.focus=focus
   sync_role()
-  self.powered=powered==true;self.limited=limited==true and not self.powered;self:publish()
+  local enabled=powered==true
+  if self.powered~=enabled then put('F22_MFD_CONTROLS_ENABLED',enabled and 1 or 0) end
+  self.powered=enabled;self.limited=limited==true and not enabled;self:publish()
  end
  return s
 end

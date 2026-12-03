@@ -50,7 +50,8 @@ inline bool number(const Binding& b,void* handle,double& value) noexcept {
 }
 inline bool metadata(const std::array<double,18>& v,Identity& id) noexcept {
     if (!flag(v[11]) || !flag(v[17]) || !integer(v[5],1,16777215)
-        || !integer(v[6],1,3) || !integer(v[7],1,3)) return false;
+        || !integer(v[6],1,3) || !integer(v[7],1,4)) return false;
+    if (v[7]==4 && (v[1]!=2 || v[6]!=2 || v[9]>20000)) return false;
     id.sequence=static_cast<std::uint32_t>(v[5]);
     id.delivery_source=static_cast<std::uint32_t>(v[6]);
     id.origin_source=static_cast<std::uint32_t>(v[7]);
@@ -80,7 +81,7 @@ inline bool provenance(const Identity& id,double now) noexcept {
 inline bool delivery_header(const Binding& b,double now,std::array<double,18>& v) noexcept {
     if (!number(b,b.target[0],v[0]) || !committed(v[0])) return false;
     for (std::size_t i=1;i<v.size();++i) if (!number(b,b.target[i],v[i])) return false;
-    return v[1]==1 && integer(v[2],1,16777215) && fresh(now,v[3],.5) && v[4]==1;
+    return (v[1]==1 || v[1]==2) && integer(v[2],1,16777215) && fresh(now,v[3],.5) && v[4]==1;
 }
 inline bool current_epoch(const Binding& b,Target& target) noexcept {
     double sequence{},schema{},epoch{},after{},last_epoch{};

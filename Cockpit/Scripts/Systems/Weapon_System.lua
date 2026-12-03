@@ -251,6 +251,11 @@ local entry_transactions = dofile(LockOn_Options.script_path .. "Systems/Entry_T
         get_param_handle(name):set(value)
     end
 )
+local coordinates = dofile(LockOn_Options.script_path .. "Systems/Stores_Coordinates.lua")
+release_runtime.navigation = dofile(LockOn_Options.script_path .. "Systems/Nav_Position.lua")
+local terrain_ok, mission_terrain = pcall(require, "terrain")
+if not terrain_ok then mission_terrain = nil end
+release_runtime.cartridge_pending = false
 local selected_station = -1
 local ag_program_station = -1
 local station_refresh = 0
@@ -328,7 +333,7 @@ for c = 10970, 10988 do
     dev:listen_command(c)
 end
 dev:listen_command(10990) -- Front keypad MULT field.
-for _, command in ipairs({ 11121, 11800 }) do
+for _, command in ipairs({ 11121, 11122, 11123, 11800 }) do
     dev:listen_command(command)
 end
 for _, event in ipairs({ "WeaponRearmFirstStep", "WeaponRearmComplete", "UnlimitedWeaponStationRestore" }) do
@@ -474,7 +479,7 @@ local function write_delivery(point, route, now)
     delivery_output("SEQUENCE", p.sequence)
     delivery_output("ORIGIN_SOURCE", p.source)
     target_snapshot.publish_metadata(ground_output, "F22_AG_DELIVERY_TARGET_", point)
-    delivery_output("PACKET_SCHEMA", 1)
+    delivery_output("PACKET_SCHEMA", 2)
     delivery_output("PACKET_EPOCH", delivery_epoch)
     delivery_output("PACKET_TIME", now or -100)
     delivery_output("VALID", point and 1 or 0)
@@ -507,8 +512,78 @@ local function publish_delivery_target()
     publish_target_status(station, point, assigned)
 end
 
+local function publish_mission(station)
+    local mission = ag_stores:mission(station)
+    local lat, lon = mission and mission.latitude, mission and mission.longitude
+    if mission and not lat and mission_terrain and mission_terrain.convertMetersToLatLon then
+        local ok, latitude, longitude = pcall(mission_terrain.convertMetersToLatLon, mission.n, mission.e)
+        if ok and coordinates.valid(latitude, longitude, mission.u) then lat, lon = latitude, longitude end
+    end
+    local valid = mission and coordinates.valid(lat, lon, mission.u)
+    ground_output("F22_SMS_MISSION_GEO_VALID", valid and 1 or 0)
+    ground_output("F22_SMS_MISSION_LAT", valid and lat or 0)
+    ground_output("F22_SMS_MISSION_LON", valid and lon or 0)
+    ground_output("F22_SMS_MISSION_ELEV_FT", mission and mission.u / .3048 or 0)
+    ground_output("F22_SMS_MISSION_REVISION", mission and mission.sequence or 0)
+    ground_output("F22_SMS_MISSION_GENERATION", ag_stores:generation(station))
+end
+
+function release_runtime.load_route_mission()
+    if not release_runtime.route_mission then return end
+    local loaded = 0
+    for _, group in ipairs(ag_stores.groups) do
+        if group.supported and group.guided and group.bomb then
+            for _, station in ipairs(group.stations) do
+                if ag_stores:save_mission(station, 1, release_runtime.route_mission) then
+                    ag_stores:select_mission(station, 1)
+                    loaded = loaded + 1
+                end
+            end
+        end
+    end
+    if loaded > 0 then
+        release_runtime.route_mission = nil
+        ground_output("F22_SMS_CARTRIDGE_STATUS", "LOADED " .. loaded)
+        return true
+    end
+end
+
+local function load_cartridge()
+    release_runtime.route_mission = nil
+    local cartridge = get_aircraft_property("F22_MISSION_CARTRIDGE")
+    if cartridge == nil or cartridge == 0 then
+        local index = get_aircraft_property("F22_PP_ROUTE_POINT")
+        if type(index) == 'number' and index > 0 then
+            local ok, route = false, nil
+            if type(get_mission_route) == 'function' then ok, route = pcall(get_mission_route) end
+            local point, reason = coordinates.route_point(index, ok and route or nil, mission_terrain)
+            release_runtime.route_mission = point
+            ground_output("F22_SMS_CARTRIDGE_STATUS", point and "PP LOADING" or reason)
+            return point ~= nil
+        end
+    end
+    local records, reason = coordinates.load(cartridge, mission_terrain)
+    if not records or ag_stores.target_sequence + #records > 16777215 then
+        ground_output("F22_SMS_CARTRIDGE_STATUS", reason or "MISSION CAPACITY")
+        return false
+    end
+    ag_stores:cancel(true)
+    ag_stores.missions, ag_stores.targets, ag_stores.mission_slots, ag_stores.mission_modes = {}, {}, {}, {}
+    for _, record in ipairs(records) do
+        ag_stores:save_mission(record.station, record.slot, record.point)
+        if not ag_stores.mission_slots[record.station] then
+            ag_stores.mission_slots[record.station] = record.slot
+            ag_stores.mission_modes[record.station] = 2
+        end
+    end
+    release_runtime.cartridge_pending = true
+    ground_output("F22_SMS_CARTRIDGE_STATUS", "LOADED " .. #records)
+    return true
+end
+
 local function publish_stores()
     publish_delivery_target()
+    publish_mission(target_station())
     local g, p = ag_stores:group(), ag_stores:profile()
     local entry = ag_stores.entry
     local function put(n, v)
@@ -833,6 +908,8 @@ function post_initialize()
     trigger_input:reset()
     equipment_held = {}
     ag_stores = dofile(LockOn_Options.script_path .. "Systems/AG_Stores.lua").new()
+    release_runtime.cartridge_pending = false
+    load_cartridge()
     mode_state, master_arm_state = 1, 0
     fire_z_weapons, first_state, weapon_release_state, air_oride = 0, 0, 0, 0
     detent_pos, pickle_pos, release_baseline = 0, 0, 0
@@ -1014,6 +1091,23 @@ local function correlated_commit(sequence)
     if not command then
         return
     end
+    if command == 11125 then
+        local function field(name) return ground_parameter("F22_PP_ENTRY_" .. name) end
+        local station, slot = target_station(), ag_stores.mission_slots[target_station()] or 1
+        local previous = ag_stores:mission(station, slot)
+        local cap = store_caps.describe(station_infos[station])
+        local context = parameters.MAIN_POWER:get() > .5 and (mode_state == 1 or mode_state == 7)
+            and ground_parameter("F22_SMS_PROGRAM_PAGE") > .5 and not ag_stores.servicing
+            and cap and cap.guided and cap.bomb and field("STATION") == station and field("SLOT") == slot
+            and field("GENERATION") == ag_stores:generation(station)
+            and field("REVISION") == (previous and previous.sequence or 0) and wanted == slot
+        local point = context and coordinates.point(field("LAT"), field("LON"), field("ELEV_FT") * .3048, mission_terrain)
+        local accepted = point and ag_stores:save_mission(station, slot, point)
+        if accepted then cancel_release(); ag_stores:select_mission(station, slot) end
+        entry_transactions:finish(sequence, accepted, accepted and ag_stores.target_sequence or 0)
+        publish_stores()
+        return
+    end
     local entry = ag_stores.entry
     local context = (mode_state == 1 or mode_state == 7)
         and parameters.MAIN_POWER:get() > 0.5
@@ -1079,7 +1173,7 @@ local function handle_command(command, value)
         correlated_commit(value)
         return
     end
-    if command == 11121 then
+    if command == 11121 or command == 11122 or command == 11123 then
         local down = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")(value, devices.WEAPON_SYSTEM) > 0.5
         local previous = equipment_held[command]
         equipment_held[command] = down
@@ -1088,9 +1182,14 @@ local function handle_command(command, value)
         end
         cancel_release()
         local station = target_station()
-        local slot = (ag_stores.mission_slots[station] or 1) % 4 + 1
-        ag_stores.mission_slots[station] = slot
-        ag_stores:select_mission(station, slot)
+        if command == 11123 then
+            load_cartridge()
+        elseif command == 11122 then
+            ag_stores:select_mode(station, ag_stores:mission_mode(station) == 1 and 2 or 1)
+        else
+            local slot = (ag_stores.mission_slots[station] or 1) % coordinates.slots + 1
+            ag_stores:select_mission(station, slot)
+        end
         publish_control_state()
         publish_stores()
         return
@@ -1494,6 +1593,14 @@ function update()
             pickle_pos = 0
         end
     end
+    if release_runtime.route_mission and native_ready then
+        if release_runtime.load_route_mission() then publish_stores() end
+    end
+    if release_runtime.cartridge_pending and native_ready then
+        for station, slot in pairs(ag_stores.mission_slots) do ag_stores:select_mission(station, slot) end
+        release_runtime.cartridge_pending = false
+        publish_stores()
+    end
     -- Weapon selection cages the new seeker. Radar acquisition never uncages it.
     if mode_state ~= previous_mode then
         caged = true
@@ -1700,11 +1807,12 @@ function update()
     canCommandNativePickle = canCommandNativePickle and mode_state ~= 3 and (mode_state ~= 2 or mrm_supported)
     if mode_state == 7 then
         local target_time = target_clock()
+        local navigation_ready = release_runtime.navigation.read(ground_parameter, target_time) ~= nil
         local live = target_snapshot.read(ground_parameter, target_time)
         local program = ag_stores.program
         local chosen = program and (program.targets[selected_station] or program.live_target)
         local source_current = not chosen or target_snapshot.current(chosen, ground_parameter, target_time)
-        if program and (not source_current or not ag_stores:consent_current(selected_station, live)) then
+        if program and (not navigation_ready or not source_current or not ag_stores:consent_current(selected_station, live)) then
             ag_stores:cancel()
             weapon_release_state = 0
             pickle_pos = 0
@@ -1727,7 +1835,7 @@ function update()
         local guided = get_param_handle("F22_AG_GUIDED_SELECTED"):get() > 0.5
         local auto_ready = ag_submode == 3 and get_param_handle("F22_AG_AUTO_RELEASE"):get() > 0.5
         local delivery_target = target_snapshot.read_delivery(ground_parameter, now)
-        local permitted = solution and (ag_submode == 2 or auto_ready)
+        local permitted = navigation_ready and solution and (ag_submode == 2 or auto_ready)
         local cache_current = not guided
         if ag_submode == 3 then
             permitted = permitted and delivery_target ~= nil
@@ -1757,6 +1865,7 @@ function update()
         release_runtime.checks.envelope = ag_submode ~= 3 or auto_ready
         release_runtime.checks.backend = not guided or ground_parameter("F22_AG_GUIDANCE_BACKEND_READY") > .5
         release_runtime.checks.cache = cache_current
+        release_runtime.checks.navigation = navigation_ready
         release_runtime.status:sample(now, release_runtime.checks)
         local impact = {
             n = get_param_handle("F22_AG_SOLUTION_IMPACT_N"):get(),

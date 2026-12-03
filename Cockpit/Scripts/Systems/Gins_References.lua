@@ -2,7 +2,7 @@
 -- Independent failures/selections are modeled; production wiring is unknown.
 local Align = dofile(LockOn_Options.script_path .. 'Systems/Gins_Alignment.lua')
 local Envelope = dofile(LockOn_Options.script_path .. 'Systems/Physical_Snapshot.lua')
-local Currentness=dofile(LockOn_Options.script_path..'Systems/Cockpit_Currentness.lua')
+local Currentness=dofile(LockOn_Options.script_path..'Systems/Sensor_Freshness.lua')
 local M, Producer = {}, {}
 Producer.__index = Producer
 local roles = { 'NAV', 'HUD', 'SFG' }
@@ -137,14 +137,14 @@ function Producer:update()
     publish(self,'VALID',0)
     local shared=inputs(self)
     if not shared.current or not Envelope.finite(shared.now) then
-        self.put('F22_INS_READY',0);publish(self,'NAV_STATUS','REFERENCE PUBLICATION INVALID');return
+        self.put('F22_INS_READY',0);publish(self,'NAV_STATUS','NAV DATA UNAVAILABLE');return
     end
     if self.generation and self.generation~=self.physical.generation then
         self.sequence=0
         for index=1,2 do self.channels[index].alignment=Align.new(false)end
     end
     if self.sequence>=16777215 then
-        self.put('F22_INS_READY',0);publish(self,'NAV_STATUS','REFERENCE SEQUENCE EXHAUSTED');return
+        self.put('F22_INS_READY',0);publish(self,'NAV_STATUS','NAV RESET REQUIRED');return
     end
     self.generation=self.physical.generation
     for index=1,2 do channel_update(self,self.channels[index],shared)end

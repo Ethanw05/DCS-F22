@@ -21,7 +21,7 @@ class CartesianRadarCursor(unittest.TestCase):
             for i in range(1, 31):
                 current_frame(h, 10+i/60, 2+2*i);h.update()
                 self.assertAlmostEqual(h.get('F22_RADAR_CURSOR_Y'), y, delta=1e-10)
-            self.assertAlmostEqual(h.get('F22_RADAR_CURSOR_X')-x, 1.45*.1, delta=1e-9)
+            self.assertAlmostEqual(h.get('F22_RADAR_CURSOR_X')-x, 1.25*.1, delta=1e-9)
 
     def test_actual_axis_up_is_vertical_and_diagonal_preserves_input_ratio(self):
         for horizontal in (0, .5):
@@ -38,7 +38,8 @@ class CartesianRadarCursor(unittest.TestCase):
     def test_keys_and_display_expansion_keep_screen_directions_and_step_size(self):
         h = Host();c = h.load('Systems/Radar_Computer.lua').new()
         for expanded in (False, True):
-            c.expand = expanded;c.cursor_display_range = None
+            if expanded:
+                c.command(c, 'expand')
             c.cursor_range, c.cursor_az = 20000, .3
             scale = c.range(c)/(2 if expanded else 1)
             for command, dx, dy in (('cursor_right', .025, 0), ('cursor_left', -.025, 0),

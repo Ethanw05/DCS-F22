@@ -1,6 +1,6 @@
 -- AFCS annunciation only. Native modes/authority remain untouched.
 local Physical = dofile(LockOn_Options.script_path..'Systems/Physical_Snapshot.lua')
-local Current = dofile(LockOn_Options.script_path..'Systems/Cockpit_Currentness.lua')
+local Current = dofile(LockOn_Options.script_path..'Systems/Sensor_Freshness.lua')
 local Alert = dofile(LockOn_Options.script_path..'Systems/AP_Annunciation.lua')
 local M = {feedback_seconds = 5}
 M.__index = M

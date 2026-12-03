@@ -1,6 +1,6 @@
 -- GPL-3.0-or-later. Cache display rows; input actions still build fresh rows.
 local M = {}
-local live_pages = { STPT = true, HUD = true, DVR = true }
+local live_pages = { PP = true, STPT = true, HUD = true, DVR = true, ['LANDING CONDITIONS']=true }
 local maximum_inputs = 64
 
 function M.new(get)

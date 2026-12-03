@@ -38,8 +38,18 @@ for _,bank in ipairs({-30,0,30})do
 end
 s=state();s.vn=0;s.vu=-250;s.u=400;s.roll=0
 assert(E.solve(s,flat).threat,'vertical dive lost terrain protection')
-s=state();s.u=80;s.vn=140;s.cas=140;s.vu=-8;s.roll=0;s.gear=true;s.approach=true
+s=state();s.u=80;s.vn=75;s.cas=74;s.vu=-4;s.roll=0;s.gear=true;s.approach=true
 assert(E.solve(s,flat).landing and not E.solve(s,flat).threat)
+-- Recorded final approach continued below 70 m/s; flare must stay recognized.
+for _,cas in ipairs({74,70,69})do
+ for _,sink in ipairs({-4.9,-1,0})do
+  s.cas=cas;s.vu=sink;assert(E.solve(s,flat).landing)
+ end
+end
+s.vu=-15;assert(E.solve(s,flat).threat,'excessive landing sink was suppressed')
+s.vu=-4;s.cas=110;assert(not E.solve(s,flat).landing,'fast low flight was treated as landing')
+s.cas=74;s.u=200;assert(not E.solve(s,flat).landing,'landing envelope extended above 500 ft')
+s.u=80
 s.approach=false;assert(not E.solve(s,flat).landing,'gear alone inhibited terrain protection')
 s.approach=true;assert(E.solve(s,function(n)if n>500 then return 1500 end return 0 end).threat)
 s=state();assert(not E.solve(s,function()return 0/0 end).valid)

@@ -204,7 +204,16 @@ class HotasTaskControls(unittest.TestCase):
                 self.assertEqual(events(h), [(4, forwarded, 1), (4, forwarded, 0)])
         h = combat_host()
         hold(h, 10715, 60)
-        self.assertEqual(events(h), [(None, 408, 1)])
+        self.assertEqual(events(h), [(None, 11603, 1)])
+
+    def test_paddle_disconnect_survives_loss_of_main_power(self):
+        h = combat_host()
+        h.seed({'MAIN_POWER': 0})
+        hold(h, 10715, 5)
+        self.assertEqual(events(h), [(None, 11603, 1)])
+        h.seed({'MAIN_POWER': 1})
+        hold(h, 10715, 5)
+        self.assertEqual(events(h), [(None, 11603, 1), (None, 11603, 1)])
 
     def test_weapon_direction_is_absolute_and_depress_steps_owned_station(self):
         h = joined_weapon_host()

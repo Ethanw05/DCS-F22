@@ -46,6 +46,11 @@ return function(focus, definitions)
 		e.h_clip_relation = h_clip_relations.COMPARE
 		e.level = 31
 		e.additive_alpha = false
+		e.element_params = { "MFD_OPACITY", "F22_MFD_CONTROLS_ENABLED" }
+		e.controllers = {
+			{ "parameter_in_range", 0, 0.000001, 1 },
+			{ "parameter_in_range", 1, 0.9, 1.1 },
+		}
 		Add(e)
 	end
 	for _, x in ipairs({ -1, 1 }) do

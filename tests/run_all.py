@@ -9,7 +9,7 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tests'))
+sys.path[:0] = [str(ROOT / 'tests'), str(ROOT / 'tools'), str(ROOT)]
 
 
 def external(path):
@@ -30,6 +30,8 @@ def main():
         args.build_dir / 'tests' / args.config / 'f22_radar_interleave.exe'))
     os.environ.setdefault('F22_RADAR_GROUND_TARGET_EXE', str(
         args.build_dir / 'radar' / args.config / 'f22_radar_ground_target.exe'))
+    os.environ.setdefault('F22_TACTICAL_TEST_DLL', str(
+        args.build_dir / 'tests' / args.config / 'f22_tactical_test.dll'))
     args.output.mkdir(parents=True, exist_ok=True)
     common = ['test_host_contract.py','test_driver_protocol.py','test_lua_syntax.py']
     suite = unittest.TestSuite()

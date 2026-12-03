@@ -53,7 +53,6 @@
 #include "VehicleSystems.h"
 #include "TrimControl.h"
 #include "FlightControl.h"
-#include "GcasTerrainPacket.h"
 #include "RAPTOR.h"
 #include "VehicleContext.h"
 #include "ThrustDeck.h"
@@ -81,48 +80,6 @@ struct TrimTelemetry {
 static TrimTelemetry trim_telemetry;
 static RaptorTrim::Controller trim_control;
 static RaptorFCS::Controller flight_controls;
-static RaptorGCAS::Controller gcas;
-static Vec3 gcas_world_position;
-static bool gcas_airframe_eligible() {
-    return hydraulics.left() > .8 && hydraulics.right() > .8 && vehicle.power.essential &&
-        !RAPTOR::is_destroyed && RAPTOR::left_wing_integrity > .99 &&
-        RAPTOR::right_wing_integrity > .99 && RAPTOR::tail_integrity > .99;
-}
-static bool gcas_flight_eligible() {
-    return vehicle_force_valid() && !vehicle.air_data_reversion &&
-        !RAPTOR::on_ground && RAPTOR::gear_pos < .01 && !RAPTOR::gear_switch &&
-        vehicle.control_air.cas_mps >= 100.0 && vehicle.control_air.cas_mps <= 400.0 &&
-        std::abs(RAPTOR::roll) <= 1.40 && std::abs(RAPTOR::pitch) <= 1.05;
-}
-static void update_gcas(double dt) {
-    double now = 0.0;
-    const bool clock_valid = NativeAltimetry::model_time(now);
-    auto read = [](unsigned index) {
-        return vehicle_bus.read(static_cast<RaptorVehicle::Signal>(
-            static_cast<unsigned>(RaptorVehicle::Signal::GcasSequence) + index));
-    };
-    const auto threat = clock_valid ? RaptorGCAS::read_terrain(read,
-        static_cast<double>(vehicle.generation), now, gcas_world_position.x,
-        gcas_world_position.y, gcas_world_position.z) : RaptorGCAS::Threat{};
-    RaptorGCAS::Frame frame;
-    frame.eligible = clock_valid && gcas_airframe_eligible() && gcas_flight_eligible();
-    const double pilot_pitch = RAPTOR::pitch_analog ? RAPTOR::pitch_input : RAPTOR::pitch_discrete;
-    const double pilot_roll = RAPTOR::roll_analog ? RAPTOR::roll_input : RAPTOR::roll_discrete;
-    const double pilot_yaw = RAPTOR::yaw_analog ? RAPTOR::yaw_input : RAPTOR::yaw_discrete;
-    frame.pilot_override = std::abs(pilot_pitch) > .18 || std::abs(pilot_roll) > .18 ||
-        std::abs(pilot_yaw) > .18 || autopilot.override_held || RAPTOR::manual_trim_applied;
-    frame.bank = RAPTOR::roll;
-    frame.roll_rate = RAPTOR::roll_rate;
-    frame.pitch_rate = RAPTOR::pitch_rate;
-    frame.gamma = std::atan2(RAPTOR::velocity_world.y,
-        std::hypot(RAPTOR::velocity_world.x, RAPTOR::velocity_world.z));
-    gcas.update(frame, threat, dt);
-    if (gcas.output.active) {
-        autopilot.disconnect();
-        autopilot.end_throttle(0, RAPTOR::fm_clock);
-        ap_output = {};
-    }
-}
 static RaptorAP::Frame ap_frame() {
     RaptorAP::Frame f;
     f.pitch=RAPTOR::pitch;f.roll=RAPTOR::roll;f.heading=-RAPTOR::heading;
@@ -210,8 +167,6 @@ void reset_fm_state() {
     vehicle.fuel.set_internal(RAPTOR::internal_fuel);
     trim_telemetry = {};
     flight_controls.reset();
-    gcas.reset();
-    gcas_world_position = Vec3();
     trim_control = {};
     autopilot.reset(); ap_output={};
     vehicle.mass.clear();
@@ -480,11 +435,9 @@ static void simulate_vehicle_step(double dt) {
     add_local_force(tail_force, RAPTOR::tail_pos);
 
     ap_output=autopilot.update(ap_frame(),dt);
-    update_gcas(dt);
     const double max_rate = 40.0;
     double beta_gain = (vehicle.control_air.mach > 0.9) ? std::clamp(0.1 * (vehicle.control_air.mach - 0.9) / 0.3, 0.0, 0.1) : 0.0;
     double roll_cmd_source = RAPTOR::roll_analog ? RAPTOR::roll_input : RAPTOR::smoothed_roll_discrete;
-    if (gcas.output.active) roll_cmd_source = gcas.output.roll;
     double yaw_cmd_source = RAPTOR::yaw_analog ? RAPTOR::yaw_input : RAPTOR::smoothed_yaw_discrete;
 
     double aileron_scale = 1.0;
@@ -546,7 +499,6 @@ static void simulate_vehicle_step(double dt) {
         double ias_knots = ias_ms * 1.94384;
 
         double pitch_cmd_source = RAPTOR::pitch_analog ? RAPTOR::pitch_input : RAPTOR::smoothed_pitch_discrete;
-        if (gcas.output.active) pitch_cmd_source = gcas.output.pitch;
         bool takeoff_trim_enabled = RAPTOR::on_ground &&
             ias_knots < 170.0 &&
             RAPTOR::pitch_trim == 0.0 &&
@@ -564,7 +516,7 @@ static void simulate_vehicle_step(double dt) {
         const double ref_q = 0.5 * 1.225 * 200.0 * 200.0;
         const double input_deadzone = 0.025;
 
-        bool autotrim_disabled = gcas.output.active || vehicle.air_data_reversion || (autopilot.vertical != RaptorAP::Off && !autopilot.override_held) || RAPTOR::on_ground ||
+        bool autotrim_disabled = vehicle.air_data_reversion || (autopilot.vertical != RaptorAP::Off && !autopilot.override_held) || RAPTOR::on_ground ||
             fabs(RAPTOR::roll) > 1.2217 ||
             RAPTOR::manual_trim_applied ||
             RAPTOR::alpha >= 9.0 ||
@@ -608,7 +560,7 @@ static void simulate_vehicle_step(double dt) {
             // Keep the established equilibrium correction while the pilot slews
             // trim and during the brief release handoff. Never move it to manual
             // trim or erase it merely because a trim command was received.
-            if (gcas.output.active || RAPTOR::manual_trim_applied || vehicle.air_data_reversion ||
+            if (RAPTOR::manual_trim_applied || vehicle.air_data_reversion ||
                 (autopilot.vertical != RaptorAP::Off && !autopilot.override_held)) {
                 // Frozen; ordinary automatic stabilization resumes after release.
                 // AFCS adds corrections on top of this established equilibrium.
@@ -964,7 +916,6 @@ void ed_fm_set_current_state(double ax, double ay, double az, double vx, double 
     }
     RAPTOR::velocity_world = Vec3(RaptorVehicle::finite(vx), RaptorVehicle::finite(vy),
         RaptorVehicle::finite(vz));
-    gcas_world_position = Vec3(px, py, pz);
 }
 
 void ed_fm_set_current_state_body_axis(double ax, double ay, double az, double vx, double vy, double vz, double wind_vx, double wind_vy, double wind_vz,
@@ -1003,13 +954,6 @@ void ed_fm_set_current_state_body_axis(double ax, double ay, double az, double v
 
 void ed_fm_set_command(int command, float value) {
     if (!std::isfinite(value) || !vehicle.alive) return;
-    if (command == 11761) {
-        if (value == 1.0f) gcas.select(!gcas.output.enabled);
-        return;
-    }
-    if (value > 0.0f && (command == 408 || command == 538 || command == 11603 ||
-        command == 427 || command == 11611)) gcas.override();
-    if (value > 0.0f && command >= 93 && command <= 99) gcas.override();
     if (vehicle_command(command, value)) return;
     if (command == 11800) { cockpit_manager.commitGuidanceEntry(value); return; }
     // Cockpit-scheduled work continues during active pause, independently of
@@ -1791,7 +1735,6 @@ void CockpitManager::initialize() {
         "F22_AP_REASON", "F22_AP_OVERRIDE", "F22_AP_READY", "F22_AP_CLOCK", "F22_AP_RALT",
         "EFM_FCS_INTEGRITY_VALID", "EFM_FCS_DAMAGED", "F22_ALT_PRESSURE_REQUEST_VALID",
         "EFM_FCS_MODE", "EFM_FCS_LIMITER", "EFM_FCS_VALID",
-        "EFM_GCAS_ENABLED", "EFM_GCAS_STATE",
         "EFM_VEHICLE_VALID", "EFM_HYD_LEFT_PSI", "EFM_HYD_RIGHT_PSI", "EFM_ACTUATOR_AVAILABLE",
         "EFM_ENGINE_LEFT_TEMP_C", "EFM_ENGINE_RIGHT_TEMP_C", "EFM_ENGINE_LEFT_OIL_PSI", "EFM_ENGINE_RIGHT_OIL_PSI",
         "EFM_ENGINE_LEFT_NOZZLE_PCT", "EFM_ENGINE_RIGHT_NOZZLE_PCT", "EFM_TVC_LEFT_DEG", "EFM_TVC_RIGHT_DEG",
@@ -2002,8 +1945,6 @@ void CockpitManager::update(double dt) {
         {"EFM_FCS_MODE",static_cast<double>(flight_controls.output.mode)},
         {"EFM_FCS_LIMITER",static_cast<double>(flight_controls.output.limiting)},
         {"EFM_FCS_VALID",flight_controls.output.valid?1.:0.},
-        {"EFM_GCAS_ENABLED",gcas.output.enabled?1.:0.},
-        {"EFM_GCAS_STATE",static_cast<double>(gcas.output.state)},
         {"EFM_FCS_DAMAGED",(!RAPTOR::is_destroyed&&(RAPTOR::tail_integrity<=.5||RAPTOR::left_wing_integrity<=.5||RAPTOR::right_wing_integrity<=.5))?1.:0.}};
     for(const auto& [name,value]:ap_parameters)param_api_.setParamNumber(param_handles_[name],value);
     // Shared base-sensor WOW does not reflect this custom FM reliably.

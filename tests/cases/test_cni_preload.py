@@ -19,6 +19,19 @@ def host(properties):
 
 
 class CniPreload(unittest.TestCase):
+    def test_ils_mission_tuning_and_invalid_channel_rejection(self):
+        for value in [0, 109000, 109125, 112100, math.nan, '109100']:
+            self.assertEqual(host({'F22_ILS_KHZ': value}).load('Systems/CNI_Preload.lua').ils(110300), 110300)
+        h = host({'F22_ILS_KHZ': 109100})
+        h.seed({'F22_ILS_LOC_VALID': 0, 'F22_ILS_GS_VALID': 0})
+        avionics_sensors(h)
+        seed_physical(h, clock=0)
+        h.load('Systems/Flight_Guidance.lua')
+        h.env.post_initialize()
+        self.assertEqual(h.get('F22_ILS_FREQ_KHZ'), 109100)
+        self.assertEqual(h.get('F22_ILS_LOC_VALID'), 0)
+        self.assertEqual(h.get('F22_ILS_GS_VALID'), 0)
+
     def test_starting_frequencies_and_preset_one_reach_native_requests(self):
         h = host(SUNBEAM)
         h.load('Systems/COM_Controller.lua')

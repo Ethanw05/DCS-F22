@@ -1,7 +1,7 @@
 -- GPL-3.0-or-later. One coherent velocity sample for INS, route and HUD guidance.
 -- Bounds are computational guards, not aircraft performance specifications.
 local Physical = dofile(LockOn_Options.script_path .. "Systems/Physical_Snapshot.lua")
-local Currentness = dofile(LockOn_Options.script_path .. "Systems/Cockpit_Currentness.lua")
+local Currentness = dofile(LockOn_Options.script_path .. "Systems/Sensor_Freshness.lua")
 local M = {}
 M.__index = M
 local fields = {

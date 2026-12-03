@@ -1,4 +1,4 @@
--- GPL-3.0-or-later. Single owner of independent mission-route navigation.
+-- GPL-3.0-or-later. Owns active navigation, route drafts and recovery transitions.
 local dev, base = GetSelf(), get_base_data()
 dofile(LockOn_Options.script_path .. "devices.lua")
 dofile(LockOn_Options.script_path .. "command_defs.lua")
@@ -6,6 +6,8 @@ local guidance = dofile(LockOn_Options.script_path .. "Systems/Nav_Guidance.lua"
 local radio = dofile(LockOn_Options.script_path .. "Systems/Radio_Navigation.lua")
 local nav = dofile(LockOn_Options.script_path .. "Systems/Nav_Computer.lua")
 local commands = dofile(LockOn_Options.script_path .. "Systems/Nav_Commands.lua")
+local Airfields=dofile(LockOn_Options.script_path..'Systems/Airfield_Navigation.lua')
+local airfields=Airfields.new()
 local decode = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
 local geom = dofile(LockOn_Options.script_path .. "Systems/NavGeometry.lua")
 local target_snapshot = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Snapshot.lua")
@@ -31,6 +33,7 @@ local function set(k, v)
 end
 local received = dofile(LockOn_Options.script_path .. "Systems/Radio_Snapshot.lua").new(get)
 local kinematics = dofile(LockOn_Options.script_path .. "Systems/Navigation_Kinematics.lua").new(get)
+local gps_observation = dofile(LockOn_Options.script_path .. "Systems/GPS_Observation.lua").new()
 local request_sequence = 0
 local function designation_status(code, text)
     set("F22_NAV_DESIGNATE_STATUS", code)
@@ -84,6 +87,11 @@ for _, key in ipairs({
     "F22_NAV_AUTO_HOLD",
     "HUD_LANDING_CONFIG",
     "HUD_ILS_DISPLAY_ENABLE",
+    "HUD_ILS_FD_VALID", "HUD_ILS_FD_VERTICAL", "HUD_ILS_FD_X", "HUD_ILS_FD_Y",
+    "F22_APPROACH_FD_TEXT", "F22_NAV_SUPPORT_TEXT", "F22_NAV_COURSE_SET",
+    "F22_APP_RUNWAY_VALID", "F22_APP_RUNWAY_COURSE_TRUE", "F22_APP_RWY_DRAW",
+    "F22_APP_RWY_X1", "F22_APP_RWY_Y1", "F22_APP_RWY_X2", "F22_APP_RWY_Y2",
+    "F22_NAV_TRACK_ROT", "F22_NAV_TRACK_VALID",
     "F22_NAV_FIX_LAT",
     "F22_NAV_FIX_LON",
     "F22_NAV_FIX_GEO_VALID",
@@ -114,8 +122,12 @@ for _, key in ipairs({
     "HUD_ILS_GS",
     "F22_NAV_DESIGNATE_STATUS",
     "F22_NAV_DESIGNATE_STATUS_TEXT",
+    "F22_NAV_DESIGNATION_ACTIVE",
+    "F22_NAV_DESIGNATION_ELEV_TEXT",
     "F22_NAV_TARGET_REQUEST_SEQUENCE",
     "F22_NAV_TARGET_REQUEST_VALID",
+    "F22_NAV_TARGET_REQUEST_U",
+    "F22_NAV_TARGET_REQUEST_ELEV_VALID",
     "F22_NAV_TARGET_REQUEST_N",
     "F22_NAV_TARGET_REQUEST_E",
     "F22_NAV_TARGET_ACK_SEQUENCE",
@@ -164,6 +176,9 @@ end
 -- Native text controllers bind parameter type during concurrent indicator startup.
 for _, key in ipairs({
     "HUD_WP_INFO",
+    "F22_APPROACH_FD_TEXT", "F22_NAV_SUPPORT_TEXT",
+    "F22_APP_FIELD_TEXT", "F22_APP_RUNWAY_TEXT", "F22_APP_RUNWAY_DETAILS",
+    "F22_APP_ELEV_TEXT", "F22_APP_RANGE_TEXT", "F22_APP_XTK_TEXT",
     "HUD_WP_TTG_TEXT",
     "F22_NAV_AUTO_TEXT",
     "F22_NAV_HEADING_TEXT",
@@ -188,6 +203,7 @@ for _, key in ipairs({
     "F22_NAV_CRS_TEXT",
     "F22_NAV_EDIT_STATUS",
     "F22_NAV_DESIGNATE_STATUS_TEXT",
+    "F22_NAV_DESIGNATION_ELEV_TEXT",
     "F22_NAV_CDI_SCALE_TEXT",
 }) do
     set(key, "")
@@ -213,6 +229,32 @@ for i = 1, nav.slots do
     end
 end
 local computer = nav.new({})
+local Plans = dofile(LockOn_Options.script_path..'Systems/Flight_Plans.lua')
+local Procedure = dofile(LockOn_Options.script_path..'Systems/Approach_Plan.lua')
+local Timer = dofile(LockOn_Options.script_path..'Systems/Navigation_Timer.lua')
+local plans, procedure, timer = Plans.new(computer), Procedure.new(), Timer.new()
+local map_orientation = 0
+local Maneuver=dofile(LockOn_Options.script_path..'Systems/Nav_Maneuver.lua')
+local maneuver=Maneuver.new()
+local arc_channel,arc_band
+local TerrainMap=dofile(LockOn_Options.script_path..'Systems/Nav_Terrain.lua')
+local terrain_map=TerrainMap.new()
+local Storage=dofile(LockOn_Options.script_path..'Systems/Nav_Storage.lua')
+local storage=Storage.new()
+local function stored_procedure(plan)
+    local result=Procedure.new()
+    for k,v in pairs(plan.approach_spec or {})do if k=='iaf' or k=='faf' or k=='map' then result[k]=v end end
+    return result
+end
+local performance=dofile(LockOn_Options.script_path..'Systems/Landing_Performance.lua').new(get,set)
+for _,key in ipairs({'PLAN_ACTIVE_TEXT','PLAN_PREVIEW_TEXT','PLAN_FIX_TEXT','PLAN_ALT_TEXT',
+    'PLAN_PREVIEW_NAME','PLAN_PROCEDURE_TEXT','PLAN_PROCEDURE_ALT_TEXT','LDG_MARGIN_TEXT',
+    'DEST_FIELD_TEXT','DEST_RUNWAY_TEXT','DEST_DETAILS','DEST_ELEV_TEXT',
+    'PLAN_REVIEW_1','PLAN_REVIEW_2','PLAN_REVIEW_3','PLAN_REVIEW_4','PLAN_REVIEW_5',
+    'PROCEDURE_TEXT','PROCEDURE_ALT_TEXT','NAV_TIMER_TEXT','NAV_MAP_TEXT','NAV_LOCAL_TIME_TEXT','ILS_MARKER_TEXT','MANEUVER_TEXT',
+    'LDG_PERF_TEXT','LDG_SPEED_TEXT','LDG_WIND_TEXT','APP_ILS_DATABASE','APP_TCN_DATABASE','NAV_STORAGE_TEXT'})do
+    set('F22_'..key,'')
+end
 local terrain
 local mission = dofile(LockOn_Options.script_path .. "Systems/Mission_Data.lua").new()
 local Marks = dofile(LockOn_Options.script_path .. "Systems/Nav_Marks_Time.lua")
@@ -260,6 +302,25 @@ end
 
 local Publication = dofile(LockOn_Options.script_path .. "Systems/Nav_Publication.lua")
 local publication = Publication.new(get, set)
+local function select_source(source)
+    if not nav.finite(source) or source%1~=0 or source<0 or source>3 then return false end
+    -- Receivers retain their tuning. Only this owner changes which solution flies
+    -- the aircraft; a source change must not leave hidden maneuver steering alive.
+    if maneuver.kind==1 and source~=0 or maneuver.kind==2 and source~=1 then maneuver:cancel() end
+    if source==3 then procedure:cancel();computer.automatic=false end
+    if source~=2 then dispatch_action(devices.FLIGHT_GUIDANCE,11037,0) end
+    if source==2 and get('F22_NAV_SOURCE')~=2 then
+        set('F22_RECOVERY_GO_AROUND',0)
+        dispatch_action(devices.FLIGHT_GUIDANCE,11037,1)
+    end
+    set('F22_NAV_SOURCE',source)
+    set('F22_NAV_SOURCE_TEXT',source==2 and (get('F22_ILS_SUPPORT_SOURCE')==0 and 'ILS/NAV' or 'ILS/TCN')
+        or ({'WPT','TCN','ILS','---'})[source+1])
+    for _,key in ipairs({'F22_NAV_STEER_VALID','HUD_NAV_STEER_VALID','HUD_NAV_BUG_VALID',
+        'F22_NAV_CDI_VALID','HUD_ILS_FD_VALID','HUD_ILS_FD_VERTICAL'}) do set(key,0) end
+    publication.publish()
+    return true,source
+end
 set("F22_MISSION_DATA_STATUS", "")
 set("F22_NAV_POINT_LABEL", "WYPT --")
 get("F22_MISSION_ROUTE_GENERATION")
@@ -297,6 +358,7 @@ for _, key in ipairs({
     "F22_NAV_REFERENCE_STAMP",
     "F22_GPS_OBSERVATION_VALID",
     "F22_GPS_OBSERVATION_TIME",
+    "F22_GPS_OBSERVATION_AGE",
     "F22_INS_LAST_FIX_AGE",
     "F22_GPS_FAILURE",
 }) do
@@ -346,11 +408,12 @@ end
 
 local function estimate_observations(clock, observed)
     local input = estimate_input
-    local gps = observed.position_valid and get("F22_GPS_FAILURE") < 0.5
+    local observation = gps_observation:update(kinematics.physical, clock,
+        observed.position_valid, get("MAIN_POWER") > 0.5, get("F22_GPS_FAILURE") >= 0.5)
+    local gps = observation.valid
+    set("F22_GPS_OBSERVATION_TIME", observation.time)
     set("F22_GPS_OBSERVATION_VALID", gps and 1 or 0)
-    if gps then
-        set("F22_GPS_OBSERVATION_TIME", clock)
-    end
+    set("F22_GPS_OBSERVATION_AGE", observation.age)
     input.now = clock
     input.aided = get("F22_GPS_AID") > 0.5 and gps
     input.n, input.e, input.alt = observed.n, observed.e, observed.alt
@@ -395,6 +458,7 @@ local function ground_speed()
     end
 end
 
+local publish_position = dofile(LockOn_Options.script_path .. "Systems/Nav_Position.lua").new(set)
 local function ownship()
     set("F22_NAV_OWN_VALID", 0)
     kinematics:update()
@@ -406,7 +470,7 @@ local function ownship()
     quality(reference_ready)
     set("F22_NAV_REFERENCE_STAMP", clock)
     local age = -1
-    if estimate.last_positive_fix and nav.finite(clock) then
+    if reference_ready and estimate.valid and estimate.last_positive_fix and nav.finite(clock) then
         age = math.max(0, clock - estimate.last_positive_fix)
     end
     set("F22_INS_LAST_FIX_AGE", age)
@@ -416,8 +480,11 @@ local function ownship()
     hud_projection_reference()
     own_frame.gs = ground_speed()
     own_frame.track = own_frame.gs and kinematics.track or nil
+    own_frame.vu = kinematics.valid and kinematics.vu or nil
     own_frame.stamp = nav_reference.stamp
     own_frame.generation = nav_reference.valid and nav_reference.currentness.generation or nil
+    publish_position(own_frame, own_frame.position_valid and heading_valid,
+        type(get_model_time) == "function" and get_model_time() or nil, own_frame.generation)
     if n then
         set("F22_NAV_OWN_N", n)
         set("F22_NAV_OWN_E", e)
@@ -459,6 +526,8 @@ local function load_route()
         return false
     end
     computer = nav.new(partition.items, height)
+    plans,procedure=Plans.new(computer),Procedure.new()
+    maneuver=Maneuver.new()
     cancel_waypoint_request()
     mark_active = false
     extras.destination = 0
@@ -508,7 +577,14 @@ local function clear()
 end
 
 function post_initialize()
+    gps_observation:reset()
     computer = nav.new({})
+    plans,procedure,timer=Plans.new(computer),Procedure.new(),Timer.new()
+    set('F22_NAV_SOURCE',0)
+    set('F22_NAV_SOURCE_TEXT','WPT')
+    set('F22_ILS_SUPPORT_SOURCE',1)
+    set('F22_RECOVERY_GO_AROUND',0)
+    map_orientation=0
     mission = dofile(LockOn_Options.script_path .. "Systems/Mission_Data.lua").new()
     publication = Publication.new(get, set)
     set("F22_ENTRY_NAV_ACTIVE", 0)
@@ -519,6 +595,11 @@ function post_initialize()
     set("F22_NAV_ATTITUDE_VALID", 0)
     set("F22_NAV_STEER_VALID", 0)
     set("F22_INS_LAST_FIX_AGE", -1)
+    set("F22_GPS_OBSERVATION_TIME", -1)
+    set("F22_GPS_OBSERVATION_AGE", -1)
+    set("F22_GPS_OBSERVATION_VALID", 0)
+    set("F22_NAV_DESIGNATION_ACTIVE", 0)
+    set("F22_NAV_DESIGNATION_ELEV_TEXT", "")
     extras = Marks.new()
     mark_navigation = nav.new({})
     mark_active = false
@@ -533,6 +614,9 @@ function post_initialize()
     if ok and type(t) == "table" then
         terrain = t
     end
+    airfields=Airfields.new(terrain)
+    terrain_map=TerrainMap.new(terrain)
+    storage=Storage.new(terrain)
     load_route()
     clear()
     set("F22_NAV_HEADING_TEXT", "---T")
@@ -572,6 +656,8 @@ local function apply_command(command, value)
             set("F22_NAV_TARGET_REQUEST_VALID", 0)
             set("F22_NAV_TARGET_REQUEST_N", w.x)
             set("F22_NAV_TARGET_REQUEST_E", w.y)
+            set("F22_NAV_TARGET_REQUEST_U", w.elevation or 0)
+            set("F22_NAV_TARGET_REQUEST_ELEV_VALID", w.elevation and 1 or 0)
             set("F22_NAV_TARGET_REQUEST_SEQUENCE", request_sequence)
             set("F22_NAV_TARGET_REQUEST_VALID", 1)
             designation_status(1, "DESIGNATING")
@@ -594,6 +680,7 @@ local function apply_command(command, value)
         local accepted = computer:select_id(get("F22_NAV_EDIT_ID"))
         if accepted then
             cancel_waypoint_request()
+            procedure:cancel();maneuver:cancel()
         end
         set("F22_NAV_EDIT_STATUS", accepted and "SELECTED" or "INVALID STPT")
         return
@@ -601,6 +688,7 @@ local function apply_command(command, value)
         local accepted = computer:undo_edit()
         if accepted then
             cancel_waypoint_request()
+            procedure:cancel();maneuver:cancel()
         end
         set("F22_NAV_EDIT_STATUS", accepted and "UNDO COMPLETE" or "NOTHING TO UNDO")
         return
@@ -621,9 +709,12 @@ local function apply_command(command, value)
             return
         end
         local ok, n, e = pcall(terrain.convertLatLonToMeters, lat, lon)
-        local accepted = ok and computer:edit(get("F22_NAV_EDIT_ID"), n, e, get("F22_NAV_EDIT_ALT_FT") / 3.280839895)
+        local bank=get('F22_NAV_EDIT_BANK')
+        local edited=plans.banks[bank] or computer
+        local accepted = ok and edited:edit(get("F22_NAV_EDIT_ID"), n, e, get("F22_NAV_EDIT_ALT_FT") / 3.280839895)
         if accepted then
-            cancel_waypoint_request()
+            if edited==computer then cancel_waypoint_request();procedure:cancel();maneuver:cancel() end
+            set('F22_MISSION_ROUTE_GENERATION',get('F22_MISSION_ROUTE_GENERATION')+1)
         end
         set("F22_NAV_EDIT_STATUS", accepted and "STPT STORED" or "EDIT REJECTED")
         return
@@ -632,18 +723,22 @@ local function apply_command(command, value)
     if command == commands.sequence_display then
         set("F22_NAV_SEQUENCE_VISIBLE", 1 - get("F22_NAV_SEQUENCE_VISIBLE"))
     elseif command == commands.next or command == Keys.PlaneChangeTarget then
+        procedure:cancel();maneuver:cancel()
         mark_active = false
         computer:step(1)
     elseif command == commands.previous or command == 1315 then
+        procedure:cancel();maneuver:cancel()
         mark_active = false
         computer:step(-1)
     elseif command == commands.auto and not mark_active then
         computer.automatic = not computer.automatic
+        if not computer.automatic then procedure:cancel() end
     elseif command == commands.range_in then
         active_computer():scale(-1)
     elseif command == commands.range_out then
         active_computer():scale(1)
     elseif command == commands.direct then
+        procedure:cancel();maneuver:cancel()
         active_computer():direct(ownship())
     elseif command == commands.reload then
         load_route()
@@ -686,6 +781,7 @@ local function mark_direct()
     if not point.valid or not own or not own.position_valid then
         return false
     end
+    procedure:cancel();maneuver:cancel()
     mark_navigation = nav.new({})
     mark_navigation.origin = { x = own.x, y = own.y, alt = own.alt }
     mark_navigation.route[1] = {
@@ -694,6 +790,8 @@ local function mark_direct()
         y = point.e,
         alt = point.alt,
         msl = point.alt,
+        elevation = point.source == "TARGET" and point.alt or height(point.n, point.e),
+        elevation_source = point.source == "TARGET" and "CAPTURED" or "TERRAIN",
         reference = "MSL",
         name = "MARK " .. extras.selected,
         mark = true,
@@ -750,7 +848,157 @@ local function mark_command(command, value)
     return false
 end
 
+local preview_until=nil
 local function extra_command(command, value)
+    if command==12039 then return select_source(value) end
+    if command==12042 then
+        if value~=0 and value~=1 then return false end
+        set('F22_ILS_SUPPORT_SOURCE',value)
+        return select_source(2)
+    end
+    if command==12043 then preview_until=nil;return airfields:activate() end
+    if command==12041 then
+        if value~=0 and value~=1 then return false end
+        set('F22_ILS_SUPPORT_SOURCE',value)
+        if get('F22_NAV_SOURCE')==2 then select_source(2) end
+        return true,value
+    end
+    if command==12040 then
+        local runway=airfields:current()
+        if not runway or value~=1 and value~=2 and value~=3 then return false end
+        if value==2 and not runway.ils or value==1 and not runway.tacan then return false end
+        -- One recovery selection loads its associated aids and its inbound ILS
+        -- course. A TACAN radial is pilot/chart data, not the runway heading.
+        if value==2 then
+            dispatch_action(devices.FLIGHT_GUIDANCE,10947,runway.ils.frequency)
+            dispatch_action(devices.FLIGHT_GUIDANCE,11854,runway.ils.course)
+        end
+        if value==1 and runway.tacan then
+            dispatch_action(devices.FLIGHT_GUIDANCE,11041,runway.tacan.channel+1000*runway.tacan.band)
+        end
+        dispatch_action(devices.FLIGHT_GUIDANCE,10941,1)
+        airfields:activate()
+        preview_until=nil
+        set('F22_RECOVERY_GO_AROUND',0)
+        select_source(value)
+        return true,value
+    end
+    if command==12037 then return storage:save(plans) end
+    if command==12038 then
+        local loaded=storage:load()
+        if not loaded then return false end
+        plans=loaded;computer=plans.banks[1];procedure=stored_procedure(computer)
+        maneuver:cancel();mark_active=false;cancel_waypoint_request()
+        select_source(0)
+        dispatch_action(devices.FLIGHT_GUIDANCE,10941,1)
+        extras.destination,extras.arrival=0,nil
+        set('F22_MISSION_ROUTE_GENERATION',get('F22_MISSION_ROUTE_GENERATION')+1)
+        return true
+    end
+    if command==12036 then return terrain_map:toggle() end
+    if command>=12032 and command<=12035 then
+        return performance:configure(({'temperature','wind','direction','condition'})[command-12031],value)
+    end
+    if command>=12023 and command<=12031 then
+        if command==12023 then return maneuver:configure('course',value)
+        elseif command==12024 then return maneuver:configure('seconds',value)
+        elseif command==12025 then return maneuver:configure('right',value)
+        elseif command==12026 then
+            if procedure.active then return false end
+            local ok=maneuver:hold(active_waypoint())
+            if ok then select_source(0);dispatch_action(devices.FLIGHT_GUIDANCE,10941,1) end
+            return ok
+        elseif command==12027 then return maneuver:exit_hold()
+        elseif command==12028 then return maneuver:cancel()
+        elseif command==12029 then return maneuver:configure('radius',value/10)
+        elseif command==12030 then return maneuver:configure('radial',value)
+        elseif command==12031 then
+            if procedure.active then return false end
+            select_source(1)
+            dispatch_action(devices.FLIGHT_GUIDANCE,10941,1)
+            arc_channel,arc_band=get('F22_TCN_CHANNEL'),get('F22_TCN_BAND')
+            return maneuver:arc()
+        end
+    end
+    if command>=12001 and command<=12022 then
+        if command==12021 or command==12022 then return plans:scroll(command==12021 and 1 or -1) end
+        local accepted,committed=false,nil
+        local edited=plans.banks[plans.preview]
+        local now=get('F22_AP_CLOCK')
+        if command==12001 then return plans:cycle()
+        elseif command==12002 then return plans:copy()
+        elseif command==12003 then
+            accepted,committed=plans:activate()
+            if accepted then
+                computer=plans.banks[plans.active];mark_active=false;procedure=stored_procedure(computer)
+                select_source(0)
+                dispatch_action(devices.FLIGHT_GUIDANCE,10941,1)
+            end
+        elseif command==12004 then accepted=edited:insert()
+        elseif command==12005 then accepted=edited:remove()
+        elseif command==12006 then accepted=edited:move(value)
+        elseif command==12007 then accepted=edited:constraint(value)
+        elseif command==12008 then accepted=edited:undo_edit()
+        elseif command==12009 then
+            accepted=edited:select_id(value)
+            if edited==computer then mark_active=false end
+        elseif command==12010 then
+            local w=edited.route[edited.selected]
+            if w then edited:save_edit();w.fly_over=not w.fly_over;accepted=true end
+        elseif command==12011 then map_orientation=(map_orientation+1)%3;return true,map_orientation
+        elseif command==12012 then return timer:toggle(now)
+        elseif command==12013 then return timer:reset(now)
+        elseif command==12014 then return timer:set(value,now)
+        elseif command>=12015 and command<=12017 then
+            local draft=edited==computer and procedure or stored_procedure(edited)
+            local ok=draft:configure(({'iaf','faf','map'})[command-12014],value,edited)
+            if ok then edited.approach_spec={iaf=draft.iaf,faf=draft.faf,map=draft.map} end
+            return ok,value
+        elseif command==12018 then
+            -- Validate the preview before touching the flying plan. Activation
+            -- commits its route and procedure together, never just one of them.
+            local draft=stored_procedure(edited)
+            if not draft:validate(edited) then return false end
+            plans:activate();computer=edited;procedure=draft
+            maneuver:cancel();mark_active=false;cancel_waypoint_request()
+            procedure:activate(computer);computer.automatic=true
+            set('F22_RECOVERY_GO_AROUND',0)
+            select_source(0)
+            dispatch_action(devices.FLIGHT_GUIDANCE,10941,1)
+            extras.destination,extras.arrival=0,nil
+            set('F22_MISSION_ROUTE_GENERATION',get('F22_MISSION_ROUTE_GENERATION')+1)
+            return true
+        elseif command==12019 then
+            local ok=procedure:go_missed()
+            set('F22_RECOVERY_GO_AROUND',1)
+            dispatch_action(devices.FLIGHT_GUIDANCE,11037,0)
+            dispatch_action(nil,11603,1)
+            if ok then
+                select_source(0)
+                dispatch_action(devices.FLIGHT_GUIDANCE,10941,1)
+            end
+            -- Without a stored procedure, retain the selected radio aid. There
+            -- is no authority to invent a missed route or a vertical command.
+            return true
+        elseif command==12020 then computer.automatic=false;return procedure:cancel() end
+        if accepted then
+            if edited==computer or command==12003 then
+                if command==12005 or command==12006 then
+                    computer.approach_spec=nil;procedure=Procedure.new()
+                else procedure:cancel() end
+                maneuver:cancel();cancel_waypoint_request()
+                extras.destination,extras.arrival=0,nil
+            end
+            set('F22_MISSION_ROUTE_GENERATION',get('F22_MISSION_ROUTE_GENERATION')+1)
+        end
+        return accepted,committed
+    end
+    if command>=11824 and command<=11827 then
+        preview_until=get('F22_AP_CLOCK')+6
+        if command==11827 then return airfields:nearest(ownship()) end
+        return airfields:step(command==11824 and 1 or command==11825 and -1 or 0,
+            command==11826 and 1 or 0,ownship())
+    end
     if command >= commands.clock_set and command <= commands.timing_clear then
         return timing_command(command, value)
     end
@@ -762,6 +1010,8 @@ local function is_extra(command)
         or command >= 11810 and command <= 11819
         or command == commands.mark_previous
         or command == commands.mark_next
+        or command>=11824 and command<=11827
+        or command>=12001 and command<=12043
 end
 
 local function timing_distance(own)
@@ -784,6 +1034,35 @@ end
 local function publish_extras(own)
     local mark = extras.marks[extras.selected]
     local now = get("F22_AP_CLOCK")
+    if preview_until and (now>preview_until or now<preview_until-6 or get('MAIN_POWER')<.5) then preview_until=nil end
+    set('F22_APP_PREVIEW_ACTIVE',preview_until and 1 or 0)
+    plans:publish(set)
+    set('F22_NAV_STORAGE_TEXT',storage.status)
+    procedure:publish(set,computer)
+    local draft=plans.preview==plans.active and procedure or stored_procedure(plans.banks[plans.preview])
+    draft:publish(set,plans.banks[plans.preview],'F22_PLAN_PROCEDURE_')
+    timer:publish(set,now)
+    set('F22_NAV_MAP_TEXT',({'H-UP','N-UP','T-UP'})[map_orientation+1])
+    local edited=plans.banks[plans.preview]
+    local selected=edited.route[edited.selected]
+    set('F22_PLAN_FIX_TEXT',selected and string.format('%02d W%03d %s',edited.selected,selected.id,selected.name) or 'NO FIXES')
+    set('F22_PLAN_FIX_ID',selected and selected.id or 0)
+    set('F22_PLAN_FIX_INDEX',edited.selected)
+    set('F22_PLAN_FLYOVER',selected and selected.fly_over and 1 or 0)
+    set('F22_PLAN_ALT_TEXT',selected and selected.msl and string.format('ALT %.0f FT MSL',selected.msl/.3048) or 'ALT -- FT MSL')
+    set('F22_PLAN_FIX_GEO_VALID',0)
+    set('F22_PLAN_FIX_ALT_FT',selected and selected.elevation and selected.elevation/.3048 or 0)
+    if selected and terrain and type(terrain.convertMetersToLatLon)=='function' then
+        local ok,lat,lon=pcall(terrain.convertMetersToLatLon,selected.x,selected.y)
+        if ok and nav.finite(lat) and nav.finite(lon) then
+            set('F22_PLAN_FIX_LAT',lat);set('F22_PLAN_FIX_LON',lon)
+            set('F22_PLAN_FIX_GEO_VALID',selected.elevation and 1 or 0)
+        end
+    end
+    -- DCS absolute model time is mission LOCAL time, not a proven UTC source.
+    local ok,local_time=false,nil
+    if type(get_absolute_model_time)=='function' then ok,local_time=pcall(get_absolute_model_time) end
+    set('F22_NAV_LOCAL_TIME_TEXT','LCL '..Marks.clock_text(ok and local_time or nil))
     set("F22_NAV_MARK_SLOT", extras.selected)
     set("F22_NAV_MARK_COUNT", math.min(extras.sequence, Marks.slots))
     set("F22_NAV_MARK_SEQUENCE", extras.sequence)
@@ -832,7 +1111,7 @@ function SetCommand(command, value)
     if not nav.finite(command) or command % 1 ~= 0 or not nav.finite(value) then return end
     if command ~= 11800 then
         if is_extra(command) then
-            if value and value > 0 and get("MAIN_POWER") > 0.5 then
+            if (value > 0 or (command==12039 or command==12041 or command==12042) and value==0) and get("MAIN_POWER") > 0.5 then
                 extra_command(command, value)
                 publish_extras(ownship())
             end
@@ -846,6 +1125,8 @@ function SetCommand(command, value)
         return
     end
     if get("MAIN_POWER") < 0.5 then
+        procedure:cancel();timer:reset(get('F22_AP_CLOCK'))
+        set('F22_RECOVERY_GO_AROUND',0)
         transaction:finish(value, false)
         return
     end
@@ -862,7 +1143,11 @@ function SetCommand(command, value)
     for _, key in ipairs({ "ID", "LAT", "LON", "ALT_FT" }) do
         set("F22_NAV_EDIT_" .. key, get("F22_ENTRY_NAV_" .. key))
     end
+    local bank=get('F22_ENTRY_NAV_BANK')
+    if bank~=0 and not plans.banks[bank] then transaction:finish(value,false);return end
+    set('F22_NAV_EDIT_BANK',bank)
     apply_command(requested, 1)
+    set('F22_NAV_EDIT_BANK',0)
     local accepted = get("F22_NAV_EDIT_STATUS") == "STPT STORED"
     if accepted then
         for _, key in ipairs({ "ID", "LAT", "LON", "ALT_FT" }) do
@@ -871,9 +1156,7 @@ function SetCommand(command, value)
     end
     transaction:finish(value, accepted)
 end
-local next_diagnostic = -1
-local function diagnostic(own, s)
-    local now = get("F22_AP_CLOCK")
+local function publish_sequence_status(own, s)
     local hold = not computer.automatic and 1
         or computer.designation and 2
         or not own and 6
@@ -884,39 +1167,6 @@ local function diagnostic(own, s)
         or 0
     set("F22_NAV_AUTO_HOLD", hold)
     set("F22_NAV_SEQUENCE_COUNT", computer.sequence_count)
-    if log and log.write and (s and s.sequence_from or now >= next_diagnostic or now < next_diagnostic - 2) then
-        next_diagnostic = now + 1
-        log.write(
-            "F22_NAV_STATE",
-            log.INFO,
-            string.format(
-                "t=%.3f auto=%d hold=%d wp=%d route=%d seq=%d source=%.0f gs=%.3f range_m=%.3f along_m=%.3f cross_m=%.3f from=%d cause=%s radio=%.0f reason=%.0f ils_khz=%.0f loc_valid=%.0f gs_valid=%.0f loc=%.7f gs=%.7f approach=%.0f hud_mode=%.0f gear=%.0f",
-                now,
-                computer.automatic and 1 or 0,
-                hold,
-                s and s.waypoint.id or 0,
-                #computer.route,
-                computer.sequence_count,
-                get("F22_NAV_SOURCE"),
-                own and own.gs or -1,
-                s and s.distance or -1,
-                s and s.along or -1,
-                s and s.cross or -1,
-                s and s.sequence_from or 0,
-                s and s.sequence_reason or "-",
-                get("F22_RADIONAV_AVAILABLE"),
-                get("F22_RADIONAV_REASON"),
-                get("F22_ILS_FREQ_KHZ"),
-                get("F22_ILS_LOC_VALID"),
-                get("F22_ILS_GS_VALID"),
-                get("F22_ILS_LOC"),
-                get("F22_ILS_GS"),
-                get("HUD_ILS_DISPLAY_ENABLE"),
-                get("HUD_MODE"),
-                get("HUD_LANDING_CONFIG")
-            )
-        )
-    end
 end
 
 local function time_text(t)
@@ -935,6 +1185,7 @@ function update()
     set("F22_NAV_SCALE_NM", nav.ranges[active_computer().range_index])
     set("F22_NAV_ROUTE_COUNT", #computer.route)
     if get("MAIN_POWER") < 0.5 then
+        procedure:cancel();timer:reset(get('F22_AP_CLOCK'))
         computer.designation = nil
         mark_navigation.designation = nil
         mark_active = false
@@ -947,32 +1198,60 @@ function update()
         -- Restored power permits route feedback, never a pre-outage request.
         cancel_waypoint_request()
     end
+    local point
+    if get("MAIN_POWER") > 0.5 then
+        local target_time = type(get_model_time) == "function" and get_model_time() or nil
+        point = target_snapshot.read_packet(get, target_time)
+    end
+    local waypoint_point = point and point.valid and point.source == 3
+    set("F22_NAV_DESIGNATION_ACTIVE", waypoint_point and 1 or 0)
+    set("F22_NAV_DESIGNATION_ELEV_TEXT",
+        waypoint_point and string.format("DESG TERR %.0f FT MSL", point.u / .3048) or "")
     local own = ownship()
+    if own then
+        own.map_heading=map_orientation==1 and 0 or map_orientation==2 and own.track or own.heading
+    end
+    airfields:publish(get,set,own)
+    terrain_map:publish(set,own,get('F22_NAV_SCALE_NM'),get('MAIN_POWER')>.5)
+    performance:publish(airfields:current())
+    if get('MAIN_POWER')<.5 then maneuver:cancel() end
+    local source=get('F22_NAV_SOURCE')
+    if maneuver.kind==1 and source~=0 or maneuver.kind==2 and (source~=1
+        or arc_channel~=get('F22_TCN_CHANNEL') or arc_band~=get('F22_TCN_BAND'))
+        or maneuver.kind~=0 and get('F22_NAV_OBS')>.5 then maneuver:cancel() end
+    local maneuver_result=maneuver:update(own,get('F22_NAV_SOURCE'),radio.true_bearing(get,received),received:range())
+    maneuver:publish(set,maneuver_result)
     publish_extras(own)
     set("F22_NAV_ARRIVED", 0)
     set("F22_NAV_COMPASS_ROT", own and own.heading or 0)
     set("F22_NAV_HEADING_TEXT", own and string.format("%03dT", math.floor(math.deg(own.heading) + 0.5) % 360) or "---T")
     local selected_computer = active_computer()
+    local sequence=procedure:sequencing(computer)
     local s = own and nav.solution(selected_computer, own,
-        get("F22_NAV_SOURCE") == 0 and get("F22_NAV_OBS") < .5)
+        maneuver.kind==0 and (not mark_active and sequence~=nil and sequence
+            or sequence==nil and get("F22_NAV_SOURCE") == 0 and get("F22_NAV_OBS") < .5))
+    if not mark_active then
+        local previous=computer.selected
+        procedure:update(computer,s)
+        -- MAP passage may select the first missed leg. Rebuild this same frame
+        -- so the phase, active fix and steering never describe different legs.
+        if own and computer.selected~=previous then s=nav.solution(computer,own,false) end
+        procedure:publish(set,computer)
+    end
     if not s then
         clear()
-        guidance(get, set, own, nil, received)
+        guidance(get, set, own, nil, received, maneuver.kind, maneuver_result)
         publication.publish()
-        diagnostic(own, nil)
+        publish_sequence_status(own, nil)
         return
     end
     local w = s.waypoint
     set("F22_NAV_ARRIVED", s.arrived and 1 or 0)
     local d = selected_computer.designation
     if d then
-        local target_time = type(get_model_time) == "function" and get_model_time() or nil
-        local point = target_snapshot.read_packet(get, target_time)
         local acknowledged = point and point.nav_request == d.request
         local result = point and point.nav_result or 0
-        local same_target = point
-            and point.valid
-            and point.source == 3
+        local same_target = waypoint_point
             and point.sequence == point.nav_target_sequence
             and math.abs(point.n - d.n) < 1
             and math.abs(point.e - d.e) < 1
@@ -1001,16 +1280,16 @@ function update()
     set("F22_NAV_LEG_COURSE_VALID", s.course and 1 or 0)
     set("F22_NAV_LEG_COURSE_DEG", s.course and math.deg(s.course) or 0)
     set("F22_NAV_FIX_GEO_VALID", 0)
-    set("F22_NAV_FIX_ALT_FT", w.msl and w.msl * 3.280839895 or 0)
+    set("F22_NAV_FIX_ALT_FT", w.elevation and w.elevation * 3.280839895 or 0)
     set("F22_NAV_FIX_LAT_TEXT", "--")
     set("F22_NAV_FIX_LON_TEXT", "--")
-    set("F22_NAV_FIX_ELEV_TEXT", w.msl and string.format("%.0f FT MSL", w.msl * 3.280839895) or "--")
+    set("F22_NAV_FIX_ELEV_TEXT", w.elevation and string.format("%.0f FT MSL", w.elevation * 3.280839895) or "--")
     if terrain and type(terrain.convertMetersToLatLon) == "function" then
         local ok, lat, lon = pcall(terrain.convertMetersToLatLon, w.x, w.y)
         if ok and nav.finite(lat) and nav.finite(lon) then
             set("F22_NAV_FIX_LAT", lat)
             set("F22_NAV_FIX_LON", lon)
-            set("F22_NAV_FIX_GEO_VALID", 1)
+            set("F22_NAV_FIX_GEO_VALID", w.elevation and 1 or 0)
             set("F22_NAV_FIX_LAT_TEXT", entry_format.coord(lat, true))
             set("F22_NAV_FIX_LON_TEXT", entry_format.coord(lon, false))
         end
@@ -1108,8 +1387,8 @@ function update()
             set(root .. "ACTIVE", l.active and 1 or 0)
         end
     end
-    guidance(get, set, own, s, received)
+    guidance(get, set, own, s, received, maneuver.kind, maneuver_result)
     publication.publish()
-    diagnostic(own, s)
+    publish_sequence_status(own, s)
 end
 need_to_be_closed = false

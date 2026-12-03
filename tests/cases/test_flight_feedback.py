@@ -91,6 +91,7 @@ class FlightFeedback(unittest.TestCase):
         self.assertFalse(track.datalink.friendly)
         self.assertEqual(h.env.display.affiliation(track,100),3)
         self.assertEqual(h.env.display.affiliation(track,127),-1)
+        track.display_flight_time=None
         track.datalink.display_flight=False
         track.datalink.display_affiliation=0
         self.assertEqual(h.env.display.affiliation(track,100),0)

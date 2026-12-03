@@ -4,7 +4,9 @@ local Radar = dofile(LockOn_Options.script_path .. 'Systems/Radar_Display.lua')
 function M.affiliation(track, now)
     if not track then return -1 end
     local known = track.affiliation
-    if track.display_flight then return 3 end
+    local flight_time = track.display_flight_time
+    if Radar.finite(now) and Radar.finite(flight_time)
+        and now >= flight_time and now - flight_time <= 26 then return 3 end
     local radar = track.observations and track.observations.radar
     local radar_identity = Radar.affiliation(-1, radar, now)
     if radar_identity == 3 then return 3 end

@@ -31,7 +31,7 @@ make_default_activity(0.006)
 for c = 10041, 10053 do
     dev:listen_command(c)
 end
-for c = 11401, 11402 do
+for c = 11401, 11409 do
     dev:listen_command(c)
 end
 for c = 10989, 10994 do
@@ -40,6 +40,7 @@ end
 for c = 11030, 11034 do
     dev:listen_command(c)
 end
+dev:listen_command(11124)
 local pages = {
     [3001] = "COM1",
     [3002] = "COM2",
@@ -66,7 +67,7 @@ local function finite(value)
     return type(value) == "number" and value == value and math.abs(value) < 1e9
 end
 local command_ranges =
-    { { 3001, 3028 }, { 3033, 3035 }, { 10041, 10053 }, { 10989, 10994 }, { 11030, 11034 }, { 11401, 11402 } }
+    { { 11124, 11124 }, { 3001, 3028 }, { 3033, 3035 }, { 10041, 10053 }, { 10989, 10994 }, { 11030, 11034 }, { 11401, 11409 } }
 local function registered(command)
     for index = 1, #command_ranges do
         local range = command_ranges[index]
@@ -116,7 +117,17 @@ function SetCommand(c, v)
     if get("MAIN_POWER") < 0.5 then
         return
     end
-    if c == 10989 then
+    if c == 11404 then
+        ui:open('FLIGHT PLAN',true)
+    elseif c == 11403 then
+        ui:open('ILS SETUP',true)
+    elseif c>=11405 and c<=11409 then
+        ui:open(({'NAV AUDIO','ALT DISPLAY','PROCEDURE CONTROL','APPROACH TOOLS','TCN SETUP'})[c-11404],true)
+    elseif c == 11124 then
+        if get("F22_SMS_PROGRAM_PAGE") > .5 and get("F22_SMS_LABEL") > 0 and get("HUD_AG_SUBMODE") ~= 1 then
+            ui:open("PP")
+        end
+    elseif c == 10989 then
         if get("F22_SMS_PROGRAM_PAGE") > 0.5 and get("F22_SMS_LABEL") > 0 and get("HUD_AG_SUBMODE") ~= 1 then
             ui:open("STORES")
         end
@@ -125,7 +136,8 @@ function SetCommand(c, v)
             ui:option(ui.entry.option)
         end
     elseif c >= 11030 and c <= 11034 then
-        ui:open(c == 11030 and "STPT" or c == 11033 and "HEADING" or c == 11034 and "MARK/TIME" or "NAV", true)
+        ui:open(c == 11030 and 'STPT' or c==11031 and 'NAV' or c==11032 and 'ILS SETUP'
+            or c == 11033 and 'HEADING' or 'MARK/TIME', true)
     elseif pages[c] then
         ui:open(pages[c])
     elseif c >= 3008 and c <= 3012 then

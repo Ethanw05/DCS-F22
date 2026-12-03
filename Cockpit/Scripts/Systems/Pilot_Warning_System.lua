@@ -5,7 +5,6 @@ local policy = dofile(LockOn_Options.script_path .. "Systems/Pilot_Warnings.lua"
 local recovery_cue = dofile(LockOn_Options.script_path .. "Systems/Terrain_Recovery_Cue.lua")
 local recovery_context = dofile(LockOn_Options.script_path .. 'Systems/Recovery_Context.lua')
 local receiver = policy.new()
-local gcas_terrain = dofile(LockOn_Options.script_path .. 'Systems/GCAS_Terrain.lua').new(get_param_handle)
 local ap_annunciation = dofile(LockOn_Options.script_path..'Systems/AP_Annunciation.lua')
 local fault_definitions = dofile(LockOn_Options.script_path .. 'Systems/Fault_Registry.lua').definitions
 local conditions = {}
@@ -134,7 +133,6 @@ local function stop()
     put("F22_PILOT_AUDIO_INFERRED",0)
 end
 local function reset(preserve)
-    gcas_terrain:invalidate()
 	local faults = preserve and receiver.faults
 	local altitude = preserve and receiver.altitude
 	stop()
@@ -178,7 +176,6 @@ for c = 11000, 11007 do
 end
 local warning_entry=dofile(LockOn_Options.script_path..'Systems/Entry_Transaction.lua').channel('WARN',get,put)
 dev:listen_command(11800)
-dev:listen_command(11760)
 local function disable_low()
     physical:update()
     altitude_frame:update(physical.generation,physical.valid,Altitude.clock())
@@ -201,15 +198,6 @@ function SetCommand(c, v)
 	local old = held[c]
 	held[c] = down
     physical:update()
-    if c == 11760 then
-        if down and not old then
-            -- Toggle at the native owner; stale display state cannot reverse OFF.
-            -- A distinct native command cannot re-enter this pilot listener
-            -- after DCS delivers a queued dispatch following button release.
-            dispatch_action(nil, 11761, 1)
-        end
-        return
-    end
     altitude_frame:update(physical.generation,physical.valid,Altitude.clock())
 	if not down or old or not physical.valid or physical.values.MAIN_POWER~=1 then
 		return
@@ -424,7 +412,6 @@ end
 function update()
 	local now = type(get_model_time) == "function" and get_model_time() or clock + 0.05
 	if type(now) ~= "number" or now ~= now then
-		gcas_terrain:invalidate()
 		return
 	end
 	if now < clock then
@@ -436,7 +423,6 @@ function update()
     altitude_frame:update(physical.generation,physical.valid,Altitude.clock())
     local powered=physical.valid and physical.values.MAIN_POWER==1
 	if not powered then
-        gcas_terrain:invalidate()
 		if was_powered then reset(true) end
         equipment_snapshot()
         receiver.faults:update(now, conditions)
@@ -497,7 +483,6 @@ function update()
 	local height = terrain and terrain.GetHeight
 	local visible = terrain and terrain.isVisible
 	local result = receiver:update(state, height, visible)
-    gcas_terrain:update(state, result.terrain, physical)
     put('F22_ALT_ALERT_SOURCE',result.altitude_label or '')
     put('F22_ALT_LOW_DISABLED',receiver.altitude.low.disabled and 1 or 0)
     publish_faults(result.priority)

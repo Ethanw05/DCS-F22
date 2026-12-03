@@ -61,7 +61,7 @@ class RadarSAM(unittest.TestCase):
         h.env.SetCommand(10654,14.25);h.update()
         self.assertEqual(h.get('F22_RADAR_MODE_CODE'),10)
 
-    def test_saved_hotas_tms_press_hold_release_uses_same_sam_owner(self):
+    def test_saved_hotas_tms_short_edges_keep_the_same_sam_owner(self):
         h=system_host();current_frame(h,10);h.update()
         h.env.SetCommand(10654,1);h.env.SetCommand(10618,1);h.update()
         h.execute("""
@@ -80,11 +80,13 @@ class RadarSAM(unittest.TestCase):
         self.assertEqual(h.get('F22_AESA_CONTROL_FC_TARGET'),0)
         h.env.combat_command(10700,1);h.update()
         self.assertEqual(h.get('F22_RADAR_MODE_CODE'),10)
-        h.env.combat_command(10700,0)
-        h.env.combat_command(10700,1);h.update()
-        self.assertEqual(h.get('F22_RADAR_MODE_CODE'),4)
+        h.env.combat_command(10700,0);h.update()
+        self.assertEqual(h.get('F22_RADAR_MODE_CODE'),10)
+        self.assertGreater(h.get('F22_AESA_PRIORITY_01'),0)
         self.assertEqual(h.get('F22_RADAR_STT_VALID'),0)
         h.env.combat_command(10702,1);h.update()
+        self.assertGreater(h.get('F22_AESA_PRIORITY_01'),0)
+        h.env.combat_command(10702,0);h.update()
         self.assertEqual(h.get('F22_RADAR_MODE_CODE'),10)
         self.assertEqual(h.get('F22_AESA_PRIORITY_01'),0)
 

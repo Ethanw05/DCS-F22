@@ -34,7 +34,7 @@ class StoreProfile(unittest.TestCase):
             h.execute('store=caps.describe({CLSID=identifier,count=1,weapon={}})')
             self.assertFalse(h.env.store.supported, identifier)
         for option in ['targeting_pod', 'hmd', 'irds',
-                       'carrier_acls', 'autoland', 'automatic_gcas']:
+                       'carrier_acls', 'autoland']:
             self.assertFalse(h.env.profile.supports(option))
 
     def test_supplied_ferry_uses_only_the_registered_sensor_station(self):

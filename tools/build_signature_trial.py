@@ -57,7 +57,7 @@ def build(output, altitude, original=None, *, aircraft='F-22A', clean=False,
         raise ValueError('Unsupported comparison aircraft')
     if original and (aircraft != 'F-22A' or clean or client or mixed_sensors):
         raise ValueError('Original-mission preservation and comparison options are exclusive')
-    template = original or ROOT / 'Missions/Ground Attack/F-22A - Ground Attack - JDAM AUTO.miz'
+    template = original or ROOT / 'tools/missions/signature-template.miz'
     with zipfile.ZipFile(template) as archive:
         entries = {name: archive.read(name) for name in archive.namelist()}
     runtime = LuaRuntime()

@@ -130,6 +130,7 @@ local right_UFD_swap   = device_commands.Button_9  -- Track mouse clicks
 local left_UFD_swap    = device_commands.Button_10 -- Track mouse clicks
 local eject_handle     = device_commands.Button_11 -- Track mouse clicks
 local swap_held={}
+local R_UFD_ADI = 1
 local decode_swap=dofile(LockOn_Options.script_path.."Systems/Input_Value.lua")
 
 dev:listen_command(UFD_KNOB_mouse)
@@ -137,7 +138,6 @@ dev:listen_command(MFD_KNOB_mouse)
 dev:listen_command(day_night_switch)
 dev:listen_command(right_UFD_swap)
 dev:listen_command(left_UFD_swap)
-dev:listen_command(10910)
 dev:listen_command(83)
 
 dev:listen_command(10017)--DAY NIGHT
@@ -146,21 +146,34 @@ dev:listen_command(10018)--DAY NIGHT T
 
 function post_initialize()
 	swap_held={}
+    R_UFD_ADI = 1
     side:reset()
 	mfd_brightness_knob = 1
-	ufd_brightness_knob = 1
+	ufd_brightness_knob = .65
+    day_night = 0
+    -- Initial time-of-day preset only; the pilot's subsequent DAY/NIGHT and
+    -- brightness selections remain authoritative throughout the flight.
+    if type(get_absolute_model_time) == 'function' then
+        local ok, seconds = pcall(get_absolute_model_time)
+        if ok and type(seconds) == 'number' and seconds == seconds and math.abs(seconds) < 1e12 then
+            local hour = (seconds % 86400) / 3600
+            day_night = (hour < 6 or hour >= 18) and 1 or 0
+        end
+    end
+    if day_night == 1 then ufd_brightness_knob = .5 end
+    dev:performClickableAction(day_night_switch, day_night, false)
 	--print_message_to_user("AVIONICS SYSTEM POST INIT")
 	
 	local birth_place = LockOn_Options.init_conditions.birth_place
 
 	if birth_place == "GROUND_COLD" then
 		--dev:performClickableAction(right_UFD_swap, 1, false)
-		dev:performClickableAction(UFD_KNOB_mouse, 1, false)--remove for release?
+		dev:performClickableAction(UFD_KNOB_mouse, ufd_brightness_knob, false)
 		dev:performClickableAction(MFD_KNOB_mouse, 1, false)--remove for release?
 	elseif birth_place == "GROUND_HOT" or birth_place == "AIR_HOT" then
 		--UFD_KNOB:set(0.5)
 		--dispatch_action(nil,Battery)
-		dev:performClickableAction(UFD_KNOB_mouse, 1, false)
+		dev:performClickableAction(UFD_KNOB_mouse, ufd_brightness_knob, false)
 		dev:performClickableAction(MFD_KNOB_mouse, 1, false)
 		dev:performClickableAction(device_commands.Button_5, 0.25, false)
         dev:performClickableAction(device_commands.Button_6, 0.3, false)
@@ -168,8 +181,6 @@ function post_initialize()
 		--print_message_to_user("HOT START")
 	end
 end
-local R_UFD_ADI = 1 
-local R_UFD_WAR = 0
 local function day_night_input(command,value)
     if command~=day_night_switch and command~=10017 and command~=10018 then return end
     if type(value)~='number' or value~=value or math.abs(value)==math.huge then return end
@@ -190,12 +201,12 @@ function SetCommand(command,value)
 		print_message_to_user("EJECT!!!")
 	end
     day_night_input(command,value)
-    if command==left_UFD_swap or command==right_UFD_swap or command==10910 then
+    if command==left_UFD_swap or command==right_UFD_swap then
         if type(value)~='number' or value~=value or math.abs(value)==math.huge then return end
         local down=decode_swap(value,devices.AVIONICS)>.5
         local old=swap_held[command];swap_held[command]=down
-        if down and not old then
-            R_UFD_ADI=1-R_UFD_ADI;R_UFD_WAR=1-R_UFD_ADI
+        if down and not old and parameters.MAIN_POWER:get() == 1 then
+            R_UFD_ADI=1-R_UFD_ADI
         end
         return
     end

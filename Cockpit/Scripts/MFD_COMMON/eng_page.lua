@@ -157,6 +157,25 @@ BGROUND.level 				= 2
 BGROUND.h_clip_relation     = h_clip_relations.COMPARE
 vertices(BGROUND,3)
 Add(BGROUND)
+-- Show achieved start state or refusal beside the engine instruments. A healthy
+-- controller is not evidence that the starter engaged or the engine is running.
+for index, side in ipairs({'L', 'R'}) do
+    local status = CreateElement 'ceStringSLine'
+    status.name = page_parameter .. '_ENGINE_' .. side .. '_STATUS'
+    status.material = 'F22_LCD_FONT_WHITE'
+    status.init_pos = {0, .90 - (index - 1) * .10, 0}
+    status.alignment = 'CenterCenter'
+    status.stringdefs = {.0036, .0036 * .60, 0, 0}
+    status.formats = {'%s'}
+    status.element_params = {'MFD_OPACITY', page_parameter, 'F22_ENGINE_' .. side .. '_STATUS'}
+    status.controllers = {{'opacity_using_parameter', 0},
+        {'parameter_in_range', 1, .9, 1.1}, {'text_using_parameter', 2, 0}}
+    status.h_clip_relation = h_clip_relations.COMPARE
+    status.level = 2
+    status.collimated = false
+    status.additive_alpha = false
+    Add(status)
+end
 ------------------------------------------------------------------------------------------------TEMPLATE
 -- TEMPLATEENG                  = CreateElement "ceTexPoly"
 -- TEMPLATEENG.name    			= "fuel"

@@ -107,21 +107,6 @@ class FcsIndications(unittest.TestCase):
         self.assertEqual(host.get('F22_FCS_STATUS_VALUE'), 1)
         self.assertEqual(host.get('F22_FCS_DISPLAY_VALID'), 1)
 
-    def test_gcas_status_is_native_readback_and_expires(self):
-        host = indication_host()
-        for state in range(6):
-            host.seed({'EFM_GCAS_STATE': state, 'EFM_GCAS_ENABLED': int(state != 0)})
-            host.execute('fcs:update()')
-            self.assertEqual(host.get('F22_GCAS_DISPLAY_VALID'), 1)
-            self.assertEqual(host.get('F22_GCAS_STATE_VALUE'), state)
-        host.seed({'EFM_GCAS_STATE': 4, 'EFM_GCAS_ENABLED': 0})
-        host.execute('fcs:update()')
-        self.assertEqual(host.get('F22_GCAS_DISPLAY_VALID'), 0)
-        host.seed({'EFM_GCAS_ENABLED': 1})
-        host.state.time = 10.3
-        host.execute('fcs:update()')
-        self.assertEqual(host.get('F22_GCAS_DISPLAY_VALID'), 0)
-
     def test_actual_page_uses_gated_static_labels_and_preserves_geometry(self):
         host = page_host()
         declarations = [value for _, value in host.state.elements.items() if value.added]

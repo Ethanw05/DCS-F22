@@ -9,7 +9,7 @@ class AircraftSignatureRegistration(unittest.TestCase):
         lua = LuaRuntime(unpack_returned_tuples=True)
         lua.execute('''
             wsType_Air=1;wsType_Airplane=1;wsType_Fighter=1
-            WSTYPE_PLACEHOLDER=1000000;current_mod_path='explicit-registration-port'
+            WSTYPE_PLACEHOLDER=1000000
             function _(text) return text end
             function pylon(number,...) return {Number=number} end
             function gun_mount(name,...) return {name=name} end
@@ -17,6 +17,7 @@ class AircraftSignatureRegistration(unittest.TestCase):
             function add_aircraft(value) captured=value end
             CAP=1;Escort=2;FighterSweep=3;Intercept=4;Reconnaissance=5;GroundAttack=6
         ''')
+        lua.globals().current_mod_path = ROOT.as_posix()
         if prior is not None:
             lua.globals().F_22A = lua.table_from({'stale_registration': prior})
         lua.execute((ROOT / 'F-22A.lua').read_text(encoding='utf-8-sig'))

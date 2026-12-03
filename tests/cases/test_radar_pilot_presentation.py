@@ -77,7 +77,7 @@ class RadarPilotPresentation(unittest.TestCase):
         for aspect, scale in ((1, .0932), (.7, .0775)):
             h, records = page_host(aspect=aspect, scale=scale)
             self.assertGreater(len(records), 100)
-            content = .82*min(1, aspect)
+            content = .95*min(1, aspect)
             for name in ('TEST_F22_RDR_CURSOR', 'TEST_F22_RDR_TRACK_1', 'TEST_F22_RDR_WAYPOINT'):
                 movements = [row for row in array(records[name].controllers)
                     if row[1] in ('move_left_right_using_parameter', 'move_up_down_using_parameter')]
@@ -147,7 +147,7 @@ class RadarPilotPresentation(unittest.TestCase):
 
     def test_palette_retains_declared_srgb_and_separate_identity_meanings(self):
         h = Host(); palette = h.load('MFD_COMMON/radar_palette.lua')
-        self.assertEqual(array(palette.srgb.blue), [113, 188, 240, 255])
+        self.assertEqual(array(palette.srgb.blue), [0, 143, 245, 255])
         for name, srgb in palette.srgb.items():
             linear = palette.linear[name]
             for index in range(1, 4):

@@ -58,6 +58,20 @@ bool headers(HMODULE module, std::uint32_t stamp, std::uint32_t size) noexcept {
          pe.FileHeader.TimeDateStamp == stamp &&
          pe.OptionalHeader.SizeOfImage == size;
 }
+bool select_menu_radio(unsigned device_id) {
+  auto module = GetModuleHandleW(L"Inter.dll");
+  if (!module || !headers(module, RaptorRadioHost::inter_timestamp,
+                          RaptorRadioHost::inter_image_size)) return false;
+  auto slot = GetProcAddress(module, "?globalCommandDialogsPanel@@3PEAVICommandDialogsPanel@@EA");
+  void *panel{}, *table{};
+  using SelectMenu = void(__fastcall *)(void *, unsigned);
+  SelectMenu select{};
+  if (!load(slot, panel) || !panel || !load(panel, table) || !table ||
+      !load(static_cast<char *>(table) + RaptorRadioHost::menu_radio_slot, select) || !select)
+    return false;
+  select(panel, device_id);
+  return true;
+}
 struct Api {
   using Voip = bool(__cdecl *)(unsigned, bool);
   using Permission = void(__cdecl *)(unsigned, bool);
@@ -91,6 +105,7 @@ struct Api {
   Select select{};
   Bool on{}, tx{}, electrical_state{};
   Switch electrical{}, menu{};
+  bool (*menu_radio)(unsigned) = select_menu_radio;
   Tune tune{};
   Int tuned{}, commanded{};
   Volume volume{};
@@ -280,6 +295,7 @@ RadioPTT::Lease lease;
 double last_menu = -1, last_generation = 0, last_time = -1, result_sequence = 0;
 double retired_generation = 0;
 int last_selected = -1;
+std::array<double, count> last_requested_hz{};
 bool failed = false;
 bool cleanup_pending = false;
 RadioPTT::Identity last_identity{};
@@ -489,13 +505,26 @@ void start_ptt(const RadioPTT::Identity &d, int selected) {
     lease.inhibit = true;
   }
 }
-void apply(const Request &r, const RadioPTT::Identity &d) {
+bool apply(const Request &r, const RadioPTT::Identity &d) {
   for (unsigned i = 0; i < count; ++i) {
     api.modulation(d.communicator[i], 0);
     set_power(d.radio[i], r.radio[i].on == 1);
     api.volume(d.radio[i], static_cast<float>(r.radio[i].volume));
-    if (api.commanded(d.radio[i]) != r.radio[i].hz)
-      api.tune(d.radio[i], r.radio[i].hz);
+    // DCS easy communications may retune the selected native radio for ATC.
+    // A steady cockpit request must not undo that host action every frame.
+    if (last_requested_hz[i] != r.radio[i].hz) {
+      if (api.commanded(d.radio[i]) != r.radio[i].hz)
+        api.tune(d.radio[i], r.radio[i].hz);
+      last_requested_hz[i] = r.radio[i].hz;
+    } else {
+      // Easy communications copies the recipient's simulated oscillator
+      // frequency (observed 327000281 Hz at Nellis), not its channel centre.
+      // Restore that same channel without reverting to the cockpit's old one.
+      const double host_hz = api.commanded(d.radio[i]);
+      const double channel = std::round(host_hz / 25000.) * 25000.;
+      if (host_hz != channel && RadioRequests::tuned_channel(channel, host_hz))
+        api.tune(d.radio[i], channel);
+    }
   }
   const auto selected = static_cast<unsigned>(r.selected) - 1;
   const bool menu_event = last_menu >= 0 && r.menu != last_menu;
@@ -504,14 +533,19 @@ void apply(const Request &r, const RadioPTT::Identity &d) {
       api.select(d.intercom, d.communicator[selected]);
       api.current(d.communicator[selected]);
     }
-    if (menu_event)
+    if (menu_event) {
+      // The intercom pointer and the F1-F12 menu selection are separate host
+      // state. pushToTalk opens the panel without selecting a communicator.
+      if (!api.menu_radio(first_device + selected)) return false;
       api.menu(d.intercom, true);
+    }
     last_selected = static_cast<int>(selected);
   } else {
     api.clear(d.intercom);
     last_selected = -1;
   }
   last_menu = r.menu;
+  return true;
 }
 bool publish_channel(EDPARAM &p, const RadioPTT::Identity &d, unsigned i) {
   bool ok = true;
@@ -637,6 +671,7 @@ bool accept_identity(EDPARAM &p, const Request &r,
     last_menu = -1;
     last_selected = -1;
     last_identity = d;
+    last_requested_hz = {};
     if (cleanup_pending) {
       power_off();
       invalidate(p, 9);
@@ -682,8 +717,10 @@ void operate(EDPARAM &p, const Request &r, const RadioPTT::Identity &d,
   if (r.powered != 1) {
     power_off();
     last_menu = r.menu;
-  } else
-    apply(r, d);
+  } else if (!apply(r, d)) {
+    invalidate(p, 10);
+    return;
+  }
   const bool available = route && exclusive && api.on(d.communicator[index]) &&
                          channel_ready(d.radio[index], r.radio[index].hz);
   if (lease.start_needed(available, r.ptt == 1, r.ptt_sequence))
@@ -753,6 +790,7 @@ void reset(EDPARAM &p) noexcept {
   }
   parameters = Parameters{};
   last_identity = {};
+  last_requested_hz = {};
   last_menu = -1;
   last_selected = -1;
   last_time = -1;

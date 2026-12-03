@@ -63,6 +63,7 @@ dev:listen_event("GroundPowerOff")
 local physical_power = dofile(LockOn_Options.script_path .. "Systems/Vehicle_Power_Adapter.lua").new()
 local engine_status = dofile(LockOn_Options.script_path .. "Systems/Engine_Status.lua").new(get_param_handle)
 local fcs_indications = dofile(LockOn_Options.script_path .. "Systems/FCS_Indications.lua").new(get_param_handle)
+local decode_input = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
 local battery_state = 0 -- requested switch state; availability comes from reserve
 local initializing_hot_start = false
 local apu_state = 0 --track if apu was set to start
@@ -231,7 +232,10 @@ local function engine_detent(left, value)
         previous, R_cutoff = R_cutoff, value
         command = right_engine_commands[value]
     end
-    if previous ~= value then
+    -- ON is an explicit start request, including a retry after native admission
+    -- refused it. The requested detent alone cannot prove an engine is starting.
+    -- Native start handling is idempotent while already cranking or running.
+    if value == 1 or previous ~= value then
         dispatch_action(nil, command, 1)
     end
 end
@@ -268,7 +272,10 @@ local function engine_command(command, value)
 end
 
 function SetCommand(command, value)
-    if command == 10009 or command == 10011 or command == 10013 then
+    if type(value) ~= "number" or value ~= value or math.abs(value) == math.huge then return end
+    value = decode_input(value, devices.ENGINE_SYSTEM)
+    if command == 10009 or command == 10011 or command == 10013
+        or command == battery_switch or command == L_gen_switch or command == R_gen_switch then
         if value ~= 0 and value ~= 1 then
             return
         end

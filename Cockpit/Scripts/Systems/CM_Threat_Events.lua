@@ -2,7 +2,7 @@
 -- One accepted program per observed threat episode; no shot-event or RWR truth input.
 local snapshots = dofile(LockOn_Options.script_path .. "Systems/MWS_Snapshot.lua")
 local physical = dofile(LockOn_Options.script_path .. "Systems/Physical_Snapshot.lua")
-local currentness = dofile(LockOn_Options.script_path .. "Systems/Cockpit_Currentness.lua")
+local currentness = dofile(LockOn_Options.script_path .. "Systems/Sensor_Freshness.lua")
 local M = { capacity = 32, retirement_seconds = 5 }
 local function clear(self)
     for i = 1, M.capacity do

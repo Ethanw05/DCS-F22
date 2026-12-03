@@ -1,6 +1,6 @@
 -- Current observation of native receiver state; never synthesizes received signals.
 local Physical=dofile(LockOn_Options.script_path..'Systems/Physical_Snapshot.lua')
-local Currentness=dofile(LockOn_Options.script_path..'Systems/Cockpit_Currentness.lua')
+local Currentness=dofile(LockOn_Options.script_path..'Systems/Sensor_Freshness.lua')
 local M={}
 M.__index=M
 local payload={

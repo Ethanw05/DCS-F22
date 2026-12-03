@@ -22,6 +22,14 @@ function M.radio(index, fallback_hz)
     return khz * 1000
 end
 
+function M.ils(fallback_khz)
+    local khz = property("F22_ILS_KHZ")
+    if not integer(khz, 108100, 111950) then return fallback_khz end
+    local offset = (khz - 108100) % 200
+    if offset ~= 0 and offset ~= 50 then return fallback_khz end
+    return khz
+end
+
 function M.tacan()
     local channel = property("F22_TCN_CHANNEL")
     local band = property("F22_TCN_BAND")

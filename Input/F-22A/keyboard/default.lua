@@ -554,6 +554,11 @@ join(res.keyCommands,{
 join(res.keyCommands,{
  {down=10830,up=10830,value_down=1,value_up=0,cockpit_device_id=8,name=_('F-22 Next steerpoint'),category=_('F-22 Navigation')},
  {down=10831,up=10831,value_down=1,value_up=0,cockpit_device_id=8,name=_('F-22 Previous steerpoint'),category=_('F-22 Navigation')},
+ {down=11824,up=11824,value_down=1,value_up=0,cockpit_device_id=8,name=_('F-22 Airfield preview - Next'),category=_('F-22 Navigation')},
+ {down=11825,up=11825,value_down=1,value_up=0,cockpit_device_id=8,name=_('F-22 Airfield preview - Previous'),category=_('F-22 Navigation')},
+ {down=11826,up=11826,value_down=1,value_up=0,cockpit_device_id=8,name=_('F-22 Airfield preview - Next runway'),category=_('F-22 Navigation')},
+ {down=11827,up=11827,value_down=1,value_up=0,cockpit_device_id=8,name=_('F-22 Airfield preview - Nearest'),category=_('F-22 Navigation')},
+ {down=12043,up=12043,value_down=1,value_up=0,cockpit_device_id=8,name=_('F-22 Set previewed destination'),category=_('F-22 Navigation')},
  {down=10832,up=10832,value_down=1,value_up=0,cockpit_device_id=8,name=_('F-22 Navigation AUTO / MAN sequencing'),category=_('F-22 Navigation')},
  {down=10833,up=10833,value_down=1,value_up=0,cockpit_device_id=8,name=_('F-22 Navigation range decrease'),category=_('F-22 Navigation')},
  {down=10834,up=10834,value_down=1,value_up=0,cockpit_device_id=8,name=_('F-22 Navigation range increase'),category=_('F-22 Navigation')},

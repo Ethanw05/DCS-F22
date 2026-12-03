@@ -305,31 +305,34 @@ class RadarTargetHandoff(unittest.TestCase):
         stored = stores.target(stores, 2)
         for field in ('source', 'time', 'epoch', 'request', 'kind', 'live',
                       'observation_known', 'observation_sequence', 'packet_time', 'packet_epoch'):
-            self.assertEqual(stored[field], point[field], field)
+            self.assertEqual(stored.acquisition[field], point[field], field)
+        self.assertEqual((stored.source, stored.delivery_source, stored.live), (4, 2, False))
         self.assertTrue(stores.start(stores, 10, point.sequence, point))
         copied = stores.program.live_target
         self.assertEqual(copied.time, 10)
         point.time = 99
         self.assertEqual(copied.time, 10)  # Immutable consent, no alias/receipt renewal.
 
-    def test_actual_weapon_capture_preserves_original_time_and_reset_withdraws(self):
+    def test_actual_weapon_capture_survives_radar_reset_as_stored_coordinate(self):
         h, marker = guided_handoff()
         point = read_target(h, delivery=True)
         self.assertIsNotNone(point)
-        self.assertEqual((point.source, point.delivery_source, point.epoch, point.kind), (2, 2, 7, 3))
+        self.assertEqual((point.source, point.delivery_source, point.epoch, point.kind), (4, 2, 0, 0))
         original_time = point.time
-        self.assertAlmostEqual(point.packet_time-original_time, .2)
+        self.assertEqual(original_time, -100)
         h.tick(seconds=.1)
         self.assertEqual(read_target(h, delivery=True).time, original_time)
         h.seed({'F22_AG_NATIVE_SOURCE_EPOCH': 8})
         marker()
         h.tick()
-        self.assertIsNone(read_target(h, delivery=True))
-        self.assertEqual(h.get('F22_SMS_TARGET_VALID'), 0)
+        self.assertIsNotNone(read_target(h, delivery=True))
+        self.assertEqual(h.get('F22_SMS_TARGET_VALID'), 1)
         self.assertEqual(h.env.launches, 0)
 
     def test_actual_weapon_program_cancels_when_live_association_withdraws(self):
         h, marker = guided_handoff(kind=1)
+        h.command(11122, 1)  # Explicit TOO selection retains live-source validity.
+        h.command(11122, 0)
         self.assertIsNotNone(read_target(h, delivery=True))
         h.command(10803, 1)
         h.tick()

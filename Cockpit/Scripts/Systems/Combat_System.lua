@@ -98,7 +98,7 @@ local function emit(n, v)
 	elseif n == "nws" then
 		toggle_steering()
 	elseif n == "autopilot_off" then
-		dispatch_action(nil, 408, 1)
+		dispatch_action(nil, 11603, 1)
 	elseif n == "defense_program" then
 		local command = 11099 + v
 		send(devices.EW_SYSTEM, command, 1)
@@ -157,6 +157,17 @@ function SetCommand(c, v)
 	c, decoded = route_input(c, input_value(v, devices.COMBAT_SYSTEM))
 	local n = c and by_id[c]
 	if n then
+		-- Disconnect remains available through electrical interruptions and does
+		-- not depend on display focus or the powered HOTAS gesture state.
+		if n == "paddle" then
+			if decoded > 0 then
+				if not physical_down[n] then emit("autopilot_off", 1) end
+				physical_down[n] = true
+			else
+				physical_down[n], power_blocked[n] = nil, nil
+			end
+			return
+		end
 		if decoded > 0 then
 			physical_down[n] = true
 			if get('MAIN_POWER') < .5 then power_blocked[n] = true end

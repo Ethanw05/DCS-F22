@@ -122,8 +122,8 @@ class RadarGeometryControls(unittest.TestCase):
             self.assertAlmostEqual(distance, math.hypot(1020, 496), delta=1e-8)
             self.assertAlmostEqual(azimuth, math.atan2(-1020, 496), delta=1e-10)
             x, y = display.plot(target, pose, 10000, 2)
-            self.assertAlmostEqual(x, -1.45*1020/10000, delta=1e-10)
-            self.assertAlmostEqual(y, -.66+1.45*496/10000, delta=1e-10)
+            self.assertAlmostEqual(x, -1.25*1020/10000, delta=1e-10)
+            self.assertAlmostEqual(y, -.40+1.25*496/10000, delta=1e-10)
         self.assertEqual(target.north, 1100)  # Display prediction never replaces measured coordinates.
 
     def test_native_world_metres_become_scope_only_at_consumer(self):
@@ -131,8 +131,8 @@ class RadarGeometryControls(unittest.TestCase):
         self.assertEqual(h.get('F22_SCOPE_01_SOURCE'), 42)
         self.assertEqual(h.get('F22_SCOPE_01_VALID'), 1)
         scale = h.get('F22_RADAR_RANGE_NM')*1852
-        self.assertAlmostEqual(h.get('F22_SCOPE_01_X'), 1.45*20000*.5/scale, delta=1e-8)
-        self.assertAlmostEqual(h.get('F22_SCOPE_01_Y'), -.66+1.45*20000*math.cos(math.pi/6)/scale, delta=1e-8)
+        self.assertAlmostEqual(h.get('F22_SCOPE_01_X'), 1.25*20000*.5/scale, delta=1e-8)
+        self.assertAlmostEqual(h.get('F22_SCOPE_01_Y'), -.40+1.25*20000*math.cos(math.pi/6)/scale, delta=1e-8)
         self.assertAlmostEqual(h.get('F22_SCOPE_01_ALT_FT'), 5000*3.280839895, delta=1e-6)
         h.seed({'F22A_01_N': float('nan')}); h.update()
         self.assertEqual(h.get('F22_SCOPE_01_VALID'), 0)
@@ -233,7 +233,7 @@ class RadarGeometryControls(unittest.TestCase):
 
     def test_weapon_specific_acm_patterns_and_power_intent(self):
         h = system_host(); current_frame(h, 10); h.update()
-        for index, (role, code, half_width) in enumerate(((5, 3, 15), (3, 0, 60), (2, 0, 60))):
+        for index, (role, code, half_width) in enumerate(((5, 3, 15), (3, 1, 1.65), (2, 0, 60))):
             current_frame(h, 10.1+index*.1, 4+index*2); h.seed({'HUD_MODE': role}); h.update()
             self.assertEqual(h.get('F22_ACM_MODE'), code)
             self.assertAlmostEqual(h.get('F22_AESA_CONTROL_HALF_AZ'), math.radians(half_width), delta=1e-12)

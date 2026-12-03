@@ -51,6 +51,21 @@ class NavigationParity(unittest.TestCase):
             self.assertAlmostEqual(s.along, 4000)
             self.assertAlmostEqual(s.course, 0)
             self.assertAlmostEqual(s.ttg, math.hypot(6000, 300)/200)
+        # East/right of a northbound leg requires left correction on both
+        # route guidance and the HUD flight-path arrow, including heading wrap.
+        h.execute("guide=dofile(LockOn_Options.script_path..'Systems/Nav_Guidance.lua');"
+                  "function get(k)return get_param_handle(k):get()end;"
+                  "function put(k,v)get_param_handle(k):set(v)end;"
+                  "rx={powered=function()return false end,ils=function()end,range=function()end}")
+        h.seed({'F22_INS_READY':1,'F22_NAV_REFERENCE':0,'F22_NAV_SOURCE':0,
+                'F22_NAV_OBS':0,'HUD_FPM_VALID':1,'MAIN_POWER':1,'F22_AP_HEADING':0})
+        for east in (300,-300):
+            h.env.east=east
+            h.execute("own={x=4000,y=east,alt=1000,heading=0,track=0,gs=200};"
+                      "s=subject.solution(c,own);guide(get,put,own,s,rx)")
+            expected=-math.atan(east/5000)
+            self.assertAlmostEqual(h.get('HUD_NAV_STEER_ERROR'),expected)
+            self.assertAlmostEqual(h.get('F22_NAV_STEER_TRACK')%(2*math.pi),expected%(2*math.pi))
 
     def test_auto_sequences_once_per_original_observation(self):
         h = module('Nav_Computer')

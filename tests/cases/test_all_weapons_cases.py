@@ -175,7 +175,7 @@ class AllWeaponsCases(unittest.TestCase):
         self.assertEqual(self.tick(1.1)[0], 'FAIL')
 
     def test_mapping_enumerates_each_method_without_fake_equivalence(self):
-        path = ROOT / 'docs/overhaul/parity-20261029/weapons-offline-to-live.json'
+        path = ROOT / 'tests/fixtures/live-coverage/weapons-offline-to-live.json'
         mapping = json.loads(path.read_text())
         actual = set()
         for source in mapping['python_sources']:

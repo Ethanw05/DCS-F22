@@ -51,7 +51,7 @@ local reference = dofile(LockOn_Options.script_path .. "Systems/Gins_References.
 local Altitude = dofile(LockOn_Options.script_path .. "Systems/Altitude_Snapshot.lua")
 local altitude_frame = Altitude.new(read)
 local Magnetic = dofile(LockOn_Options.script_path .. "Systems/Magnetic_Reference.lua")
-local currentness = dofile(LockOn_Options.script_path .. "Systems/Cockpit_Currentness.lua").new()
+local currentness = dofile(LockOn_Options.script_path .. "Systems/Sensor_Freshness.lua").new()
 local function observed(fn)
     local ok, value = pcall(fn)
     if ok and mathhud.finite(value) then
@@ -90,53 +90,6 @@ local function reference_pose()
     local v = reference.values
     return v.PITCH, v.ROLL, v.HEADING, v.ATTITUDE_VALID == 1, v.HEADING_VALID == 1
 end
-local pose_diagnostic = { samples = 0, valid = 0, minimum = math.huge, maximum = -math.huge }
-local function record_fpm(pitch, roll, heading, n, e, u, az, el)
-    local state, now = pose_diagnostic, physical.clock
-    if not mathhud.finite(now) then
-        return
-    end
-    local stamp = reference.stamp
-    state.samples = state.samples + 1
-    if stamp then
-        local age = now - stamp
-        state.valid = state.valid + 1
-        state.minimum, state.maximum = math.min(state.minimum, age), math.max(state.maximum, age)
-    end
-    if state.clock and now >= state.clock and now - state.clock < 1 then
-        return
-    end
-    state.clock = now
-    if log and log.write then
-        log.write(
-            "F22_FPM_STATE",
-            log.INFO,
-            string.format(
-                "t=%.3f ref=%.3f age_min_s=%.4f age_max_s=%.4f samples=%d pose_samples=%d"
-                    .. " pitch=%.6f roll=%.6f heading=%.6f vn=%.3f ve=%.3f vu=%.3f"
-                    .. " az=%.6f el=%.6f computed=%.0f visible=%.0f",
-                now,
-                stamp or -1,
-                state.valid > 0 and state.minimum or -1,
-                state.valid > 0 and state.maximum or -1,
-                state.samples,
-                state.valid,
-                pitch,
-                roll,
-                heading,
-                n,
-                e,
-                u,
-                az or 0,
-                el or 0,
-                read("HUD_FPM_COMPUTED_VALID"),
-                read("HUD_FPM_VALID")
-            )
-        )
-    end
-    state.samples, state.valid, state.minimum, state.maximum = 0, 0, math.huge, -math.huge
-end
-
 local function flight(key)
     return physical.valid and physical.values[key] or nil
 end
@@ -189,7 +142,7 @@ local peak_g = nil
 local peak_generation = nil
 local previous_cas = nil
 local acceleration = 0
-local diagnostic_frames = 0
+local frame_count = 0
 local next_landing_log = 0
 local caged = false
 local high_fast = false
@@ -385,7 +338,7 @@ function update()
     put("HUD_EBRACKET_OFFSET", bracket_valid and bracket_offset or 0)
     put("HUD_APPROACH_LOW", (bracket_valid and aoa < 11.5) and 1 or 0)
     put("HUD_APPROACH_HIGH", (bracket_valid and aoa > 12.5) and 1 or 0)
-    local now = type(get_model_time) == "function" and get_model_time() or diagnostic_frames * dt
+    local now = type(get_model_time) == "function" and get_model_time() or frame_count * dt
     if gear_down and now >= next_landing_log and log and log.write then
         next_landing_log = now + 1
         log.write(
@@ -431,29 +384,10 @@ function update()
     put("HUD_GS_KTS", gs * 1.943844492)
     put("HUD_GS_VALID", 1)
     local az, el = mathhud.project(n, e, u, heading, pitch, roll)
-    diagnostic_frames = diagnostic_frames + 1
-    if diagnostic_frames == 50 and log and log.write then
-        log.write(
-            "F22_HUD_DATA",
-            log.INFO,
-            string.format(
-                "pitch_deg=%.3f roll_deg=%.3f heading_deg=%.3f aoa_deg=%.3f vn=%.3f ve=%.3f vu=%.3f fpm_az=%.6f fpm_el=%.6f",
-                pitch * 180 / math.pi,
-                roll * 180 / math.pi,
-                heading * 180 / math.pi,
-                aoa or -100,
-                n,
-                e,
-                u,
-                az or 0,
-                el or 0
-            )
-        )
-    end
+    frame_count = frame_count + 1
     if attitude_valid and heading_valid then
         fpm(az, el)
     end
-    record_fpm(pitch, roll, heading, n, e, u, az, el)
     local cas, tas = sensed_speed()
     if cas then
         cas = cas * 1.943844492

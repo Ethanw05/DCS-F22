@@ -73,7 +73,10 @@ local function simulate(s, height, option, trace)
     local gamma = math.atan2(vu, horizontal)
     local bank, load, elapsed = wrap(s.roll), s.nz, 0
     local roll_limit = math.rad(math.abs(bank) > 70 * math.pi / 180 and 90 or 60)
-    local max_load = math.min(M.max_g, (s.cas / M.one_g_eas) ^ 2)
+    -- The speed-based approximation cannot demand less lift during recovery
+    -- than the measured aircraft is already producing. Otherwise a stable
+    -- low-speed approach becomes a fictitious descending recovery trajectory.
+    local max_load = math.min(M.max_g, math.max(s.nz, (s.cas / M.one_g_eas) ^ 2))
     if s.fcs_fault then
         max_load, roll_limit = math.min(max_load, 1.5), math.min(roll_limit, math.rad(30))
     end
@@ -172,8 +175,12 @@ function M.solve(s, height, director, visible)
     local terrain, count, trace = query(height, visible)
     local current = simulate(s, terrain, nil, trace)
     if not current.valid then return {valid = false, reason = 3, queries = count()} end
-    -- Explicit manual recovery context, restricted to stable flat approach.
-    if s.approach and s.gear and s.cas >= 70 and s.cas <= 180 and s.vu <= -1 and s.vu >= -12
+    -- Automatic landing envelope. The 500 ft / 200 KCAS phase gates follow
+    -- the Hornet TAWS reference; these are mod policies, not F-22 specifications.
+    -- Retain terrain/obstacle protection and reject excessive sink (8 m/s).
+    -- Include the flare and the reported 69 m/s final approach.
+    if s.approach and s.gear and current.initial_agl < 152.4
+        and s.cas < 102.888889 and s.vu <= 2 and s.vu >= -8
         and math.abs(s.roll) < math.rad(20) and s.nz >= 0.7 and s.nz <= 1.4
         and current.terrain_rise <= 5 and not current.obstruction then
         if type(director) == "table" then director:reset() end

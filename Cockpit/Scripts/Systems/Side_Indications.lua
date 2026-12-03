@@ -2,7 +2,7 @@
 local Envelope=dofile(LockOn_Options.script_path..'Systems/Physical_Snapshot.lua')
 local References=dofile(LockOn_Options.script_path..'Systems/Gins_References.lua')
 local Magnetic=dofile(LockOn_Options.script_path..'Systems/Magnetic_Reference.lua')
-local Currentness=dofile(LockOn_Options.script_path..'Systems/Cockpit_Currentness.lua')
+local Currentness=dofile(LockOn_Options.script_path..'Systems/Sensor_Freshness.lua')
 local M={}
 M.fields={'EFM_PHYSICAL_WORLD_STAMP','EFM_PHYSICAL_WORLD_CLOCK_KIND',
     'EFM_AIRDATA_VALID','EFM_AIRDATA_STAMP','EFM_AIRDATA_HEALTH',

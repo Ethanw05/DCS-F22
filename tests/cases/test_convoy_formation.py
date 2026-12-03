@@ -131,7 +131,7 @@ class ConvoyFormation(unittest.TestCase):
 
     def test_embedded_mission_runs_exact_current_source(self):
         lua, _ = host()
-        with ZipFile(ROOT/'Missions/QuickStart/F-22A_Convoy_Stress_40.miz') as archive:
+        with ZipFile(ROOT/'tools/missions/F-22A_Convoy_Stress_40.miz') as archive:
             lua.execute(archive.read('mission').decode('utf-8'))
         lua.execute('function a_do_script(s)embedded=s;assert(loadstring(s))()end')
         lua.execute(lua.globals().mission.trig.actions[1])

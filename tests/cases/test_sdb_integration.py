@@ -18,6 +18,7 @@ class SdbCockpit:
         avionics_sensors(h)
         seed_physical(h, clock=h.state.time)
         h.sensor('getSelfCoordinates', (0, 6100, 0))
+        h.navigation_alt = 6100
         h.execute('function get_aircraft_draw_argument_value(n)return draw[n]or 0 end;'
                   'function set_aircraft_draw_argument_value(n,v)draw[n]=v end')
         h.execute('''
@@ -104,6 +105,7 @@ function gun_mount()return {}end;function aircraft_task()return {}end
 function add_aircraft(a)aircraft=a end
 CAP=1;Escort=2;FighterSweep=3;Intercept=4;Reconnaissance=5;GroundAttack=6
 ''')
+        lua.globals().current_mod_path = ROOT.as_posix()
         lua.execute((ROOT/'F-22A.lua').read_text())
         stations = {p.number: {r.CLSID:r for _, r in p.options.items()}
                     for _, p in lua.globals().aircraft.Pylons.items()}
@@ -141,16 +143,16 @@ CAP=1;Escort=2;FighterSweep=3;Intercept=4;Reconnaissance=5;GroundAttack=6
         h.command(10808, 1)
         self.assertEqual(h.get('HUD_AG_SUBMODE'), 3)  # SDB does not enter CCIP.
 
-    def test_radar_capture_preserves_source_epoch_and_reset_retires_target(self):
+    def test_radar_capture_survives_source_reset_as_stored_coordinate(self):
         c = SdbCockpit(); h = c.h
         radar_packet(h, now=h.state.time, sample=h.state.time, kind=3)
         c.mark_update(); h.tick(); h.command(10987, 1)
         p = read_target(h, delivery=True)
-        self.assertEqual((p.source, p.delivery_source, p.kind, p.epoch), (2, 2, 3, 7))
+        self.assertEqual((p.source, p.delivery_source, p.kind, p.epoch), (4, 2, 0, 0))
         h.seed({'F22_AG_NATIVE_SOURCE_EPOCH': 8})
         c.mark_update(); h.tick()
-        self.assertIsNone(read_target(h, delivery=True))
-        self.assertEqual(h.get('F22_SMS_TARGET_GEO_VALID'), 0)
+        self.assertIsNotNone(read_target(h, delivery=True))
+        self.assertEqual(h.get('F22_SMS_TARGET_GEO_VALID'), 1)
         self.assertEqual(h.env.launches, 0)
 
     def test_racks_retain_independent_assigned_coordinates(self):
@@ -343,7 +345,7 @@ CAP=1;Escort=2;FighterSweep=3;Intercept=4;Reconnaissance=5;GroundAttack=6
         h = Host(); h.seed({'HUD_MODE':7, 'HUD_AG_SUBMODE':3})
         module = h.load('Systems/MFD_Controls.lua')
         controls = module.for_page(6, 3, h.get)
-        self.assertEqual((controls[6].device, controls[6].command), ('ICP_SYSTEM', 3004))
+        self.assertEqual((controls[6].device, controls[6].command), ('ICP_SYSTEM', 11124))
         self.assertEqual((controls[7].device, controls[7].command), ('NAV_SYSTEM', 10841))
 
     def test_rack_requires_actual_bomb_type_and_bounded_native_quantity(self):

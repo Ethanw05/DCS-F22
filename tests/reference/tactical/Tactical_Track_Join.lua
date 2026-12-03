@@ -56,7 +56,9 @@ local function join(t, o, sensor, age, now, bits)
     end
     t.flight = t.flight or o.flight == true
     -- Display membership may arrive on a different donor than the chosen geometry.
-    t.display_flight = t.display_flight or o.display_flight == true and o.display_affiliation == 1
+    if o.display_flight == true and o.display_affiliation == 1 then
+        t.display_flight_time = math.max(t.display_flight_time or -math.huge, o.time)
+    end
     t.age = math.min(t.age, age)
     if o.friendly then t.affiliation = 1
     elseif o.hostile and t.affiliation ~= 1 then t.affiliation = 0 end

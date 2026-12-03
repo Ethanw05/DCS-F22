@@ -28,7 +28,9 @@ class CniMenuDisposition(unittest.TestCase):
         self.assertNotIn(179,[c for c,v in actions(h)])
         self.assertNotIn(11467,[c for c,v in actions(h)])
         h.env.SetCommand(3008,0);h.env.SetCommand(3008,1)
-        self.assertEqual(sum(c==11466 and v==1 for c,v in actions(h)),2)
+        self.assertEqual(h.get('F22_UFC_PAGE'),'COM MENU')
+        self.assertEqual(sum(c==11466 and v==1 for c,v in actions(h)),1)
+        self.assertEqual(sum(c==11472 and v==1 for c,v in actions(h)),1)
 
     def test_com2_and_third_channel_accessible_through_existing_icp_controls(self):
         h=cockpit();h.env.SetCommand(10042,1)

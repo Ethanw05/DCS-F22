@@ -83,6 +83,8 @@ local waypoint_request
 for _, name in ipairs({
     "F22_NAV_TARGET_REQUEST_SEQUENCE",
     "F22_NAV_TARGET_REQUEST_VALID",
+    "F22_NAV_TARGET_REQUEST_U",
+    "F22_NAV_TARGET_REQUEST_ELEV_VALID",
     "F22_NAV_TARGET_REQUEST_N",
     "F22_NAV_TARGET_REQUEST_E",
     "F22_NAV_TARGET_ACK_SEQUENCE",
@@ -231,7 +233,8 @@ function SetCommand(c, v)
     if down and not old and c == 10843 then
         local id = get("F22_NAV_TARGET_REQUEST_SEQUENCE")
         waypoint_request = id > 0
-                and { sequence = id, n = get("F22_NAV_TARGET_REQUEST_N"), e = get("F22_NAV_TARGET_REQUEST_E") }
+                and { sequence = id, n = get("F22_NAV_TARGET_REQUEST_N"), e = get("F22_NAV_TARGET_REQUEST_E"),
+                    u = get("F22_NAV_TARGET_REQUEST_U"), elevation_valid = get("F22_NAV_TARGET_REQUEST_ELEV_VALID") }
             or nil
         if get("MAIN_POWER") <= 0.5 then
             acknowledge_waypoint(waypoint_request, 4)
@@ -297,7 +300,10 @@ local function update_body(now)
             elseif not finite(r.n) or not finite(r.e) then
                 acknowledge_waypoint(r, 2)
             else
-                local u = height(r.n, r.e)
+                local u
+                if r.elevation_valid == 1 then
+                    if finite(r.u) and r.u >= -500 and r.u <= 20000 then u = r.u end
+                elseif r.elevation_valid == 0 then u = height(r.n, r.e) end
                 if u then
                     assign(r.n, u, r.e, 3)
                     acknowledge_waypoint(r, 1)

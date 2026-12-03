@@ -16,7 +16,7 @@ def receiver():
         'F22_RADIONAV_ILS_FREQ_KHZ':110300,'F22_TCN_POWER':1,'F22_ILS_POWER':1,
         'F22_TCN_BRG_VALID':1,'F22_TCN_RANGE_VALID':1,'F22_TCN_BRG_MAG':0,'F22_TCN_RANGE_M':0,
         'F22_ILS_LOC_VALID':1,'F22_ILS_GS_VALID':1,'F22_ILS_LOC':0,'F22_ILS_GS':0,
-        'F22_NAV_REFERENCE':0,'F22_NAV_SOURCE':2,'HUD_MODE':1,'HUD_LANDING_CONFIG':0})
+        'F22_NAV_REFERENCE':0,'F22_NAV_SOURCE':2,'F22_ILS_SUPPORT_SOURCE':1,'HUD_MODE':1,'HUD_LANDING_CONFIG':0})
     h.execute("local handles={};local function handle(k) "
         "if not handles[k]then handles[k]=get_param_handle(k)end;return handles[k]end;"
         "function read_radio(k)return handle(k):get()end;"
@@ -109,6 +109,8 @@ class ReceivedNavigation(unittest.TestCase):
         self.assertEqual(h.get('HUD_ILS_LOC_VALID'),0)
         self.assertEqual(h.get('F22_NAV_ILS_LOC_AVAILABLE'),1)
         h.seed({'HUD_LANDING_CONFIG':1});h.env.consume_radio()
+        self.assertEqual(h.get('HUD_ILS_GS_VALID'),0)
+        h.seed({'F22_NAV_SOURCE':2});h.env.consume_radio()
         self.assertEqual(h.get('HUD_ILS_GS_VALID'),1)
 
     def test_tuning_mismatch_withdraws_only_affected_receiver(self):
@@ -158,7 +160,8 @@ class ReceivedNavigation(unittest.TestCase):
 
     def test_actual_navigation_device_publishes_approach_without_position(self):
         h=receiver();avionics_sensors(h)
-        h.load('Systems/Navigation_System.lua');h.env.post_initialize();h.update()
+        h.load('Systems/Navigation_System.lua');h.env.post_initialize()
+        h.env.SetCommand(12039,2);h.update()
         self.assertEqual(h.get('F22_NAV_OWN_VALID'),0)
         self.assertEqual(h.get('HUD_ILS_LOC_VALID'),1)
         self.assertEqual(h.get('HUD_ILS_GS_VALID'),1)

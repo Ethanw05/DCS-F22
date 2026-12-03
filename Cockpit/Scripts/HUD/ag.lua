@@ -82,15 +82,21 @@ return function(api)
     static(
         0,
         -0.54,
-        "NO DESIGNATION",
+        "NO TARGET",
         0.021,
-        gate("HUD_AG_NO_TARGET", "HUD_AG_TARGET_VALID", -0.1, 0.1, ballistic_auto)
+        gate("HUD_AG_NO_TARGET", "F22_AG_HUD_TARGET_VALID", -0.1, 0.1, ballistic_auto)
     )
-    local target = gate("HUD_AG_TARGET", "HUD_AG_TARGET_VALID", 0.9, 1.1, root)
+    local target = gate("HUD_AG_TARGET", "HUD_AG_TARGET_VALID", 0.9, 1.1,
+        gate("HUD_AG_VISUAL_TARGET", "HUD_AG_SUBMODE", .9, 2.1, root))
     angular("HUD_AG_MARKER", "HUD_AG_TGT_X_SLOPE", "HUD_AG_TGT_Y_SLOPE", "HUD_AG_CUE_VALID", target)
     local r = 7 * unit
     for _, v in ipairs({ { 0, r, r, 0 }, { r, 0, 0, -r }, { 0, -r, -r, 0 }, { -r, 0, 0, r } }) do
         line(v[1], v[2], v[3], v[4], 0.75 * unit, "HUD_AG_MARKER")
+    end
+    angular("HUD_AG_DELIVERY_MARKER", "F22_AG_HUD_TARGET_X", "F22_AG_HUD_TARGET_Y",
+        "F22_AG_HUD_TARGET_CUE_VALID", auto)
+    for _, v in ipairs({ { 0, r, r, 0 }, { r, 0, 0, -r }, { 0, -r, -r, 0 }, { -r, 0, 0, r } }) do
+        line(v[1], v[2], v[3], v[4], 0.75 * unit, "HUD_AG_DELIVERY_MARKER")
     end
     angular(
         "HUD_AG_CCIP_PIPPER",
@@ -134,10 +140,16 @@ return function(api)
         0,
         { "F22_AG_RELEASE_CUE_Y" },
         { { "move_up_down_using_parameter", 0, 1 } },
-        "HUD_AG_AUTO_ASL"
+        gate("HUD_AG_UNGUIDED_RELEASE", "F22_AG_GUIDANCE_PROFILE", -.1, .1, "HUD_AG_AUTO_ASL")
     )
     line(-0.10, 0, 0.10, 0, 1 * unit, "HUD_AG_AUTO_RELEASE_CUE")
-    label(readouts.right, readouts.weapon_timer, "HUD_AG_CCRP_TIME_SEC", "REL %+.1f", 0.021, steer, "RightCenter")
+    label(readouts.right, readouts.weapon_timer, "HUD_AG_CCRP_TIME_SEC", "REL %+.1f", 0.021,
+        gate("HUD_AG_UNGUIDED_TIMER", "F22_AG_GUIDANCE_PROFILE", -.1, .1, steer), "RightCenter")
+    -- Guided readiness is an envelope, not the unguided impact countdown.
+    -- Draw its release bar only when the same gate used by AUTO is satisfied.
+    local guided_ready = gate("HUD_AG_GUIDED_RELEASE_READY", "F22_AG_AUTO_RELEASE", .9, 1.1,
+        gate("HUD_AG_GUIDED_RELEASE", "F22_AG_GUIDANCE_PROFILE", .9, 1.1, "HUD_AG_AUTO_ASL"))
+    line(-0.10, 0, 0.10, 0, 1 * unit, guided_ready)
     static(0, -0.66, "CONSENT", 0.021, gate("HUD_AG_CONSENT", "F22_AG_RELEASE_CONSENT", 0.9, 1.1, ballistic_auto))
     static(0, -0.61, "RELEASE", 0.021, gate("HUD_AG_RELEASE_WINDOW", "F22_AG_AUTO_RELEASE", 0.9, 1.1, ballistic_auto))
     local ccip = gate("HUD_AG_GUIDED_CCIP", "HUD_AG_SUBMODE", 1.9, 2.1, root)

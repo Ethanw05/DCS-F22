@@ -623,9 +623,5 @@ for index, label in ipairs({'ALPHA LIMIT', 'G LIMIT', 'ALPHA/G LIMIT', 'DIRECT L
     law_label('LIMIT_' .. index, label, 0.1, 'F22_FCS_STATUS_VALUE', index, 1)
 end
 law_label('UNAVAILABLE', 'FBW ---', 0.2, 'F22_FCS_DISPLAY_VALID', 0, 0)
-for index, label in ipairs({'GCAS OFF', 'GCAS N/A', 'GCAS ARMED', 'GCAS ROLL', 'GCAS PULL', 'GCAS RESET'}) do
-    law_label('GCAS_' .. index, label, -.05, 'F22_GCAS_STATE_VALUE', index - 1, 1, 'F22_GCAS_DISPLAY_VALID')
-end
-law_label('GCAS_UNAVAILABLE', 'GCAS ---', -.05, 'F22_GCAS_DISPLAY_VALID', 0, 0, 'F22_GCAS_DISPLAY_VALID')
 
 end

@@ -100,18 +100,49 @@ function M.new(get, put, send, _sensors)
     end
     function s:load_point()
         self.point_wait = nil
+        local prefix=self.plan_entry and 'F22_PLAN_FIX_' or 'F22_NAV_FIX_'
         self.point = Nav.new(
-            get("HUD_WP_INDEX"),
-            get("F22_NAV_FIX_LAT"),
-            get("F22_NAV_FIX_LON"),
-            get("F22_NAV_FIX_ALT_FT"),
-            get("F22_NAV_FIX_GEO_VALID") > 0.5
+            self.plan_entry and get('F22_PLAN_FIX_ID') or get("HUD_WP_INDEX"),
+            get(prefix..'LAT'), get(prefix..'LON'), get(prefix..'ALT_FT'), get(prefix..'GEO_VALID')>.5
         )
-        self.point_source = get("HUD_WP_INDEX")
+        self.point_source = self.plan_entry and get('F22_PLAN_FIX_ID') or get("HUD_WP_INDEX")
+        self.point_bank=self.plan_entry and get('F22_PLAN_PREVIEW') or 0
         self.route_generation = get("F22_MISSION_ROUTE_GENERATION")
     end
+    function s:load_mission()
+        self.mission_station = get("F22_SMS_TARGET_STATION")
+        self.mission_generation = get("F22_SMS_MISSION_GENERATION")
+        self.mission_revision = get("F22_SMS_MISSION_REVISION")
+        self.mission = Nav.new(get("F22_SMS_MISSION_SLOT"), get("F22_SMS_MISSION_LAT"),
+            get("F22_SMS_MISSION_LON"), get("F22_SMS_MISSION_ELEV_FT"), get("F22_SMS_MISSION_GEO_VALID") == 1)
+    end
+    function s:save_mission()
+        local p = self.mission
+        if not p:ready() or not (p.valid or p.elevation_entered) then
+            self.status = "ENTER LAT LON ELEV"
+            return
+        end
+        for name, value in pairs({STATION=self.mission_station, SLOT=p.id, GENERATION=self.mission_generation,
+            REVISION=self.mission_revision, LAT=p.lat, LON=p.lon, ELEV_FT=p.alt}) do
+            put("F22_PP_ENTRY_" .. name, value)
+        end
+        local revision = self.mission_revision
+        local pending, error = request("WEAPON_SYSTEM", 11125, p.id, function()
+            return get("F22_SMS_MISSION_REVISION") > revision and get("F22_SMS_MISSION_GEO_VALID") == 1
+                and math.abs(get("F22_SMS_MISSION_LAT") - p.lat) < 1e-7
+                and math.abs(get("F22_SMS_MISSION_LON") - p.lon) < 1e-7
+                and math.abs(get("F22_SMS_MISSION_ELEV_FT") - p.alt) < .01
+        end)
+        if pending then
+            self.pending = pending
+            pending.started = self.clock
+            pending.accept = function() self:load_mission() end
+            self.status = "SAVING"
+        else self.status = error or "SAVE REJECTED" end
+    end
     function s:open(page, force)
-        if page == "STPT" and get("F22_NAV_MARK_ACTIVE") > 0.5 then
+        if page=='STPT' then self.plan_entry=self.page=='PLAN EDIT' end
+        if page == "STPT" and not self.plan_entry and get("F22_NAV_MARK_ACTIVE") > 0.5 then
             page = "MARK/TIME"
         end
         local same = self.page == page
@@ -123,6 +154,7 @@ function M.new(get, put, send, _sensors)
             self.com_index = tonumber(self.page:sub(4))
             send("COM_SYSTEM", 11460, self.com_index)
         end
+        if self.page == "PP" then self:load_mission() end
         if self.page == "STPT" then
             self:load_point()
         end
@@ -154,6 +186,7 @@ function M.new(get, put, send, _sensors)
             put("F22_ENTRY_NAV_LAT", p.lat)
             put("F22_ENTRY_NAV_LON", p.lon)
             put("F22_ENTRY_NAV_ALT_FT", p.alt)
+            put('F22_ENTRY_NAV_BANK',self.point_bank or 0)
             local id, lat, lon, alt = p.id, p.lat, p.lon, p.alt
             local pending, error = request("NAV_SYSTEM", 10839, 1, function()
                 return get("F22_NAV_EDIT_ACK_ID") == id
@@ -165,6 +198,7 @@ function M.new(get, put, send, _sensors)
                 pending.accept = function()
                     self.point_source = id
                     self.point.valid = true
+                    self.route_generation=get('F22_MISSION_ROUTE_GENERATION')
                 end
             end
             return pending, error
@@ -208,7 +242,7 @@ function M.new(get, put, send, _sensors)
         read = read or get
         local page = self.page
         local rows = {}
-        if page == "NAV" then
+        if page == 'NAV' or page=='ILS SETUP' or page=='TCN SETUP' then
             rows[1] = number(string.format("TCN %03d", read("F22_TCN_CHANNEL")), read("F22_TCN_CHANNEL"), function(b)
                 local v, e = integer(b, 1, 126)
                 if not v then
@@ -232,12 +266,15 @@ function M.new(get, put, send, _sensors)
                 end
                 return request("FLIGHT_GUIDANCE", 10947, v, equal("F22_ILS_FREQ_KHZ", v))
             end, 6)
-            rows[3] = number(text(read, "F22_NAV_CRS_TEXT", "CRS 000"), 0, function(b)
+            local ils_entry=page=='ILS SETUP'
+            local tcn_entry=page=='TCN SETUP'
+            rows[3] = number(text(read, ils_entry and 'F22_ILS_COURSE_TEXT' or tcn_entry and 'F22_TCN_COURSE_TEXT' or 'F22_NAV_CRS_TEXT', 'SET COURSE'), 0, function(b)
                 local v, e = integer(b, 0, 359)
                 if not v then
                     return nil, e
                 end
-                return request("FLIGHT_GUIDANCE", 10949, v, equal("F22_NAV_COURSE", v))
+                return request('FLIGHT_GUIDANCE',ils_entry and 11855 or tcn_entry and 11856 or 10949,v,
+                    equal(ils_entry and 'F22_ILS_COURSE' or tcn_entry and 'F22_TCN_COURSE' or 'F22_NAV_COURSE',v))
             end, 3)
             rows[4] = action(read("F22_TCN_BAND") > 0.5 and "BAND Y" or "BAND X", function()
                 send("FLIGHT_GUIDANCE", 10935, 1)
@@ -296,25 +333,186 @@ function M.new(get, put, send, _sensors)
             end)
         elseif page == "NAV QUALITY" then
             local valid = read("F22_INS_ESTIMATE_VALID") > 0.5
-            rows[1] = { label = valid and "POSITION VALID" or "POSITION UNAVAILABLE", kind = "read" }
+            local coasting = read("F22_INS_COASTING") > 0.5
+            rows[1] = {
+                label = valid and (coasting and "POS INS COAST" or "POS GPS SIM AID") or "POSITION UNAVAILABLE",
+                kind = "read",
+            }
             rows[2] = {
-                label = valid and string.format("POS UNC EST %.0f M", read("F22_INS_POSITION_UNCERTAINTY_M"))
-                    or "POS UNC --",
+                label = valid and string.format("UNC %.0fM %.2fDEG",
+                    read("F22_INS_POSITION_UNCERTAINTY_M"), read("F22_INS_HEADING_UNCERTAINTY_DEG")) or "UNC --",
                 kind = "read",
             }
-            rows[3] = {
-                label = valid and string.format("HDG UNC EST %.2f", read("F22_INS_HEADING_UNCERTAINTY_DEG"))
-                    or "HDG UNC --",
-                kind = "read",
-            }
+            local gps_age = read("F22_GPS_OBSERVATION_AGE")
+            local gps_label = read("F22_GPS_OBSERVATION_VALID") > 0.5 and "GPS SIM AVAILABLE" or "GPS SIM LOST"
+            if gps_label == "GPS SIM LOST" and gps_age >= 0 then
+                gps_label = string.format("GPS SIM LOST %.0f S", gps_age)
+            end
+            rows[3] = { label = gps_label, kind = "read" }
             local age = read("F22_INS_LAST_FIX_AGE")
             rows[4] = {
-                label = valid and age >= 0 and string.format("LAST FIX %.0f MIN", age / 60) or "LAST FIX --",
+                label = valid and age >= 0 and string.format("FIX GPS SIM %.0f MIN", age / 60) or "LAST FIX --",
                 kind = "read",
             }
             rows[5] = action("RTN", function()
                 self:open("NAV SETUP", true)
             end)
+        elseif page == 'FLIGHT PLAN' then
+            rows[1]=action(text(read,'F22_PLAN_PREVIEW_TEXT'),function() self:request_action('NAV_SYSTEM',12001,1) end)
+            rows[2]=action('REVIEW PLAN',function() self:open('PLAN REVIEW',true) end)
+            rows[3]=action('ACTIVATE PLAN',function() self:request_action('NAV_SYSTEM',12003,1) end)
+            rows[4]=action('EDIT PLAN',function() self:open('PLAN EDIT',true) end)
+            rows[5]=action('COPY / MAP',function() self:open('PLAN COPY',true) end)
+        elseif page=='PLAN COPY' then
+            rows[1]={label='REPLACE '..text(read,'F22_PLAN_PREVIEW_TEXT'),kind='read'}
+            rows[2]=action('COPY ACTIVE HERE',function() self:request_action('NAV_SYSTEM',12002,1) end)
+            rows[3]=action(text(read,'F22_NAV_MAP_TEXT'),function() self:request_action('NAV_SYSTEM',12011,1) end)
+            rows[4]=action(read('F22_NAV_TERRAIN_SELECTED')==1 and 'TERRAIN ON' or 'TERRAIN OFF',function()
+                self:request_action('NAV_SYSTEM',12036,1)
+            end)
+            rows[5]=action('SAVED PLANS / RTN',function() self:open('PLAN LIBRARY',true) end)
+        elseif page=='PLAN LIBRARY' then
+            rows[1]={label=text(read,'F22_NAV_STORAGE_TEXT'),kind='read'}
+            rows[2]=action('SAVE THREE PLANS',function() self:request_action('NAV_SYSTEM',12037,1) end)
+            rows[3]=action('LOAD SAVED PLANS',function() self:open('PLAN LOAD',true) end)
+            rows[5]=action('RTN',function() self:open('FLIGHT PLAN',true) end)
+        elseif page=='PLAN LOAD' then
+            rows[1]={label='REPLACE ALL PLANS',kind='read'}
+            rows[2]={label='ACTIVATE PRIMARY',kind='read'}
+            rows[3]=action('CONFIRM LOAD',function() self:request_action('NAV_SYSTEM',12038,1) end)
+            rows[5]=action('RTN',function() self:open('PLAN LIBRARY',true) end)
+        elseif page=='PLAN REVIEW' then
+            for i=1,4 do rows[i]={label=text(read,'F22_PLAN_REVIEW_'..i,''),kind='read'} end
+            rows[5]=action('RTN / DCS SCROLL',function() self:open('FLIGHT PLAN',true) end)
+        elseif page=='PLAN EDIT' then
+            rows[1]=number(text(read,'F22_PLAN_FIX_TEXT'),0,function(b)
+                local v,e=integer(b,2,256);if not v then return nil,e end
+                return request('NAV_SYSTEM',12009,v,equal('F22_PLAN_FIX_ID',v))
+            end,3)
+            rows[2]=action('COORDS / ELEV',function() self:open('STPT',true) end)
+            rows[3]=action('LEG ALT / ORDER',function() self:open('PLAN LEG',true) end)
+            rows[4]=action('INSERT AFTER FIX',function() self:request_action('NAV_SYSTEM',12004,1) end)
+            rows[5]=action('DELETE / UNDO',function() self:open('PLAN CHANGE',true) end)
+        elseif page=='PLAN LEG' then
+            rows[1]=number(text(read,'F22_PLAN_ALT_TEXT'),0,function(b)
+                local v,e=integer(b,0,60000);if not v then return nil,e end
+                return request('NAV_SYSTEM',12007,v)
+            end,5)
+            rows[2]=number('MOVE TO SEQUENCE #',0,function(b)
+                local v,e=integer(b,1,255);if not v then return nil,e end
+                return request('NAV_SYSTEM',12006,v,equal('F22_PLAN_FIX_INDEX',v))
+            end,3)
+            rows[3]=action(read('F22_PLAN_FLYOVER')==1 and 'FLY OVER' or 'FLY BY',function()
+                self:request_action('NAV_SYSTEM',12010,1)
+            end)
+            rows[4]=action('APPROACH FIXES',function() self:open('PROCEDURE',true) end)
+            rows[5]=action('RTN',function() self:open('PLAN EDIT',true) end)
+        elseif page=='PLAN CHANGE' then
+            rows[1]={label=text(read,'F22_PLAN_FIX_TEXT'),kind='read'}
+            rows[2]=action('DELETE THIS FIX',function() self:request_action('NAV_SYSTEM',12005,1) end)
+            rows[3]=action('UNDO LAST EDIT',function() self:request_action('NAV_SYSTEM',12008,1) end)
+            rows[4]=action('RTN TO EDIT',function() self:open('PLAN EDIT',true) end)
+            rows[5]=action('FLIGHT PLANS',function() self:open('FLIGHT PLAN',true) end)
+        elseif page=='PROCEDURE' then
+            for i,role in ipairs({'IAF','FAF','MAP'})do
+                local key,command=role,12014+i
+                rows[i]=number(string.format('%s W%03d',key,read('F22_PLAN_PROCEDURE_'..key)),0,function(b)
+                    local v,e=integer(b,2,256);if not v then return nil,e end
+                    return request('NAV_SYSTEM',command,v,equal('F22_PLAN_PROCEDURE_'..key,v))
+                end,3)
+            end
+            rows[4]=action('REVIEW / ACTIVATE',function() self:open('PROCEDURE REVIEW',true) end)
+            rows[5]=action('PLAN '..text(read,'F22_PLAN_PREVIEW_NAME'),function() self:request_action('NAV_SYSTEM',12001,1) end)
+        elseif page=='PROCEDURE REVIEW' then
+            rows[1]={label=text(read,'F22_PLAN_PROCEDURE_TEXT'),kind='read'}
+            rows[2]={label='PLAN '..text(read,'F22_PLAN_PREVIEW_NAME'),kind='read'}
+            rows[3]=action('REVIEW ROUTE',function() self:open('PLAN EDIT',true) end)
+            rows[4]=action('ACTIVATE AT IAF',function() self:request_action('NAV_SYSTEM',12018,1) end)
+            rows[5]=action('RTN',function() self:open('PROCEDURE',true) end)
+        elseif page=='PROCEDURE CONTROL' then
+            rows[1]={label=read('F22_RECOVERY_GO_AROUND')==1 and read('F22_PROCEDURE_ACTIVE')~=1
+                and 'GO AROUND - MANUAL' or text(read,'F22_PROCEDURE_TEXT'),kind='read'}
+            rows[2]=action(read('F22_PROCEDURE_ACTIVE')==1 and 'GO MISSED VIA MAP' or 'GO AROUND',
+                function() self:request_action('NAV_SYSTEM',12019,1) end)
+            rows[3]=action('CANCEL PROCEDURE',function() self:request_action('NAV_SYSTEM',12020,1) end)
+            rows[4]=action('PLAN / FIX ROLES',function() self:open('PROCEDURE',true) end)
+            rows[5]=action('APPROACH',function() self:open('RECOVERY',true) end)
+        elseif page=='TIMER' then
+            rows[1]=action(text(read,'F22_NAV_TIMER_TEXT'),function() self:request_action('NAV_SYSTEM',12012,1) end)
+            rows[2]=number('COUNTDOWN MMSS / 0=ET',0,function(b)
+                local v,e=integer(b,0,9959);if not v then return nil,e end
+                if v%100>59 then return nil,'MMSS' end
+                return request('NAV_SYSTEM',12014,math.floor(v/100)*60+v%100)
+            end,4)
+            rows[3]=action('RESET TIMER',function() self:request_action('NAV_SYSTEM',12013,1) end)
+            rows[4]={label=text(read,'F22_NAV_LOCAL_TIME_TEXT'),kind='read'}
+            rows[5]=action('MARK / TIME',function() self:open('MARK/TIME',true) end)
+        elseif page=='APPROACH TOOLS' then
+            rows[1]=action('HOLD / DME ARC',function() self:open('MANEUVER',true) end)
+            rows[2]=action('APPROACH TIMER',function() self:open('TIMER',true) end)
+            rows[3]=action('LANDING ESTIMATE',function() self:open('LANDING ESTIMATE',true) end)
+            rows[4]=action('PROCEDURE / MISSED',function() self:open('PROCEDURE CONTROL',true) end)
+            rows[5]=action('APPROACH',function() self:open('RECOVERY',true) end)
+        elseif page=='LANDING ESTIMATE' then
+            rows[1]={label=text(read,'F22_LDG_SPEED_TEXT'),kind='read'}
+            rows[2]={label=text(read,'F22_LDG_PERF_TEXT'),kind='read'}
+            rows[3]={label=text(read,'F22_LDG_MARGIN_TEXT'),kind='read'}
+            rows[4]=action('WEATHER / SURFACE',function() self:open('LANDING CONDITIONS',true) end)
+            rows[5]=action('RTN',function() self:open('APPROACH TOOLS',true) end)
+        elseif page=='LANDING CONDITIONS' then
+            rows[1]=number(string.format('TEMP %.0f C',read('F22_LDG_TEMPERATURE')),0,function(b)
+                local v,e=integer(b,0,self.negative_temperature and 50 or 60);if not v then return nil,e end
+                return request('NAV_SYSTEM',12032,self.negative_temperature and -v or v)
+            end,2,function() self.negative_temperature=read('F22_LDG_TEMPERATURE')<0 end)
+            rows[2]=number(string.format('WIND FROM %03dT',read('F22_LDG_DIRECTION')),0,function(b)
+                local v,e=integer(b,0,359);if not v then return nil,e end
+                return request('NAV_SYSTEM',12034,v)
+            end,3)
+            rows[3]=number(string.format('WIND %.0f KT',read('F22_LDG_WIND')),0,function(b)
+                local v,e=integer(b,0,100);if not v then return nil,e end
+                return request('NAV_SYSTEM',12033,v)
+            end,3)
+            rows[4]=action(({'DRY','WET','ICY'})[read('F22_LDG_CONDITION')+1] or 'DRY',function()
+                self:request_action('NAV_SYSTEM',12035,(read('F22_LDG_CONDITION')+1)%3)
+            end)
+            rows[5]=action('RESULTS',function() self:open('LANDING ESTIMATE',true) end)
+            if self.entry and self.entry.option==1 then
+                rows[5]=action(self.negative_temperature and 'TEMP NEG' or 'TEMP POS',function()
+                    self.negative_temperature=not self.negative_temperature
+                end)
+            end
+        elseif page=='MANEUVER' then
+            rows[1]={label=text(read,'F22_MANEUVER_TEXT'),kind='read'}
+            rows[2]=action('HOLD AT SELECTED FIX',function() self:open('HOLD SETUP',true) end)
+            rows[3]=action('TACAN DME ARC',function() self:open('ARC SETUP',true) end)
+            rows[4]=action('CANCEL MANEUVER',function() self:request_action('NAV_SYSTEM',12028,1) end)
+            rows[5]=action('RTN',function() self:open('APPROACH TOOLS',true) end)
+        elseif page=='HOLD SETUP' then
+            rows[1]=number(string.format('INBOUND %03d TRUE',read('F22_MANEUVER_COURSE')),0,function(b)
+                local v,e=integer(b,0,359);if not v then return nil,e end
+                return request('NAV_SYSTEM',12023,v)
+            end,3)
+            rows[2]=number(string.format('OUTBOUND %.0f SEC',read('F22_MANEUVER_SECONDS')),0,function(b)
+                local v,e=integer(b,30,240);if not v then return nil,e end
+                return request('NAV_SYSTEM',12024,v)
+            end,3)
+            rows[3]=action(read('F22_MANEUVER_RIGHT')==1 and 'RIGHT TURNS' or 'LEFT TURNS',function() self:request_action('NAV_SYSTEM',12025,1) end)
+            rows[4]=action(read('F22_MANEUVER_KIND')==1 and 'EXIT HOLD AT FIX' or 'ARM HOLD - FLY ENTRY',function()
+                self:request_action('NAV_SYSTEM',read('F22_MANEUVER_KIND')==1 and 12027 or 12026,1)
+            end)
+            rows[5]=action('RTN',function() self:open('MANEUVER',true) end)
+        elseif page=='ARC SETUP' then
+            rows[1]=number(string.format('RADIUS %.1f NM / TENTHS',read('F22_MANEUVER_RADIUS')),0,function(b)
+                local v,e=integer(b,10,500);if not v then return nil,e end
+                return request('NAV_SYSTEM',12029,v)
+            end,3)
+            rows[2]=number(string.format('END RADIAL %03d TRUE',read('F22_MANEUVER_RADIAL')),0,function(b)
+                local v,e=integer(b,0,359);if not v then return nil,e end
+                return request('NAV_SYSTEM',12030,v)
+            end,3)
+            rows[3]=action(read('F22_MANEUVER_RIGHT')==1 and 'CLOCKWISE' or 'COUNTERCLOCKWISE',function() self:request_action('NAV_SYSTEM',12025,1) end)
+            rows[4]=action('ACTIVATE TCN ARC',function() self:request_action('NAV_SYSTEM',12031,1) end)
+            rows[5]=action('RTN',function() self:open('MANEUVER',true) end)
         elseif page == "MARK/TIME" then
             rows[1] = action("CAPTURE OWN MARK", function()
                 self:request_action("NAV_SYSTEM", 11810, 1)
@@ -362,8 +560,8 @@ function M.new(get, put, send, _sensors)
             rows[4] = action(read("F22_NAV_ARRIVAL_DAY") > 0.5 and "DAY +1" or "DAY +0", function()
                 self:request_action("NAV_SYSTEM", 11816, 1 - read("F22_NAV_ARRIVAL_DAY"))
             end)
-            rows[5] = action("RTN", function()
-                self:open("MARK/TIME", true)
+            rows[5] = action("ELAPSED / COUNTDOWN", function()
+                self:open("TIMER", true)
             end)
         elseif page == "HEADING" then
             rows[1] = number(text(read, "F22_AP_HDG_TEXT", "HDG ---"), 0, function(b)
@@ -378,8 +576,37 @@ function M.new(get, put, send, _sensors)
                     return math.abs((read("F22_AP_HEADING") - v + 180) % 360 - 180) < 0.1
                 end)
             end, 3)
+        elseif page == "PP" then
+            local p = self.mission
+            rows[1] = action(string.format("STN %02d PP %d", self.mission_station + 1, p.id), function()
+                send("WEAPON_SYSTEM", 11121, 1); send("WEAPON_SYSTEM", 11121, 0)
+                self:load_mission()
+            end)
+            local labels = { [2] = "LAT " .. ((p.valid or p.lat_entered) and Nav.coord(p.lat, true, p.south) or "--"),
+                [3] = "LON " .. ((p.valid or p.lon_entered) and Nav.coord(p.lon, false, p.west) or "--"),
+                [4] = (p.valid or p.elevation_entered) and string.format("MSL %.0f FT", p.alt) or "MSL -- FT" }
+            for i = 2, 4 do
+                local field = i
+                rows[i] = number(labels[i], 0, function(buffer)
+                    p.field, p.buffer = field, buffer
+                    if not p:accept() then return nil, p.error end
+                    if field == 4 then p.elevation_entered = true end
+                    self.status = "DRAFT - SAVE TO STORE"
+                    return true
+                end, ({[2]=7, [3]=8, [4]=6})[i])
+            end
+            rows[5] = action("SAVE WGS84/MSL", function() self:save_mission() end)
+            if self.entry and self.entry.option == 4 then
+                rows[5] = action(p.below_sea and "ELEV NEG" or "ELEV POS", function() p.below_sea = not p.below_sea end)
+            elseif self.entry and (self.entry.option == 2 or self.entry.option == 3) then
+                local lat = self.entry.option == 2
+                rows[5] = action(lat and (p.south and "HEMI S" or "HEMI N") or (p.west and "HEMI W" or "HEMI E"), function()
+                    if lat then p.south = not p.south else p.west = not p.west end
+                end)
+            end
         elseif page == "STPT" then
             local p = self.point
+            rows[5]=action('FLIGHT PLAN',function() self:open('PLAN EDIT',true) end)
             local labels = {
                 string.format("WYPT %03d", p.id),
                 "LAT " .. Nav.coord(p.lat, true, p.south),
@@ -473,19 +700,39 @@ function M.new(get, put, send, _sensors)
                     self:request_action("PILOT_WARNING_SYSTEM", 11035, 1)
                 end
             )
-            rows[5] = action("RECOVERY", function()
+            rows[5] = action("APPROACH", function()
                 self:open("RECOVERY", true)
             end)
         elseif page == "RECOVERY" then
-            local intent = read("F22_RECOVERY_INTENT")
-            rows[1] = action("INTENT " .. (({ "NONE", "ILS", "VISUAL" })[intent + 1] or "--"), function()
-                self:request_action("ALTITUDE_SYSTEM", 11036, (intent + 1) % 3)
+            rows[1] = action('ILS / TACAN TUNE',function()self:open('ILS SETUP',true)end)
+            rows[2] = action('PROCEDURE / MISSED',function() self:open('PROCEDURE CONTROL',true) end)
+            rows[3] = action('ALTIMETER / MINIMA',function()self:open('ALT DISPLAY',true)end)
+            rows[4] = action('NAV AUDIO / IDENT',function() self:open('NAV AUDIO',true) end)
+            rows[5] = action('APPROACH SETUP',function() self:open('APPROACH SETUP',true) end)
+        elseif page=='NAV AUDIO' then
+            rows[1] = action('IDENT '..(({'OFF','TCN','ILS'})[read('F22_NAV_IDENT_MONITOR')+1] or 'OFF'),function()
+                self:request_action('FLIGHT_GUIDANCE',11038,(read('F22_NAV_IDENT_MONITOR')+1)%3)
             end)
-            rows[2] = { label = text(read, "F22_RECOVERY_STATE_TEXT", "RECOVERY UNAVAILABLE"), kind = "read" }
-            rows[3] = { label = "MANUAL FLIGHT / NO AUTOLAND", kind = "read" }
-            rows[4] = { label = text(read, "F22_ALT_ALERT_SOURCE", "NO ALTITUDE ALERT"), kind = "read" }
-            rows[5] = action("RTN", function()
-                self:open("ALT DISPLAY", true)
+            rows[2]=number(string.format('VOLUME %.0f PCT',read('F22_NAV_IDENT_VOLUME')*100),0,function(b)
+                local v,e=integer(b,0,100);if not v then return nil,e end
+                return request('FLIGHT_GUIDANCE',11040,v/100,equal('F22_NAV_IDENT_VOLUME',v/100))
+            end,3)
+            rows[3]={label=text(read,'F22_ILS_MARKER_TEXT','MARKER --'),kind='read'}
+            rows[4]={label=read('F22_NAV_IDENT_READY')==1 and read('F22_NAV_IDENT_VOLUME_READY')==1 and 'AUDIO READY' or 'AUDIO UNAVAILABLE',kind='read'}
+            rows[5]=action('RTN',function() self:open('RECOVERY',true) end)
+        elseif page=='APPROACH SETUP' then
+            rows[1]=number(text(read,'F22_NAV_CRS_TEXT'),0,function(b)
+                local v,e=integer(b,0,359);if not v then return nil,e end
+                return request('FLIGHT_GUIDANCE',10949,v,equal('F22_NAV_COURSE',v))
+            end,3)
+            rows[2]=number(string.format('PATH %.1f DEG',read('F22_APPROACH_SLOPE_DEG')),0,function(b)
+                local v,e=integer(b,20,60);if not v then return nil,e end
+                return request('FLIGHT_GUIDANCE',11039,v/10,equal('F22_APPROACH_SLOPE_DEG',v/10))
+            end,2)
+            rows[3]=action('ALTIMETER / MINIMA',function() self:open('ALT DISPLAY',true) end)
+            rows[4]=action('ILS / RADIO SETUP',function() self:open('ILS SETUP',true) end)
+            rows[5]=action('APPROACH TOOLS',function()
+                self:open('APPROACH TOOLS',true)
             end)
         elseif page == "AP" then
             local active = read("F22_AP_ACTIVE") > 0.5
@@ -667,7 +914,7 @@ function M.new(get, put, send, _sensors)
             end
         else
             -- Hemisphere is an explicit modifier of the selected coordinate draft.
-            local hemisphere = self.page == "STPT" and n == 5 and self.entry ~= nil
+            local hemisphere = (self.page == "STPT" or self.page == "PP" or self.page=='LANDING CONDITIONS') and n == 5 and self.entry ~= nil
             if not hemisphere then
                 self:cancel()
             end
@@ -710,6 +957,10 @@ function M.new(get, put, send, _sensors)
         if self.entry or self.pending then
             return
         end
+        if self.page=='PLAN REVIEW' then self:request_action('NAV_SYSTEM',direction>0 and 12021 or 12022,1) end
+        if self.page == "PP" then
+            self:cancel(); self:load_mission(); self.status = "DRAFT DISCARDED"
+        end
         if self.page == "NAV" or self.page == "NAV SETUP" then
             self:open(self.page == "NAV" and "NAV SETUP" or "NAV", true)
         end
@@ -736,7 +987,20 @@ function M.new(get, put, send, _sensors)
             self:cancel()
             self.page = ""
         end
-        if self.page == "STPT" and self.route_generation ~= get("F22_MISSION_ROUTE_GENERATION") then
+        if self.page == "PP" then
+            if get("F22_SMS_PROGRAM_PAGE") < .5 or get("F22_SMS_LABEL") < 1 or get("HUD_AG_SUBMODE") == 1
+                or get("F22_SMS_SERVICE_ACTIVE") == 1 then
+                self:cancel(); self.page = ""
+            elseif self.mission_station ~= get("F22_SMS_TARGET_STATION")
+                or self.mission_generation ~= get("F22_SMS_MISSION_GENERATION")
+                or self.mission.id ~= get("F22_SMS_MISSION_SLOT")
+                or (not self.pending and self.mission_revision ~= get("F22_SMS_MISSION_REVISION")) then
+                self:cancel(); self:load_mission(); self.status = "MISSION RELOADED"
+            end
+        end
+        if self.page == "STPT" and ((self.route_generation ~= get("F22_MISSION_ROUTE_GENERATION")
+            and (not self.pending or not self.pending.read()))
+            or self.plan_entry and self.point_bank~=get('F22_PLAN_PREVIEW')) then
             self:cancel()
             self:load_point()
             self.status = "ROUTE RELOADED"
@@ -745,7 +1009,7 @@ function M.new(get, put, send, _sensors)
             self.page == "STPT"
             and not self.entry
             and not self.pending
-            and get("HUD_WP_INDEX") ~= self.point_source
+            and (self.plan_entry and get('F22_PLAN_FIX_ID') or get("HUD_WP_INDEX")) ~= self.point_source
             and not (self.point and not self.point.valid)
         then
             self:load_point()
@@ -796,6 +1060,10 @@ function M.new(get, put, send, _sensors)
             or self.page == "NAV" and "NAV 1/2"
             or self.page == "NAV SETUP" and "NAV SETUP 2/2"
             or self.page == "TIME" and "UTC MANUAL"
+            or self.page == 'RUNWAY AIDS' and 'USE RECOVERY AID'
+            or self.page == 'LANDING ESTIMATE' and 'LANDING EST'
+            or self.page == 'PROCEDURE CONTROL' and 'ACTIVE APPROACH'
+            or self.page == 'PROCEDURE REVIEW' and 'APPROACH REVIEW'
             or self.page
         local rows = presentation:rows(self)
         put(

@@ -29,6 +29,67 @@ def engine_host():
 
 
 class ControlCleanup(unittest.TestCase):
+    def test_engine_page_displays_rejected_start_and_blanks_when_unpowered(self):
+        from test_flight_owners import engine_samples
+        from test_radar_pilot_presentation import page_host, visible
+        h, _ = page_host()
+        engine_samples(h)
+        h.seed({'EFM_R_ENGINE_PHASE': 0, 'EFM_R_START_REJECTION': 1,
+                'EFM_R_FUEL_VALVE': 0, 'EFM_R_FUEL_SELECTED': 0})
+        h.execute("status=dofile(LockOn_Options.script_path..'Systems/Engine_Status.lua').new(get_param_handle);status.update()")
+        self.assertEqual(h.get('F22_ENGINE_R_STATUS'), 'R NO FUEL')
+        h.load('MFD_COMMON/eng_page.lua')('LMFD_ENG_PAGE')
+        records = {r.name: r for r in h.state.elements.values() if r.added and r.name}
+        name = 'LMFD_ENG_PAGE_ENGINE_R_STATUS'
+        record = records[name]
+        self.assertEqual(record.element_params[3], 'F22_ENGINE_R_STATUS')
+        h.seed({'MFD_OPACITY': .2, 'LMFD_ENG_PAGE': 1})
+        self.assertTrue(visible(h, records, name))
+        h.seed({'MFD_OPACITY': 0})
+        self.assertFalse(visible(h, records, name))
+        h.seed({'MFD_OPACITY': .2, 'LMFD_ENG_PAGE': 0})
+        self.assertFalse(visible(h, records, name))
+
+    def test_engine_detent_allows_explicit_retry_without_automatic_replay(self):
+        for detent, start, stop in ((10028, 311, 313), (10029, 312, 314)):
+            h = engine_host()
+            h.state.actions = h.lua.table()
+            # A refused native start must not swallow a later ON request.
+            h.env.SetCommand(detent, 1)
+            h.update()
+            h.env.SetCommand(detent, 1)
+            commands = [row.command for row in h.state.actions.values()]
+            self.assertEqual(commands.count(start), 2)
+            before = commands.count(start)
+            for _ in range(20):
+                h.update()
+            self.assertEqual(sum(row.command == start for row in h.state.actions.values()), before)
+            h.env.SetCommand(detent, 0)
+            h.env.SetCommand(detent, 0)
+            self.assertEqual(sum(row.command == stop for row in h.state.actions.values()), 1)
+
+    def test_engine_mouse_press_retries_but_release_never_stops_engine(self):
+        for click, start, stop in ((3009, 311, 313), (3010, 312, 314)):
+            h = engine_host()
+            h.state.actions = h.lua.table()
+            for _ in range(2):
+                h.env.SetCommand(click, 1)
+                h.env.SetCommand(click, 0)
+            commands = [row.command for row in h.state.actions.values()]
+            self.assertEqual(commands.count(start), 2)
+            self.assertNotIn(stop, commands)
+
+    def test_encoded_cockpit_switches_set_requests_without_generator_output(self):
+        h = engine_host()
+        for command, parameter in ((3001, 'F22_BATTERY_REQUEST'),
+                                   (3003, 'F22_L_GEN_REQUEST'), (3004, 'F22_R_GEN_REQUEST')):
+            for state in (1, 0, 1):
+                h.env.SetCommand(command, 3.25 + state / 8)
+                h.update()
+                self.assertEqual(h.get(parameter), state)
+        self.assertEqual(h.get('L_GEN_POWER'), 0)
+        self.assertEqual(h.get('R_GEN_POWER'), 0)
+
     def test_profiles_keep_alternatives_and_define_switch_positions(self):
         h = input_host()
         for kind in ('joystick', 'keyboard'):
@@ -99,13 +160,18 @@ class ControlCleanup(unittest.TestCase):
         self.assertIsNone(h.state.commands[10027])
         original = h.get('R_ADI_OPACITY')
         for _ in range(2):
-            h.env.SetCommand(10910, 1)
+            h.env.SetCommand(h.env.device_commands.Button_9, 1)
             h.update()
             self.assertNotEqual(h.get('R_ADI_OPACITY'), original)
-        h.env.SetCommand(10910, 0)
-        h.env.SetCommand(10910, 1)
+        h.env.SetCommand(h.env.device_commands.Button_9, 0)
+        h.env.SetCommand(h.env.device_commands.Button_9, 1)
         h.update()
         self.assertEqual(h.get('R_ADI_OPACITY'), original)
+        for command in (10910, 10911, 10912):
+            h.env.SetCommand(command, 1); h.update()
+            h.env.SetCommand(command, 0); h.update()
+            self.assertEqual(h.get('R_ADI_OPACITY'), original)
+        self.assertIsNone(h.state.commands[10910])
 
 
 if __name__ == '__main__':

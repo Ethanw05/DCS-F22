@@ -205,6 +205,37 @@ int check_updated_host() {
     if (const int result=check_updated_headers(memory)) return result;
     return check_updated_allocators(memory);
 }
+std::map<void*,bool> audio_mutes;
+std::map<void*,float> audio_levels;
+void __fastcall audio_level(void* receiver,float value){audio_levels[receiver]=value;}
+float __fastcall audio_level_read(const void* receiver){return audio_levels[const_cast<void*>(receiver)];}
+bool mute_readback_error=false;
+void __fastcall audio_mute(void* receiver,bool muted) {audio_mutes[receiver]=muted;}
+bool __fastcall audio_muted(void* receiver) {return mute_readback_error ? !audio_mutes[receiver] : audio_mutes[receiver];}
+int check_ident_monitor(EDPARAM& p) {
+    prepare(p);
+    std::array<char,4096> t{},i{};
+    NativeNavigation::api.receiver_mute=audio_mute;
+    NativeNavigation::api.receiver_mute_state=audio_muted;
+    NativeNavigation::api.receiver_volume=audio_level;
+    NativeNavigation::api.receiver_volume_state=audio_level_read;
+    fields["F22_NAV_IDENT_VOLUME"].value=.7;
+    for (const double selected:{0.,1.,2.,99.,static_cast<double>(NAN)}) {
+        fields["F22_NAV_IDENT_MONITOR"].value=selected;
+        if (!NativeNavigation::monitor_identification(p,t.data(),i.data(),true))return 80;
+        if(audio_mutes[t.data()+RaptorNavigationHost::tacan_receiver_offset]!=(selected!=1))return 81;
+        if(audio_mutes[i.data()+RaptorNavigationHost::ils_receiver_offset]!=(selected!=2))return 82;
+        if(fields["F22_NAV_IDENT_VOLUME_READY"].value!=1)return 86;
+    }
+    fields["F22_NAV_IDENT_MONITOR"].value=1;
+    if(!NativeNavigation::monitor_identification(p,t.data(),i.data(),false)
+       || fields["F22_NAV_IDENT_MUTED"].value!=1)return 83;
+    mute_readback_error=true;
+    if(NativeNavigation::monitor_identification(p,t.data(),i.data(),true))return 84;
+    mute_readback_error=false;NativeNavigation::api.receiver_mute=nullptr;
+    if(NativeNavigation::monitor_identification(p,t.data(),i.data(),true))return 85;
+    return 0;
+}
 int inspect_host_file(const char* path) {
     const auto file = CreateFileA(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
     if (file == INVALID_HANDLE_VALUE) return 70;
@@ -249,5 +280,6 @@ int main(int argc, char** argv) {
     if(const int result=check_retune())return result;
     if(const int result=check_context_withdrawal(p))return result;
     if(const int result=check_updated_host())return result;
+    if(const int result=check_ident_monitor(p))return result;
     std::cout<<"Magnetic and receiver publication: coherent zero, failure, context/epoch, exhaustion, retune and independent axes pass\n";
 }

@@ -13,12 +13,28 @@ double stamp=-100,value=0,selected=760;bool valid=false;
 double standby_stamp=-100,standby_value=0;
 void* handle(EDPARAM&p,const char*n){auto&h=handles[n];if(!h)h=p.getParamHandle(n);return h;}
 void put(EDPARAM&p,const char*n,double v){p.setParamNumber(handle(p,n),v);}
-// ICAO standard-atmosphere pressure height: troposphere, then isothermal 11-20 km layer.
-// Altimeter setting shifts the datum, rather than changing the atmosphere's temperature.
-double pressure_height(double pa){
- constexpr double g=9.80665,R=287.05287,T0=288.15,L=.0065,H=11000,T11=216.65;
- const double p11=101325*std::pow(T11/T0,g/(R*L));
- return pa>=p11 ? T0/L*(1-std::pow(pa/101325,R*L/g)) : H-R*T11/g*std::log(pa/p11);
+// U.S. Standard Atmosphere 1976, Part 1. The admitted pressure range stays below 32 km.
+// Altimeter setting shifts the datum independently of the standard atmosphere.
+double pressure_height(double pa) {
+ constexpr double gravity = 9.80665;
+ constexpr double gas_constant = 287.05287;
+ constexpr double sea_temperature = 288.15;
+ constexpr double layer_temperature = 216.65;
+ constexpr double tropospheric_lapse = 0.0065;
+ constexpr double upper_lapse = 0.001;
+ static const double pressure_at_11km = 101325.0 *
+     std::pow(layer_temperature / sea_temperature, gravity / (gas_constant * tropospheric_lapse));
+ static const double pressure_at_20km = pressure_at_11km *
+     std::exp(-9000.0 * gravity / (gas_constant * layer_temperature));
+ if (pa >= pressure_at_11km) {
+  return sea_temperature / tropospheric_lapse *
+      (1.0 - std::pow(pa / 101325.0, gas_constant * tropospheric_lapse / gravity));
+ }
+ if (pa >= pressure_at_20km) {
+  return 11000.0 - gas_constant * layer_temperature / gravity * std::log(pa / pressure_at_11km);
+ }
+ return 20000.0 + layer_temperature / upper_lapse *
+     std::expm1(-gas_constant * upper_lapse / gravity * std::log(pa / pressure_at_20km));
 }
 bool pressure_sample(double pa) {
  return std::isfinite(pa) && pa >= 1000 && pa <= 120000;

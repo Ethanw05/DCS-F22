@@ -1,9 +1,10 @@
 """Explicit weapon host ports for R-WPN-001. No legacy fixtures or owner stubs."""
 from host import Host
+from nav_position_ports import navigation_packet
 
 
 class WeaponHost(Host):
-    def __init__(self):
+    def __init__(self, terrain=False):
         super().__init__()
         self.env.fixture_values = self.state['values']
         self.execute("""
@@ -54,6 +55,12 @@ class WeaponHost(Host):
                    'F22_ELECTRICAL_VALID': 1, 'MAIN_POWER': 1, 'WoW': 0,
                    'F22_AG_RELEASE_SEQUENCE': 0})
         self.state.time = 10
+        self.navigation_valid, self.navigation_alt = True, 1000
+        navigation_packet(self)
+        if terrain:
+            self.execute("package.loaded.terrain={GetHeight=function() return 100 end,"
+                         "convertLatLonToMeters=function(lat,lon) return lat*1000,lon*1000 end,"
+                         "convertMetersToLatLon=function(n,e) return n/1000,e/1000 end}")
         self.load('Systems/Weapon_System.lua')
         self.env.post_initialize()
         self.command(10800, 7)
@@ -65,6 +72,7 @@ class WeaponHost(Host):
 
     def tick(self, seconds=.02, solve=False):
         self.state.time += seconds
+        navigation_packet(self, u=self.navigation_alt, valid=self.navigation_valid)
         self.seed({'EFM_PHYSICAL_STAMP': self.state.time,
                    'F22_AP_CLOCK': self.state.time})
         if solve:

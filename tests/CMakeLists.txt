@@ -91,7 +91,6 @@ endif()
 add_test(NAME replacement_datalink_publication COMMAND f22_datalink_publication)
 include(native/datalink_transmit.cmake)
 include(native/iff.cmake)
-include(native/gcas.cmake)
 include(native/comms.cmake)
 
 # Reviewed independently rebuilt owner tests. No installed simulator operation.

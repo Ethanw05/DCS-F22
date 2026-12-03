@@ -4,6 +4,7 @@ local dt = 0.05
 make_default_activity(dt)
 local geom = dofile(LockOn_Options.script_path .. "Systems/NavGeometry.lua")
 local target_snapshot = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Snapshot.lua")
+local navigation_position = dofile(LockOn_Options.script_path .. "Systems/Nav_Position.lua")
 local delivery = dofile(LockOn_Options.script_path .. "Systems/AG_Delivery.lua")
 local sdb_delivery = dofile(LockOn_Options.script_path .. "Systems/SDB_Delivery.lua")
 local sdb_hud = dofile(LockOn_Options.script_path .. "Systems/SDB_HUD.lua")
@@ -79,6 +80,8 @@ local function clear()
         "F22_AG_TERRAIN_PATH_VALID",
         "F22_AG_BAY_PREDICTION_VALID",
         "F22_AG_AUTO_RELEASE",
+        "F22_AG_HUD_TARGET_VALID",
+        "F22_AG_HUD_TARGET_CUE_VALID",
         "HUD_AG_CCIP_EST_VALID",
         "HUD_AG_CCIP_CUE_VALID",
         "HUD_AG_CCRP_EST_VALID",
@@ -154,6 +157,7 @@ end
 
 function update()
     clear()
+    put("F22_AG_NAV_READY", 0)
     local mode = get("HUD_AG_SUBMODE")
     if get("MAIN_POWER") < 0.5 or get("HUD_MODE") ~= 7 or get("EFM_HUD_VALID") < 0.5 or not terrain then
         last_mode = nil
@@ -165,13 +169,24 @@ function update()
         return
     end
     local now = type(get_model_time) == "function" and get_model_time() or 0
-    local n, u, e = base.getSelfCoordinates()
+    local own = navigation_position.read(get, now)
+    put("F22_AG_NAV_READY", own and 1 or 0)
+    local n, u, e = own and own.n, own and own.u, own and own.e
     if not finite(now) or not finite(n) or not finite(u) or not finite(e) then
         pending = nil
         put("F22_AG_BOMB_REQUEST_VALID", 0)
         return
     end
     local selected_target = target_snapshot.read_delivery(get, now)
+    if selected_target then
+        put("F22_AG_HUD_TARGET_VALID", 1)
+        local az, el = geom.project(selected_target.n - n, selected_target.e - e,
+            selected_target.u - u, -base.getHeading(), base.getPitch(), base.getRoll())
+        local x, y = projection.planar(az, el)
+        put("F22_AG_HUD_TARGET_X", x or 0)
+        put("F22_AG_HUD_TARGET_Y", y or 0)
+        put("F22_AG_HUD_TARGET_CUE_VALID", x and y and 1 or 0)
+    end
     if mode == 3 and get("F22_AG_GUIDANCE_PROFILE") == 2 then
         sdb_hud.target(put, selected_target, n, e)
     end

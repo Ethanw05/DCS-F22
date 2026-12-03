@@ -55,13 +55,16 @@ class RadarTrackButtons(unittest.TestCase):
         h.execute("computer.selected=99;computer:command('previous_track')")
         self.assertEqual(h.env.computer.selected, 9)
 
-    def test_default_top_row_retains_track_pair_beside_link_controls(self):
+    def test_home_track_pair_and_setup_link_controls_have_separate_pages(self):
         h = controller_host()
         self.assertEqual(h.get('F22_MFD_PMFD_KEY_3'), 'SWAP')
-        self.assertEqual(h.get('F22_MFD_PMFD_KEY_1'), 'DL')
-        for button in (2, 4, 5):
+        for button in (1, 2, 4, 5):
             self.assertEqual(h.get(f'F22_MFD_PMFD_KEY_{button}'), '')
         self.assertEqual(h.get('F22_MFD_PMFD_TRACK_PAIR'), 1)
+        h.execute('controller:button(4,10,true);controller:button(4,10,false)')
+        self.assertEqual(h.get('F22_MFD_PMFD_KEY_1'), 'DL')
+        self.assertEqual(h.get('F22_MFD_PMFD_KEY_2'), 'DONOR')
+        self.assertEqual(h.get('F22_MFD_PMFD_TRACK_PAIR'), 0)
 
     def test_track_pair_withdraws_on_page_subpage_ground_and_power_changes(self):
         h = controller_host()

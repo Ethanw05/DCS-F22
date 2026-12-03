@@ -1,6 +1,7 @@
 -- GPL-3.0-or-later. Store programs advance only on observed native releases.
 local caps = dofile(LockOn_Options.script_path .. "Systems/Store_Capabilities.lua")
 local target_snapshot = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Snapshot.lua")
+local coordinates = dofile(LockOn_Options.script_path .. "Systems/Stores_Coordinates.lua")
 local M = {
     labels = caps.labels,
     short_labels = caps.short_labels,
@@ -93,7 +94,7 @@ function M:service(complete)
     self.service_sequence = self.service_sequence + 1
     self.inventory_expectations = {}
     self.targets = {} -- Retain mission memory, require deliberate reassignment to new stores.
-    self.mission_modes = {}
+    -- Keep PP selected but unassigned after rearm; never fall back to TOO.
     for station = 0, 10 do
         local state = self.stations[station]
         if state then
@@ -277,80 +278,78 @@ end
 function M:target(station)
     local target = self.targets[station]
     local info = self.infos and self.infos[station]
-    if target and info and caps.key(info) == target.key and (info.count or 0) > 0 then
+    if target and info and caps.key(info) == target.key and target.generation == self:generation(station) and (info.count or 0) > 0 then
         return target
     end
 end
 
-function M:capture_target(station, point)
-    local info = self.infos and self.infos[station]
-    local cap = caps.describe(info)
-    if not cap or not cap.guided or not cap.bomb or not point then
-        return false
-    end
-    for _, axis in ipairs({ "n", "u", "e" }) do
-        local v = point[axis]
-        if type(v) ~= "number" or v ~= v or math.abs(v) > 1e7 then
-            return false
-        end
-    end
-    if point.u < -1000 or point.u >= 20000 then
-        return false
-    end
+function M:save_mission(station, slot, point)
+    if not finite(station) or station % 1 ~= 0 or station < 0 or station > 10
+        or not finite(slot) or slot % 1 ~= 0 or slot < 1 or slot > coordinates.slots
+        or not point or not finite(point.n) or not finite(point.e)
+        or math.abs(point.n) > 3e7 or math.abs(point.e) > 3e7
+        or not finite(point.u) or point.u < -500 or point.u > 20000
+        or self.target_sequence >= 16777215 then return false end
     self:cancel()
     self.target_sequence = self.target_sequence + 1
-    local slot = self.mission_slots[station] or 1
     local target = {
-        n = point.n,
-        u = point.u,
-        e = point.e,
-        key = cap.key,
-        sequence = self.target_sequence,
-        source = point.source or 0,
-        source_sequence = point.sequence or 0,
-        time = point.time,
-        generation = self:generation(station),
-        slot = slot,
-        epoch = point.epoch,
-        request = point.request,
-        kind = point.kind,
-        live = point.live,
-        observation_known = point.observation_known,
-        observation_sequence = point.observation_sequence,
-        packet_time = point.packet_time,
-        packet_epoch = point.packet_epoch,
+        n = point.n, u = point.u, e = point.e, sequence = self.target_sequence,
+        latitude = point.latitude, longitude = point.longitude, datum = "MSL",
+        source = 4, delivery_source = 2, slot = slot,
+        time = -100, epoch = 0, request = 0, kind = 0, live = false,
+        observation_known = false, observation_sequence = 0,
+        acquisition = target_snapshot.copy(point),
     }
-    self.targets[station] = target
-    self.mission_modes[station] = 2
     self.missions[station] = self.missions[station] or {}
     self.missions[station][slot] = target
     return true
 end
 
+function M:mission(station, slot)
+    return (self.missions[station] or {})[slot or self.mission_slots[station] or 1]
+end
+
+function M:capture_target(station, point)
+    local cap = caps.describe(self.infos and self.infos[station])
+    if not cap or not cap.guided or not cap.bomb then return false end
+    local slot = self.mission_slots[station] or 1
+    return self:save_mission(station, slot, point) and self:select_mission(station, slot)
+end
+
 function M:clear_target(station)
     self:cancel()
     self.targets[station] = nil
-    self.mission_modes[station] = 1
+    local bank = self.missions[station]
+    if bank then bank[self.mission_slots[station] or 1] = nil end
+    self.mission_modes[station] = 2 -- An erased PP slot cannot silently use a designation.
 end
 
 function M:mission_mode(station)
     return self.mission_modes[station] or 1
 end
 
+function M:select_mode(station, mode)
+    if mode == 2 then return self:select_mission(station, self.mission_slots[station] or 1) end
+    if mode ~= 1 then return false end
+    self:cancel()
+    self.targets[station] = nil
+    self.mission_modes[station] = 1
+    return true
+end
+
 function M:select_mission(station, slot)
-    if type(slot) ~= "number" or slot % 1 ~= 0 or slot < 1 or slot > 4 then
-        return false
-    end
-    local mission = (self.missions[station] or {})[slot]
-    local info = self.infos and self.infos[station]
+    if type(slot) ~= "number" or slot % 1 ~= 0 or slot < 1 or slot > coordinates.slots then return false end
+    local mission = self:mission(station, slot)
+    local cap = caps.describe(self.infos and self.infos[station])
     self:cancel()
     self.mission_slots[station] = slot
     self.mission_modes[station] = 2
     self.targets[station] = nil
-    if not mission or not info or caps.key(info) ~= mission.key then
-        return false
-    end
-    self.targets[station] = mission
+    if not mission or not cap or not cap.guided or not cap.bomb then return false end
+    local assigned = {}
+    for key, value in pairs(mission) do assigned[key] = value end
+    assigned.key, assigned.generation = cap.key, self:generation(station)
+    self.targets[station] = assigned
     return true
 end
 

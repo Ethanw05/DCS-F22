@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from test_radar_target_handoff import guided_handoff
+from test_radar_target_handoff import guided_handoff, radar_packet
 
 
 def native_target(h):
@@ -29,6 +29,20 @@ class JDAMHandoff(unittest.TestCase):
         # A newer receipt retains the deliberately assigned fixed coordinate.
         h.tick()
         self.assertEqual(native_target(h), (1, 2000, 100, 300))
+
+    def test_stored_coordinate_is_read_without_a_designation(self):
+        h, marker = guided_handoff()
+        radar_packet(h, now=h.state.time, logical=2, valid=0, commit=6)
+        marker()
+        h.tick()
+        self.assertEqual(h.get('HUD_AG_TARGET_VALID'), 0)
+        self.assertEqual(h.get('F22_SMS_MISSION_MODE'), 2)
+        self.assertEqual(h.get('F22_SMS_TARGET_SOURCE'), 2)
+        self.assertEqual(native_target(h), (1, 2000, 100, 300))
+        h.command(10988, 1)
+        h.tick()
+        self.assertEqual(h.get('F22_SMS_TARGET_VALID'), 0)
+        self.assertEqual(native_target(h)[0], 0)
 
     def test_old_or_incomplete_delivery_tuple_cannot_arm_native_handoff(self):
         h, _ = guided_handoff()

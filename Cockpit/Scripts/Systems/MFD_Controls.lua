@@ -55,7 +55,7 @@ function M.for_page(page,view,get)
   c[13]=row('MENU','none');c[13].selected=true;c[12]=row('RTN','return')
   for b,destination in ipairs(R.order)do c[b]=row(R.names[destination],'page',destination)end
  elseif page==P.nav then
-  for b,a in pairs(nav.for_page(view))do c[b]=a end
+  for b,a in pairs(nav.for_page(view,get))do c[b]=a end
  elseif page==P.stores then
   local aa=get('HUD_MODE')>=2 and get('HUD_MODE')<=6
   if view>0 then c[12]=row('RTN','view',0)end
@@ -72,12 +72,14 @@ function M.for_page(page,view,get)
    if get('WoW')>.5 then c[10]=row('GND OVR','ground_override')end
   elseif view==3 then
    c[12]=row('RTN','view',0)
-   c[6]={label='LAT/LON',device='ICP_SYSTEM',command=3004}
+   c[6]={label='PP EDIT',device='ICP_SYSTEM',command=11124}
+   c[8]={label='PP/TOO',device='WEAPON_SYSTEM',command=11122,selected=get('F22_SMS_MISSION_MODE')==2}
+   c[9]={label='LOAD PP',device='WEAPON_SYSTEM',command=11123}
    c[7]={label='WPT DESG',device='NAV_SYSTEM',command=10841}
    c[14]={label='PP SLOT',device='WEAPON_SYSTEM',command=11121}
    c[15]={label='STN STEP',device='WEAPON_SYSTEM',command=10804}
-   c[16]={label='TGT SET',device='WEAPON_SYSTEM',command=10987}
-   c[17]={label='TGT CLR',device='WEAPON_SYSTEM',command=10988}
+   c[16]={label='SAVE DESG',device='WEAPON_SYSTEM',command=10987}
+   c[17]={label='ERASE PP',device='WEAPON_SYSTEM',command=10988}
   elseif view==1 then
    c[12]=row('DONE','stores_edit',0)
    for _,spec in ipairs({{14,'QTY',10048},{15,'MULT',10049},{16,'INTVL',10050},{17,'UNITS',10051}})do
@@ -179,8 +181,7 @@ function M.for_page(page,view,get)
    if view==6 then c[12]=row('RTN','view',5)end
   end
  elseif page==P.fcs then
-  c[6]={label='GCAS',device='PILOT_WARNING_SYSTEM',command=11760,
-   selected=get('F22_GCAS_DISPLAY_VALID')==1 and get('F22_GCAS_STATE_VALUE')>0}
+  -- Automatic recovery status is shown on the page; it is not an ON/OFF option.
  elseif page==P.irst then
   for _,spec in ipairs({{1,'POWER',11300},{2,'SCAN',11301},{3,'NEXT',11307},{4,'TRACK',11308},
    {5,'DROP',11309},{6,'RAD CUE',11310},{14,'AZ R',11305},{15,'AZ L',11304},

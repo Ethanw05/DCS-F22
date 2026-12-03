@@ -52,9 +52,10 @@ local function measured(p)
 end
 
 local function provenance(p)
-    if not integer(p.source, 1, 3) or type(p.observation_known) ~= "boolean" or type(p.live) ~= "boolean" then
+    if not integer(p.source, 1, 4) or type(p.observation_known) ~= "boolean" or type(p.live) ~= "boolean" then
         return false
     end
+    if p.source == 4 and (p.delivery_source ~= 2 or p.u > 20000) then return false end
     if p.source ~= 2 then
         return unmeasured(p)
     end
@@ -140,7 +141,9 @@ end
 local function header(get, now, schema)
     local packet = schema.packet
     local sequence = get(packet .. "SEQUENCE")
-    if not integer(sequence, 2, 16777214) or sequence % 2 ~= 0 or get(packet .. "SCHEMA") ~= 1 then
+    local version = get(packet .. "SCHEMA")
+    if not integer(sequence, 2, 16777214) or sequence % 2 ~= 0
+        or (version ~= 1 and not (schema.routed and version == 2)) then
         return
     end
     local epoch, stamp = get(packet .. "EPOCH"), get(packet .. "TIME")
@@ -151,7 +154,7 @@ local function header(get, now, schema)
     if valid ~= 0 and valid ~= 1 then
         return
     end
-    return { sequence = sequence, epoch = epoch, stamp = stamp, valid = valid == 1 }
+    return { sequence = sequence, epoch = epoch, stamp = stamp, valid = valid == 1, version = version }
 end
 
 local function navigation_ack(get, p)
@@ -181,6 +184,7 @@ local function payload(get, schema, accepted)
             return
         end
     end
+    if p.source == 4 and (not schema.routed or accepted.version ~= 2) then return end
     if schema.navigation_ack and not navigation_ack(get, p) then
         return
     end
@@ -236,6 +240,7 @@ local copy_fields = {
     "u",
     "e",
     "source",
+    "delivery_source",
     "sequence",
     "time",
     "epoch",

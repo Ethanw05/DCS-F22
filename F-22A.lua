@@ -225,12 +225,18 @@ F_22A =
 		},
 
 	AddPropAircraft = {
+        { id = "F22_MISSION_CARTRIDGE", control = 'spinbox', label = _('PP mission cartridge (0 = none)'),
+          defValue = 0, min = 0, max = 99, step = 1, playerOnly = true },
+        { id = "F22_PP_ROUTE_POINT", control = 'spinbox', label = _('Preload PP1 from ground at route point (0 = none)'),
+          defValue = 0, min = 0, max = 256, step = 1, playerOnly = true },
 		{ id = "F22_COM1_KHZ", control = 'spinbox', label = _('COM1 startup frequency (kHz, 0 = default)'),
 		  defValue = 0, min = 0, max = 399975, step = 25, playerOnly = true },
 		{ id = "F22_COM2_KHZ", control = 'spinbox', label = _('COM2 startup frequency (kHz, 0 = default)'),
 		  defValue = 0, min = 0, max = 399975, step = 25, playerOnly = true },
 		{ id = "F22_COM3_KHZ", control = 'spinbox', label = _('COM3 startup frequency (kHz, 0 = default)'),
 		  defValue = 0, min = 0, max = 399975, step = 25, playerOnly = true },
+		{ id = "F22_ILS_KHZ", control = 'spinbox', label = _('ILS startup frequency (kHz, 0 = default)'),
+		  defValue = 0, min = 0, max = 111950, step = 50, playerOnly = true },
 		{ id = "F22_TCN_CHANNEL", control = 'spinbox', label = _('TACAN startup channel'),
 		  defValue = 1, min = 1, max = 126, playerOnly = true },
 		{ id = "F22_TCN_BAND", control = 'comboList', label = _('TACAN startup band'),
@@ -694,10 +700,14 @@ F_22A =
 
 	lights_data = {
 	typename = "collection",lights = {	
-					[1] = { typename = "collection", lights = {}},
-					[2] = { typename = "collection", lights = {}},
-					[3]	= {	typename = "collection", lights = {}},
-					[4] = { typename = "collection", lights = {}},
+					[1] = { typename = "collection", lights = {{typename="argumentlight", argument=608}}},
+					[2] = { typename = "collection", lights = {{typename="argumentlight", argument=605}}},
+					[3] = { typename = "collection", lights = {
+                        {typename="argumentlight", argument=607},
+                        {typename="argumentlight", argument=612},
+                        {typename="argumentlight", argument=613}}},
+					[4] = { typename = "collection", lights = {{typename="argumentlight", argument=606}}},
+                    [6] = { typename = "collection", lights = {{typename="argumentlight", argument=604}}},
 
 									}
 					},
