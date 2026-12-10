@@ -92,11 +92,17 @@ end
 local function message(level, value)
     log.write("F22_BLACK_BOX", level, value)
 end
+-- DCS's io wrapper can return nil from a successful write/flush, so only an
+-- explicit error message counts as a failure.
+local function io_failed(ok, err)
+    return ok == nil and err ~= nil
+end
 local function write(line)
-    if not file:write(line, "\n") then
+    local ok, err = file:write(line, "\n")
+    if io_failed(ok, err) then
         failed = true
         close()
-        message(log.ERROR, "Could not write session record")
+        message(log.ERROR, "Could not write session record: " .. tostring(err))
     end
 end
 local function csv(value)
@@ -169,10 +175,11 @@ function callbacks.onSimulationFrame()
     end
     if file and values then record(now, "sample", "", values) end
     if file and now >= flush_time then
-        if not file:flush() then
+        local ok, err = file:flush()
+        if io_failed(ok, err) then
             failed = true
             close()
-            message(log.ERROR, "Could not flush session record")
+            message(log.ERROR, "Could not flush session record: " .. tostring(err))
         end
         flush_time = now + 1
     end

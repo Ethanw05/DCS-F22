@@ -764,9 +764,14 @@ static void simulate_vehicle_step(double dt) {
     double roll_rate_limiter = -RAPTOR::roll_rate * clamped_scaling;
 
     add_local_moment(Vec3(roll_rate_limiter, 0, 0));
-    // The virtual rate damper has a low-speed floor. The aerodynamic
-    // sideslip term has no authority without dynamic pressure.
-    const double yaw_rate_limiter = -RAPTOR::yaw_rate * (q + 50000.0) - RAPTOR::aos * q;
+    // Virtual yaw-rate damper and sideslip (weathervane) stiffness, both with
+    // the tuned 50 kPa floor. The sideslip floor fades out below 40 m/s so a
+    // stationary or taxiing aircraft gets no yaw from a meaningless sideslip
+    // angle; in flight this is the original tuned stiffness. Scaling the
+    // sideslip term by q alone (2026-12-09) cut directional stability to
+    // ~1/3 in cruise and ~1/7 on approach and caused large sideslip.
+    const double sideslip_floor = 50000.0 * RaptorAero::SmoothUnit(RAPTOR::V_scalar / 40.0);
+    const double yaw_rate_limiter = -RAPTOR::yaw_rate * (q + 50000.0) - RAPTOR::aos * (q + sideslip_floor);
     add_local_moment(Vec3(0, yaw_rate_limiter, 0));
 
     RAPTOR::shake_amplitude = 0;
