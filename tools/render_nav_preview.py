@@ -41,7 +41,7 @@ for name,setup in [('route-north',''),('route-east','own.h=-math.pi/2'),
         get_param_handle('MAIN_POWER'):set(1);get_param_handle('HUD_GS_VALID'):set(1);get_param_handle('HUD_GS_MPS'):set(200)
     ''')
     sim.execute(setup+'\nupdate()')
-    sim.execute("dofile(SCRIPT_ROOT..'MFD_LEFT/hsi_page.lua')")
+    sim.execute("dofile(SCRIPT_ROOT..'MFD_COMMON/nav_page.lua')('LMFD_HSI_PAGE')")
     elements=convert(sim.globals().elements);lookup={e['name']:e for e in elements};colors=convert(sim.globals().resource_colors)
     colors.update({'test-white-font':[240,247,246,255],'test-blue-font':[113,188,240,255],'test-font':[0,255,0,255]})
     params={k:v.value for k,v in sim.globals().handles.items()};params.update(MFD_OPACITY=1,LMFD_HSI_PAGE=1)

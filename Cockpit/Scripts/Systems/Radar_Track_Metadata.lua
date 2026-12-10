@@ -13,9 +13,18 @@ local covariance_fields = {}
 for i = 0, 5 do
     for j = i, 5 do covariance_fields[#covariance_fields+1] = string.format("COV_%d%d",i,j) end
 end
+local seen_types = {} -- TEMP VERIFY(RCS)
 function M.read(get, prefix, observation)
     observation.filter_valid = get(prefix.."FILTER_VALID") == 1
     for i = 1, #fields do observation[fields[i][2]] = get(prefix..fields[i][1]) end
+    -- TEMP VERIFY(RCS): log each radar target type name once, to confirm the
+    -- names match EFM/source/RcsTable.h (unmatched types use the 5 m2 default).
+    local type_name = observation.type_name
+    if type(type_name) == "string" and type_name ~= "" and not seen_types[type_name]
+        and log and log.write then
+        seen_types[type_name] = true
+        log.write("F22_VERIFY", log.INFO, "RCS radar target type=" .. type_name)
+    end
     observation.covariance = observation.covariance or {}
     for i = 1, 21 do observation.covariance[i] = get(prefix..covariance_fields[i]) end
 end

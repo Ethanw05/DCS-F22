@@ -5,6 +5,7 @@ local Transaction = dofile(LockOn_Options.script_path .. "Systems/Entry_Transact
 local COM = dofile(LockOn_Options.script_path .. "Systems/COM_UFC.lua")
 local Presentation = dofile(LockOn_Options.script_path .. "Systems/UFC_Presentation.lua")
 local CNI = dofile(LockOn_Options.script_path .. "Systems/CNI_Preload.lua")
+local Functions = dofile(LockOn_Options.script_path .. "Systems/CNI_Functions.lua")
 local M = {}
 -- The SMS program page owns the STORES and PP keypad pages (open and close gate).
 function M.sms_program_available(get)
@@ -26,8 +27,19 @@ end
 -- Set true to log every UFC open/submit/accept/reject/timeout to dcs.log (F22_UFC).
 M.trace = false
 
-function M.new(get, put, send)
+-- latitude (optional): function returning ownship latitude in degrees, used
+-- only for the true-heading-reference advisory.
+function M.new(get, put, send, latitude)
     local s = { page = "", entry = nil, pending = nil, status = "", clock = 0, point = nil }
+    -- IFF transponder/interrogator selections, backup mode and the F22_CNI_* summary.
+    s.cni = Functions.new(get, put, latitude)
+    local function cni_changed() s.cni:update(s.clock, true) end
+    local function transponder_on()
+        if get("F22_IFF_RESPONDER_REQUESTED") ~= 1 then
+            send("RWR_SYSTEM", 11130, 1)
+            send("RWR_SYSTEM", 11130, 0)
+        end
+    end
     local presentation = Presentation.new(get)
     -- Scratch and row strings are written only when they change.
     local written = {}
@@ -176,6 +188,8 @@ function M.new(get, put, send)
             self.status = "USE DISPLAY CONTROLS"
         end
         if self.page == "COM1" or self.page == "COM2" or self.page == "COM3" then
+            -- COM3 is the receive-only monitor: opening it changes the tuning
+            -- target, never the transmit selection (COM_Controller).
             self.com_index = tonumber(self.page:sub(4))
             send("COM_SYSTEM", 11460, self.com_index)
         end
@@ -301,19 +315,23 @@ function M.new(get, put, send)
                 end
             )
         elseif page == "NAV SETUP" then
-            rows[1] = action(read("F22_NAV_REFERENCE") > 0.5 and "REF MAG" or "REF TRUE", function()
+            -- Heading reference for HUD, SFG and nav bearings (F22_NAV_REFERENCE).
+            -- TRUE is advised north of 70N / south of 60S (CNI_Functions).
+            rows[1] = action(read("F22_NAV_REFERENCE") > 0.5
+                and (read("F22_CNI_TRUE_ADVISED") == 1 and "HDG MAG - SEL TRUE" or "HDG REF MAG")
+                or "HDG REF TRUE", function()
                 send("FLIGHT_GUIDANCE", 10939, 1)
             end)
             rows[2] = action(read("F22_GPS_AID") > 0.5 and "GPS AID ON" or "GPS AID OFF", function()
                 send("FLIGHT_GUIDANCE", 10940, 1)
             end)
-            rows[3] = action("GINS REFERENCES", function()
+            rows[3] = action("GINS 1/2 SOURCES", function()
                 self:open("GINS REFERENCES", true)
             end)
             rows[4] = action(text(read, "F22_INS_STATUS_TEXT"), function()
                 self:open("NAV QUALITY", true)
             end)
-            rows[5] = action("MARK/TIME", function()
+            rows[5] = action("MARKPOINT / TIME", function()
                 self:open("MARK/TIME", true)
             end)
         elseif page == "GINS REFERENCES" then
@@ -325,7 +343,7 @@ function M.new(get, put, send)
                     self:request_action("FLIGHT_GUIDANCE", command, selected == 1 and 2 or 1)
                 end)
             end
-            rows[4] = action("ALIGN SELECTED NAV GINS", function()
+            rows[4] = action("ALIGN NAV GINS " .. read("F22_GINS_NAV_SOURCE"), function()
                 self:open("GINS ALIGN", true)
             end)
             rows[5] = action("RTN", function()
@@ -461,7 +479,7 @@ function M.new(get, put, send)
             end,4)
             rows[3]=action('RESET TIMER',function() self:request_action('NAV_SYSTEM',12013,1) end)
             rows[4]={label=text(read,'F22_NAV_LOCAL_TIME_TEXT'),kind='read'}
-            rows[5]=action('MARK / TIME',function() self:open('MARK/TIME',true) end)
+            rows[5]=action('MARKPOINT / TIME',function() self:open('MARK/TIME',true) end)
         elseif page=='APPROACH TOOLS' then
             rows[1]=action('HOLD / DME ARC',function() self:open('MANEUVER',true) end)
             rows[2]=action('APPROACH TIMER',function() self:open('TIMER',true) end)
@@ -529,17 +547,19 @@ function M.new(get, put, send)
             rows[4]=action('ACTIVATE TCN ARC',function() self:request_action('NAV_SYSTEM',12031,1) end)
             rows[5]=action('RTN',function() self:open('MANEUVER',true) end)
         elseif page == "MARK/TIME" then
-            rows[1] = action("CAPTURE OWN MARK", function()
+            -- "Markpoint" is the public name; the nav owner still publishes "MARK n ...".
+            rows[1] = action("CAPTURE MARKPOINT", function()
                 self:request_action("NAV_SYSTEM", 11810, 1)
             end)
-            rows[2] = number(text(read, "F22_NAV_MARK_TEXT", "MARK 1 EMPTY"), 0, function(buffer)
+            local mark_text = text(read, "F22_NAV_MARK_TEXT", "MARK 1 EMPTY"):gsub("^MARK ", "MARKPOINT ")
+            rows[2] = number(mark_text, 0, function(buffer)
                 local value, error = integer(buffer, 1, 9)
                 if not value then
                     return nil, error
                 end
                 return request("NAV_SYSTEM", 11811, value, equal("F22_NAV_MARK_SLOT", value))
             end, 1)
-            rows[3] = action("DIRECT SELECTED MARK", function()
+            rows[3] = action("DIRECT TO MARKPOINT", function()
                 self:request_action("NAV_SYSTEM", 11812, 1)
             end)
             rows[4] = action("ARRIVAL / UTC", function()
@@ -673,7 +693,7 @@ function M.new(get, put, send)
                 5
             )
             for i, spec in ipairs({
-                { "MSL FLOOR", "F22_ALT_BARO_FLOOR", 11025, 25000 },
+                { "AGCAS FLOOR", "F22_ALT_BARO_FLOOR", 11025, 25000 },
                 { "AGL FLOOR", "F22_ALT_RADAR_FLOOR", 11026, 5000 },
             }) do
                 local d = spec
@@ -812,6 +832,49 @@ function M.new(get, put, send)
                 send("WEAPON_SYSTEM", 10983, 1)
             end)
         elseif page == "IFF" then
+            -- Transponder. The Mode 3/A code and mode selections are cockpit
+            -- states (CNI_Functions); only XPDR on/off reaches the host service.
+            local cni = self.cni
+            rows[1] = number(string.format("M3A %04d", read("F22_CNI_SQUAWK")), 0, function(b)
+                if #b ~= 4 or not cni:set_code(tonumber(b)) then
+                    return nil, "4 DIGITS 0-7"
+                end
+                cni_changed()
+                return true
+            end, 4)
+            rows[2] = action(read("F22_CNI_MODE_C") == 1 and "MODE C ON" or "MODE C OFF", function()
+                cni:toggle_mode_c()
+                cni_changed()
+            end)
+            rows[3] = action(read("F22_CNI_IFF_EMERG") == 1 and ":EMERG 7700 C" or "EMERG", function()
+                if cni:toggle_emergency() then transponder_on() end
+                cni_changed()
+            end)
+            rows[4] = action("NORDO 7600 C", function()
+                cni:radio_failure()
+                transponder_on()
+                cni_changed()
+            end)
+            rows[5] = action(read("F22_IFF_RESPONDER_REQUESTED") ~= 1 and "XPDR STBY"
+                or read("F22_IFF_RESPONDER_READY") == 1 and "XPDR ON " .. text(read, "F22_CNI_IFF_TEXT", "")
+                or read("F22_IFF_RESPONDER_HOST_READY") == 1 and "XPDR ON WAIT" or "XPDR ON UNAV", function()
+                send("RWR_SYSTEM", 11130, 1)
+                send("RWR_SYSTEM", 11130, 0)
+            end)
+        elseif page == "IFF MODES" then
+            local cni = self.cni
+            for index, mode in ipairs(Functions.modes) do
+                local name = mode
+                local label = name .. (read("F22_CNI_IFF_" .. name) == 1 and " ON" or " OFF")
+                if name == "M5" and read("F22_CNI_BACKUP") == 1 then label = "M5 BACKUP N/A" end
+                rows[index] = action(label, function()
+                    cni:toggle(name)
+                    cni_changed()
+                end)
+            end
+        elseif page == "IFFI" then
+            -- Interrogator: the radar interrogation owner (Radar_IFF) reads
+            -- F22_CNI_IFFI_INHIBIT; AUTO/SCAN/LOS are its existing commands.
             rows[1] = action(read("F22_RADAR_IFF_AUTO") > 0.5 and "AUTO ON" or "AUTO OFF", function()
                 send("RADAR_COMPUTER", 10631, 1)
             end)
@@ -822,13 +885,14 @@ function M.new(get, put, send)
             rows[3] = action("LOS IFF", function()
                 send("RADAR_COMPUTER", 10625, 1)
             end)
-            rows[4] = action(read("F22_IFF_RESPONDER_REQUESTED") == 1 and "XPDR ON" or "XPDR OFF", function()
-                send("RWR_SYSTEM", 11130, 1)
-                send("RWR_SYSTEM", 11130, 0)
+            rows[4] = action(text(read, "F22_CNI_IFFI_TEXT", "INTG --"), function()
+                self.cni:cycle_interrogator()
+                cni_changed()
             end)
-            rows[5] = { label = read("F22_IFF_RESPONDER_READY") == 1 and "XPDR ACTIVE"
-                or read("F22_IFF_RESPONDER_REQUESTED") ~= 1 and "XPDR OFF"
-                or read("F22_IFF_RESPONDER_HOST_READY") == 1 and "XPDR WAIT" or "XPDR UNAV", kind = "read" }
+            rows[5] = { label = read("F22_CNI_BACKUP") == 1 and "IFFI BACKUP N/A"
+                or read("F22_CNI_IFFI_INHIBIT") == 1 and "IFFI STBY"
+                or read("F22_RADAR_IFF_UNAVAILABLE") == 1 and "IFFI UNAV"
+                or read("F22_RADAR_IFF_ON") == 1 and "IFFI ACTIVE" or "IFFI READY", kind = "read" }
         elseif page == "OTHR" then
             rows[1] = action("AUDIO", function()
                 self:open("AUDIO", true)
@@ -883,8 +947,9 @@ function M.new(get, put, send)
                     end
                 end)
             end
-        elseif page == "COM1" or page == "COM2" or page == "COM3" or page == "COM SETUP" or page == "COM MENU" then
-            return COM.rows(self, read, send, action, number, integer)
+        elseif page == "COM1" or page == "COM2" or page == "COM3" or page == "COM SETUP" or page == "COM MENU"
+            or page == "COM MODE" then
+            return COM.rows(self, read, send, action, number, integer, put)
         end
         return rows
     end
@@ -976,9 +1041,18 @@ function M.new(get, put, send)
         if self.page == "ALT" or self.page == "ALT DISPLAY" then
             self:open(self.page == "ALT" and "ALT DISPLAY" or "ALT", true)
         end
+        local iff = ({ IFF = 1, ["IFF MODES"] = 2, IFFI = 3 })[self.page]
+        if iff then
+            self:open(({ "IFF", "IFF MODES", "IFFI" })[(iff - 1 + (direction > 0 and 1 or -1)) % 3 + 1], true)
+        elseif self.page == "COM1" or self.page == "COM2" or self.page == "COM3" then
+            self:open("COM MODE", true) -- com_index is kept; COM MODE returns to it
+        elseif self.page == "COM MODE" then
+            self:open("COM" .. (self.com_index or 1), true)
+        end
     end
     function s:update(dt)
         self.clock = self.clock + (dt or 0.006)
+        self.cni:update(self.clock)
         if get("MAIN_POWER") < 0.5 then
             self:cancel()
             self.page = ""
@@ -1066,6 +1140,11 @@ function M.new(get, put, send)
             or self.page == "NAV" and "NAV 1/2"
             or self.page == "NAV SETUP" and "NAV SETUP 2/2"
             or self.page == "TIME" and "UTC MANUAL"
+            or self.page == "IFF" and "IFF XPDR 1/3"
+            or self.page == "IFF MODES" and "IFF MODES 2/3"
+            or self.page == "IFFI" and "IFFI 3/3"
+            or self.page == "MARK/TIME" and "MARKPOINT/TIME"
+            or self.page == "COM3" and "COM3 RX MON"
             or self.page == 'LANDING ESTIMATE' and 'LANDING EST'
             or self.page == 'PROCEDURE CONTROL' and 'ACTIVE APPROACH'
             or self.page == 'PROCEDURE REVIEW' and 'APPROACH REVIEW'

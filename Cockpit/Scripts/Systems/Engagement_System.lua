@@ -32,6 +32,17 @@ for _, name in ipairs(launch_zone.segments) do
         h("F22_RDR_LAR_" .. name .. "_" .. field)
     end
 end
+-- Radar shoot list (native ID by rank), for the HUD AMRAAM rows.
+local shoot_sources, shoot_ranks = {}, {}
+for i = 1, 24 do shoot_sources[i] = string.format("F22_SHOOT_%02d_SOURCE", i) end
+local function read_shoot_ranks()
+    for id in pairs(shoot_ranks) do shoot_ranks[id] = nil end
+    for i = 1, 24 do
+        local id = get(shoot_sources[i])
+        if mathlib.finite(id) and id > 0 and not shoot_ranks[id] then shoot_ranks[id] = i end
+    end
+    return shoot_ranks
+end
 local radar_observations = dofile(LockOn_Options.script_path .. "Systems/AESA_Control.lua").new(get, put)
 local clock = 0
 local next_log = 0
@@ -248,7 +259,9 @@ function update()
     put("F22_FC_DLZ_RANGE_Y", range / scale * 0.46)
     local radar_mode = get("F22_RADAR_MODE_CODE")
     local lar_kind = get("F22N_RADAR_MODE") == 3 and "STT"
-        or (radar_mode == 2 or radar_mode == 3) and "TWS"
+        -- Search modes with a multi-target primary: RS 2, MTT 3, AUTO 10, CUED 12, RAID 13.
+        or (radar_mode == 2 or radar_mode == 3 or radar_mode == 10 or radar_mode == 12
+            or radar_mode == 13) and "TWS"
         or nil
     -- The radar's LAR uses a real target-specific solution, rather than the
     -- HUD's nominal weapon-range fallback. Selection survives changing SOI.
@@ -291,7 +304,9 @@ function update()
     local alignment = mode == 3 or math.abs(az) < math.rad(30) and math.abs(el) < math.rad(30)
     local shoot = ready and zone and zone.inside and alignment
     if mode == 3 then
-        shoot = shoot and ir_feedback.locked and get("F22_IR_CAGED") < 0.5
+        -- AIM-9X Block II in a closed side bay acquires after the launch command
+        -- (Weapon_System bay sequencer), so it needs no prior seeker lock.
+        shoot = shoot and (ir_feedback.locked and get("F22_IR_CAGED") < 0.5 or get("F22_IR_LOAL_READY") > 0.5)
     end
     put("F22_FC_SHOOT", missile_mode and shoot and 1 or 0)
     put("F22_FC_TURN_WINDOW", shoot and zone.turn and 1 or 0)
@@ -400,7 +415,7 @@ function update()
         put(p .. "TRACK_LOST", support_state == 3 and 1 or 0)
     end
     flyout:update(missiles, target, pose, now, physical_supply.mission, frame and frame.frame)
-    amraam.update_shots(put, missiles, now)
+    amraam.update_shots(put, missiles, now, read_shoot_ranks())
     put("F22_FC_SUPPORT_DEGRADED", (degraded_count > 0 or lost_count > 0) and 1 or 0)
     put("F22_FC_SUPPORT_LOST", lost_count > 0 and 1 or 0)
     put("F22_FC_SUPPORT_COAST_COUNT", degraded_count)

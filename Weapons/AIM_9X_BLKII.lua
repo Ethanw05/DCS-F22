@@ -34,7 +34,9 @@ local AIM9X_BLKII =
     H_max = 18000.0,
     H_min = -1,
     Diam = 127.0,
-    Cx_pil = AIM_9_CX_PIL,
+    -- Stock AIM-9 drag (CoreMods/aircraft/AircraftWeaponPack/aim9_family.lua
+    -- `local AIM_9_CX_PIL = 1.03`); that name is file-local there, so it is nil here.
+    Cx_pil = 1.03,
     D_max = 20000.0,
     D_min = 50.0,
     Head_Form = 0,
@@ -138,8 +140,6 @@ local AIM9X_BLKII =
 	},	
 }
 
--- TEMP VERIFY(13-L10): is the host global AIM_9_CX_PIL defined when this file loads?
-if log and log.write then log.write("F22_VERIFY", log.INFO, "13-L10 AIM_9_CX_PIL=" .. tostring(AIM_9_CX_PIL)) end
 declare_weapon(AIM9X_BLKII)
 
 declare_loadout(
@@ -166,6 +166,9 @@ declare_loadout(
 		},
 })
 
+-- Internal carriage (single-round loadout above, side bays) is on the airframe's
+-- LAU-141/A trapeze launcher; it has no separate store shape or CLSID. The
+-- LAU-115 entry below is the external wing-pylon dual rack and keeps its CLSID.
 declare_loadout({
     category        = CAT_AIR_TO_AIR,
     CLSID           = "{LAU_115_2xAIM9X-II}",

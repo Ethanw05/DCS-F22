@@ -1,5 +1,9 @@
 -- GPL-3.0-or-later. COM pages issue requests; native readbacks alone confirm tuning.
-local M = {}
+-- COM1/COM2 are the two transmit chains; COM3 is a receive-only monitor.
+-- Secure voice and Have Quick IIA are labelled selections only: the game radio
+-- interface used here (avDefaultLuaRadio / clear AM) has no cipher or
+-- frequency-hopping function, so they change no RF behaviour.
+local M = { transmitters = 2 }
 -- AM channel table owned by EFM/source/RadioRequests.h, read through CNI_Preload.
 local Channels = dofile(LockOn_Options.script_path .. "Systems/CNI_Preload.lua")
 local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e12)
@@ -19,7 +23,8 @@ local function snapshot(get, index)
         and seq == get("F22_COM_REQUEST_SEQUENCE") and generation == get("F22_COM_REQUEST_GENERATION")
     return data
 end
-function M.rows(s, get, send, action, number, integer)
+function M.rows(s, get, send, action, number, integer, put)
+    put = put or function() end
     local index = s.com_index or 1
     local prefix = "F22_COM" .. index .. "_"
     local function command(code, value)
@@ -32,12 +37,34 @@ function M.rows(s, get, send, action, number, integer)
         local generation = get("F22_COM_REQUEST_GENERATION")
         command(code, value)
         return { read = function()
-            return get("F22_COM_UI_VALID") == 1 and get("F22_COM_SELECTED") == index
+            return get("F22_COM_UI_VALID") == 1 and get("F22_COM_TUNE_TARGET") == index
                 and get("F22_COM_RESULT_GENERATION") == generation
                 and get("F22_COM_RESULT_SEQUENCE") ~= sequence and read()
         end }
     end
     local rows = {}
+    local monitor = index > M.transmitters
+    if s.page == "COM MODE" then
+        s.com_voice = s.com_voice or {}
+        local state = s.com_voice[index] or { secure = false, hopping = false }
+        s.com_voice[index] = state
+        local function publish()
+            put("F22_CNI_COM" .. index .. "_SECURE", state.secure and 1 or 0)
+            put("F22_CNI_COM" .. index .. "_HQ", state.hopping and 1 or 0)
+        end
+        rows[1] = action(state.secure and "VOICE SECURE" or "VOICE CLEAR", function()
+            state.secure = not state.secure; publish()
+        end)
+        rows[2] = action(state.hopping and "HQ IIA ON" or "HQ IIA OFF", function()
+            state.hopping = not state.hopping; publish()
+        end)
+        rows[3] = { kind = "read", label = "LABEL ONLY - RF CLEAR AM" }
+        rows[4] = { kind = "read", label = monitor and "RX ONLY MONITOR"
+            or get("F22_CNI_BACKUP") == 1 and (index == 1 and "BACKUP UHF VOICE" or "BACKUP - OFF")
+            or string.format("TX CHAIN %d OF %d", index, M.transmitters) }
+        rows[5] = action("COM" .. index .. " RETURN", function() s:open("COM" .. index, true) end)
+        return rows
+    end
     if s.page == "COM MENU" then
         rows[1] = action("NEXT ITEM", function() command(11472, 1) end)
         rows[2] = action("PREVIOUS ITEM", function() command(11473, 1) end)
@@ -47,10 +74,11 @@ function M.rows(s, get, send, action, number, integer)
         return rows
     end
     if s.page == "COM SETUP" then
-        rows[1] = action("COM" .. index .. " MENU", function()
-            command(11466, 1)
-            s:open("COM MENU", true)
-        end)
+        rows[1] = monitor and { kind = "read", label = "COM" .. index .. " RX ONLY" }
+            or action("COM" .. index .. " MENU", function()
+                command(11466, 1)
+                s:open("COM MENU", true)
+            end)
         rows[2] = action("SELECT COM" .. (index % 3 + 1), function()
             s.com_index = index % 3 + 1
             send("COM_SYSTEM", 11460, s.com_index)
@@ -97,7 +125,9 @@ function M.rows(s, get, send, action, number, integer)
         return true
     end, 3)
     local ptt = get("F22_COM_PTT_TEXT")
-    rows[4] = { kind = "read", label = valid and type(ptt) == "string" and ptt or "PTT UNAVAILABLE" }
+    rows[4] = { kind = "read", label = monitor and "RX ONLY - NO PTT"
+        or valid and get("F22_COM_SELECTED") ~= index and "PTT ON COM" .. tostring(get("F22_COM_SELECTED"))
+        or valid and type(ptt) == "string" and ptt or "PTT UNAVAILABLE" }
     rows[5] = action("MENU / PRESETS", function() s:open("COM SETUP", true) end)
     return rows
 end

@@ -65,7 +65,7 @@ return function(panel)
    box.element_params={'F22_MFD_'..panel..'_SPAN_'..button,'F22_MFD_LABEL_ONE','MFD_OPACITY'}
    box.controllers={{'line_object_set_point_using_parameters',0,0,1,a[1]*h,a[2]*h},
     {'line_object_set_point_using_parameters',1,0,1,b[1]*h,b[2]*h},
-    {'parameter_in_range',2,.000001,1}}
+    {'parameter_in_range',2,.000001,1.1}} -- MFD_OPACITY is exactly 1.0 at full brightness
    Add(box)
   end
  end

@@ -14,6 +14,12 @@ constexpr double map_depression = 13*pi/180;
 // Cockpit/Scripts/Systems/AG_Radar_Modes.lua reads it from there.
 namespace Geometry {
 // Range ladder is 5,10,20,... NM up to the per-mode maximum (index = F22_AG_MODE).
+// The cockpit selects only 1 (SAR MAP) and 2/3 (GMT search/track); 4-7 are the
+// retired sea, terrain-avoidance and ranging codes, kept so the table index and
+// the native tests stay stable. All values are estimates: no range scale, SAR
+// resolution or patch size is published for this radar. The "SAR" image is the
+// host ground-radar render (sector map, sharpened EXP patches), not a
+// synthesized-aperture simulation.
 constexpr double minimum_range_nm = 5;
 constexpr std::array<double,8> maximum_range_nm{0,160,40,40,80,80,10,5};
 // EXP1/EXP2 fixed FOVs; EXP3 FOV is atan(exp3_aperture_m/distance).

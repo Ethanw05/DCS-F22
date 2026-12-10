@@ -32,6 +32,7 @@
 #include "Utility.h"
 #include "HighAlpha.h"
 #include "Autopilot.h"
+#include "Agcas.h"
 #include "NativeNavigation.h"
 #include "NativeSidewinder.h"
 #include "NativeAesaRadar.h"
@@ -61,6 +62,11 @@
 static CockpitManager cockpit_manager;
 static RaptorAP::Controller autopilot;
 static RaptorAP::Output ap_output;
+// Automatic ground collision avoidance ("line in the sky"). The floor is the
+// pilot's MSL low altitude warning (F22_ALT_BARO_FLOOR, feet); 0 disables.
+static RaptorAgcas::Controller agcas;
+static RaptorAgcas::Output agcas_output;
+static double agcas_floor_ft = 0.0;
 static RaptorVehicle::Engine left_engine_instruments, right_engine_instruments;
 static RaptorVehicle::Hydraulics hydraulics;
 static double actuator_available = 0;
@@ -88,6 +94,7 @@ static RaptorAP::Frame ap_frame() {
     f.pilot_pitch=RAPTOR::pitch_analog?RAPTOR::pitch_input:RAPTOR::pitch_discrete;
     f.pilot_roll=RAPTOR::roll_analog?RAPTOR::roll_input:RAPTOR::roll_discrete;
     f.left_throttle=RAPTOR::left_throttle_input;f.right_throttle=RAPTOR::right_throttle_input;
+    f.nz=RAPTOR::g;
     f.time=RAPTOR::fm_clock;f.ground=RAPTOR::on_ground;f.gear=RAPTOR::gear_switch||RAPTOR::gear_pos>.05;
     f.powered = vehicle.left_engine.phase == RaptorVehicle::EnginePhase::Running ||
         vehicle.right_engine.phase == RaptorVehicle::EnginePhase::Running;
@@ -174,6 +181,7 @@ void reset_fm_state() {
     flight_controls.reset();
     trim_control = {};
     autopilot.reset(); ap_output={}; step_ap_frame={};
+    agcas.reset(); agcas_output={}; agcas_floor_ft=0.0;
     vehicle.mass.clear();
     // Damage notices are cleared by ed_fm_repair, which every start calls.
     for (auto& [station, stamp] : RAPTOR::external_fuel_callback_stamp) stamp = 0.0;
@@ -409,8 +417,34 @@ static void simulate_vehicle_step(double dt) {
 
     step_ap_frame = ap_frame();
     ap_output=autopilot.update(step_ap_frame,dt);
+    {
+        RaptorAgcas::Frame frame;
+        frame.time = RAPTOR::fm_clock;
+        frame.floor_ft = agcas_floor_ft;
+        frame.height = step_ap_frame.alt - agcas_floor_ft * RaptorAgcas::metres_per_foot;
+        frame.vs = step_ap_frame.vs;
+        frame.tas = step_ap_frame.tas;
+        frame.cas = step_ap_frame.ias;
+        frame.roll = step_ap_frame.roll;
+        // RAPTOR::g is kinematic acceleration plus one; restore the attitude
+        // dependence of the normal load for the recovery prediction.
+        frame.nz = RAPTOR::g - 1.0 + std::cos(step_ap_frame.pitch) * std::cos(step_ap_frame.roll);
+        frame.ground = step_ap_frame.ground;
+        frame.gear_down = step_ap_frame.gear;
+        frame.paddle = autopilot.override_held;
+        frame.valid = control_power && step_ap_frame.valid() && step_ap_frame.healthy &&
+            step_ap_frame.baro_valid && step_ap_frame.airspeed_valid && RAPTOR::fm_clock >= 0.1;
+        agcas_output = agcas.update(frame, dt);
+        if (agcas_output.active) {
+            // The fly-up owns pitch and roll: release the AFCS axes (the
+            // autothrottle is left alone) and ignore the pilot's stick.
+            if (autopilot.active()) autopilot.disconnect(RaptorAP::FlyUp);
+            ap_output.elevator = ap_output.aileron = 0.0;
+        }
+    }
     double beta_gain = (vehicle.control_air.mach > 0.9) ? std::clamp(0.1 * (vehicle.control_air.mach - 0.9) / 0.3, 0.0, 0.1) : 0.0;
     double roll_cmd_source = RAPTOR::roll_analog ? RAPTOR::roll_input : RAPTOR::smoothed_roll_discrete;
+    if (agcas_output.active) roll_cmd_source = 0.0;
     double yaw_cmd_source = RAPTOR::yaw_analog ? RAPTOR::yaw_input : RAPTOR::smoothed_yaw_discrete;
 
     if (RAPTOR::fm_clock < 0.1) {
@@ -450,6 +484,7 @@ static void simulate_vehicle_step(double dt) {
         const double control_eas_knots = vehicle.control_air.eas_mps * RaptorAirData::knots_per_mps;
 
         double pitch_cmd_source = RAPTOR::pitch_analog ? RAPTOR::pitch_input : RAPTOR::smoothed_pitch_discrete;
+        if (agcas_output.active) pitch_cmd_source = 0.0;
         bool takeoff_trim_enabled = RAPTOR::on_ground &&
             control_eas_knots < 170.0 &&
             RAPTOR::pitch_trim == 0.0 &&
@@ -527,7 +562,7 @@ static void simulate_vehicle_step(double dt) {
         elevator_cmd += RAPTOR::pitch_trim;
         elevator_cmd += RAPTOR::autotrim_elevator_cmd;
         elevator_cmd += RAPTOR::takeoff_trim_cmd;
-        elevator_cmd += ap_output.elevator;
+        elevator_cmd += ap_output.elevator + agcas_output.elevator;
         trim_telemetry.stick=(pitch_cmd_source * fabs(pitch_cmd_source) * 1.1) * pitch_sensitivity;
         trim_telemetry.damping=-RAPTOR::pitch_rate * Kd_pitch;
         trim_telemetry.raw=elevator_cmd;
@@ -557,7 +592,7 @@ static void simulate_vehicle_step(double dt) {
 
         double roll_cmd = coordinated.roll_stick;
         double roll_damping = -RAPTOR::roll_rate * Kd_roll;
-        roll_cmd += roll_damping + RAPTOR::roll_trim + ap_output.aileron;
+        roll_cmd += roll_damping + RAPTOR::roll_trim + ap_output.aileron + agcas_output.aileron;
         RAPTOR::aileron_command = limit(RaptorVehicle::slew(RAPTOR::last_aileron_cmd, roll_cmd, FM_DATA::max_aileron_rate, dt), -1.0, 1.0);
         RAPTOR::last_aileron_cmd = RAPTOR::aileron_command;
 
@@ -939,6 +974,10 @@ void ed_fm_set_command(int command, float value) {
     if (const int afcs_command = RaptorCommands::afcs(command)) {
         if (value > 0 || afcs_command == 428 ||
             (afcs_command >= 11620 && afcs_command <= 11625)) {
+            // The paddle (AFCS disconnect) also interrupts and briefly inhibits
+            // a fly-up; the held override paddle inhibits through override_held.
+            if (afcs_command == 408 || afcs_command == 538 || afcs_command == 11603)
+                agcas.paddle_press(RAPTOR::fm_clock);
             autopilot.command(afcs_command, ap_frame(), value);
         }
         return;
@@ -1054,7 +1093,10 @@ bool ed_fm_change_mass(double& delta_mass, double& delta_mass_pos_x, double& del
 {
     RaptorVehicle::MassTransaction transaction;
     if (!vehicle.mass.pop(transaction)) return false;
-    delta_mass = transaction.kg;
+    // DCS adds delta_mass to the aircraft mass. The ledger keeps positive = mass
+    // removed, so negate it here. Measured 2026-12-09: with the old sign the host
+    // mass grew by exactly the fuel burned (BlackBox EFM_MASS_KG vs fuel, 14 flights).
+    delta_mass = -transaction.kg;
     delta_mass_pos_x = transaction.x_m;
     delta_mass_pos_y = transaction.y_m;
     delta_mass_pos_z = transaction.z_m;
@@ -1315,9 +1357,9 @@ void ed_fm_on_damage(int Element, double element_integrity_factor) {
     RAPTOR::right_wing_integrity = RAPTOR::element_integrity[static_cast<size_t>(DamageElement::WingOutRight)] *
         RAPTOR::element_integrity[static_cast<size_t>(DamageElement::WingCentreRight)] *
         RAPTOR::element_integrity[static_cast<size_t>(DamageElement::WingInRight)];
-    RAPTOR::tail_integrity = RAPTOR::element_integrity[static_cast<size_t>(DamageElement::RudderLeft)] *
-        RAPTOR::element_integrity[static_cast<size_t>(DamageElement::RudderRight)] *
-        RAPTOR::element_integrity[static_cast<size_t>(DamageElement::Tail)] *
+    // Rudder cells 53/54 scale only the rudder force (left/right_rudder_health);
+    // counting them here too would apply rudder damage twice (01-L3).
+    RAPTOR::tail_integrity = RAPTOR::element_integrity[static_cast<size_t>(DamageElement::Tail)] *
         RAPTOR::element_integrity[static_cast<size_t>(DamageElement::TailLeft)] *
         RAPTOR::element_integrity[static_cast<size_t>(DamageElement::TailRight)];
     RAPTOR::left_engine_integrity = RAPTOR::element_integrity[static_cast<size_t>(DamageElement::EngineInLeft)] *
@@ -1601,6 +1643,9 @@ void CockpitManager::initialize() {
         "F22_AP_NAV_OVERRIDE", "F22_AP_LIMITED", "F22_AT_REASON", "F22_AT_FEEDBACK_UNTIL",
         "F22_ALT_RADAR_VALID", "F22_ALT_RADAR_STAMP", "F22_ALT_RADAR_FT", "HUD_REFERENCE_HEADING_VALID",
         "F22_AP_REASON", "F22_AP_OVERRIDE", "F22_AP_READY", "F22_AP_CLOCK", "F22_AP_RALT",
+        "F22_AP_FAIL", "F22_ALT_BARO_FLOOR", "F22_AGCAS_AVAILABLE", "F22_AGCAS_ARMED",
+        "F22_AGCAS_FLYUP", "F22_AGCAS_WARN", "F22_AGCAS_PADDLE", "F22_AGCAS_FLOOR_FT",
+        "F22_AGCAS_ACTIVATIONS",
         "EFM_FCS_INTEGRITY_VALID", "EFM_FCS_DAMAGED", "F22_ALT_PRESSURE_REQUEST_VALID",
         "EFM_FCS_MODE", "EFM_FCS_LIMITER", "EFM_FCS_VALID",
         "EFM_VEHICLE_VALID", "EFM_HYD_LEFT_PSI", "EFM_HYD_RIGHT_PSI", "EFM_ACTUATOR_AVAILABLE",
@@ -1611,15 +1656,15 @@ void CockpitManager::initialize() {
         "EFM_TRIM_VALID","EFM_TRIM_CLOCK","EFM_TRIM_IAS_KTS","EFM_TRIM_TAS_MPS","EFM_TRIM_MACH","EFM_TRIM_ALT_M","EFM_TRIM_AOA_DEG","EFM_TRIM_PITCH_DEG","EFM_TRIM_ROLL_DEG","EFM_TRIM_Q_DEGPS","EFM_TRIM_P_DEGPS","EFM_TRIM_NZ","EFM_TRIM_STICK","EFM_TRIM_PITCH","EFM_TRIM_ROLL","EFM_TRIM_YAW","EFM_TRIM_AUTO","EFM_TRIM_AUTO_ACTIVE","EFM_TRIM_AUTO_INHIBIT","EFM_TRIM_MANUAL","EFM_TRIM_TAKEOFF","EFM_TRIM_STICK_TERM","EFM_TRIM_DAMP_TERM","EFM_TRIM_RAW","EFM_TRIM_ELEVATOR","EFM_TRIM_LEFT_DEG","EFM_TRIM_RIGHT_DEG","EFM_TRIM_Q_PA","EFM_TRIM_EVENT_LEFT","EFM_TRIM_EVENT_RIGHT","EFM_TRIM_EVENT_UP","EFM_TRIM_EVENT_DOWN","EFM_TRIM_EVENT_RESET","EFM_TRIM_EVENT_RUDDER_LEFT","EFM_TRIM_EVENT_RUDDER_RIGHT","EFM_TRIM_EVENT_STOP","EFM_TRIM_LAST_COMMAND","EFM_TRIM_LAST_VALUE","EFM_TRIM_LAST_STAMP",
         "L_HYD_FAILURE", "R_HYD_FAILURE", "APU_RPM_STATE"};
     for (const char* name : hud_names) param_handles_[name] = param_api_.getParamHandle(name);
-    // TEMP VERIFY(01-H4, 01-M8): remove with the F22V_ publishers in update().
+    // TEMP VERIFY(01-H4): remove with the F22V_ publishers in update().
     const char* verify_names[] = {
         "F22V_01_H4_L_ENGINE_INTEGRITY", "F22V_01_H4_R_ENGINE_INTEGRITY",
         "F22V_01_H4_L_ELEVON_INTEGRITY", "F22V_01_H4_R_ELEVON_INTEGRITY",
         "F22V_01_H4_TAIL_INTEGRITY", "F22V_01_H4_FIN_MIN_INTEGRITY",
-        "F22V_01_M8_WING_ARM_X", "F22V_01_M8_FIN_ARM_X",
-        "F22V_01_M8_ELEVON_ARM_X", "F22V_01_M8_ENGINE_ARM_X",
         // TEMP VERIFY(02-M1, 02-M3, 02-L2): remove with the 02 publishers in update().
-        "F22V_02_M1_GEAR_EAS_KTS", "F22V_02_M3_RETRACTED_WHEEL_LOAD_N",
+        "F22V_02_M1_GEAR_EAS_KTS",
+        "F22V_02_M3_NOSE_FY_N", "F22V_02_M3_NOSE_COMPRESSION",
+        "F22V_02_M3_LEFT_FY_N", "F22V_02_M3_LEFT_COMPRESSION",
         "F22V_02_L2_MAX_STATION_FUEL_KG"};
     for (const char* name : verify_names) param_handles_[name] = param_api_.getParamHandle(name);
     param_api_.setParamNumber(param_handles_["EFM_HUD_VALID"], 0.0);
@@ -1822,6 +1867,13 @@ void CockpitManager::update(double dt) {
     for(const auto& [name,value]:trim_parameters)param_api_.setParamNumber(param_handles_[name],value);
 
     const auto& frame=step_ap_frame;
+    {
+        // Pilot low altitude warning (MSL floor) owned by the Lua altitude
+        // system. Unreadable or out of range means AGCAS is not enabled.
+        double floor_ft = 0.0;
+        agcas_floor_ft = getParameter("F22_ALT_BARO_FLOOR", floor_ft) && std::isfinite(floor_ft) &&
+            floor_ft > 0.0 && floor_ft <= 65000.0 ? floor_ft : 0.0;
+    }
     const std::pair<const char*,double> ap_parameters[]={
         {"F22_AP_ACTIVE",autopilot.active()?1.:0.},{"F22_AP_ROLL_MODE",double(autopilot.lateral)},
         {"F22_AP_PITCH_MODE",double(autopilot.vertical)},{"F22_AP_AT",autopilot.at?1.:0.},
@@ -1835,6 +1887,11 @@ void CockpitManager::update(double dt) {
         {"F22_AP_READY",frame.eligible()?1.:0.},{"F22_AP_CLOCK",RAPTOR::fm_clock},
         {"F22_AP_OFF_SEQUENCE",double(autopilot.off_sequence)},
         {"F22_AP_RALT",autopilot.captured_agl*3.280839895},
+        {"F22_AP_FAIL",autopilot.fail?1.:0.},
+        {"F22_AGCAS_AVAILABLE",agcas.available?1.:0.},{"F22_AGCAS_ARMED",agcas.armed?1.:0.},
+        {"F22_AGCAS_FLYUP",agcas.flyup?1.:0.},{"F22_AGCAS_WARN",agcas.warn?1.:0.},
+        {"F22_AGCAS_PADDLE",agcas.paddled?1.:0.},{"F22_AGCAS_FLOOR_FT",agcas_floor_ft},
+        {"F22_AGCAS_ACTIVATIONS",double(agcas.activations)},
         {"EFM_FCS_INTEGRITY_VALID",1.},
         {"EFM_FCS_MODE",static_cast<double>(flight_controls.output.mode)},
         {"EFM_FCS_LIMITER",static_cast<double>(flight_controls.output.limiting)},
@@ -1870,39 +1927,37 @@ void CockpitManager::update(double dt) {
         const double fin_min = std::min({cell(DamageElement::FinTopLeft), cell(DamageElement::FinTopRight),
             cell(DamageElement::FinCentreLeft), cell(DamageElement::FinCentreRight),
             cell(DamageElement::FinBottomLeft), cell(DamageElement::FinBottomRight)});
-        // TEMP VERIFY(01-M8): x moment arms (point - live CG) used by add_local_force.
-        const double cg_x = RAPTOR::center_of_mass.x;
         const std::pair<const char*,double> verify_parameters[] = {
             {"F22V_01_H4_L_ENGINE_INTEGRITY", RAPTOR::left_engine_integrity},
             {"F22V_01_H4_R_ENGINE_INTEGRITY", RAPTOR::right_engine_integrity},
             {"F22V_01_H4_L_ELEVON_INTEGRITY", RAPTOR::left_elevon_integrity},
             {"F22V_01_H4_R_ELEVON_INTEGRITY", RAPTOR::right_elevon_integrity},
             {"F22V_01_H4_TAIL_INTEGRITY", RAPTOR::tail_integrity},
-            {"F22V_01_H4_FIN_MIN_INTEGRITY", fin_min},
-            {"F22V_01_M8_WING_ARM_X", RAPTOR::left_wing_pos.x - cg_x},
-            {"F22V_01_M8_FIN_ARM_X", RAPTOR::tail_pos.x - cg_x},
-            {"F22V_01_M8_ELEVON_ARM_X", RAPTOR::left_elevon_pos.x - cg_x},
-            {"F22V_01_M8_ENGINE_ARM_X", RAPTOR::left_engine_pos.x - cg_x}};
+            {"F22V_01_H4_FIN_MIN_INTEGRITY", fin_min}};
         for (const auto& [name,value] : verify_parameters) param_api_.setParamNumber(param_handles_[name],value);
     }
     {
         // TEMP VERIFY(02-M1): EAS the normal gear interlock uses (host truth in reversion; -1 = no valid speed, refused as invalid).
         const auto& gear_air = vehicle.air_data_reversion ? vehicle.air_truth : vehicle.air_sensor.measured;
         const double gear_eas_kts = gear_air.valid ? gear_air.eas_mps * RaptorAirData::knots_per_mps : -1.0;
-        // TEMP VERIFY(02-M3): largest fresh suspension load while every leg is retracted
-        // (-1 = gear extended or no fresh sample). Shows whether DCS reports belly contact.
-        double retracted_load = -1.0;
-        const auto positions = vehicle.configuration.gear.positions();
-        if (std::all_of(positions.begin(), positions.end(), [](double x) { return x <= .5; }))
-            for (const auto& wheel : vehicle.ground_contact.wheels)
-                if (vehicle.ground_contact.fresh(wheel, vehicle.time_s))
-                    retracted_load = std::max(retracted_load, wheel.reaction_n);
+        // TEMP VERIFY(02-M3): raw suspension feedback for the nose and left main leg, gear up
+        // or down (-1 = no fresh sample). 2026-12-09 log: a retracted, airborne leg reported a
+        // constant 15375 N, and WOW went true at 11.9 m clearance with the gear down; these
+        // show which signal (force or compression) separates airborne from loaded.
+        const auto wheel_value = [](std::size_t index, bool force) {
+            const auto& wheel = vehicle.ground_contact.wheels[index];
+            if (!vehicle.ground_contact.fresh(wheel, vehicle.time_s)) return -1.0;
+            return force ? wheel.reaction_n : wheel.compression;
+        };
         // TEMP VERIFY(02-L2): largest external tank quantity; above ~1830 kg on the 605 gal LDTP tank = over-fill.
         double max_station = 0.0;
         for (const auto& [station, quantity] : RAPTOR::external_fuel_stations) max_station = std::max(max_station, quantity);
         const std::pair<const char*,double> verify_02[] = {
             {"F22V_02_M1_GEAR_EAS_KTS", gear_eas_kts},
-            {"F22V_02_M3_RETRACTED_WHEEL_LOAD_N", retracted_load},
+            {"F22V_02_M3_NOSE_FY_N", wheel_value(0, true)},
+            {"F22V_02_M3_NOSE_COMPRESSION", wheel_value(0, false)},
+            {"F22V_02_M3_LEFT_FY_N", wheel_value(1, true)},
+            {"F22V_02_M3_LEFT_COMPRESSION", wheel_value(1, false)},
             {"F22V_02_L2_MAX_STATION_FUEL_KG", max_station}};
         for (const auto& [name,value] : verify_02) param_api_.setParamNumber(param_handles_[name],value);
     }

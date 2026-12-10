@@ -2,6 +2,7 @@
 local R=dofile(LockOn_Options.script_path..'Systems/Display_Routing.lua')
 local C=dofile(LockOn_Options.script_path..'Systems/MFD_Controls.lua')
 local layout=dofile(LockOn_Options.script_path..'MFD_COMMON/display_layout.lua')
+local attack=dofile(LockOn_Options.script_path..'Systems/Attack_Display.lua')
 local M={}
 function M.new(param,send,ground_override)
  local s={panels={},held={},forwarded={},powered=false}
@@ -17,7 +18,7 @@ function M.new(param,send,ground_override)
   return p.controls:read(p.page,p.view)[b]
  end
  for i,name in ipairs(R.panels)do
-  local p=({R.pages.nav,R.pages.def,R.pages.stores,R.pages.tsd})[i]
+  local p=R.defaults[i]
   s.panels[i]={page=p,last=p,view=0,controls=C.cached(get),
    labels={},selections={},outputs={}}
   put('F22_SMS_UI_PAGE_'..name,0)
@@ -32,6 +33,8 @@ function M.new(param,send,ground_override)
  put('F22_MFD_CONTROLS_ENABLED',0)
  put('F22_MFD_LABEL_ONE',1);put('F22_MFD_LAYOUT_READY',1);put('F22_DEF_DISPLAY_RANGE_NM',40)
  put('F22_SMS_AA_CONTEXT',0);put('F22_SMS_PROGRAM_PAGE',0)
+ -- The attack format owns its range scale; it never follows the radar/TSD range.
+ put('F22_ATK_RANGE_NM',attack.default_range)
  function s:release_panel(panel)
   for button=1,20 do
    local key=panel..':'..button
@@ -43,7 +46,7 @@ function M.new(param,send,ground_override)
   if get('HUD_MODE')~=7 then return false end
   for panel=1,4 do
    local p=s.panels[panel]
-   if p.page==R.pages.tsd and p.view==2 then return true end
+   if R.scope[p.page] and p.view==2 then return true end
   end
   return false
  end
@@ -77,6 +80,9 @@ function M.new(param,send,ground_override)
   local ranges={5,10,20,40,80,160};local value=get('F22_DEF_DISPLAY_RANGE_NM');local index=4
   for i,n in ipairs(ranges)do if n==value then index=i end end
   put('F22_DEF_DISPLAY_RANGE_NM',ranges[math.max(1,math.min(#ranges,index+a.value))])
+ end
+ actions.atk_range=function(_,_,a)
+  put('F22_ATK_RANGE_NM',attack.step_range(get('F22_ATK_RANGE_NM'),a.value))
  end
  actions.stores_edit=function(panel,p,a)
   s:release_panel(panel);p.view=a.value;s:publish()
@@ -128,12 +134,12 @@ function M.new(param,send,ground_override)
   put('F22_'..name..'_FORMAT',p.page);put('F22_'..name..'_VIEW',p.view)
   if name=='PMFD' then put('F22_PMFD_PAGE',p.page)
   else put(name..'_PAGE',R.legacy[p.page])end
-  for page in pairs(R.suffix)do put(R.flag(name,page),presented==page and 1 or 0)end
+  for page in pairs(R.suffix)do put(R.flag(name,page),R.shows(page,presented)and 1 or 0)end
  end
  local function publish_subpages(name,p)
   put('F22_SMS_UI_PAGE_'..name,p.page==R.pages.stores and p.view or 0)
   put('F22_DEF_DETAIL_'..name,p.page==R.pages.def and p.view or 0)
-  put(name..'_MASK',s.powered and get('MFD_OPACITY')>0 and p.page==R.pages.tsd and 1 or 0)
+  put(name..'_MASK',s.powered and get('MFD_OPACITY')>0 and R.scope[p.page] and 1 or 0)
  end
  local function button_label(a)
   if not s.powered or not a then return ''end
@@ -186,7 +192,7 @@ function M.new(param,send,ground_override)
   if s.role==role then return end
   for panel=1,4 do s:release_panel(panel)end
   for _,p in ipairs(s.panels)do
-   if p.page==R.pages.tsd then p.view=0
+   if R.scope[p.page] then p.view=0
    elseif p.page==R.pages.stores and role=='AA'and p.view~=2 then p.view=0 end
   end
   s.role=role

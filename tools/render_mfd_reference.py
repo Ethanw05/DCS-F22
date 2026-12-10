@@ -86,7 +86,8 @@ def scenario(h, panel, page, view=0):
     h.load('Systems/Radar_Display.lua').compass(math.radians(8),lambda k,v:h.seed({k:v}))
     h.execute('preview_get=function(k)return get_param_handle(k):get()end')
     route=h.load('Systems/Display_Routing.lua')
-    h.seed({route.flag(panel,page):1,'F22_DEF_DETAIL_'+panel:view if page==13 else 0,
+    h.seed({route.flag(panel,shown):1 for shown in list(route.suffix.keys()) if route.shows(shown,page)})
+    h.seed({'F22_DEF_DETAIL_'+panel:view if page==13 else 0,
             'F22_SMS_UI_PAGE_'+panel:view if page==6 else 0,'F22_'+panel+'_VIEW':view})
     controls=h.load('Systems/MFD_Controls.lua').for_page(page,view,h.env.preview_get,panel)
     layout=h.load('MFD_COMMON/display_layout.lua')

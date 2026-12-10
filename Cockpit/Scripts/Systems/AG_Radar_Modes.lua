@@ -1,10 +1,26 @@
 -- GPL-3.0-or-later. Ground radar control/geometry contract; no scene enumeration.
--- Mode tables and EXP geometry follow the recorded Hornet reference. The
--- discrete-scale fit margin is a mod policy, not a recovered APG-77 LAR.
+-- Pilot-selectable ground modes (game model, from public descriptions of the
+-- Increment 3.1 radar: SAR mapping with surface-target designation):
+--   1 SAR MAP  monochrome map with selectable high-resolution patches (EXP1-3)
+--   2 GMT      ground moving targets; 3 is its track state. UNVERIFIED: only
+--              enthusiast sources claim a moving-target mode for this radar.
+-- Native mode codes 4-7 (sea search/track, terrain avoidance, air-to-ground
+-- ranging) were inherited from another aircraft's mode set and are no longer
+-- selectable; nothing in the weapon path reads them.
+-- No SAR resolution, range scale or patch size is published. The range maxima
+-- and EXP patch geometry below are ESTIMATES kept from the earlier model, and
+-- the discrete-scale fit margin is mod policy.
 -- Plot frame (display units): half extents and full-range scale per axis.
 -- The bottom edge (-plot_half_height) is ownship in the normal search plot.
 local M = { nm = 1852, plot_half_width = .825, plot_half_height = .76, plot_x_scale = 1.65, plot_y_scale = 1.52,
     scan_azimuth_limit = math.rad(60) }
+-- The one mode list: bezel labels, key names and the cycle order come from here.
+M.list = {
+    { id = 1, command = "rws", label = "SAR", title = "SAR MAP" },
+    { id = 2, command = "tws", label = "GMT", title = "GMT" },
+}
+-- Azimuth sector choices per mode family (degrees).
+M.map_widths, M.gmt_widths = { 120, 90, 45, 20 }, { 90, 45, 20 }
 local function clamp(v, a, b)
     return math.max(a, math.min(b, v))
 end
@@ -17,7 +33,8 @@ M.wrap = wrap
 -- (EFM/source/GroundVideoView.h, namespace Geometry) and published once per
 -- parameter context as F22_AG_GEOMETRY_*. The fallback is the same table; it
 -- is used only until the first native update has published (cockpit devices
--- initialize before the flight model's first simulate step).
+-- initialize before the flight model's first simulate step). The table keeps
+-- the native index range 1-7; only entries 1-3 are reachable.
 local fallback_geometry = {
     range_min_nm = 5,
     range_max_nm = { 160, 40, 40, 80, 80, 10, 5 },
@@ -68,16 +85,22 @@ function M.geometry()
     return native_geometry or fallback_geometry
 end
 
+-- Contact-search family (GMT and its track state).
 function M.search(mode)
-    return mode == 2 or mode == 3 or mode == 4 or mode == 5
+    return mode == 2 or mode == 3
 end
 
-function M.sea(mode)
-    return mode == 4 or mode == 5
+function M.selectable(mode)
+    return mode == 1 or mode == 2
 end
 
-function M.ranging(mode)
-    return mode == 6 or mode == 7
+-- The other selectable mode (the cycle has two entries).
+function M.next_mode(mode)
+    return mode == 1 and 2 or 1
+end
+
+function M.widths(mode)
+    return mode == 1 and M.map_widths or M.gmt_widths
 end
 
 function M.ranges(mode)
@@ -121,12 +144,9 @@ function M.new()
         silent = false,
         active = false,
         active_end = nil,
-        fast = false,
-        fan = true,
         gain = 5,
         antenna = 0,
         data = false,
-        declutter = false,
         expansion = 0,
         pending = 0,
         patch = nil,

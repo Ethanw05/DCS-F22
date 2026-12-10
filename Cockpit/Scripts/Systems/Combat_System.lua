@@ -71,10 +71,12 @@ local routes = {
 	cage = {devices.WEAPON_SYSTEM, 10805},
 	nav_cage = {devices.HUD_FLIGHT_DATA, 11840},
 	ground_preview_cancel = {devices.RADAR_COMPUTER, radar.preview_cancel},
-	defense_stop = {devices.EW_SYSTEM, 11113, pulse = true},
-	defense_previous = {devices.EW_SYSTEM, 11117, pulse = true},
-	defense_next = {devices.EW_SYSTEM, 11105, pulse = true},
+	defense_flare = {devices.EW_SYSTEM, 11118, pulse = true},
+	defense_chaff = {devices.EW_SYSTEM, 11119, pulse = true},
+	defense_continuous = {devices.EW_SYSTEM, 11120}, -- 1 while CMS depress is held, 0 on release.
 }
+-- CMS left/right run fixed EW program banks 1/2.
+local defense_program_commands = {[1] = 11126, [2] = 11127}
 local ground_requests = {
 	ground_tdc = {radar.designate_begin, radar.designate_end},
 	ground_acquire = {radar.acquire_begin, radar.acquire},
@@ -100,9 +102,11 @@ local function emit(n, v)
 	elseif n == "autopilot_off" then
 		dispatch_action(nil, 11603, 1)
 	elseif n == "defense_program" then
-		local command = 11099 + v
-		send(devices.EW_SYSTEM, command, 1)
-		send(devices.EW_SYSTEM, command, 0)
+		local command = defense_program_commands[v]
+		if command then
+			send(devices.EW_SYSTEM, command, 1)
+			send(devices.EW_SYSTEM, command, 0)
+		end
 	elseif radar[n] then
 		radar_request(n)
 	end

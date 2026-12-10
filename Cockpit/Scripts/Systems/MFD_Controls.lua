@@ -18,7 +18,10 @@ local function radar_setup(get)
  c[1]={label='DL',device='RWR_SYSTEM',command=10917,selected=get('F22_DATALINK_ENABLE')==1}
  c[2]=row('DONOR','view',6)
  c[9]={label='NAV',device='RWR_SYSTEM',command=10915,selected=get('F22_TSD_NAV_LAYER')>.5}
- c[10]={label='SAM',device='RADAR_COMPUTER',command=10654,selected=get('F22_RADAR_SAM_SELECTED')==1}
+ -- Direct mode selections: AUTO (sensor manager), Cued Search, Raid Assessment.
+ c[10]={label='AUTO',device='RADAR_COMPUTER',command=10654,selected=get('F22_RADAR_AUTO_SELECTED')==1}
+ c[7]={label='CUED',device='RADAR_COMPUTER',command=10668,selected=get('F22_RADAR_CUED_SELECTED')==1}
+ c[8]={label='RAID',device='RADAR_COMPUTER',command=10669,selected=get('F22_RADAR_RAID_SELECTED')==1}
  for _,spec in ipairs({{3,'BORE',10605,1},{4,'VERT',10604,2},{5,'WIDE',10622,3}})do
   c[spec[1]]={label=spec[2],device='RADAR_COMPUTER',command=spec[3],selected=get('F22_ACM_MODE')==spec[4]}
  end
@@ -32,20 +35,14 @@ local function ground_submenu(view,get)
  if view~=2 and view~=3 then return end
  local c={[13]=row('MENU','menu'),[12]=row('RTN','view',0)}
  if view==3 then
+  -- Ground modes: SAR MAP and GMT (AG_Radar_Modes.lua list).
   local mode=get('F22_AG_MODE')
-  for _,spec in ipairs({{1,'MAP',10601},{2,'GMT',10602},{8,'SEA',10649},{9,'TA',10650},{10,'AGR',10651}})do
+  for _,spec in ipairs({{1,'SAR MAP',10601},{2,'GMT',10602}})do
    c[spec[1]]=radar(spec[2],spec[3]);c[spec[1]].home=true
   end
   c[1].selected=mode==1;c[2].selected=mode==2 or mode==3
-  c[8].selected=mode==4 or mode==5;c[9].selected=mode==6;c[10].selected=mode==7
  else
-  c[18]=radar('GAIN+',10641);c[17]=radar('GAIN-',10642);c[16]=radar('DCLTR',10652)
-  if get('F22_AG_FAST_AVAILABLE')>.5 then
-   c[19]=radar('FAST',10643);c[19].selected=get('F22_AG_FAST')>.5
-  elseif get('F22_AG_INTL_AVAILABLE')>.5 then
-   c[19]=radar('INTL',10619);c[19].selected=get('F22_AG_INTERLEAVE')>.5
-  end
-  if get('F22_AG_BEAM_AVAILABLE')>.5 then c[8]=radar(get('F22_AG_VIDEO_FAN')>.5 and'FAN'or'PEN',10644)end
+  c[18]=radar('GAIN+',10641);c[17]=radar('GAIN-',10642)
  end
  return c
 end
@@ -111,8 +108,14 @@ function M.for_page(page,view,get)
     end
    end
   end
- elseif page==P.tsd then
+ elseif page==P.tsd or page==P.atk then
   local ag=get('HUD_MODE')==7
+  if page==P.atk and not ag then
+   -- Attack format: its own range scale and the primary/secondary swap only.
+   c[14]=row('RNG+','atk_range',1);c[15]=row('RNG-','atk_range',-1)
+   c[11]=radar('SWAP',10629)
+   return c
+  end
   if not ag and view==1 then return radar_setup(get)end
   c[15]=radar('RNG-',10608);c[14]=radar('RNG+',10607);c[6]=radar('EMIT',10600)
   c[20]=radar(string.format('AZ %.0f',get(ag and 'F22_AG_RADAR_WIDTH_DEG'or'F22_RADAR_SEARCH_WIDTH_DEG')),10616)
@@ -137,7 +140,7 @@ function M.for_page(page,view,get)
    if get('F22_AG_ACTIVE_AVAILABLE')>.5 then c[8]=radar('ACTIVE',10639)end
    c[10]=radar('RSET',10645)
    local mode,expansion=get('F22_AG_MODE'),get('F22_AG_EXPANSION')
-   c[1]=radar('MAP',10601);c[1].selected=mode==1
+   c[1]=radar('SAR',10601);c[1].selected=mode==1
    c[2]=radar('GMT',10602);c[2].selected=mode==2 or mode==3
    c[3]=row('EXP1','none');c[4]=row('EXP2','none');c[5]=row('EXP3','none')
    if get('F22_AG_EXP1_AVAILABLE')>.5 then c[3]=radar('EXP1',10646);c[3].selected=expansion==1 end
@@ -146,12 +149,15 @@ function M.for_page(page,view,get)
     c[5]=radar('EXP3',10648);c[5].selected=expansion==3
    end
    do
-    if get('F22_AG_BEAM_AVAILABLE')>.5 and get('F22_AG_ACTIVE_AVAILABLE')<.5 then
-     c[8]=radar(get('F22_AG_VIDEO_FAN')>.5 and'FAN'or'PEN',10644)
+    -- FRZ holds the current image (10623); the map otherwise refreshes itself.
+    if get('F22_AG_RADAR_OPERATING')>.5 and get('F22_AG_SILENT')<.5 then
+     c[9]=radar('FRZ',10623);c[9].selected=get('F22_AG_VIDEO_FROZEN')>.5
     end
-    if get('F22_AG_FAST_AVAILABLE')>.5 then
-     c[19]=radar('FAST',10643);c[19].selected=get('F22_AG_FAST')>.5
-    elseif get('F22_AG_INTL_AVAILABLE')>.5 then c[19]=radar('INTL',10619)end
+    -- Steps the weapon designation between the two map targets (10629).
+    local active=get('F22_AG_TGT_ACTIVE')
+    if get('F22_AG_TGT_COUNT')>.5 then
+     c[19]=radar(active>.5 and string.format('TGT %.0f',active) or 'TGT',10629)
+    end
     c[11]=row('DATA','view',2);c[12]=row('MODES','view',3)
     c[18]=radar('EL UP',10614);c[17]=radar('EL DN',10615)
    end
@@ -159,9 +165,10 @@ function M.for_page(page,view,get)
    c[3]=radar('SWAP',10629)
    c[4]=radar('',10653);c[4].track_step=-1
    c[5]=radar('',10618);c[5].track_step=1
-   c[7]=radar('RWS/TWS',10603);c[10]=row('SETUP','view',1)
+   -- AUTO <-> last manual mode; selected while the sensor manager runs.
+   c[7]=radar('AUTO/MAN',10603);c[7].selected=get('F22_RADAR_AUTO_SELECTED')==1;c[10]=row('SETUP','view',1)
    c[8]=radar('EXP',10624);c[8].selected=get('F22_RADAR_EXPANDED')==1
-   c[11]=radar('VSR',10655);c[11].selected=get('F22_RADAR_VSR_SELECTED')==1
+   c[11]=radar('VRS',10655);c[11].selected=get('F22_RADAR_VSR_SELECTED')==1
    c[19]=radar(string.format('HT %.0f',get('F22_RADAR_SEARCH_HEIGHT_DEG')),10623)
    c[18]=radar('EL UP',10614);c[17]=radar('EL DN',10615)
   end

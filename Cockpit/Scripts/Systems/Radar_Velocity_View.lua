@@ -32,11 +32,11 @@ function M:refresh(c, pose, own, now)
         end
     end
     local selected = c.selected and c.tracks[c.selected]
-    if c.mode == "VSR" and c.native_mode ~= 3 and selected and (changed or not self:eligible(c, selected)) then
+    if c.mode == "VRS" and c.native_mode ~= 3 and selected and (changed or not self:eligible(c, selected)) then
         c.selected, c.acquire_id, c.acquire, c.cursor_follow = nil, nil, false, false
         return true -- The radar owner must also cancel any pending acquisition.
     end
-    if c.mode == "VSR" and c.cursor_follow and self:eligible(c, selected) then
+    if c.mode == "VRS" and c.cursor_follow and self:eligible(c, selected) then
         self.cursor, c.cursor_az = selected.vsr_closure, selected.current_az
     end
     return false

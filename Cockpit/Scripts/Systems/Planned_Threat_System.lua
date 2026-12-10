@@ -45,6 +45,10 @@ for _, view in ipairs(views) do
     end
 end
 for command = P.first_command, P.last_command do dev:listen_command(command) end
+-- Own-flight roster rides the same mission hook; it is not a threat record.
+local Roster = dofile(LockOn_Options.script_path .. 'Systems/Flight_Roster.lua')
+local roster = Roster.new(function(name, value) get_param_handle(name):set(value) end)
+for command = Roster.first_command, Roster.last_command do dev:listen_command(command) end
 make_default_activity(.1)
 
 local function clear()
@@ -71,6 +75,9 @@ local function row_valid(r, value)
         and math.abs(r.heading) <= 2*math.pi and math.abs(r.a) <= 2*math.pi
 end
 function SetCommand(command, value)
+    if command >= Roster.first_command and command <= Roster.last_command then
+        roster:command(command, value, get_model_time()); return
+    end
     if not P.finite(value) then rejected = true; return end
     if command == 11280 then
         if value == 0 then clear(); return end
@@ -135,7 +142,8 @@ local function publish(view, n, e, heading, nm)
 end
 function update()
     local now = get_model_time()
-    if not P.finite(now) or now < last_time then clear() end
+    if not P.finite(now) or now < last_time then clear(); roster:clear() end
+    roster:update(now, power:get() > .5)
     if not P.finite(now) then return end
     last_time = now
     local valid = now >= stamp and now-stamp <= 5 and power:get() > .5
@@ -154,5 +162,5 @@ function update()
     end
     limited:set((mission_limited or ring_limited) and 1 or 0)
 end
-function post_initialize() clear(); ring_limited = false; limited:set(0) end
+function post_initialize() clear(); roster:clear(); ring_limited = false; limited:set(0) end
 need_to_be_closed = false

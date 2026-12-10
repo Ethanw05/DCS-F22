@@ -37,13 +37,12 @@ def cases():
         F22_AG_RANGE_AVAILABLE=1, F22_AG_OPTIONS_AVAILABLE=1, F22_AG_EXP1_AVAILABLE=1,
         F22_AG_CURSOR_SHOW=1, F22_AG_CURSOR_X=.12, F22_AG_CURSOR_Y=.2,
         F22_AG_VIDEO_READY=0, F22_AG_VIDEO_QUALIFIED=0, F22_AG_PLOT_SHOW=1)
-    for name, mode in [('Ground map', 1), ('Ground moving targets', 2), ('Ground track', 3),
-                       ('Sea search', 4), ('Sea track', 5), ('Terrain avoidance', 6), ('Air to ground ranging', 7)]:
+    for name, mode in [('SAR map', 1), ('Ground moving targets', 2), ('Ground track', 3)]:
         add('Ground radar', name, 1, **dict(ground, F22_AG_MODE=mode))
     for expansion in range(1, 4):
-        add('Ground radar', 'Map expansion ' + str(expansion), 1,
+        add('Ground radar', 'SAR patch EXP' + str(expansion), 1,
             **dict(ground, F22_AG_MODE=1, F22_AG_EXPANSION=expansion))
-    add('Ground radar', 'Radar data', 1, 2, **dict(ground, F22_AG_MODE=1, F22_AG_FAST_AVAILABLE=1))
+    add('Ground radar', 'Radar data', 1, 2, **dict(ground, F22_AG_MODE=1))
     add('Ground radar', 'Ground modes', 1, 3, **dict(ground, F22_AG_MODE=1))
     for view, name in enumerate(['Waypoint data', 'TACAN data', 'ILS data', 'Mark and arrival'], 1):
         add('Navigation', name, 7, view)

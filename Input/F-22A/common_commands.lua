@@ -64,7 +64,7 @@ return function(res, env, device)
         name=_('Selected COM Radio Menu'),
         category=_('F-22A Communications')},
     {down=11468,up=11468,value_down=1,value_up=0,cockpit_device_id=35,
-        name=_('Select Next COM Radio'),
+        name=_('Select Next COM Transmitter (COM1/COM2)'),
         category=_('F-22A Communications')},
     {down=11469,up=11469,value_down=1,value_up=0,cockpit_device_id=35,
         name=_('Select COM 1'),
@@ -73,7 +73,7 @@ return function(res, env, device)
         name=_('Select COM 2'),
         category=_('F-22A Communications')},
     {down=11471,up=11471,value_down=1,value_up=0,cockpit_device_id=35,
-        name=_('Select COM 3'),
+        name=_('Tune-Select COM 3 (receive-only monitor)'),
         category=_('F-22A Communications')},
 
     {down = env.iCommandPlaneTrimUp, up = env.iCommandPlaneTrimStop, name = "F-22: Trim Up", category = "Flight Control"},
@@ -117,6 +117,9 @@ return function(res, env, device)
     {down = 11710, value_down = 0, name = _('Defog Off'), category = _('F-22A Systems')},
     {down = 11711, value_down = 1, name = _('Manual Backup Oxygen On'), category = _('F-22A Systems')},
     {down = 11711, value_down = 0, name = _('Manual Backup Oxygen Off'), category = _('F-22A Systems')},
+    {down = 11727, value_down = 0, name = _('ABOS Switch - OFF'), category = _('F-22A Systems')},
+    {down = 11727, value_down = 1, name = _('ABOS Switch - AUTO'), category = _('F-22A Systems')},
+    {down = 11727, value_down = 2, name = _('ABOS Switch - ON'), category = _('F-22A Systems')},
     {down = 11714, value_down = 100, name = _('Bingo Fuel Increase 100 kg'), category = _('F-22A Systems')},
     {down = 11714, value_down = -100, name = _('Bingo Fuel Decrease 100 kg'), category = _('F-22A Systems')},
     {down = 11716, name = _('Ground Service Hydraulic Fluid'), category = _('F-22A Systems')},
@@ -236,7 +239,7 @@ return function(res, env, device)
     {down = env.iCommandSensorReset,           name = _('Radar - Return To Search/NDTWS'),  category = _('Sensors')},
     {down = env.iCommandRefusalTWS,            name = _('Unlock TWS Target'),               category = _('Sensors')},
     {down = env.iCommandPlaneRadarOnOff,       name = _('Radar On/Off'),                    category = _('Sensors')},
-    {down = env.iCommandPlaneRadarChangeMode,  name = _('Radar RWS/TWS Mode Select'),       category = _('Sensors')},
+    {down = env.iCommandPlaneRadarChangeMode,  name = _('Radar Mode - AUTO / Manual Toggle'),       category = _('Sensors')},
     {down = env.iCommandPlaneRadarCenter,      name = _('Target Designator To Center'),     category = _('Sensors')},
 
     {pressed = env.iCommandPlaneRadarUp,    up = env.iCommandPlaneRadarStop,
@@ -262,13 +265,23 @@ return function(res, env, device)
 
     -- Own radar computer (not the stock DCS radar request labels).
     {down=10600,value_down=1,cockpit_device_id=14,name=_('Radar Emission - Transmit / Standby'),category=_('F-22 Radar')},
-    {down=10601,value_down=1,cockpit_device_id=14,name=_('Search Mode - Range While Search (RWS)'),
+    -- Radar mode names follow the public APG-77 function list (Malas, NAECON 1997).
+    {down=10654,value_down=1,cockpit_device_id=14,name=_('Radar Mode - AUTO (Sensor Manager)'),
         category=_('F-22 Radar')},
-    {down=10602,value_down=1,cockpit_device_id=14,name=_('Search Mode - Track While Scan (TWS)'),category=_('F-22 Radar')},
+    {down=10601,value_down=1,cockpit_device_id=14,name=_('Radar Mode - Range Search (RS) (A/G: SAR MAP)'),
+        category=_('F-22 Radar')},
+    {down=10602,value_down=1,cockpit_device_id=14,name=_('Radar Mode - Multiple Target Track (MTT) (A/G: GMT)'),
+        category=_('F-22 Radar')},
+    {down=10655,value_down=1,cockpit_device_id=14,name=_('Radar Mode - Velocity Range Search (VRS)'),
+        category=_('F-22 Radar')},
+    {down=10668,value_down=1,cockpit_device_id=14,name=_('Radar Mode - Cued Search (CUED)'),
+        category=_('F-22 Radar')},
+    {down=10669,value_down=1,cockpit_device_id=14,name=_('Radar Mode - Raid Assessment on Primary (RAID)'),
+        category=_('F-22 Radar')},
     {down=10603,value_down=1,cockpit_device_id=14,
-        name=_('Search Mode - RWS / TWS (A/A), Cycle Modes (A/G)'),category=_('F-22 Radar')},
-    {down=10604,value_down=1,cockpit_device_id=14,name=_('ACM Acquisition - Vertical Scan'),category=_('F-22 Radar')},
-    {down=10605,value_down=1,cockpit_device_id=14,name=_('ACM Acquisition - Boresight Scan'),category=_('F-22 Radar')},
+        name=_('Radar Mode - AUTO / Manual Toggle (A/A), Cycle Modes (A/G)'),category=_('F-22 Radar')},
+    {down=10604,value_down=1,cockpit_device_id=14,name=_('ACM - Vertical Scan (VACQ)'),category=_('F-22 Radar')},
+    {down=10605,value_down=1,cockpit_device_id=14,name=_('ACM - Boresight Scan (BORE)'),category=_('F-22 Radar')},
     {down=10606,value_down=1,cockpit_device_id=14,name=_('Target Designation - Designate / Enter STT'),
         category=_('F-22 Radar')},
     {down=10607,value_down=1,cockpit_device_id=14,name=_('Radar Range - Increase'),category=_('F-22 Radar')},
@@ -304,19 +317,19 @@ return function(res, env, device)
     hotas(10743, 'Radar - Cycle Range', throttle),
     hotas(10744, 'Radar - Cycle HT 10 / 20 / 40 (A/A Only)', throttle),
     hotas(10745, 'Radar - Cycle Azimuth', throttle),
-    hotas(10746, 'Radar - RWS / TWS (A/A), MAP / GMT (A/G)', throttle),
+    hotas(10746, 'Radar - Cycle Manual Mode (RS / MTT / VRS) (A/A), MAP / GMT (A/G)', throttle),
     hotas(10747, 'Master Mode - Toggle A/A / A/G', throttle),
     hotas(10714, 'Nosewheel Steering / Undesignate; Hold: Next Weapon Station', stick),
-    hotas(10701, 'Target Management Right - Next Target; Hold: RWS / TWS; ACM: Wide Scan', stick),
+    hotas(10701, 'Target Management Right - Step Shoot List; Hold: AUTO / Manual Mode; ACM: Wide Scan', stick),
     hotas(10727, 'Radar Range - Decrease', throttle),
-    hotas(10723, 'Contextual Cage - NAV FPM / Weapon Seeker', throttle),
+    hotas(10723, 'Contextual Cage - NAV FPM / Weapon Seeker (uncage extends AIM-9)', throttle),
     hotas(10721, 'Master Mode - Navigation', throttle),
     hotas(10703, 'Target Management Left - IFF Interrogate; Hold: Interrogate Line of Sight', stick),
     hotas(10720, 'Weapon Select - Cycle Weapons (Optional)', throttle),
     hotas(10725, 'Radar Emission - Transmit / Standby', throttle),
-    hotas(10710, 'Countermeasures Down - Authorize / SEMI Consent', stick),
+    hotas(10710, 'Countermeasures Aft - Single Chaff', stick),
     hotas(10718, 'Weapon Release - Fire Selected Weapon', stick),
-    hotas(10709, 'Countermeasures Right - Revoke and Stop', stick),
+    hotas(10709, 'Countermeasures Right - Run Program 2', stick),
     hotas(10729, 'Weapon Select - AIM-9 Sidewinder', throttle),
     hotas(10717, 'Trigger - Second Stage / Fire Gun', stick),
     hotas(10706, 'Sensor Control Switch Down - Focus Primary / Acquire Ground Target', stick),
@@ -328,9 +341,9 @@ return function(res, env, device)
     hotas(10724, 'Master Arm - Safe / Armed', throttle),
     hotas(10719, 'Dogfight Override - Toggle (Optional)', throttle),
     hotas(10707, 'Sensor Control Switch Left - Select Left MFD', stick),
-    hotas(10711, 'Countermeasures Left - Direct Selected Program', stick),
-    hotas(10712, 'Countermeasures Press - Direct Bank 3', stick),
-    hotas(10708, 'Countermeasures Up - Normal Selected Program', stick),
+    hotas(10711, 'Countermeasures Left - Run Program 1', stick),
+    hotas(10712, 'Countermeasures Depress - Continuous Flare and Chaff (Hold)', stick),
+    hotas(10708, 'Countermeasures Forward - Single Flare', stick),
     hotas(10715, 'Paddle - Disengage Autopilot', stick),
     hotas(10713, 'Sensor Display - Expand / Normal', stick),
     hotas(10730, 'Weapon Select - AIM-120 AMRAAM', throttle),
@@ -346,9 +359,9 @@ return function(res, env, device)
     append(rows, {
     {down=10628,value_down=1,cockpit_device_id=14,name=_('Target Designation - Secondary at Cursor'),
         category=_('F-22 Radar')},
-    {down=10629,value_down=1,cockpit_device_id=14,name=_('Target Designation - Swap Primary / Secondary (Search Only)'),
+    {down=10629,value_down=1,cockpit_device_id=14,name=_('Target Designation - Swap Primary / Secondary (A/G: Step TGT 1 / TGT 2)'),
         category=_('F-22 Radar')},
-    {down=10630,value_down=1,cockpit_device_id=14,name=_('Target Designation - Clear Secondary'),category=_('F-22 Radar')},
+    {down=10630,value_down=1,cockpit_device_id=14,name=_('Target Designation - Clear Secondary (A/G: Clear Other TGT)'),category=_('F-22 Radar')},
     {down=10900,value_down=1,cockpit_device_id=18,name=_('F-22 RWR power'),category=_('F-22 Sensors')},
     {down=10901,value_down=1,cockpit_device_id=18,name=_('F-22 RWR audio mute'),category=_('F-22 Sensors')},
     {down=10902,value_down=1,cockpit_device_id=18,name=_('F-22 RWR ALL / threat filter'),category=_('F-22 Sensors')},
@@ -399,7 +412,10 @@ return function(res, env, device)
         local command
         if env.iCommandPlaneDropFlareOnce and binding.down==env.iCommandPlaneDropFlareOnce then command=11114
         elseif env.iCommandPlaneDropChaffOnce and binding.down==env.iCommandPlaneDropChaffOnce then command=11115
-        elseif env.iCommandActiveJamming and binding.down==env.iCommandActiveJamming then command=11116 end
+        elseif env.iCommandActiveJamming and binding.down==env.iCommandActiveJamming then
+            command=11116
+            binding.name=_('EA - Electronic Attack On / Off (needs radar emitting)')
+        end
         if command then
             binding.down=command;binding.up=command;binding.value_down=1;binding.value_up=0
             binding.cockpit_device_id=20
@@ -409,9 +425,9 @@ return function(res, env, device)
     rows = {
     momentary(10920, 'F-22 Missile warning power', 22, 'F-22 Sensors'),
     momentary(10921, 'F-22 Missile warning audio mute', 22, 'F-22 Sensors'),
-    {down=10622,value_down=1,cockpit_device_id=14,name=_('ACM Acquisition - Wide Scan'),category=_('F-22 Radar')},
+    {down=10622,value_down=1,cockpit_device_id=14,name=_('ACM - Wide Scan (WIDE)'),category=_('F-22 Radar')},
     {down=10623,value_down=1,cockpit_device_id=14,
-        name=_('Search Height (A/A) - Cycle 10 / 20 / 40 Degrees'),category=_('F-22 Radar')},
+        name=_('Search Height (A/A) - Cycle 10 / 20 / 40 Degrees; A/G: Freeze Map Image (FRZ)'),category=_('F-22 Radar')},
     {down=10632,value_down=1,cockpit_device_id=14,name=_('Target Designation - Enter STT on Primary Target'),
         category=_('F-22 Radar')},
     }
@@ -519,16 +535,22 @@ return function(res, env, device)
     momentary(11002, 'Pilot Warning Voice - Volume Increase', 28, 'F-22 Warnings'),
     momentary(11003, 'Pilot Warning Voice - Volume Decrease', 28, 'F-22 Warnings'),
     momentary(11004, 'Pilot Warning Voice - Mute / Unmute', 28, 'F-22 Warnings'),
+    momentary(11007, 'ICAW List - Next Page', 28, 'F-22 Warnings'),
+    momentary(11008, 'ICAW Checklist - First Listed Message', 28, 'F-22 Warnings'),
+    {down=11009,value_down=100,cockpit_device_id=28,name=_('Joker Fuel Increase 100 kg'),category=_('F-22 Warnings')},
+    {down=11009,value_down=-100,cockpit_device_id=28,name=_('Joker Fuel Decrease 100 kg'),category=_('F-22 Warnings')},
+    {down=11852,value_down=1,cockpit_device_id=flight_guidance_device,name=_('Standby Flight Group - GINS 1'),category=_('F-22 Warnings')},
+    {down=11852,value_down=2,cockpit_device_id=flight_guidance_device,name=_('Standby Flight Group - GINS 2'),category=_('F-22 Warnings')},
 
     -- Independent native datalink terminal; bind to controls as desired.
     momentary(10917, 'Link16 - On / Off', 18, 'F-22 Datalink'),
     }
     local ground_radar = {
+        -- 10643/10644/10649-10652 (FAST, PEN/FAN, SEA, TA, AGR, DCLTR) were retired
+        -- with the earlier mode set; the radar accepts and ignores those ids.
         {10638, 'SIL Toggle'}, {10639, 'ACTIVE One Scan'}, {10640, 'DATA Toggle'},
-        {10641, 'Gain Increase'}, {10642, 'Gain Decrease'}, {10643, 'FAST Toggle'},
-        {10644, 'PEN / FAN'}, {10645, 'Reset'}, {10646, 'Select EXP1 Corral'},
-        {10647, 'Select EXP2 Corral'}, {10648, 'Select EXP3 Corral'}, {10649, 'SEA Mode'},
-        {10650, 'TA Mode'}, {10651, 'AGR Mode'},
+        {10641, 'Gain Increase'}, {10642, 'Gain Decrease'}, {10645, 'Reset'},
+        {10646, 'SAR Patch EXP1'}, {10647, 'SAR Patch EXP2'}, {10648, 'SAR Patch EXP3'},
     }
     for index = 1, #ground_radar do
         rows[#rows + 1] = momentary(ground_radar[index][1], 'A/G Radar - ' .. ground_radar[index][2], 14,

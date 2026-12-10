@@ -54,6 +54,14 @@ for _, k in ipairs({
 	h(k)
 end
 put("F22_PILOT_WARNING_TEXT", "")
+-- ICAW list for the up-front display, fuel states and the checklist link.
+local icaw = dofile(LockOn_Options.script_path .. 'Systems/ICAW_System.lua').new(get, put,
+    function(device, command, value) dispatch_action(devices[device], command, value) end)
+local LB_PER_KG = 2.20462262
+local function total_fuel_lb()
+    local ok, kg = pcall(function() return base.getTotalFuelWeight() end)
+    if ok and type(kg) == 'number' and kg == kg and kg >= 0 and kg < 1e6 then return kg * LB_PER_KG end
+end
 -- Only the HUD cue and inoperative flag have readers (HUD/pilot_warnings.lua).
 local terrain_outputs = {
 	"INOPERATIVE",
@@ -145,9 +153,10 @@ function post_initialize()
 	local ok, t = pcall(require, "terrain")
 	terrain = ok and t or nil
 end
-for c = 11000, 11006 do
+for c = 11000, 11009 do -- 11007 ICAW page, 11008 ICAW checklist, 11009 Joker +/- kg
 	dev:listen_command(c)
 end
+dev:listen_command(10999) -- Joker fuel, absolute kg (data-entry path)
 local warning_entry=dofile(LockOn_Options.script_path..'Systems/Entry_Transaction.lua').channel('WARN',get,put)
 dev:listen_command(11800)
 local function disable_low()
@@ -168,6 +177,12 @@ function SetCommand(c, v)
         if requested==11035 and wanted==1 then accepted,ticket=disable_low()end
         warning_entry:finish(v,accepted,ticket);return
     end
+    if c == 11009 or c == 10999 then
+        if type(v) == 'number' and v == v and get('MAIN_POWER') == 1 then
+            if c == 11009 then icaw:adjust_joker(v) else icaw:set_joker(v) end
+        end
+        return
+    end
 	local down = decode(v, devices.PILOT_WARNING_SYSTEM) > 0.5
 	local old = held[c]
 	held[c] = down
@@ -178,11 +193,17 @@ function SetCommand(c, v)
 	end
 	if c == 11000 then
 		receiver:acknowledge()
+        icaw:acknowledge()
         dispatch_action(devices.FLIGHT_GUIDANCE,11016,1)
 		if playing and playing.priority < 3 then
 			stop()
 		end
+    elseif c == 11007 then
+        icaw:next_page()
+    elseif c == 11008 then
+        icaw:open_checklist()
     elseif c == 11005 or c == 11006 then
+        icaw:clear_selection()
         local selected = get('F22_FAULT_SELECTED')
         put('F22_FAULT_SELECTED', (selected - 1 + (c == 11005 and 1 or -1)) % #fault_definitions + 1)
 	elseif c == 11001 then
@@ -348,7 +369,7 @@ local function publish_faults(priority)
     put('F22_FAULT_REGISTRY_READY', 1)
     put('F22_FAULT_ACTIVE_COUNT', faults.active)
     put('F22_FAULT_UNKNOWN_COUNT', faults.unknown)
-    put('F22_MASTER_ATTENTION', (faults.attention > 0 or priority == 3) and 1 or 0)
+    put('F22_MASTER_ATTENTION', (faults.attention > 0 or icaw:attention() > 0 or priority == 3) and 1 or 0)
     local selected = get('F22_FAULT_SELECTED')
     if selected < 1 or selected > #fault_definitions then selected = faults.first or 1 end
     put('F22_FAULT_SELECTED', selected)
@@ -357,7 +378,9 @@ local function publish_faults(priority)
         or id=='CANOPY' and 'CANOPY POSITION - CHECK'
         or id:sub(1,3)=='GEN' and 'ELECTRICAL SUPPLY - CHECK'
         or id:sub(1,3)=='HYD' and 'GEAR / BRAKES / CONTROLS - CHECK' or 'ENGINE INDICATIONS - CHECK'
-    put('F22_FAULT_REFERENCE_1',guidance)
+    -- An ICAW message without a registry record shows its own reference.
+    local linked = icaw.selected and not icaw.selected.fault and icaw.selected or nil
+    put('F22_FAULT_REFERENCE_1',linked and linked.ref or guidance)
     put('F22_FAULT_REFERENCE_2','REMAINING CAPABILITY - ASSESS')
     put('F22_FAULT_REFERENCE_3','MANUAL RECOVERY - PLAN')
     put('F22_FAULT_REFERENCE_4','ACK DOES NOT CLEAR THE CAUSE')
@@ -371,8 +394,9 @@ local function publish_faults(priority)
             record.display_text = record.label .. status
             put('F22_FAULT_LINE_' .. index, record.display_text)
         end
-        if index == selected then put('F22_FAULT_SELECTED_TEXT', record.display_text)end
+        if index == selected and not linked then put('F22_FAULT_SELECTED_TEXT', record.display_text)end
     end
+    if linked then put('F22_FAULT_SELECTED_TEXT', linked.text .. (linked.active and ' ACTIVE' or ' CLEARED')) end
 end
 function update()
 	local now = type(get_model_time) == "function" and get_model_time() or clock + 0.05
@@ -391,6 +415,7 @@ function update()
 		if was_powered then reset(true) end
         equipment_snapshot()
         receiver.faults:update(now, conditions)
+        icaw:update(now, { powered = false, faults = receiver.faults, fuel_lb = total_fuel_lb() })
         publish_faults(0)
 		return
 	end
@@ -439,11 +464,14 @@ function update()
     state.generation = physical.generation
     state.ap_event = state.valid and state.airborne
         and ap_annunciation.read(get,now,physical.generation) or nil
+    state.icaw_attention, state.icaw_alerts = icaw:attention(), icaw:alerts()
 	state.approach = recovery_context.update(state,get,put)
 	local height = terrain and terrain.GetHeight
 	local visible = terrain and terrain.isVisible
 	local result = receiver:update(state, height, visible)
     put('F22_ALT_LOW_DISABLED',receiver.altitude.low.disabled and 1 or 0)
+    icaw:update(now, { powered = true, faults = receiver.faults, fuel_lb = total_fuel_lb(),
+        ap_event = state.ap_event ~= nil })
     publish_faults(result.priority)
 	-- The display follows the current prediction immediately. Speech completes
 	-- before the latest still-active directive gets the next slot (Hornet intercom

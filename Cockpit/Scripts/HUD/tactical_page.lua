@@ -136,8 +136,8 @@ return function(api)
     -- Actual radar computer status. Mode selection is not weapon consent.
     for _,m in ipairs({2,3,5}) do
         local root=visible("RADAR_STATUS","HUD_MODE",m)
-        for code,value in ipairs({'OFF','STBY','RWS','TWS','ACQ','STT',
-            'BORE','VACQ','WIDE','SENSOR N/A','SAM','VSR'}) do
+        for code,value in ipairs({'OFF','STBY','RS','MTT','ACQ','STT',
+            'ACM BORE','ACM VACQ','ACM WIDE','SENSOR N/A','AUTO','VRS','CUED','RAID'}) do
             local status=visible('RADAR_CODE','F22_RADAR_MODE_CODE',code-1,root)
             static(readouts.right,readouts.radar_mode,value,0.021,status,'RightCenter')
         end
@@ -240,6 +240,9 @@ return function(api)
         line(sx*r,sy*r,sx*r*.4,sy*r,w,segmented)
         line(sx*r,sy*r,sx*r,sy*r*.4,w,segmented)
     end end
+    -- Primary's shoot-list number beside the TD box (no other tracks on the HUD).
+    group('HUD_TD_RANK',0,0,{'F22_RADAR_SELECTED_RANK'},{{'parameter_in_range',0,.5,99.5}},'HUD_RADAR_TD')
+    label(r+.006*unit,r*.6,'F22_RADAR_SELECTED_RANK','%.0f',.021,'HUD_TD_RANK','LeftCenter')
     angular('HUD_TARGET_LOCATOR',0,0,{'HUD_TD_ARROW_X','HUD_TD_ARROW_Y','HUD_POWER','HUD_TD_ARROW_VALID','HUD_MODE'},
         {{'move_left_right_using_parameter',0,1},{'move_up_down_using_parameter',1,1},
          {'opacity_using_parameter',2},{'parameter_in_range',3,.9,1.1},{'parameter_in_range',4,.9,6.1}},nil,optical_y)

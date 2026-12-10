@@ -291,6 +291,8 @@ void Model::start_surface(double now, const Controls& c, const Pose& pose) noexc
 
 double Model::revisit(std::uint32_t id, std::size_t priority, const Controls& c) const noexcept {
     if (id == c.fire_control_id) return c.gun_tracking ? policy_.gun_revisit_s : policy_.fire_control_revisit_s;
+    if (priority >= globe_track_first) return policy_.track_revisit_s;
+    if (priority >= globe_inner_first) return policy_.fire_control_revisit_s;
     return priority >= 2 ? policy_.support_revisit_s : policy_.track_revisit_s;
 }
 double Model::track_dwell(const Measurement& target, const Pose& pose) const noexcept {
@@ -433,7 +435,7 @@ void Model::detect(double now, const Controls& c, const Pose& pose, const Truth&
     if (std::abs(azimuth) > maximum_array_angle || std::abs(elevation) > maximum_array_angle) return;
     const double gain = std::max(.1, std::cos(azimuth) * std::cos(elevation));
     const double ratio = policy_.reference_range_m / range;
-    double signal = ratio * ratio * ratio * ratio * std::clamp(truth.cross_section_m2, .01, 100.0)
+    double signal = ratio * ratio * ratio * ratio * std::clamp(truth.cross_section_m2, 1e-5, 100.0)
         * gain * gain * c.resource * status_.beam.integration_s / policy_.dwell_s;
     // Ground clutter shares the platform's Doppler shift. Compare the target
     // with the stationary surface centroid, not with zero relative velocity.

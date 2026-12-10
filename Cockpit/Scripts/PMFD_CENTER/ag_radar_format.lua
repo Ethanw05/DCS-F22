@@ -1,5 +1,7 @@
 return function(page_parameter,prefix,detail_parameter)
--- GPL-3.0-or-later. Core radar video, with separate scale/cursor symbology.
+-- GPL-3.0-or-later. SAR MAP / GMT page: monochrome map image with separate
+-- scale, cursor and TGT 1 / TGT 2 designation symbology. The image is the
+-- host ground-radar render (sector map, EXP1-3 high-resolution patches).
 dofile(LockOn_Options.script_path .. "PMFD_CENTER/definitions.lua")
 dofile(LockOn_Options.script_path .. "fonts.lua")
 SetScale(FOV)
@@ -97,27 +99,25 @@ local main = gate('F22_AG_MAIN',view_parameter,0)
 -- Native RBM uses an orthographic square one selected range wide and deep.
 -- Its mapping matches Model.project: x=right/range*1.65, y=-.76+forward/range*1.52.
 -- Apply one per-axis display transform to video, cursor, tracks and overlays.
-local function video_quad(name,ta)
+local function video_quad(name)
 local video = CreateElement("ceTexPoly")
 video.material = colors.video
 video.vertices = {{-PW*content_x,-PH*content_y},{PW*content_x,-PH*content_y},
 	{PW*content_x,PH*content_y},{-PW*content_x,PH*content_y}}
 video.indices = {0,1,2,0,2,3}
-video.tex_coords = ta and {{.09,.91},{.91,.91},{.91,.09},{.09,.09}} or {{0,1},{1,1},{1,0},{0,0}}
-video.element_params = {"F22_AG_VIDEO_READY", "F22_AG_RADAR_OPERATING","F22_AG_MAP_VIDEO_SHOW","F22_AG_MODE"}
+video.tex_coords = {{0,1},{1,1},{1,0},{0,0}}
+video.element_params = {"F22_AG_VIDEO_READY", "F22_AG_RADAR_OPERATING","F22_AG_MAP_VIDEO_SHOW"}
 -- This is a foreign MFD material in the PMFD parser. Its ordinary zeroed
 -- ceTexPoly parameters otherwise select BW with brightness/contrast 0/0.
 -- The common forced-color controller populates the same MFD parameter slots:
 -- colored=1, brightness=.5, contrast=.5 (neutral), third value=1. These are
 -- material inputs, not an RGB tint. No global parser/material state is changed.
 video.controllers = {{"parameter_in_range",0,.9,1.1},{"parameter_in_range",1,.9,1.1},{"parameter_in_range",2,.9,1.1},
-	{"parameter_in_range",3,ta and 5.9 or .9,ta and 6.1 or 5.1},
 	{"change_color_when_parameter_equal_to_number",0,1,.5,.5,1}}
 add(video,main,name)
 end
--- F-16 shared MAP/DBS presets fill the texture. The TA preset keeps its inset.
-video_quad("F22_AG_RADAR_VIDEO",false)
-video_quad("F22_AG_RADAR_TA_VIDEO",true)
+-- The host map and sharpened-patch presets fill the texture.
+video_quad("F22_AG_RADAR_VIDEO")
 local normal = main
 local modes_menu = gate('F22_AG_MODES_MENU',view_parameter,3)
 text('RADAR MODES',0,.60,nil,'white',modes_menu,.005)
@@ -125,20 +125,16 @@ local data_menu = gate('F22_AG_DATA_MENU',view_parameter,2)
 text('RADAR DATA',0,.60,nil,'white',data_menu,.005)
 local normal_data = data_menu
 text('GAIN %.0f',0,.38,'F22_AG_GAIN_INDEX','white',normal_data)
-text('DECLUTTER OFF',0,.22,nil,'white',gate('F22_AG_DATA_DCLTR_OFF','F22_AG_DECLUTTER',0,normal_data))
-text('DECLUTTER ON',0,.22,nil,'white',gate('F22_AG_DATA_DCLTR_ON','F22_AG_DECLUTTER',1,normal_data))
-local fast_data=gate('F22_AG_DATA_PROCESSING','F22_AG_FAST_AVAILABLE',1,normal_data)
-text('PROCESSING NORMAL',0,.06,nil,'white',gate('F22_AG_DATA_NORMAL','F22_AG_FAST',0,fast_data))
-text('PROCESSING FAST',0,.06,nil,'white',gate('F22_AG_DATA_FAST','F22_AG_FAST',1,fast_data))
-local interleave_data=gate('F22_AG_DATA_INTL','F22_AG_INTL_AVAILABLE',1,normal_data)
-text('INTERLEAVE OFF',0,.06,nil,'white',gate('F22_AG_DATA_INTL_OFF','F22_AG_INTERLEAVE',0,interleave_data))
-text('INTERLEAVE ON',0,.06,nil,'white',gate('F22_AG_DATA_INTL_ON','F22_AG_INTERLEAVE',1,interleave_data))
-local beam_data=gate('F22_AG_DATA_BEAM','F22_AG_BEAM_AVAILABLE',1,normal_data)
-text('FAN BEAM',0,-.10,nil,'white',gate('F22_AG_DATA_FAN','F22_AG_VIDEO_FAN',1,beam_data))
-text('PENCIL BEAM',0,-.10,nil,'white',gate('F22_AG_DATA_PEN','F22_AG_VIDEO_FAN',0,beam_data))
+text('DESIGNATED TARGETS %.0f',0,.22,'F22_AG_TGT_COUNT','white',normal_data)
+for slot=1,2 do
+ local p='F22_AG_TGT_'..slot..'_'
+ local row=gate('F22_AG_DATA_TGT_'..slot,p..'VALID',1,normal_data)
+ text('TGT '..slot..' MAP',0,.22-.16*slot,nil,'white',gate('F22_AG_DATA_TGT_MAP_'..slot,p..'SOURCE',1,row))
+ text('TGT '..slot..' EMITTER',0,.22-.16*slot,nil,'white',gate('F22_AG_DATA_TGT_EMITTER_'..slot,p..'SOURCE',2,row))
+end
 local plot=gate("F22_AG_PLOT","F22_AG_PLOT_SHOW",1,normal)
 local ordinary=gate("F22_AG_ORDINARY_PLOT","F22_AG_EXPANSION",0,plot)
-local grid_parent=gate("F22_AG_GRID_VISIBLE","F22_AG_DECLUTTER",0,ordinary)
+local grid_parent=ordinary
 local function plot_line(x1,y1,x2,y2)
 	-- Clip grid geometry before creation; no stencil state escapes this format.
 	local t0,t1=0,1
@@ -179,18 +175,29 @@ end
 readout('EL %+.0f',-plot_layout.half_width,'F22_AG_ANTENNA_DEG','white',
  gate('F22_AG_ANTENNA_READOUT','F22_AG_ANTENNA_VALID',1,normal),'LeftCenter')
 readout('GAIN %.0f',-.08,'F22_AG_GAIN_INDEX','green',normal)
-readout('FTT',.28,nil,'white',gate('F22_AG_FTT_TITLE','F22_AG_FIXED_TRACK',1,normal))
+readout('FTT',.52,nil,'white',gate('F22_AG_FTT_TITLE','F22_AG_FIXED_TRACK',1,normal))
 readout('%.0f NM',plot_layout.half_width,'F22_AG_RADAR_RANGE_NM','white',plot,'RightCenter')
 local function status(value,parent)
  text(value,-plot_layout.half_width,plot_layout.status_y,nil,'white',parent,.0037,'LeftCenter',true)
 end
 local live=gate("F22_AG_RDR_LIVE","F22_AG_RADAR_OPERATING",1,normal)
-text("STBY",0,.02,nil,"white",gate("F22_AG_RDR_UNAVAILABLE","F22_AG_RADAR_OPERATING",0,normal),.005)
-text("LIMIT",0,.1,nil,"white",gate("F22_AG_EXP_LIMIT","F22_AG_VIDEO_QUALIFIED",0,live),.0045)
-local agr=gate("F22_AG_AGR_FORMAT","F22_AG_MODE",7,live)
-text("RANGE %.0f FT",0,.20,"F22_AG_AGR_RANGE_FT","white",gate("F22_AG_AGR_RANGE","F22_AG_AGR_VALID",1,agr),.005)
-text("VEL %.0f KT",0,.10,"F22_AG_AGR_VELOCITY_KT","white",gate("F22_AG_AGR_VEL","F22_AG_AGR_VALID",1,agr),.005)
-text("X",0,.15,nil,"white",gate("F22_AG_AGR_INVALID","F22_AG_AGR_VALID",0,agr),.008)
+-- One specific status per F22_AG_STATUS code (AG_Radar_System.lua status table).
+for code,label in pairs({[1]="RADAR OFF",[2]="RADAR NOT READY",[3]="NO OWN POSITION",
+	[4]="GROUND SENSOR NOT READY",[5]="MAP IMAGE BUILDING"}) do
+	text(label,0,.02,nil,"white",gate("F22_AG_STATUS_TEXT_"..code,"F22_AG_STATUS",code,normal),.005)
+end
+status("FRZ",gate("F22_AG_STATUS_FRZ","F22_AG_STATUS",6,gate("F22_AG_FRZ_NO_ACQ","F22_AG_TRACK_ACQUIRING",0,
+	gate("F22_AG_FRZ_NO_TRACK","F22_AG_TRACK_VALID",0,normal))))
+status("SIL",gate("F22_AG_STATUS_SIL","F22_AG_STATUS",7,normal))
+text("PATCH OUT OF LIMITS",0,.1,nil,"white",gate("F22_AG_EXP_LIMIT","F22_AG_VIDEO_QUALIFIED",0,live),.0045)
+-- Mode title: the sector map and its three patch sizes are all SAR MAP.
+local sar_title=gate("F22_AG_TITLE_SAR","F22_AG_MODE",1,normal)
+readout('SAR MAP',.28,nil,'white',gate("F22_AG_TITLE_SAR_0","F22_AG_EXPANSION",0,sar_title))
+for level=1,3 do
+	readout('SAR EXP'..level,.28,nil,'white',gate("F22_AG_TITLE_SAR_"..level,"F22_AG_EXPANSION",level,sar_title))
+end
+group("F22_AG_TITLE_GMT",{"F22_AG_MODE"},{{"parameter_in_range",0,1.9,3.1}},normal)
+readout('GMT',.28,nil,'white',"F22_AG_TITLE_GMT")
 local corral=gate("F22_AG_CORRAL","F22_AG_CORRAL_SHOW",1,live)
 for i=1,4 do
  local j=i%4+1;local e=CreateElement("ceSimpleLineObject")
@@ -212,9 +219,9 @@ local candidate = gate("F22_AG_RDR_CANDIDATE", "F22_AG_RADAR_CANDIDATE", 1, live
 
 -- A missing selectable footprint does not establish an empty GPU scan.
 local map_mode=gate("F22_AG_MAP_MODE","F22_AG_MODE",1,gate("F22_AG_MAP_SEARCH","F22_AG_EXPANSION",0,live))
--- Hornet MAP designation uses a radial azimuth line and range arc. The shared
--- ccIndicator line_object_set_point_using_parameters controller updates real
--- vertices; no guessed custom controller or fixed discrete range rings.
+-- Map designation uses a radial azimuth line and a range arc through the
+-- cursor. The shared line_object_set_point_using_parameters controller updates
+-- real vertices; there are no fixed discrete range rings.
 local azline=CreateElement("ceSimpleLineObject")
 azline.material=colors.white;azline.vertices={{0,-PH*content_y},{0,PH*content_y}};azline.indices={0,1}
 azline.primitivetype="lines";azline.width=.0007*content
@@ -231,7 +238,7 @@ for i=1,60 do
 		{"line_object_set_point_using_parameters",1,2,3,scale*content_x,scale*content_y}}
 	add(arc,map_mode,"F22_AG_MAP_RANGE_CURSOR_"..i)
 end
-group("F22_AG_GMT_MODE",{"F22_AG_MODE"},{{"parameter_in_range",0,1.9,5.1}},live)
+group("F22_AG_GMT_MODE",{"F22_AG_MODE"},{{"parameter_in_range",0,1.9,3.1}},live)
 local gmt="F22_AG_GMT_MODE"
 
 
@@ -265,8 +272,26 @@ line(-.055,0,-.018,0,"white",target)
 line(.018,0,.055,0,"white",target)
 line(0,-.055,0,-.018,"white",target)
 line(0,.018,0,.055,"white",target)
--- Same lower-corner tactical-area cut as Hornet RDR_AG.lua (43px/218px
--- on an840px plot), adapted to this display's physical aspect ratio.
+-- Geolocated emitters (SAR MAP only; the owner publishes none in GMT) and the
+-- two designated ground targets. The white cross above marks the one that is
+-- the current weapon designation.
+for i=1,8 do
+	local p="F22_AG_EMITTER_"..i.."_";local name="F22_AG_EMITTER_MARK_"..i
+	group(name,{p.."X",p.."Y",p.."SHOW"},{{"move_left_right_using_parameter",0,1},
+		{"move_up_down_using_parameter",1,1},{"parameter_in_range",2,.9,1.1}},live)
+	line(-.03,-.03,0,.03,"blue",name);line(0,.03,.03,-.03,"blue",name);line(-.03,-.03,.03,-.03,"blue",name)
+	text("E",0,-.065,nil,"blue",name,.0032)
+end
+for slot=1,2 do
+	local p="F22_AG_TGT_"..slot.."_";local name="F22_AG_TGT_MARK_"..slot
+	group(name,{p.."X",p.."Y",p.."SHOW"},{{"move_left_right_using_parameter",0,1},
+		{"move_up_down_using_parameter",1,1},{"parameter_in_range",2,.9,1.1}},live)
+	line(-.035,0,0,.035,"white",name);line(0,.035,.035,0,"white",name)
+	line(.035,0,0,-.035,"white",name);line(0,-.035,-.035,0,"white",name)
+	text("TGT "..slot,0,.075,nil,"white",name,.0034)
+end
+-- Lower-corner cut outside the +/-60 degree sector (43px/218px on an 840px
+-- plot), adapted to this display's physical aspect ratio.
 for _,sign in ipairs({-1,1})do
 	local cut=CreateElement("ceMeshPoly");cut.material=colors.background;cut.primitivetype="triangles"
 	cut.vertices={{sign*PW*content_x,-PH*content_y},{sign*43/840*PX*content_x,-PH*content_y},

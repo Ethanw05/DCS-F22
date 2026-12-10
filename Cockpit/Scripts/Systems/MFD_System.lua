@@ -66,6 +66,7 @@ end
 for c = 11201, 11221 do
     dev:listen_command(c)
 end
+dev:listen_command(11222) -- ICAW checklist link (Systems/ICAW_System.lua)
 
 -- Mission-editor checkbox "Close WeaponBay on Cold Start" (F-22A.lua AddPropAircraft).
 local function close_bay_on_cold_start()
@@ -99,6 +100,15 @@ function SetCommand(command, value)
     if command == 11221 then
         if down then
             ui:select(4, routing.pages.menu)
+        end
+        return
+    end
+    if command == 11222 then
+        -- The up-front display calls the fault reference onto the lower-centre display.
+        if down and ui.powered then
+            ui:select(3, routing.pages.checks)
+            ui.panels[3].view = supply_value("F22_ICAW_CHECKLIST_VIEW") == 6 and 6 or 5
+            ui:publish()
         end
         return
     end

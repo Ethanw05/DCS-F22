@@ -25,7 +25,7 @@ function M:commit()
         end
         self.qnh=mm;self.saved_qnh=mm;self.standard=false
     elseif self.field==2 then
-        if v>25000 then self.status='MSL FLOOR: 0-25000';return false end
+        if v>25000 then self.status='AGCAS FLOOR: 0-25000';return false end
         self.baro_floor=v
     elseif self.field==3 then
         if v>5000 then self.status='AGL FLOOR: 0-5000';return false end

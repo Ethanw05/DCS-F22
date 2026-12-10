@@ -21,14 +21,15 @@ function M.predict(m, track, pose, now, nm, radius, cy)
     local elapsed = math.max(0, now-m.estimate_time)
     local progress = math.min(1, elapsed/m.launch_tof)
     -- The target-bearing flyout cue encodes time progress, not geographic position.
-    local x, y = plot.project(n, e, pose.north, pose.east, pose.heading, nm, radius, cy)
-    x, y = x*progress, cy+(y-cy)*progress
+    local tx, ty = plot.project(n, e, pose.north, pose.east, pose.heading, nm, radius, cy)
+    local x, y = tx*progress, cy+(ty-cy)*progress
     local rotation = pose.heading-math.atan2(e-pose.east, n-pose.north)
     local act = m.launch_act
     local activation_known = plot.finite(act) and act >= 0 and act <= m.launch_tof
     local phase = activation_known and (elapsed >= act and 2 or 1) or 3
     local seconds = phase == 1 and act-elapsed or math.max(0,m.launch_tof-elapsed)
-    return x, y, rotation, phase, seconds, track.age > 6
+    -- Last two values: offset from the missile cue to its target (track line).
+    return x, y, rotation, phase, seconds, track.age > 6, tx-x, ty-y
 end
 function M.new(get, put)
     local instance = {get=get, put=put, rows={}, last=-1}
@@ -43,7 +44,7 @@ function M.new(get, put)
         return sequence and events.header(self.get, now, sequence) ~= nil
     end
     function instance:publish(p, m, track, pose, now, view, radius, cy, nm)
-        local x,y,rot,phase,seconds,lost = M.predict(m,track,pose,now,nm,radius,cy)
+        local x,y,rot,phase,seconds,lost,dx,dy = M.predict(m,track,pose,now,nm,radius,cy)
         if x and view == "RADAR" then
             x, y = x+self.get("F22_RADAR_PAN_X"), y+self.get("F22_RADAR_PAN_Y")
             if self.get("F22_RADAR_ZOOM") > 1 then radius, cy = 4, 0 end
@@ -52,6 +53,7 @@ function M.new(get, put)
         self.put(p..view..'_VALID',valid and 1 or 0)
         if not valid then return end
         self.put(p..view..'_X',x); self.put(p..view..'_Y',y)
+        self.put(p..view..'_DX',dx); self.put(p..view..'_DY',dy)
         self.put(p..'ROT',rot); self.put(p..'PHASE',phase)
         self.put(p..'SECONDS',seconds); self.put(p..'LOST',lost and 1 or 0)
         self.put(p..'SEQUENCE',m.sequence)

@@ -386,13 +386,14 @@ elements = {}
 	elements["FORMLIGHT_PNT"] 	= default_axis_limited(_("Formation Lights"), 			devices.AVIONICS, device_commands.Button_7, 714, 0.0, 0.3, false, false, {0,1})
 	elements["DAY_NIGHT_PNT"]   = default_2_position_tumb(_("Day/Night Mode"),			devices.AVIONICS, device_commands.Button_8,  	    718)
 --Left UFD
-	elements["L_SMFD_1_PNT"] 	= default_button(_("Swap upper displays: status / attitude"),	  devices.AVIONICS, device_commands.Button_10, 	881, 1, {0,1})
+	elements["L_SMFD_1_PNT"] 	= default_button(_("ICAW list: next page"),	  devices.AVIONICS, device_commands.Button_10, 	881, 1, {0,1})
     elements["L_SMFD_2_PNT"] = default_button(_("RWR power"),devices.RWR_SYSTEM,10900,882,1,{0,1})
     elements["L_SMFD_3_PNT"] = default_button(_("HUD EW repeater"),devices.RWR_SYSTEM,10903,883,1,{0,1})
     elements["L_SMFD_4_PNT"] = default_button(_("RWR ALL / threats"),devices.RWR_SYSTEM,10902,884,1,{0,1})
 	--Right UFD
-	elements["R_SMFD_1_PNT"] 	= default_button(_("Swap upper displays: status / attitude"),	  devices.AVIONICS, device_commands.Button_9, 	885, 1, {0,1})
-	--elements["R_SMFD_2_PNT"] 	= default_2_position_tumb(_("SMFD OSB 2"),	  devices.AVIONICS, device_commands.Button_9, 	886, 1, {0,1})
+	elements["R_SMFD_1_PNT"] 	= default_button(_("Standby flight group: GINS 1 / GINS 2"),	  devices.AVIONICS, device_commands.Button_9, 	885, 1, {0,1})
+	elements["R_SMFD_2_PNT"] = default_button(_("ICAW checklist: first listed message"),devices.PILOT_WARNING_SYSTEM,11008,886,1,{0,1})
+	elements["R_SMFD_3_PNT"] = default_button(_("ICAW acknowledge"),devices.PILOT_WARNING_SYSTEM,11000,887,1,{0,1})
 	--elements["R_SMFD_3_PNT"] 	= default_2_position_tumb(_("SMFD OSB 3"),	  devices.AVIONICS, device_commands.Button_9, 	887, 1, {0,1})
 	--elements["R_SMFD_4_PNT"] 	= default_2_position_tumb(_("SMFD OSB 4"),	  devices.AVIONICS, device_commands.Button_9, 	888, 1, {0,1})
 -- Left MFD

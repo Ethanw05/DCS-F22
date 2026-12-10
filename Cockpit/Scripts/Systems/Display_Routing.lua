@@ -1,16 +1,27 @@
 -- GPL-3.0-or-later. One format contract for all four main displays.
-local P={menu=0,tsd=1,stores=6,nav=7,eng=8,fcs=9,fuel=10,adi=11,checks=12,def=13,irst=14}
+local P={menu=0,tsd=1,stores=6,nav=7,eng=8,fcs=9,fuel=10,adi=11,checks=12,def=13,irst=14,atk=15}
 local M={pages=P,panels={'LMFD','RMFD','CMFD','PMFD'},
- order={P.tsd,P.nav,P.stores,P.def,P.adi,P.eng,P.fcs,P.fuel,P.checks,P.irst},
+ -- Power-up formats by physical role (Brower, Avionics Handbook ch.32): left
+ -- Attack, right Defensive, lower-centre stores/expendables, primary 8x8 TSD.
+ defaults={P.atk,P.def,P.stores,P.tsd},
+ order={P.tsd,P.nav,P.stores,P.def,P.adi,P.eng,P.fcs,P.fuel,P.checks,P.irst,P.atk},
  suffix={[0]='MENU_PAGE',[1]='RDR_PAGE',[6]='BAY_PAGE',[7]='HSI_PAGE',[8]='ENG_PAGE',
-  [9]='FCS_PAGE',[10]='FUEL_PAGE',[11]='ADI_PAGE',[12]='CHECKLIST_PAGE',[13]='RWR_PAGE',[14]='IRST_PAGE'},
+  [9]='FCS_PAGE',[10]='FUEL_PAGE',[11]='ADI_PAGE',[12]='CHECKLIST_PAGE',[13]='RWR_PAGE',[14]='IRST_PAGE',
+  [15]='ATK_PAGE'},
  names={[0]='MENU',[1]='TSD',[6]='STORES',[7]='NAV',[8]='ENG',[9]='FCS',[10]='FUEL',
-  [11]='ADI',[12]='CHECKS',[13]='DEF',[14]='IRST'},
+  [11]='ADI',[12]='CHECKS',[13]='DEF',[14]='IRST',[15]='ATK'},
+ -- ATK and TSD are both radar-cursor formats (SOI, TMS, A/G radar video). In
+ -- A/A the attack format draws its own page; radar_format.lua yields to it.
+ scope={[1]=1,[15]=1},
  primary_bezel_first=11201,primary_bezel_last=11220,primary_menu=11221,
  stores_ufc={first_option=11420,last_option=11423,clear=11424,enter=10994}}
 function M.flag(panel,page)
  if panel=='PMFD'and page==P.stores then return 'PMFD_STORES_PAGE'end
  return panel..'_'..assert(M.suffix[page],'unknown MFD format')
+end
+-- True when the presented format lights the given format's elements.
+function M.shows(page,presented)
+ return presented==page or page==P.tsd and M.scope[presented]==1
 end
 M.formats={};for page in pairs(M.suffix)do M.formats[page]=M.flag('PMFD',page)end
 function M.supply(current, values)
@@ -21,5 +32,5 @@ function M.supply(current, values)
  return main, limited
 end
 -- Historical side-page transport is retained for external consumers.
-M.legacy={[0]=0,[1]=9,[6]=5,[7]=8,[8]=1,[9]=2,[10]=3,[11]=4,[12]=6,[13]=7,[14]=10}
+M.legacy={[0]=0,[1]=9,[6]=5,[7]=8,[8]=1,[9]=2,[10]=3,[11]=4,[12]=6,[13]=7,[14]=10,[15]=9}
 return M

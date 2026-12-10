@@ -341,6 +341,9 @@ void vehicle_sample_environment(double dt) {
     input.defog_selected = vehicle_on(VehicleSignal::DefogRequest);
     input.backup_manual = vehicle_on(VehicleSignal::BackupManual);
     input.modern_abos = !vehicle_on(VehicleSignal::HistoricalOxygen);
+    input.on_ground = RAPTOR::on_ground;
+    // Test/failure request only; nothing in the mod raises it at random.
+    input.bleed_leak = vehicle_on(VehicleSignal::BleedLeakRequest);
     input.canopy_valid = vehicle_bus.read(VehicleSignal::CanopyValid) == 1.0;
     if (input.canopy_valid) {
         input.canopy_position = vehicle_bus.read(VehicleSignal::CanopyPosition);
@@ -428,6 +431,11 @@ void vehicle_parameter_command(int command, float value) {
         vehicle_bus.write(VehicleSignal::BingoRequest,
             std::clamp(current + static_cast<double>(value), 0.0, 12000.0));
     } else if (command == 11718) vehicle_maintenance_command(value);
+    else if (command == 11727) {
+        // ABOS switch: 0 OFF, 1 AUTO, 2 ON.
+        if (value == 0.0f || value == 1.0f || value == 2.0f)
+            vehicle.environment.abos_switch = static_cast<RaptorVehicle::AbosSwitch>(static_cast<int>(value));
+    }
     else vehicle_service_command(command, value);
 }
 
@@ -529,6 +537,17 @@ void vehicle_publish_environment() {
         {VehicleSignal::OxygenBackup, vehicle_status(environment.backup)},
         {VehicleSignal::OxygenReserve, environment.backup_reserve},
         {VehicleSignal::OxygenPressure, environment.oxygen_delivery_pa},
+        {VehicleSignal::AbosSwitchState, static_cast<double>(environment.abos_switch)},
+        {VehicleSignal::AbosLeftPsi, environment.abos_left_psi()},
+        {VehicleSignal::AbosRightPsi, environment.abos_right_psi()},
+        {VehicleSignal::AbosLow, vehicle_status(environment.abos_low())},
+        {VehicleSignal::OxygenFlow, vehicle_status(environment.oxygen_flow)},
+        {VehicleSignal::BleedIsolated, vehicle_status(environment.bleed_isolated)},
+        {VehicleSignal::IcawBleedHot, vehicle_status(environment.caution_bleed_hot)},
+        {VehicleSignal::IcawObogsFail, vehicle_status(environment.caution_obogs_fail)},
+        {VehicleSignal::IcawCabinPressure, vehicle_status(environment.caution_cabin_pressure)},
+        {VehicleSignal::IcawAirCooling, vehicle_status(environment.caution_air_cooling)},
+        {VehicleSignal::AirDataDegraded, vehicle_status(vehicle.air_data_reversion)},
         {VehicleSignal::CanopyFog, environment.fog}};
     for (const auto& value : values) vehicle_bus.write(value.first, value.second);
 }

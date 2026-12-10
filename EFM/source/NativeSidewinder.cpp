@@ -242,6 +242,19 @@ int current_station=-1;
 double current_store_generation=-1;
 bool was_caged=true, was_release=false;
 bool head_released=false;
+// AIM-9X IRCCM: the host seeker is the generic Hornet head, which drops or
+// transfers its track to flares. The Block II imaging seeker rejects them, so
+// remember the aircraft it was tracking and steer the head back to that line
+// of sight until it reacquires. Not applied to other IR missiles.
+struct IrCcm {
+    unsigned target=0;          // native object id of the last tracked aircraft
+    double last_good=-1;        // model time the head last tracked it
+    std::array<double,3> los{}; // seeker-local line of sight at that time
+    unsigned rejects=0;         // TEMP VERIFY(06-IRCCM): decoy rejections
+    void reset() { target=0;last_good=-1;los={}; }
+};
+constexpr double ir_ccm_memory_s=2.0;
+IrCcm ir_ccm;
 unsigned launch_sequence=0, launch_id=0;
 unsigned tick_sequence=0;
 SRWLOCK feedback_lifetime_lock = SRWLOCK_INIT;
@@ -330,6 +343,7 @@ void dispose() {
     if (constructed) { api.power(object.data(),false);api.destroy(object.data()); }
     constructed=false;current_station=-1;current_store_generation=-1;
     was_caged=true;was_release=false;head_released=false;
+    ir_ccm.reset();
 }
 bool readable(std::uintptr_t address,std::size_t size) {
     MEMORY_BASIC_INFORMATION info{};
@@ -998,6 +1012,7 @@ void update(EDPARAM& p,double dt) {
     const bool caged=input[IrControls::Caged]==1;
     if (caged && !was_caged) {
         api.to_boresight(object.data());head_released=false;
+        ir_ccm.reset();
     }
     was_caged=caged;
     api.consent(object.data(),!caged);
@@ -1027,6 +1042,33 @@ void update(EDPARAM& p,double dt) {
     Pose local;api.local_pose(api.seeker(object.data()),&local);
     double az=std::atan2(local.m[2],local.m[0]);
     double el=std::atan2(local.m[1],std::hypot(local.m[0],local.m[2]));
+    if (current_aim9x && !caged) {
+        const unsigned native_target=*reinterpret_cast<const unsigned*>(
+            static_cast<const std::byte*>(api.seeker(object.data()))+712);
+        const bool remembered=ir_ccm.target!=0 && std::isfinite(now) && now-ir_ccm.last_good<=ir_ccm_memory_s;
+        const bool decoyed=remembered && (!locked || native_target!=ir_ccm.target);
+        if (locked && !decoyed && native_target!=0) {
+            ir_ccm.target=native_target;ir_ccm.last_good=now;
+            const double n=std::hypot(local.m[0],local.m[1],local.m[2]);
+            if (std::isfinite(n) && n>.5) ir_ccm.los={local.m[0]/n,local.m[1]/n,local.m[2]/n};
+        } else if (decoyed) {
+            // Re-slaving clears a flare track; the head then reacquires the
+            // aircraft along its remembered line of sight. Radar STT cueing
+            // above takes over whenever it is valid.
+            if (radar_valid!=1) {
+                Direction direction{ir_ccm.los[0],ir_ccm.los[1],ir_ccm.los[2]};
+                api.slave(object.data(),&direction);
+            }
+            if (locked) { ++ir_ccm.rejects;locked=false; } // never report a flare track as lock
+        } else if (!remembered) {
+            ir_ccm.reset();
+        }
+        // TEMP VERIFY(06-IRCCM): remove with the F22V_ publishers.
+        write(p,"F22V_06_IRCCM_REJECTS",ir_ccm.rejects);
+        write(p,"F22V_06_IRCCM_TARGET",ir_ccm.target);
+        write(p,"F22V_06_IRCCM_NATIVE_TARGET",native_target);
+        write(p,"F22V_06_IRCCM_MEMORY",remembered ? 1 : 0);
+    }
     write(p,"F22_IR_AVAILABLE",1);write(p,"F22_IR_LOCK",locked ? 1 : 0);
     write(p,"F22_IR_STATE",locked ? 3 : caged ? 1 : 2);
     write(p,"F22_IR_STRENGTH",api.strength(object.data()));

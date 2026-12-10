@@ -51,3 +51,9 @@ for name,color in pairs(aa_palette.linear)do
  materials[aa_palette.line(name)]=color
  fonts[aa_palette.font(name)]={dofile(LockOn_Options.script_path..'MFD_COMMON/font.lua'),10,color}
 end
+-- Flight position number inside the own-flight disc: white, same stroke weight as other scope text.
+do
+ local descriptor=dofile(LockOn_Options.script_path..'MFD_COMMON/font.lua')
+ descriptor.thickness=2.6;descriptor.fuzziness=.2
+ fonts.F22_AA_FONT_FLIGHT_NUMBER={descriptor,10,aa_palette.linear.white}
+end

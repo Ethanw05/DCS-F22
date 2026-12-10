@@ -213,6 +213,9 @@ F_22A =
 		RWR			= "Abstract RWR"-- AI only; the player RWR is the mod's own
 		},
 		Countermeasures = {
+			-- Stands in for electronic attack through the radar array (the aircraft
+			-- has no separate jammer). The value must be a jammer name the game
+			-- knows; it gives AI and the host jammer effect something to use.
 			ECM 			= "AN/ALQ-135"-- AI only; DCS core ECM entry
 		},
 
@@ -693,20 +696,17 @@ F_22A =
 		[25] = {critical_damage = 2, args = {226}},	
 		[51] = {critical_damage = 2, args = {240}},	
 		[52] = {critical_damage = 2, args = {238}},	
-		[26] = {critical_damage = 2, args = {216}},	
-		[21] = {critical_damage =  5, args = {232}},	
-		[33] = {critical_damage =  5, args = {230}},	
-		[22] = {critical_damage =  5, args = {222}},	
-		[34] = {critical_damage =  5, args = {220}},	
-		[19] = {critical_damage =  5, args = {183}},	
-		[20] = {critical_damage =  5, args = {185}},	
+		[26] = {critical_damage = 2, args = {216}},
+		-- Cells 19-22, 33, 34, 41, 55 and 58 (AIR_BRAKE_L/R, WING_*_PART_OUT/IN,
+		-- FIN_L_CENTER, TAIL, TAIL_BOTTOM) are not in the F-22A.EDM collision shell;
+		-- defining them made DCS log "No cell for property records ... Corrupt
+		-- damage model" (dcs.log 2026-12-09), so they are not declared.
 
 		-- ENGINE & FUEL TANKS
 		[11] = {critical_damage = 1, args = {167}},	
 
 		-- FUSELAGE & WINGS
-		[39] = {critical_damage = 2, args = {244}, deps_cells = {53}},								
-		[41] = {critical_damage = 10, args = {245}, deps_cells = {39,53}},			
+		[39] = {critical_damage = 2, args = {244}, deps_cells = {53}},
 		
 		[43] = {critical_damage = 2, args = {243}, deps_cells = {39, 53}},		--[43] = {critical_damage = 10, args = {246}, deps_cells = {41,88}},	
 		[44] = {critical_damage = 2, args = {242}, deps_cells = {40, 54}},		--note
@@ -719,11 +719,9 @@ F_22A =
 		[24] = {critical_damage = 5, args = {213}},				
 		[9]  = {critical_damage = 3, args = {154}}, 								
 		[82] = {critical_damage = 2, args = {152}},								
-		[10] = {critical_damage = 3, args = {153}},								
-		[55] = {critical_damage = 10, args = {159}},								
-		[56] = {critical_damage = 2, args = {158}},								
-		[57] = {critical_damage = 2, args = {157}},								
-		[58] = {critical_damage = 10, args = {156}},								
+		[10] = {critical_damage = 3, args = {153}},
+		[56] = {critical_damage = 2, args = {158}},
+		[57] = {critical_damage = 2, args = {157}},
 
 		-- LANDING GEAR
 		[8]  = {critical_damage = 3, args = {265}},	
@@ -734,11 +732,14 @@ F_22A =
 		[85] = {critical_damage = 2, args = {135}},						
 
 		-- WEAPONS
-		[7]  = {critical_damage = 2, args = {249}},					
-			
-        
-	 
+		[7]  = {critical_damage = 2, args = {249}},
 
+		-- The collision shell's "Line_MAIN" segment is the main fuselage line
+		-- (same alias as Scripts/Aircrafts/_Common/Damage.lua); without it DCS logs
+		-- "No property record for segment Line_MAIN".
+		cell_indices = {
+			["Line_MAIN"] = 10,
+		},
 	},
 
 

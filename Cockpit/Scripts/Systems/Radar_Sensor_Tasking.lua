@@ -150,7 +150,8 @@ function M.new()
 		if
 			enabled
 			and computer.power
-			and (computer.mode == "RWS" or computer.mode == "TWS" or computer.mode == "SAM" or computer.mode == "VSR")
+			-- Wide searches self-cue from RF; Cued Search and Raid Assessment keep their own volume.
+			and (computer.mode == "AUTO" or computer.mode == "RS" or computer.mode == "MTT" or computer.mode == "VRS")
 			and not computer.acquire
 			and computer.native_mode ~= 3
 		then
@@ -270,7 +271,7 @@ function M.new()
 		end
 		local plan = copy(base)
 		plan.az, plan.el, plan.half_az, plan.half_el = a, e, ha, he
-		plan.range = computer:range()
+		plan.range = select(5, computer:search_volume())
 		plan.obligations = 0
 		plan.support_count = 0
 		plan.support_overdue = 0

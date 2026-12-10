@@ -9,7 +9,9 @@ local aliases = {
     [10151]=11905, [10152]=11905, [10153]=11906, [10154]=11906,
     [10600]=10725, [10606]=10733, [10607]=10726, [10608]=10727,
     [10609]=10714, [10619]=10703, [10842]=10714,
-    [11100]=10708, [11101]=10711, [11701]=10714,
+    -- 11100/11101 (normal/direct selected CM program) keep their own rows: the
+    -- CMS hat now runs fixed programs 1/2, single flare/chaff and continuous.
+    [11701]=10714,
     [10005]=10719, -- old "Dogfight MFD Override" had no handler
 }
 local host_aliases = {
@@ -28,7 +30,7 @@ local host_aliases = {
     PowerOnOff=10010, PlaneAirRefuel=10016,
     AltimeterPressureIncrease=11021, AltimeterPressureDecrease=11022,
     PlaneChangeTarget=10830, PlaneUFC_STEER_DOWN=10831,
-    PlaneResetMasterWarning=11000, PlaneDropSnar=10708, PlaneDropSnarOnce=10708,
+    PlaneResetMasterWarning=11000, PlaneDropSnar=10712, PlaneDropSnarOnce=11100,
     PlaneWheelBrakeLeftOn=10056, PlaneWheelBrakeRightOn=10057,
 }
 -- Host rows inherited from the base profile that have no implemented owner.

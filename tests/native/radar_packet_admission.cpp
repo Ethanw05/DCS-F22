@@ -22,7 +22,7 @@ void retire() noexcept { std::abort(); }
 namespace {
 struct Field { double value{}; bool available=true; };
 std::array<Field,22> fields;
-std::array<Field,10> priorities;
+std::array<Field,AesaRadar::priority_slots> priorities;
 unsigned reads{};
 int publication_at=-1, epoch_at=-1, context_at=-1;
 EDPARAM* context{};

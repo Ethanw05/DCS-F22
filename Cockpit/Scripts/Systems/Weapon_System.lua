@@ -127,6 +127,10 @@ local pickle_pos = 0
 local release_runtime = { input_down = false, checks = {}, main_clear_until = 0,
     mrm = { visual = false, held = false, sequence = 2, type = 0, station = -1, profile = 0 } }
 release_runtime.launch_events = dofile(LockOn_Options.script_path .. "Systems/Launch_Events.lua")
+-- Door, side-bay trapeze and main-bay ejector sequencing (timings and sources there).
+release_runtime.bay_logic = dofile(LockOn_Options.script_path .. "Systems/Bay_Sequencer.lua")
+release_runtime.bay = release_runtime.bay_logic.new()
+release_runtime.srm = { input = {}, open = false, release = false, uncage = false, pending = false, was_caged = true }
 function release_runtime.select_mrm(kind, station, profile)
     local mrm = release_runtime.mrm
     if mrm.type ~= kind or mrm.station ~= station or mrm.profile ~= profile then
@@ -148,6 +152,19 @@ local ag_submode = 2 -- 1 ground gun, 2 CCIP, 3 AUTO
 local ccip_target = dofile(LockOn_Options.script_path .. "Systems/AG_CCIP_Target.lua")
 local function ground_parameter(name)
     return get_param_handle(name):get()
+end
+-- Radar-track cue for the AIM-9 auto-doors: the fire-control target is inside
+-- the selected missile's launch zone (Engagement_System), or inside a nominal
+-- range while no zone is published.
+function release_runtime.srm_envelope()
+    if ground_parameter("F22_FC_TARGET_VALID") < 0.5 then
+        return false
+    end
+    local range = ground_parameter("F22_FC_RANGE_NM")
+    if ground_parameter("F22_FC_DLZ_VALID") > 0.5 then
+        return range <= ground_parameter("F22_FC_MAX_NM")
+    end
+    return range > 0 and range <= 10 -- ESTIMATE: nominal AIM-9 cue range [nm]
 end
 local target_snapshot = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Snapshot.lua")
 local delivery_sequence, delivery_epoch = 0, 1
@@ -864,6 +881,8 @@ local function choose_station(native, step, same_munition)
         get_param_handle("F22_IR_TYPE" .. level):set(w["level" .. level] or 0)
     end
     get_param_handle("F22_IR_AIM9X_PROFILE"):set(mode_state == 3 and ir_seeker_module.profile(info) or 0)
+    -- AIM-9X Block II (lock-on-after-launch): its side door stays closed until launch.
+    release_runtime.srm.input.loal = mode_state == 3 and release_runtime.bay_logic.loal(info)
     return true
 end
 -- Declare a complete invalid/empty display snapshot before indicators bind.
@@ -896,6 +915,9 @@ function post_initialize()
     release_runtime.input_down = false
     release_runtime.main_clear_until = 0
     release_runtime.bay_clock = nil
+    release_runtime.bay:reset()
+    release_runtime.srm.open, release_runtime.srm.release, release_runtime.srm.input.loal = false, false, false
+    release_runtime.srm.uncage, release_runtime.srm.pending, release_runtime.srm.was_caged = false, false, true
     release_runtime.launch_sequence = 0
     caged, gun_command_active, native_pickle_active = true, false, false
     selected_station, ag_program_station, station_refresh = -1, -1, 0
@@ -1569,29 +1591,13 @@ function update()
             log.write("F22_NATIVE_BRIDGE", log.INFO, "weapon link=" .. tostring(native.link))
             pointer_logged = true
         end
-        local locked = get_param_handle("F22_RADAR_STT_VALID"):get() > 0.5
-        local az, el = 0, 0
-        if mode_state == 3 and not caged and locked then
-            -- Native seeker desired azimuth is opposite to radar body +Z.
-            az = -get_param_handle("F22N_RADAR_STT_AZIMUTH"):get()
-            el = get_param_handle("F22N_RADAR_STT_ELEVATION"):get()
-        end
-        get_param_handle("WS_IR_MISSILE_SEEKER_DESIRED_AZIMUTH"):set(az)
-        get_param_handle("WS_IR_MISSILE_SEEKER_DESIRED_ELEVATION"):set(el)
-        -- TEMP VERIFY(06-M7): while radar slaving is requested, compare the Lua desired
-        -- azimuth (negated STT az), the native slaving input (+STT az) and the native
-        -- seeker azimuth actually reached. Rate-limited to 1 Hz.
-        if mode_state == 3 and not caged and locked and log and log.write
-            and diagnostic_clock >= (release_runtime.verify_m7_next or 0) then
-            release_runtime.verify_m7_next = diagnostic_clock + 1
-            log.write("F22_VERIFY", log.INFO, string.format(
-                "06-M7 stt_az=%.4f lua_desired_az=%.4f native_seeker_az=%.4f stt_el=%.4f native_seeker_el=%.4f ir_lock=%.0f head_released=%.0f",
-                get_param_handle("F22N_RADAR_STT_AZIMUTH"):get(), az,
-                get_param_handle("F22_IR_AZ"):get(), el, get_param_handle("F22_IR_EL"):get(),
-                get_param_handle("F22_IR_LOCK"):get(), get_param_handle("F22_IR_HEAD_RELEASED"):get()))
-        end
+        -- IR seeker radar slaving is native only: NativeSidewinder.cpp slaves the
+        -- seeker to +F22N_RADAR_STT_AZIMUTH/ELEVATION (same sign as the radar STT
+        -- line of sight). The former negated WS_IR_MISSILE_SEEKER_DESIRED_* Lua
+        -- output was not consumed (06-M7, DCS log 2026-12-09).
     end
-    get_param_handle("F22_IR_CAGED"):set(caged and 1 or 0)
+    -- A commanded Block II launch frees the seeker to acquire (see the bay sequencer below).
+    get_param_handle("F22_IR_CAGED"):set(caged and not release_runtime.srm.uncage and 1 or 0)
     get_param_handle("HUD_IR_BACKEND_READY"):set(get_param_handle("F22_IR_API_READY"):get())
     local ir_now = type(get_model_time) == "function" and get_model_time() or diagnostic_clock
     local ir_az, ir_el, ir_feedback =
@@ -1667,48 +1673,84 @@ function update()
     local groundCrewLeft = groundContact
         and parameters.GROUND_POWER:get() >= 0.5
         and parameters.GROUND_ORIDE:get() < 0.5
-    -- Mod workflow estimate: prepare the selected SRM before release consent.
-    -- Head cage controls seeker pointing, not whether its carrier is exposed.
     local irPreparation = mode_state == 3 and selected_station >= 0 and get_param_handle("F22_WEAPON_COUNT"):get() > 0
-    local bayRequest = not groundContact
-        and missionPower
-        and master_arm_state == 1
-        and (weapon_release_state == 1 or air_oride == 1 or irPreparation)
-    local openAll = groundOverride or (bayRequest and selected == 4)
+    local consent = not groundContact and missionPower and master_arm_state == 1
     local separation_time = target_clock()
     if separation_time and release_runtime.bay_clock and separation_time < release_runtime.bay_clock then
         release_runtime.main_clear_until = 0
     end
     release_runtime.bay_clock = separation_time
+    local bay, bay_now = release_runtime.bay, separation_time or diagnostic_clock
+    -- AIM-9 in a side bay (LAU-141/A trapeze): auto-doors. The door opens and the
+    -- trapeze extends on a cue (radar target inside the envelope, seeker lock,
+    -- an uncage press, air override, or the release input), and retracts after
+    -- Bay_Sequencer.SRM_HOLD_SECONDS without one or at once on deselect. The
+    -- AIM-9X Block II stays closed until the launch command, then opens, extends,
+    -- acquires and releases. Head cage otherwise only controls seeker pointing.
+    local sideSrm = irPreparation and (selected == 1 or selected == 3)
+    local srm = release_runtime.srm
+    do
+        local input = srm.input
+        local uncage_press = srm.was_caged and not caged
+        srm.was_caged = caged
+        input.active = consent and sideSrm
+        input.key = get_param_handle("F22_IR_STORE_GENERATION"):get() * 16 + selected_station
+        input.cue = air_oride == 1 or uncage_press or ir_locked
+            or (not input.loal and release_runtime.srm_envelope())
+        input.launch = weapon_release_state == 1
+        input.arg = get_aircraft_draw_argument_value(selected == 1 and 601 or 602)
+        input.locked = ir_locked
+        input.shots = get_param_handle("F22_IR_LAUNCH_SEQUENCE"):get()
+        srm.open, srm.release, srm.uncage, srm.pending = bay:srm(bay_now, input)
+    end
+    get_param_handle("F22_IR_CAGED"):set(caged and not srm.uncage and 1 or 0)
+    -- Shoot-cue input: a Block II round may be commanded without a prior seeker lock.
+    get_param_handle("F22_IR_LOAL_READY"):set(sideSrm and consent and srm.input.loal and 1 or 0)
+    local bayRequest = consent
+        and (weapon_release_state == 1 or air_oride == 1 or (irPreparation and not sideSrm))
+    local openAll = groundOverride or (bayRequest and selected == 4)
     local clearingMain = separation_time and not groundContact and separation_time < release_runtime.main_clear_until
-    local openMain = openAll or (bayRequest and selected == 2) or clearingMain
-    local openLeft = openAll or groundCrewLeft or (bayRequest and selected == 1)
-    local openRight = openAll or (bayRequest and selected == 3)
+    -- AIM-120 on the LAU-142/A: the doors also stay open for the rest of the
+    -- about 3 s cycle after a main-bay release (a ripple shot extends it).
+    local openMain = openAll
+        or (bay:mrm_open(bay_now, bayRequest and selected == 2) and not groundContact)
+        or clearingMain
+    local openLeft, openRight = bayRequest and selected == 1, bayRequest and selected == 3
+    if sideSrm then
+        openLeft, openRight = srm.open and selected == 1, srm.open and selected == 3
+    end
+    openLeft, openRight = openAll or groundCrewLeft or openLeft, openAll or openRight
 
     -- Normal actuator model [normalized travel/second]. True real rates
     -- depend on hydraulics and are not available in the public documents.
-    local function stepDoor(current, open, rate, powered)
-        current = math.max(0, math.min(1, current))
-        if not powered then
-            return current
-        end
-        local target = open and 1 or 0
-        local maximum = rate * update_time_step * actuatorAuthority
-        return math.max(0, math.min(1, current + math.max(-maximum, math.min(maximum, target - current))))
+    -- Airborne side bays sequence door then trapeze on the one model argument
+    -- (601/602: door 0..0.6, missile rail 0.6..1); ground service keeps the
+    -- slow linear travel.
+    local door_dt = update_time_step * actuatorAuthority
+    local bay_door_pos = release_runtime.bay_logic.step(
+        get_aircraft_draw_argument_value(600), openMain, groundContact and 0.11 or 2.5, door_dt, mainPower)
+    local left_door_pos, right_door_pos
+    if groundContact then
+        left_door_pos = release_runtime.bay_logic.step(
+            get_aircraft_draw_argument_value(601),
+            openLeft,
+            groundCrewLeft and 0.25 or 0.11,
+            door_dt,
+            mainPower or groundCrewLeft
+        )
+        right_door_pos = release_runtime.bay_logic.step(
+            get_aircraft_draw_argument_value(602), openRight, 0.11, door_dt, mainPower)
+    else
+        left_door_pos = release_runtime.bay_logic.step_side(
+            get_aircraft_draw_argument_value(601), openLeft, door_dt, mainPower)
+        right_door_pos = release_runtime.bay_logic.step_side(
+            get_aircraft_draw_argument_value(602), openRight, door_dt, mainPower)
     end
-    local bay_door_pos =
-        stepDoor(get_aircraft_draw_argument_value(600), openMain, groundContact and 0.11 or 2.5, mainPower)
-    local left_door_pos = stepDoor(
-        get_aircraft_draw_argument_value(601),
-        openLeft,
-        groundContact and (groundCrewLeft and 0.25 or 0.11) or 2.5,
-        mainPower or groundCrewLeft
-    )
-    local right_door_pos =
-        stepDoor(get_aircraft_draw_argument_value(602), openRight, groundContact and 0.11 or 2.5, mainPower)
     set_aircraft_draw_argument_value(600, bay_door_pos)
     set_aircraft_draw_argument_value(601, left_door_pos)
     set_aircraft_draw_argument_value(602, right_door_pos)
+    -- LAU-142/A stroke: an AMRAAM leaves Bay_Sequencer.EJECT_SECONDS after the doors reach open.
+    local mainEjected = bay:mrm_ready(bay_now, bay_door_pos)
 
     parameters.ORIDE_X:set(groundContact and 0 or 1)
     parameters.ORIDE_TEXT:set(
@@ -1720,27 +1762,30 @@ function update()
     -- Weapon release is a request distinct from an actual launch or clearance.
     local chosenBayReady = selected == 0
         or (selected == 1 and left_door_pos >= 0.98)
-        or (selected == 2 and bay_door_pos >= 0.98)
+        or (selected == 2 and bay_door_pos >= 0.98 and (mode_state ~= 2 or mainEjected))
         or (selected == 3 and right_door_pos >= 0.98)
         or (selected == 4 and bay_door_pos >= 0.98 and left_door_pos >= 0.98 and right_door_pos >= 0.98)
     get_param_handle("F22_IR_EXPOSURE_VALID"):set((not physical_supply.owned or physical_supply.valid) and 1 or 0)
     get_param_handle("F22_IR_EXPOSED"):set(mode_state == 3 and chosenBayReady and missionPower and 1 or 0)
     local exposure_time = type(get_model_time) == "function" and get_model_time() or diagnostic_clock
     get_param_handle("F22_IR_EXPOSURE_TIME"):set(exposure_time)
-    local canCommandNativePickle = native_ready
+    local releaseGates = native_ready
         and not ag_stores.servicing
-        and missionPower
-        and not groundContact
-        and master_arm_state == 1
-        and weapon_release_state == 1
-        and chosenBayReady
+        and consent
         and selected_station >= 0
         and mode_state ~= 5
         and mode_state ~= 1
         and get_param_handle("F22_WEAPON_SUPPORTED"):get() > 0.5
+    local canCommandNativePickle = releaseGates and weapon_release_state == 1 and chosenBayReady
     -- IR launch belongs to the typed seeker that actually acquired the target.
     -- The generic device otherwise launches its separate, empty seeker record.
-    get_param_handle("F22_IR_RELEASE_REQUEST"):set(canCommandNativePickle and mode_state == 3 and 1 or 0)
+    -- A side-bay round is released by the sequencer: with the input held and the
+    -- trapeze out, or for a latched Block II command once its seeker has lock.
+    local irRelease = canCommandNativePickle
+    if sideSrm then
+        irRelease = releaseGates and srm.release
+    end
+    get_param_handle("F22_IR_RELEASE_REQUEST"):set(irRelease and mode_state == 3 and 1 or 0)
     local mrm_supported = get_param_handle("RADAR_PWR"):get() > 0.5
         and get_param_handle("F22_RADAR_BACKEND_READY"):get() > 0.5
         and get_param_handle("F22_RADAR_WEAPON_TARGET_ID"):get() > 0
@@ -1920,6 +1965,9 @@ function update()
             -- the payload callback can create an actual airborne shot record.
             pickle_consumed = true
             release_runtime.hold_clearance(selected_station, exposure_time)
+            if selected == 2 then
+                bay:mrm_released(bay_now)
+            end
             local ok, result = pcall(native.launch_station, native, selected_station)
             if not ok or result == false or result == 0 then
                 withdraw_native()
@@ -1932,6 +1980,9 @@ function update()
     if canCommandNativePickle ~= native_pickle_active then
         native_command(canCommandNativePickle and PickleON or PickleOFF)
         native_pickle_active = canCommandNativePickle
+        if canCommandNativePickle and selected == 2 then
+            bay:mrm_released(bay_now)
+        end
     end
 
     -- Gun door has its own hydraulic actuation path, documented by USAF.
@@ -1940,7 +1991,8 @@ function update()
         and not groundContact
         and master_arm_state == 1
         and (first_state == 1 or fire_z_weapons == 1)
-    local canon_door_pos = stepDoor(get_aircraft_draw_argument_value(614), cannon_request, 4.5, mainPower)
+    local canon_door_pos = release_runtime.bay_logic.step(
+        get_aircraft_draw_argument_value(614), cannon_request, 4.5, door_dt, mainPower)
     set_aircraft_draw_argument_value(614, canon_door_pos)
 
     -- Emit a trigger command only on an actual state transition.
@@ -2071,7 +2123,7 @@ function update()
                 log.INFO,
                 string.format(
                     "mode=%d stt=%d range=%.1f los=(%.5f,%.5f) pipper=(%.5f,%.5f) ir=%.0f "
-                    .. "seeker=(%.5f,%.5f) desired=(%.5f,%.5f) stores=%.0f gun_ammo=%.0f ammo_valid=%.0f",
+                    .. "seeker=(%.5f,%.5f) stores=%.0f gun_ammo=%.0f ammo_valid=%.0f",
                     mode_state,
                     get_param_handle("F22_RADAR_STT_VALID"):get(),
                     get_param_handle("F22N_RADAR_STT_RANGE"):get(),
@@ -2082,8 +2134,6 @@ function update()
                     get_param_handle("F22_IR_LOCK"):get(),
                     get_param_handle("F22_IR_AZ"):get(),
                     get_param_handle("F22_IR_EL"):get(),
-                    get_param_handle("WS_IR_MISSILE_SEEKER_DESIRED_AZIMUTH"):get(),
-                    get_param_handle("WS_IR_MISSILE_SEEKER_DESIRED_ELEVATION"):get(),
                     get_param_handle("F22_WEAPON_COUNT"):get(),
                     get_param_handle("F22_GUN_AMMO_COUNT"):get(),
                     get_param_handle("F22_GUN_AMMO_VALID"):get()

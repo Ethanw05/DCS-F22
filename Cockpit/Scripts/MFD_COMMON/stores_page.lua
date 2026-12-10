@@ -64,7 +64,7 @@ end
 -- Retained program readback stays visible while the UFC owns numeric entry.
 text('PROG:%.0f',0,-.36,'F22_CM_NORMAL_BANK','white',.0031,home)
 text('%.1f S',0,-.29,'F22_CM_PROGRAM_INTERVAL','white',.0030,home)
-for index,label in ipairs({'CHAFF','ECM','FLARE'})do
+for index,label in ipairs({'CHAFF','EA','FLARE'})do
  local x=(index-2)*.30
  D.box(x,-.53,.19,.18,'white',home)
  text(label,x,-.69,nil,'green',.0030,home)

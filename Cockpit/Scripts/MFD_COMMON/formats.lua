@@ -12,7 +12,9 @@ return function(panel)
   {'adi_page',R.pages.adi},{'checklist_page',R.pages.checks}})do
   load('MFD_COMMON/'..item[1]..'.lua',R.flag(panel,item[2]))
  end
- load('PMFD_CENTER/radar_format.lua',R.flag(panel,R.pages.tsd),prefix..'AA_')
+ -- A/A: the attack format replaces the tactical scope while ATK is presented.
+ load('PMFD_CENTER/radar_format.lua',R.flag(panel,R.pages.tsd),prefix..'AA_',nil,R.flag(panel,R.pages.atk))
+ load('MFD_COMMON/attack_format.lua',R.flag(panel,R.pages.atk),prefix..'ATK_')
  load('PMFD_CENTER/ag_radar_format.lua',R.flag(panel,R.pages.tsd),prefix..'AG_')
  load('MFD_RIGHT/defensive_overview.lua',R.flag(panel,R.pages.def),prefix..'DEF_OV_','F22_DEF_DETAIL_'..panel)
  load('MFD_COMMON/bezel.lua',panel)

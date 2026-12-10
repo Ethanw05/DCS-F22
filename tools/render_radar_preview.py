@@ -10,10 +10,9 @@ from PIL import Image,ImageDraw,ImageFont
 ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
 parser.add_argument('--output',type=Path,default=ROOT.parent/'Radar-Previews'/'TopMach-Style')
-parser.add_argument('--ufd',action='store_true',help='Render upper-left compact EW page')
 parser.add_argument('--aspect',type=float,default=1.0)
-parser.add_argument('--rwr',action='store_true',help='Render the independent right-MFD EW page')
-parser.add_argument('--attack',action='store_true',help='Render the left selected-engagement detail page')
+parser.add_argument('--rwr',action='store_true',help='Render the right-MFD defensive (DEF) format')
+parser.add_argument('--attack',action='store_true',help='Render the scope as the left-MFD Attack (ATK) format')
 parser.add_argument('--tactical',action='store_true',help='Add explicit synthetic NAV and uncorrelated passive observations for TSD QA')
 parser.add_argument('--dense-tactical',action='store_true',help='Exercise close-bearing passive declutter using distinct synthetic source IDs')
 parser.add_argument('--reference',type=Path)
@@ -26,7 +25,6 @@ lua=runtime()
 lua.globals().radar_native_scale=args.native_scale
 lua.globals().preview_rwr=args.rwr
 lua.globals().preview_attack=args.attack
-lua.globals().preview_ufd=args.ufd
 lua.globals().preview_aspect=args.aspect
 lua.execute('''
     function GetScale() return radar_native_scale end
@@ -42,8 +40,9 @@ lua.execute('''
         if path==SCRIPT_ROOT..'fonts.lua' then return assert(loadfile(path))() end
         return old_dofile(path)
     end
-    dofile(SCRIPT_ROOT..(preview_attack and 'MFD_LEFT/attack_page.lua' or preview_ufd and 'UFD_LEFT/ew_page.lua' or preview_rwr and 'MFD_RIGHT/rwr_page.lua' or 'PMFD_CENTER/radar_page.lua'))
-    if not preview_ufd then dofile(SCRIPT_ROOT..(preview_attack and 'MFD_LEFT/sensor_control.lua' or preview_rwr and 'MFD_RIGHT/sensor_control.lua' or 'PMFD_CENTER/sensor_control.lua')) end
+    if preview_rwr then dofile(SCRIPT_ROOT..'MFD_RIGHT/defensive_overview.lua')('RMFD_RWR_PAGE','F22_COMPAT_DEF_OV_')
+    else dofile(SCRIPT_ROOT..'PMFD_CENTER/radar_page.lua') end
+    dofile(SCRIPT_ROOT..(preview_attack and 'MFD_LEFT/sensor_control.lua' or preview_rwr and 'MFD_RIGHT/sensor_control.lua' or 'PMFD_CENTER/sensor_control.lua'))
 ''')
 def convert(v):
     if hasattr(v,'items'):

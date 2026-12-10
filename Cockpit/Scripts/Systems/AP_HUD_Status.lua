@@ -5,13 +5,14 @@ local Alert = dofile(LockOn_Options.script_path..'Systems/AP_Annunciation.lua')
 local M = {feedback_seconds = 5}
 M.__index = M
 local reasons = {[1]='AP INHIBIT', [2]='AP LIMIT', [3]='AP OVERRIDE',
-    [4]='AP NAV LOST', [5]='AP ALT LOST', [6]='AP HDG LOST'}
-local unexpected = {[2]=true, [4]=true, [5]=true, [6]=true}
+    [4]='AP NAV LOST', [5]='AP ALT LOST', [6]='AP HDG LOST',
+    [7]='AP OVER G', [8]='AP ALT DEV', [9]='AGCAS FLYUP'}
+local unexpected = {[2]=true, [4]=true, [5]=true, [6]=true, [7]=true, [8]=true}
 local fields = {'MAIN_POWER','F22_AP_ACTIVE','F22_AP_LIMITED','F22_AP_REASON','F22_AP_OFF_SEQUENCE',
     'EFM_PHYSICAL_WORLD_STAMP','EFM_PHYSICAL_WORLD_CLOCK_KIND'}
 local function valid(values)
     if not Physical.boolean(values.F22_AP_ACTIVE) or not Physical.boolean(values.F22_AP_LIMITED) then return false end
-    return Alert.integer(values.F22_AP_REASON,0,6) and Alert.integer(values.F22_AP_OFF_SEQUENCE,0,999999999)
+    return Alert.integer(values.F22_AP_REASON,0,9) and Alert.integer(values.F22_AP_OFF_SEQUENCE,0,999999999)
 end
 function M.new(get,put)
     local self = setmetatable({put=put, physical=Physical.new(get,fields), current=Current.new(),

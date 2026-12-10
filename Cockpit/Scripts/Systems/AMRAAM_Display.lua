@@ -75,7 +75,7 @@ local function estimated_active(missile, now)
         and finite(stamp) and finite(now) and now >= stamp + activation
 end
 
-local function publish_shot(put, row, missile, now)
+local function publish_shot(put, row, missile, now, ranks)
     local p = shot_rows[row]
     -- Like the Hornet countdown, this transition is an estimate, not seeker-lock feedback.
     local terminal = missile and (missile.active or estimated_active(missile, now))
@@ -87,9 +87,12 @@ local function publish_shot(put, row, missile, now)
     put(p .. "PHASE", phase)
     put(p .. "TIME_VALID", timed and 1 or 0)
     put(p .. "SECONDS", timed and seconds or 0)
+    -- Shoot-list number of the missile's target file (0 when not ranked).
+    put(p .. "TARGET_RANK", missile and ranks and ranks[missile.target] or 0)
 end
 
-function M.update_shots(put, missiles, now)
+-- ranks: optional native target ID -> radar shoot-list number.
+function M.update_shots(put, missiles, now, ranks)
     local newest
     for index = 1, 8 do
         local missile = missiles[index]
@@ -98,7 +101,7 @@ function M.update_shots(put, missiles, now)
         end
     end
     -- A completed newest shot does not promote an older shot to the right.
-    publish_shot(put, 0, newest and newest.alive and newest or nil, now)
+    publish_shot(put, 0, newest and newest.alive and newest or nil, now, ranks)
     local previous = 0
     for row = 1, 7 do
         local next_shot
@@ -109,7 +112,7 @@ function M.update_shots(put, missiles, now)
                 next_shot = missile
             end
         end
-        publish_shot(put, row, next_shot, now)
+        publish_shot(put, row, next_shot, now, ranks)
         previous = next_shot and next_shot.sequence or math.huge
     end
 end

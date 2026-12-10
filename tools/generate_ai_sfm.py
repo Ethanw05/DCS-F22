@@ -24,7 +24,7 @@ def source_data():
     text = (ROOT / "EFM/source/RAPTOR.h").read_text()
     data = {}
     for name in ("mach_table", "idle_thrust", "max_thrust", "ab_thrust", "cx0",
-                 "Cya", "OmxMax", "CyMax", "AoA_table", "AoA_drag_factor"):
+                 "Cya", "OmxMax", "Aldop", "CyMax", "AoA_table", "AoA_drag_factor"):
         match = re.search(r"\b" + name + r"(?:\[\])?\s*=\s*\{([^}]+)\}", text)
         if not match:
             raise ValueError("Missing EFM array: " + name)
@@ -97,17 +97,26 @@ def wave_drag_factor(mach):
     return 1.0 + 0.5 * rise * taper
 
 
-def polar_fit(data, mach):
-    """Nonnegative B/B4 fit to EFM AoA drag over the attached 0..20 degree range."""
+def polar_fit(data, mach, alpha_limit):
+    """Nonnegative B/B4 fit to the EFM's wind-axis drag polar over 0..alpha_limit deg.
+
+    The EFM applies Cy along the body normal and Cx along the airpath
+    (RAPTOR.cpp wing forces), so the normal force tilts back by alpha. SFM's
+    Cy/Cx are wind-axis: CL = Cy cos a - Cx sin a, CD = Cx cos a + Cy sin a.
+    Fitting the AoA drag table alone omitted Cy sin a and gave the AI ~1/20
+    of the player's induced drag (BlackBox 2026-12-09: EFM CD/CL^2 ~0.3).
+    """
     cya = interpolate(data["mach_table"], data["Cya"], mach)
     cymax = interpolate(data["mach_table"], data["CyMax"], mach)
-    limit = min(20, cymax / cya)
+    cx0 = interpolate(data["mach_table"], data["cx0"], mach) * wave_drag_factor(mach)
     samples = []
     for i in range(1, 81):
-        alpha = limit * i / 80
-        cy = data["Cy0"] + cya * alpha
-        drag = interpolate(data["AoA_table"], data["AoA_drag_factor"], alpha)
-        samples.append((cy * cy, cy ** 4, drag))
+        alpha = alpha_limit * i / 80
+        cy = data["Cy0"] + min(cya * alpha, cymax)
+        cx = cx0 + interpolate(data["AoA_table"], data["AoA_drag_factor"], alpha)
+        sin, cos = math.sin(math.radians(alpha)), math.cos(math.radians(alpha))
+        lift = cy * cos - cx * sin
+        samples.append((lift * lift, lift ** 4, cx * cos + cy * sin - cx0))
     aa = sum(a * a for a, _, _ in samples)
     ab = sum(a * b for a, b, _ in samples)
     bb = sum(b * b for _, b, _ in samples)
@@ -123,20 +132,34 @@ def polar_fit(data, mach):
         (pair[0] * a + pair[1] * b - y) ** 2 for a, b, y in samples))
 
 
+def sfm_aldop(data, mach):
+    """SFM departure AoA: legacy SFM threshold, raised to the AoA where the AI
+    reaches Cymax (Cymax/Cya) but never past the EFM FCS Aldop. The legacy
+    values alone capped AI lift at 55-75% of Cymax from M0.6 up."""
+    legacy_m = [0, .2, .4, .6, .7, .8, .9, 1, 1.1, 1.2, 1.3, 1.4, 1.6, 1.8, 2.2, 2.5, 3.9]
+    legacy_alpha = [30, 30, 30, 25, 25, 21.7, 20.1, 18.9, 17.4, 17, 16, 15, 13, 12, 10, 9, 7]
+    value = lambda key: interpolate(data["mach_table"], data[key], mach)
+    return max(interpolate(legacy_m, legacy_alpha, mach),
+               min(value("Aldop"), value("CyMax") / value("Cya")))
+
+
 def model():
     data = source_data()
-    # Existing SFM departure thresholds remain: EFM Aldop is not an SFM stall law.
-    old_m = [0, .2, .4, .6, .7, .8, .9, 1, 1.1, 1.2, 1.3, 1.4, 1.6, 1.8, 2.2, 2.5, 3.9]
-    old_alpha = [30, 30, 30, 25, 25, 21.7, 20.1, 18.9, 17.4, 17, 16, 15, 13, 12, 10, 9, 7]
     aero = {key: data[key] for key in ("Cy0", "cx_gear", "cx_flap", "cy_flap")}
     aero.update(Mzalfa=6, Mzalfadt=.8, kjx=2, kjz=.00125, Czbe=-.016,
                 cx_brk=data["cx_brk"] * 1.2, table_data=[])
     for mach in MACH:
-        b2, b4 = polar_fit(data, mach)
-        value = lambda key: interpolate(data["mach_table"], data[key], mach)
+        value = lambda key, m=mach: interpolate(data["mach_table"], data[key], m)
+        # Below M0.2 the EFM's Cya fades toward 0.015 (low-speed lift ramp), which
+        # would give a polar several times steeper and a 50-60 deg Aldop; reuse
+        # the M0.2 polar and Aldop there.
+        polar_mach = max(mach, .2)
+        aldop = sfm_aldop(data, polar_mach)
+        cymax_alpha = interpolate(data["mach_table"], data["CyMax"], polar_mach) / interpolate(
+            data["mach_table"], data["Cya"], polar_mach)
+        b2, b4 = polar_fit(data, polar_mach, min(aldop, cymax_alpha))
         aero["table_data"].append([mach, value("cx0") * wave_drag_factor(mach), value("Cya"), b2, b4,
-                                   value("OmxMax"), interpolate(old_m, old_alpha, mach),
-                                   value("CyMax")])
+                                   value("OmxMax"), aldop, value("CyMax")])
     # Retain legacy flight-planning coefficients: their host interpretation is
     # not the EFM's kg/s flow. Actual fuel mapping is in the extended TSFC data.
     engine = dict(Nmg=67, MinRUD=0, MaxRUD=1, MaksRUD=.85, ForsRUD=.91,

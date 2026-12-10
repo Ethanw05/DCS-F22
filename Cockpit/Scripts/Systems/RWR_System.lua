@@ -50,7 +50,6 @@ local function retain_identity(source, evidence)
     end
     identity_memory[source] = evidence
 end
-local verify_l2 = { count = -1, next = 0 } -- TEMP VERIFY(09-L2)
 local native_power = nil
 local inspection_held = {}
 for _, id in ipairs({ 10900, 10901, 10902, 10903, 10904, 10905, 10906, 10907, 10908, 10915, 10916, 10917 }) do
@@ -224,17 +223,6 @@ function update()
         local measured = bearings.tracks[c.source]
         c.bearing_world = c.bearing_compensated and measured and measured.world or nil
     end
-    do -- TEMP VERIFY(09-L2): how long RF bearings stay uncompensated after a history reset.
-        local raw = 0
-        for _, c in ipairs(receiver.contacts) do
-            if not c.bearing_compensated then raw = raw + 1 end
-        end
-        if raw ~= verify_l2.count and clock >= verify_l2.next and log and log.write then
-            log.write("F22_VERIFY", log.INFO, string.format("09-L2 uncompensated=%d of %d t=%.2f",
-                raw, #receiver.contacts, clock))
-            verify_l2.count, verify_l2.next = raw, clock + 1
-        end
-    end
     geolocation:update(
         clock,
         geolocation_library.position(sensors),
@@ -310,7 +298,8 @@ function update()
         receiver.contacts,
         powered and ready,
         muted or volume < 0.01 or audio_gate.mws(get, clock) or audio_gate.priority(get, clock) > 0.5,
-        receiver.alert
+        receiver.alert,
+        clock
     )
     for n, s in pairs(sounds) do
         s:update(1, volume)
@@ -332,7 +321,8 @@ function update()
     local loop_code = cue.loop == "launch" and 3 or 0
     put("F22_RWR_AUDIO_LOOP", loop_code)
     put("F22_RWR_AUDIO_EVENT", ({ new_contact = 2, lock = 4 })[cue.event] or 0)
-    if cue.event and log and log.write then
+    -- Repeated lock reminders are not logged; only onsets and new emitters.
+    if cue.event and not cue.repeated and log and log.write then
         log.write("F22_EW_AUDIO", log.INFO, "event=" .. cue.event)
     end
 end

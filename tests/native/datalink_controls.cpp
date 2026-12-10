@@ -23,5 +23,10 @@ int main() {
     if(controls.complete || controls.power)return 6;
     cells[names[0]].value=1;cells[names[1]].value=1;controls.load(parameters);
     if(!controls.complete || !controls.power)return 7;
+    // CNI backup mode removes terminal power and restores it on recovery.
+    cells["F22_CNI_BACKUP"]={1,true};controls.load(parameters);
+    if(!controls.complete || controls.power)return 8;
+    cells["F22_CNI_BACKUP"].value=0;controls.load(parameters);
+    if(!controls.complete || !controls.power)return 9;
     std::cout<<"Datalink controls: failed conversions, exact flags, single terminal power and recovery pass\n";
 }

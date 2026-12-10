@@ -1,6 +1,7 @@
 // GPL-3.0-or-later. Own AESA sensor behind DCS's shared spatial-object interface.
 // No avSimpleRadar detection, observation cache, antenna phase or aircraft DLL calls.
 #include "NativeAesaRadar.h"
+#include "RcsTable.h"
 #include "NativeIFF.h"
 #include "NativeIFFCandidates.h"
 #include "NativeIRST.h"
@@ -252,6 +253,7 @@ class Provider final : public Environment {
         if (count>=out.size()) { stats.truncated = true; return 1; }
         // Unknown type text is deliberately empty; it never gates sensing.
         (void)scene_type(unit,truth.type_name);
+        truth.cross_section_m2 = RaptorRcs::lookup(truth.type_name.data());
         truth.coalition_affiliation = coalition_affiliation(own_, unit);
         out[count++]=truth;
         return 0;
@@ -468,7 +470,7 @@ struct Parameters {
         "contact field index no longer matches fields");
     std::array<void*, input_names.size()> inputs{};
     std::array<void*, output_names.size()> outputs{};
-    std::array<void*, 10> priorities{};
+    std::array<void*, AesaRadar::priority_slots> priorities{};
     std::array<std::array<void*, fields.size()>, maximum_tracks> contacts{};
     std::array<void*,maximum_tracks> type_names{};
     std::array<std::array<char,64>,maximum_tracks> published_types{};

@@ -111,7 +111,12 @@ struct Controls {
     bool main=false,enabled=false;
     const bool main_valid=read_flag(p,"MAIN_POWER",main);
     const bool enabled_valid=read_flag(p,"F22_DATALINK_ENABLE",enabled);
-    power=main_valid && enabled_valid && main && enabled;
+    // CNI backup mode (Cockpit/Scripts/Systems/CNI_Functions.lua): after loss
+    // of main avionics only UHF voice, TACAN, ILS and the IFF transponder
+    // remain, so the terminal is unpowered. Absent/unreadable = not in backup.
+    double backup=0;
+    const bool backup_mode=get(p,"F22_CNI_BACKUP",backup) && backup==1;
+    power=main_valid && enabled_valid && main && enabled && !backup_mode;
     complete=main_valid && enabled_valid;
   }
 };
@@ -449,6 +454,9 @@ bool send_link16_ppli(double now) {
   ++link16_ppli_sent;
   return true;
 }
+// Era: the aircraft's Link 16 was receive-only until the Increment 3.2B /
+// RACR upgrades added transmit. This mod models that late-upgrade jet, so the
+// own-position (PPLI) transmit below is kept.
 void transmit_link16(double now) {
   if(!api.link16_tx || !finite(now) || now<0)return;
   try {

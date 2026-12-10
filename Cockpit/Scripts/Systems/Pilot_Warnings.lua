@@ -81,12 +81,15 @@ function M:update(s, height, visible)
 		-- (or a new occurrence, above) ends it.
 		if fcs.valid and not fcs.active then self.fault_ack = false end
 	end
-    local caution = self.faults.attention > 0
-    if self.caution_occurrence ~= self.faults.occurrence then
+    -- ICAW cautions without a registry record (RADAR FAIL, RW DEGD, ...) use
+    -- the same "caution" cue; s.icaw_* are the owner's previous-frame counts.
+    local caution = self.faults.attention > 0 or (s.icaw_attention or 0) > 0
+    local occurrence = self.faults.occurrence + (s.icaw_alerts or 0)
+    if self.caution_occurrence ~= occurrence then
         self.caution_ack = false
         self.caution_since = nil
         self.last.caution = nil
-        self.caution_occurrence = self.faults.occurrence
+        self.caution_occurrence = occurrence
     end
 	if caution then
 		self.caution_since = self.caution_since or now
@@ -123,7 +126,9 @@ function M:update(s, height, visible)
 		selected = "caution"
 		priority = 1
 	end
-	local text = selected and selected:upper():gsub("_", " ") or ""
+	-- A caution is annunciated by the HUD "CAUT" legend (F22_HUD_CAUT) and the
+	-- ICAW list; only named warnings own the HUD warning text.
+	local text = selected and selected ~= "caution" and selected:upper():gsub("_", " ") or ""
     local function due(name, delay)
         return now - (self.last[name] or -100) > delay
     end

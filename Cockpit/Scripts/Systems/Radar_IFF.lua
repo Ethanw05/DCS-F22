@@ -26,6 +26,14 @@ local function apply_row(state, computer, row, generation, now)
     track.iff_received, track.iff_request, track.iff_epoch = row.received, row.request, state.context
     track.iff_radar_generation = generation
 end
+-- The CNI owner (CNI_Functions.lua) inhibits the interrogator when the pilot
+-- selects no interrogation mode or the CNI system is in backup mode (the
+-- interrogator is not part of the backup function set). 0/absent = permitted.
+local function inhibited(provider)
+    if type(provider.get) ~= 'function' then return false end
+    local ok, value = pcall(provider.get, 'F22_CNI_IFFI_INHIBIT')
+    return ok and value == 1
+end
 function M.new(instance)
     local s = {provider = instance or Provider.new(), automatic = true, mode = 0,
         started = 0, until_time = 0, clock = 0, az = 0, el = 0, powered = false,
@@ -91,7 +99,8 @@ function M.new(instance)
         if now < self.clock then self:cancel(now) end
         local context = self:context_now()
         if context ~= self.context then self:cancel(now); self.context = context end
-        self.clock, self.powered = now, powered == true
+        self.inhibited = inhibited(self.provider)
+        self.clock, self.powered = now, powered == true and not self.inhibited
         if not self.powered then self:cancel(now) end
         if self.mode ~= 0 and now > self.until_time then self:cancel(now) end
         self:heartbeat(now)
@@ -137,6 +146,7 @@ function M.new(instance)
     function s:publish(put)
         local enabled = self:enabled()
         put('F22_RADAR_IFF_AUTO', self.automatic and 1 or 0)
+        put('F22_RADAR_IFF_INHIBITED', self.inhibited and 1 or 0)
         put('F22_RADAR_IFF_REQUEST', self.mode)
         put('F22_RADAR_IFF_REMAINING', self.mode ~= 0 and math.max(0, self.until_time - self.clock) or 0)
         put('F22_RADAR_IFF_REQUESTED', self:requested() and 1 or 0)

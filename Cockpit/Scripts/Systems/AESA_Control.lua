@@ -5,7 +5,9 @@ local config = dofile(LockOn_Options.script_path.."Systems/Radar_Config.lua")
 local axes = {PN="north",PU="altitude",PE="east",VN="vn",VU="vu",VE="ve"}
 local prefixes, priorities, support_flags, support_ids = {}, {}, {}, {}
 for i = 1, 64 do prefixes[i] = string.format("F22A_%02d_",i) end
-for i = 1, 10 do priorities[i] = string.format("F22_AESA_PRIORITY_%02d",i) end
+-- 01 primary/acquisition, 02 secondary, 03-10 missile support, 11-13 AUTO
+-- globe 4-5 files (fire-control rate), 14-18 AUTO globe 3 files (priority rate).
+for i = 1, 18 do priorities[i] = string.format("F22_AESA_PRIORITY_%02d",i) end
 for i = 1, 8 do
     support_flags[i] = string.format("F22_MSL_%02d_SUPPORT_REQUIRED",i)
     support_ids[i] = string.format("F22_MSL_%02d_TARGET",i)
@@ -132,11 +134,14 @@ function M:publish(now, computer, resource, powered, surface, plan, support)
     -- A retained ACM return pattern is a pilot workflow. Once locked, the
     -- array resumes the pilot's search volume between priority revisits.
     local p = not self.locked and not surface and computer:profile() or nil
-    put("F22_AESA_CONTROL_AZ",0)
-    put("F22_AESA_CONTROL_EL",p and math.rad((p.lo+p.hi)/2) or computer.elevation)
-    put("F22_AESA_CONTROL_HALF_AZ",math.rad(p and p.az or computer.azimuth))
-    put("F22_AESA_CONTROL_HALF_EL",math.rad(p and (p.hi-p.lo)/2 or computer.vertical_span/2))
-    put("F22_AESA_CONTROL_RANGE",p and p.nm*1852 or computer:range())
+    -- AUTO searches the field of regard; Cued Search / Raid Assessment steer a
+    -- small volume onto the primary (Radar_Computer.search_volume).
+    local az, el, half_az, half_el, range = computer:search_volume()
+    put("F22_AESA_CONTROL_AZ",p and 0 or az)
+    put("F22_AESA_CONTROL_EL",p and math.rad((p.lo+p.hi)/2) or el)
+    put("F22_AESA_CONTROL_HALF_AZ",p and math.rad(p.az) or half_az)
+    put("F22_AESA_CONTROL_HALF_EL",p and math.rad((p.hi-p.lo)/2) or half_el)
+    put("F22_AESA_CONTROL_RANGE",p and p.nm*1852 or range)
     put("F22_AESA_CONTROL_CUE_VALID",plan and plan.rf_cued and 1 or 0)
     put("F22_AESA_CONTROL_CUE_AZ",plan and (plan.cue_az or plan.az) or 0)
     put("F22_AESA_CONTROL_CUE_EL",plan and (plan.cue_el or plan.el) or 0)
@@ -149,11 +154,14 @@ function M:publish(now, computer, resource, powered, surface, plan, support)
     put("F22_AESA_CONTROL_FC_TARGET",focus)
     put("F22_AESA_CONTROL_GUN_TRACK",focus ~= 0 and self.get("HUD_MODE") == 5 and 1 or 0)
     put("F22_AESA_CONTROL_TARGET",not surface and (self.locked
-        or computer.mode == "TWS" and computer:supportable(selected) and selected.native_id) or 0)
+        or computer:multi_target() and computer:supportable(selected) and selected.native_id) or 0)
     put("F22_AESA_PRIORITY_01",self.acquiring or self.locked or selected and selected.native_id or 0)
     local secondary = computer.secondary and computer.tracks[computer.secondary]
     put("F22_AESA_PRIORITY_02",secondary and secondary.native_id or 0)
     for i = 1, 8 do put(priorities[i+2], support[i]) end
+    local globes = not surface and computer.globe_priority or nil
+    for i = 1, 3 do put(priorities[i+10], globes and globes.inner[i] or 0) end
+    for i = 1, 5 do put(priorities[i+13], globes and globes.track[i] or 0) end
     put("F22_AESA_CONTROL_SEQUENCE",self.sequence+2)
     put("F22_RADAR_SERVICE_ENABLED",1)
     put("F22_RADAR_SERVICE_PROCESSING_S",self.get("F22_AESA_PROCESSING_S"))

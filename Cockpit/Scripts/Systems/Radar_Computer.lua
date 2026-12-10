@@ -1,8 +1,74 @@
 -- GPL-3.0-or-later. Deterministic radar presentation/track-file computer.
 -- Input observations come from a sensor; this module never enumerates world objects.
--- RWS/TWS/SAM/VACQ/BORE are simulation workflows, not classified F-22 logic.
+-- Mode names follow the public APG-77 function list (Malas, "F-22 Radar
+-- Development", IEEE NAECON 1997): Range Search (RS), Cued Search (CUED),
+-- Velocity Range Search (VRS), Multiple Target Track (MTT), Raid Assessment
+-- (RAID). AUTO is the avionics sensor manager (Brower, CRC Avionics Handbook
+-- ch.32, 2001): the pilot does not task the radar; it searches its field of
+-- regard and tightens track revisit as files penetrate the five globes
+-- (Radar_Sensor_Manager.lua). Volumes, timings and the ACM patterns are game
+-- workflows and estimates, not classified F-22 logic.
 local config = dofile(LockOn_Options.script_path .. "Systems/Radar_Config.lua")
 local M = { fresh_seconds = 6, support_seconds = 6, acm_memory_seconds = 10, maximum_tracks = 64, maximum_hits = 255 }
+M.search_modes = { AUTO = true, RS = true, MTT = true, VRS = true, CUED = true, RAID = true }
+M.manual_modes = { RS = true, MTT = true, VRS = true, CUED = true, RAID = true }
+-- Soft-designation workflows: TDC designates a primary (old primary becomes
+-- the secondary); a second press on the primary requests STT.
+M.multi_target = { AUTO = true, MTT = true, CUED = true, RAID = true }
+-- Published F22_RADAR_MODE_CODE. Codes 2/3/11 keep their former RWS/TWS/VSR
+-- meaning (now RS/MTT/VRS); 10 (formerly SAM) is AUTO.
+M.mode_codes = { OFF = 0, STBY = 1, RS = 2, MTT = 3, ACQ = 4, STT = 5, BORE = 6, VACQ = 7, WIDE = 8,
+	["SENSOR N/A"] = 9, AUTO = 10, VRS = 11, CUED = 12, RAID = 13 }
+-- Radar command name -> mode.
+M.mode_commands = { auto = "AUTO", rs = "RS", mtt = "MTT", vrs = "VRS", cued = "CUED", raid = "RAID",
+	vertical = "VACQ", boresight = "BORE", wide = "WIDE" }
+-- Manual-mode cycle (radar mode control): RS -> MTT -> VRS -> RS.
+local manual_cycle = { RS = "MTT", MTT = "VRS", VRS = "RS" }
+function M.next_manual_mode(mode, manual_mode)
+	if manual_cycle[mode] then return manual_cycle[mode] end
+	-- From AUTO/CUED/RAID the first press re-enters the last cycled manual mode.
+	return manual_cycle[manual_mode] and manual_mode or "RS"
+end
+-- TMS right long: AUTO <-> last manual mode.
+function M.toggle_auto(mode, manual_mode)
+	if mode ~= "AUTO" then return "AUTO" end
+	return M.manual_modes[manual_mode] and manual_mode or "MTT"
+end
+-- Cued Search: small volume around the primary (or the cursor when none).
+-- Raid Assessment: narrow, high-revisit volume centred on the primary.
+-- AUTO: full electronic field of regard. Half-angles are game estimates.
+M.cued_half_az, M.cued_half_el = math.rad(10), math.rad(6)
+M.raid_half_az, M.raid_half_el = math.rad(3), math.rad(2)
+M.raid_margin_m = 10 * 1852 -- Range gate beyond the primary.
+M.raid_group_m = 5 * 1852 -- Tracks within this of the primary count as the raid.
+M.auto_half_el = math.rad(20)
+M.auto_range_m = 160 * 1852 -- AUTO search extent; at least the globe-1 estimate.
+-- Shoot-list threat score: S2/USAF describe a shoot list prioritised by speed,
+-- range and type of threat. Weights and scales are game estimates.
+M.threat_weights = { closure = 0.5, range = 0.3, type = 0.2 }
+M.closure_floor_kts, M.closure_span_kts = -500, 2000 -- -500 kts -> 0, +1500 kts -> 1.
+M.unknown_factor = 0.8 -- An unidentified file ranks below an otherwise equal hostile.
+M.rank_hysteresis = 0.10 -- Ranked files swap only when the lower one scores >10% higher.
+M.default_reference_m = 120 * 1852 -- Range normaliser when no globe-1 radius is known.
+-- Type weight from the DCS type name: fighters/attack 1.0, bombers 0.6,
+-- helicopters/UAVs 0.4, tankers/AWACS/transports 0.3, type unknown 0.8.
+local type_classes = {
+	{ 0.3, { "^kc", "^kj%-", "^a%-50", "^e%-2", "^e%-3", "^c%-130", "^c%-17", "^c%-5", "^il%-76",
+		"^il%-78", "^an%-", "^yak%-40", "^s%-3", "^p%-3", "^tu%-142", "^c%-101", "^c%-47" } },
+	{ 0.6, { "^b%-1", "^b%-52", "^tu%-22", "^tu%-95", "^tu%-160", "^h%-6" } },
+	{ 0.4, { "^mi%-", "^ka%-", "^ah%-", "^uh%-", "^ch%-", "^sh%-", "^oh%-", "^sa342", "^mq%-",
+		"^rq%-", "wing loong" } },
+}
+function M.type_weight(type_name)
+	if type(type_name) ~= "string" or type_name == "" then return 0.8 end
+	local name = string.lower(type_name)
+	for _, class in ipairs(type_classes) do
+		for _, pattern in ipairs(class[2]) do
+			if name:find(pattern) then return class[1] end
+		end
+	end
+	return 1.0
+end
 -- Selectable search extent, not guaranteed detection or weapon range.
 M.maximum_range_m = config.maximum_range_m
 M.array_limit = config.array_limit
@@ -18,10 +84,11 @@ local function copy_metadata(target, observation)
     for i = 1, 21 do target.covariance[i] = observation.covariance and observation.covariance[i] or 0 end
 end
 local rad = math.rad
--- Reference: installed Hornet guide p171. BST is a 3.3-degree full
--- cone; VACQ -13..+46 degrees. Our VACQ uses 10 NM for the F-22
--- simulation (the Hornet guide specifies 5 NM). VACQ width and WIDE dimensions
--- remain declared F-22 simulation choices, not verified Hornet values.
+-- ACM sub-modes (BORE/VACQ/WIDE). No public F-22 ACM volumes exist; these are
+-- Hornet-derived game estimates. Reference: installed Hornet guide p171. BST
+-- is a 3.3-degree full cone; VACQ -13..+46 degrees. Our VACQ uses 10 NM for
+-- the F-22 simulation (the Hornet guide specifies 5 NM). VACQ width and WIDE
+-- dimensions remain declared F-22 simulation choices, not verified Hornet values.
 M.profiles = {
 	BORE = { code = 1, az = 1.65, lo = -1.65, hi = 1.65, nm = 10 },
 	VACQ = { code = 2, az = 5, lo = -13, hi = 46, nm = 10 },
@@ -62,8 +129,34 @@ local function cursor_fraction(x, y, dx, dy, maximum, tangent)
 	end
 	return low
 end
+-- Threat score in [0, 1]: closure, nearness and type, scaled down when unidentified.
+-- identity uses Tactical_Identity codes (0 hostile, -1/nil unknown).
+function M.threat_score(closure, distance, type_name, identity, reference)
+	local w = M.threat_weights
+	local c = finite(closure) and clamp((closure - M.closure_floor_kts) / M.closure_span_kts, 0, 1) or 0
+	local r = finite(distance) and clamp(1 - distance / reference, 0, 1) or 0
+	local score = w.closure * c + w.range * r + w.type * M.type_weight(type_name)
+	return identity == 0 and score or score * M.unknown_factor
+end
+-- Seed order: last frame's ranks first, new files by score, then file ID.
+local function by_previous(a, b)
+	local pa, pb = a.shoot_previous, b.shoot_previous
+	if (pa > 0) ~= (pb > 0) then return pa > 0 end
+	if pa > 0 and pa ~= pb then return pa < pb end
+	if a.shoot_score ~= b.shoot_score then return a.shoot_score > b.shoot_score end
+	return a.id < b.id
+end
+-- A file climbs past a previously ranked neighbour only when it scores more
+-- than the hysteresis margin higher, so close scores do not flicker numbers.
+local function climbs(t, above)
+	if t.shoot_previous > 0 and above.shoot_previous > 0 then
+		return t.shoot_score > above.shoot_score * (1 + M.rank_hysteresis)
+	end
+	if t.shoot_score ~= above.shoot_score then return t.shoot_score > above.shoot_score end
+	return above.shoot_previous == 0 and t.id < above.id
+end
 local function move_cursor(self, dx, dy, scale, half_azimuth)
-	if self.mode == "VSR" and self.velocity_view then return self.velocity_view:move(self, dx, dy) end
+	if self.mode == "VRS" and self.velocity_view then return self.velocity_view:move(self, dx, dy) end
 	if not finite(dx) or not finite(dy) or (dx == 0 and dy == 0) then return end
 	scale = scale or cursor_scale(self)
 	if not finite(scale) or scale < 40 then return end
@@ -82,8 +175,11 @@ local function move_cursor(self, dx, dy, scale, half_azimuth)
 end
 function M.new()
 	local r = {
-		mode = "RWS",
-		search_mode = "RWS",
+		-- AUTO (sensor manager) is the power-up mode; manual_mode is the
+		-- last manual search the AUTO toggle returns to.
+		mode = "AUTO",
+		search_mode = "AUTO",
+		manual_mode = "MTT",
 		range_index = 5,
 		ranges = { 5, 10, 20, 40, 80, 160, 210, 260 },
 		azimuth = 60,
@@ -102,12 +198,132 @@ function M.new()
 		vertical_span = 20,
 		expand = false,
         zoom_factor = 1,
-		return_mode = "RWS",
+		return_mode = "AUTO",
+		-- Hostile/unknown files in threat order (track records, rebuilt in place).
+		shoot_list = {},
+		-- Native IDs with an AMRAAM currently on them (missile slot index).
+		shot = {},
+		-- Globe radii (m, index 1 outermost) from Radar_Sensor_Manager; nil until known.
+		globes = nil,
+		raid_count = 0,
 	}
 	r.move_cursor = move_cursor
+	function r:multi_target() return M.multi_target[self.mode] == true end
+	-- Rank hostile/unknown files; classify(t) returns friendly, closure_kts, identity.
+	function r:rank_threats(classify)
+		local list = self.shoot_list
+		for i = #list, 1, -1 do list[i] = nil end
+		local reference = self.globes and finite(self.globes[1]) and self.globes[1] > 0 and self.globes[1]
+			or M.default_reference_m
+		for _, t in pairs(self.tracks) do
+			t.shoot_previous = t.shoot_rank or 0
+			t.shoot_rank = 0
+			if t.hits >= 1 and self:quality(t) > 0 then
+				local friendly, closure, identity = classify(t)
+				if not friendly then
+					local distance = t.current_range or t.range
+					t.shoot_closure = finite(closure) and closure or -math.huge
+					t.shoot_distance = finite(distance) and distance or math.huge
+					t.shoot_score = M.threat_score(closure, distance, t.type_name, identity, reference)
+					list[#list + 1] = t
+				end
+			end
+		end
+		table.sort(list, by_previous)
+		for i = 2, #list do
+			local j = i
+			while j > 1 and climbs(list[j], list[j - 1]) do
+				list[j], list[j - 1] = list[j - 1], list[j]
+				j = j - 1
+			end
+		end
+		for i = 1, #list do list[i].shoot_rank = i end
+	end
+	-- Primary file usable as the Cued Search / Raid Assessment centre.
+	function r:primary_track()
+		local t = self.selected and self.tracks[self.selected]
+		if t and self:age(t) <= self:memory_time() and finite(t.current_az or t.az)
+			and finite(t.current_el or t.el) and finite(t.current_range or t.range) then return t end
+	end
+	-- Commanded search volume: centre az/el, half-angles (rad) and range (m).
+	function r:search_volume()
+		local limit = M.array_limit
+		local function centred(az, el, half_az, half_el, range)
+			return clamp(az, -limit + half_az, limit - half_az), clamp(el, -limit + half_el, limit - half_el),
+				half_az, half_el, clamp(range, 40, M.maximum_range_m)
+		end
+		if self.mode == "AUTO" then
+			return 0, 0, limit, M.auto_half_el, math.max(M.auto_range_m, self.globes and self.globes[1] or 0)
+		end
+		local primary = self:primary_track()
+		if self.mode == "RAID" and primary then
+			return centred(primary.current_az or primary.az, primary.current_el or primary.el,
+				M.raid_half_az, M.raid_half_el, (primary.current_range or primary.range) + M.raid_margin_m)
+		end
+		if self.mode == "CUED" then
+			if primary then
+				return centred(primary.current_az or primary.az, primary.current_el or primary.el,
+					M.cued_half_az, M.cued_half_el, math.max(self:range(),
+					(primary.current_range or primary.range) + M.raid_margin_m))
+			end
+			return centred(self.cursor_az, self.elevation, M.cued_half_az, M.cued_half_el, self:range())
+		end
+		return 0, self.elevation, rad(self.azimuth), rad(self.vertical_span / 2), self:range()
+	end
+	-- Raid Assessment: files resolved within the group gate around the primary.
+	function r:update_raid()
+		self.raid_count = 0
+		local primary = self.mode == "RAID" and self:primary_track()
+		if not primary or not finite(primary.north) then return end
+		for _, t in pairs(self.tracks) do
+			if self:quality(t) > 0 and finite(t.north) and finite(t.east) and finite(t.altitude) then
+				local dn, de, du = t.north - primary.north, t.east - primary.east, t.altitude - primary.altitude
+				if dn * dn + de * de + du * du <= M.raid_group_m ^ 2 then self.raid_count = self.raid_count + 1 end
+			end
+		end
+	end
+	function r:enter_mode(mode)
+		self.mode = mode
+		if M.search_modes[mode] then self.search_mode = mode end
+		if M.manual_modes[mode] then self.manual_mode = mode end
+		if mode == "VRS" then
+			self.selected, self.secondary, self.acquire_id, self.cursor_follow = nil, nil, nil, false
+			for _, track in pairs(self.tracks) do track.designated = false end
+		elseif mode == "RAID" or mode == "CUED" then
+			-- The volume is centred on the primary; the secondary stays designated.
+			self.cursor_follow = self.selected ~= nil
+		end
+		if mode == "VRS" or self:profile() then
+			self.expand, self.zoom_factor, self.cursor_display_range = false, 1, nil
+		end
+		self.return_mode = mode
+		self.acquire = false
+		self.locked = false
+	end
+	-- Mode requested by a radar command name, or nil when not a mode command.
+	function r:requested_mode(c)
+		local mode
+		if c == "toggle" then mode = M.toggle_auto(self.search_mode, self.manual_mode)
+		elseif c == "manual_cycle" then mode = M.next_manual_mode(self.search_mode, self.manual_mode)
+		else mode = M.mode_commands[c] end
+		-- Raid Assessment is entered on a primary; without one the toggle falls back to MTT.
+		if mode == "RAID" and not self:primary_track() then
+			return c == "toggle" and "MTT" or nil, true
+		end
+		return mode, mode ~= nil
+	end
+	-- Highest-ranked live file other than a and b; optionally without a missile.
+	function r:ranked(a, b, unshot)
+		for _, t in ipairs(self.shoot_list) do
+			if self.tracks[t.id] == t and t.id ~= a and t.id ~= b
+				and not (unshot and t.native_id and self.shot[t.native_id]) then
+				return t.id
+			end
+		end
+	end
 	-- Normalized cursor hit cost; < 1 is inside the designation gate.
 	function r:cursor_cost(t)
-		if self.mode == "VSR" then return self.velocity_view:cost(self, t) end
+		if self.mode == "VRS" then return self.velocity_view:cost(self, t) end
 		local bearing = t.scope_az or t.current_az or t.az
 		local distance = t.scope_range or t.current_range or t.range
 		if not finite(bearing) or not finite(distance) then return math.huge end
@@ -172,12 +388,11 @@ function M.new()
 	-- The native owner interleaves priority revisits within the pilot search.
 	-- This describes requests and measured support age, never a second sensor.
 	function r:search_plan(required)
-		if not self.power or (self.mode ~= "TWS" and self.mode ~= "RWS"
-			and self.mode ~= "SAM" and self.mode ~= "VSR") then return end
+		if not self.power or not M.search_modes[self.mode] then return end
+		local az, el, half_az, half_el, range = self:search_volume()
 		local plan = {
-			az = 0, el = self.elevation,
-			half_az = rad(self.azimuth), half_el = rad(self.vertical_span / 2),
-			range = self:range(), obligations = 0, support_count = 0,
+			az = az, el = el, half_az = half_az, half_el = half_el,
+			range = range, obligations = 0, support_count = 0,
 			support_overdue = 0, revisit_remaining = M.support_seconds,
 		}
 		local seen = {}
@@ -210,7 +425,7 @@ function M.new()
 		end
 	end
 	function r:range()
-		if self.mode == "VSR" then return M.maximum_range_m end
+		if self.mode == "VRS" then return M.maximum_range_m end
 		local profile = self:profile()
 		if profile then
 			return profile.nm * 1852
@@ -245,6 +460,7 @@ function M.new()
         self.expand, self.zoom_factor = false, 1
         self.expand_n, self.expand_e = nil, nil
 		self.tracks = {}
+		for i = #self.shoot_list, 1, -1 do self.shoot_list[i] = nil end
 		self.selected = nil
 		self.secondary = nil
 		self.acquire = false
@@ -253,8 +469,7 @@ function M.new()
 		self.acquire_id = nil
 	end
 	function r:command(c)
-		if self.mode == "SAM" and c == "secondary" then return end
-		if self.mode == "VSR" and self.velocity_view:command(self, c) then return end
+		if self.mode == "VRS" and self.velocity_view:command(self, c) then return end
 		if c:find("cursor_", 1, true) == 1 or c == "recenter" then
 			self.cursor_follow = false
 		end
@@ -302,26 +517,10 @@ function M.new()
 			self.cursor_az = 0
 			self.cursor_range = self:range() / 2
 			self.elevation = 0
-		elseif c == "rws" or c == "tws" or c == "sam" or c == "vsr" or c == "vertical"
-			or c == "boresight" or c == "wide" or c == "toggle" then
-			if c == "toggle" then
-				c = self.search_mode == "TWS" and "rws" or "tws"
-			end
-			self.mode = ({ rws = "RWS", tws = "TWS", sam = "SAM", vsr = "VSR",
-				vertical = "VACQ", boresight = "BORE", wide = "WIDE" })[c]
-			if self.mode == "RWS" or self.mode == "TWS" or self.mode == "SAM" or self.mode == "VSR" then
-				self.search_mode = self.mode
-			end
-			if self.mode == "SAM" or self.mode == "VSR" then
-				self.selected, self.secondary, self.acquire_id, self.cursor_follow = nil, nil, nil, false
-				for _, track in pairs(self.tracks) do track.designated = false end
-			end
-            if self.mode == "VSR" or self:profile() then
-                self.expand, self.zoom_factor, self.cursor_display_range = false, 1, nil
-            end
-			self.return_mode = self.mode
-			self.acquire = false
-			self.locked = false
+		elseif M.mode_commands[c] or c == "toggle" or c == "manual_cycle" then
+			local mode = self:requested_mode(c)
+			if not mode then return end
+			self:enter_mode(mode)
 		elseif c == "undesignate" then
 			local rejected = self.selected or self.acquire_id
 			for id, t in pairs(self.tracks) do
@@ -337,16 +536,17 @@ function M.new()
 			self.mode = self.return_mode
 		elseif c == "next_track" or c == "previous_track" then
 			local previous = self.selected
+			-- Step in shoot-list (threat) order; friendlies are never stepped to.
 			local ids = {}
-			for id, t in pairs(self.tracks) do
+			for _, t in ipairs(self.shoot_list) do
 				-- A pilot may designate a retained sensor return between
 				-- revisits. Native acquisition must still confirm any lock.
-				if t.hits >= 1 and self.clock - t.observed <= self:memory_time()
-					and (self.mode ~= "VSR" or self.velocity_view:eligible(self, t)) then
-					ids[#ids + 1] = id
+				if self.tracks[t.id] == t and t.hits >= 1 and self.clock - t.observed <= self:memory_time()
+					and (self.mode ~= "VRS" or self.velocity_view:eligible(self, t)) then
+					ids[#ids + 1] = t.id
 				end
 			end
-			table.sort(ids)
+			if #ids == 0 then return end
 			local direction = c == "previous_track" and -1 or 1
 			local index = direction == -1 and 1 or 0
 			for i, id in ipairs(ids) do
@@ -354,16 +554,26 @@ function M.new()
 					index = i
 				end
 			end
-			self.selected = #ids > 0 and ids[(index + direction - 1) % #ids + 1] or nil
-			if self.mode == "SAM" and self.selected ~= previous then
-				for _, track in pairs(self.tracks) do track.designated = false end
+			self.selected = ids[(index + direction - 1) % #ids + 1]
+			if self.selected ~= previous then
+				for id, track in pairs(self.tracks) do
+					track.designated = id == self.selected
+				end
+				-- The stepped-from primary becomes the secondary (one shot target each).
+				if self.mode == "VRS" then
+					self.secondary = nil
+				elseif previous and self.tracks[previous] then
+					self.secondary = previous
+				elseif self.secondary == self.selected then
+					self.secondary = nil
+				end
 			end
 			self.cursor_follow = self.selected ~= nil
 			local t = self.selected and self.tracks[self.selected]
 			if t then
 				self.cursor_az = t.scope_az or t.az
 				self.cursor_range = t.scope_range or t.range
-				if self.mode == "VSR" then
+				if self.mode == "VRS" then
 					self.cursor_az, self.velocity_view.cursor = t.current_az, t.vsr_closure
 				end
 			end
@@ -392,7 +602,7 @@ function M.new()
 			if c == "stt" or c == "designate" and self.cursor_follow then
 				local held = self.selected and self.tracks[self.selected]
 				if held and self:age(held) <= self:memory_time()
-					and (self.mode ~= "VSR" or self.velocity_view:eligible(self, held)) then
+					and (self.mode ~= "VRS" or self.velocity_view:eligible(self, held)) then
 					best = self.selected
 				end
 			end
@@ -403,28 +613,23 @@ function M.new()
 						self.tracks[best].designated = true
 					end
 				else
-					local soft_search = self.mode == "TWS" or self.mode == "SAM"
+					local soft_search = self:multi_target()
 					local repeat_selected = self.selected == best
-						and (self.mode ~= "SAM" or self.tracks[best].designated)
 					if c == "stt" or not soft_search or repeat_selected then
 						self.acquire = true
 						self.acquire_time = self.clock
 						self.acquire_id = best
 					end
-					if self.mode == "TWS" and self.selected ~= best then
-						local previous = self.selected and self.tracks[self.selected]
-						if previous then
-							previous.designated = true
-						end
+					-- Only the primary and one secondary are marked; earlier bugs
+					-- do not accumulate a retained designation.
+					if soft_search and self.selected ~= best then
 						self.secondary = self.selected
 					elseif self.secondary == best then
 						self.secondary = self.selected
 					end
-					if self.mode == "SAM" then
+					if soft_search then
 						for id, track in pairs(self.tracks) do track.designated = id == best end
-						self.secondary = nil
 					end
-					self.tracks[best].designated = soft_search or self.tracks[best].designated
 					self.selected = best
 					self.cursor_follow = true
 				end
@@ -594,6 +799,9 @@ function M.new()
 				self:forget(id)
 			end
 		end
+		-- Raid Assessment ends with its primary; the files stay in Multiple Target Track.
+		if self.mode == "RAID" and not self:primary_track() then self:enter_mode("MTT") end
+		self:update_raid()
 		if
 			(self.mode == "VACQ" or self.mode == "BORE" or self.mode == "WIDE")
 			and #obs > 0

@@ -27,7 +27,19 @@ local function send(owner, c, v)
     end
 end
 local UFC = dofile(LockOn_Options.script_path .. "Systems/UFC_Controller.lua")
-local ui = UFC.new(get, put, send)
+-- Ownship latitude (degrees) for the true-heading-reference advisory only.
+local base_data, map
+local function latitude()
+    base_data = base_data or get_base_data()
+    if not map then
+        local ok, module = pcall(require, "terrain")
+        map = ok and type(module) == "table" and module or nil
+    end
+    if not map or type(map.convertMetersToLatLon) ~= "function" then return nil end
+    local north, _, east = base_data.getSelfCoordinates()
+    return (map.convertMetersToLatLon(north, east))
+end
+local ui = UFC.new(get, put, send, latitude)
 local held = {}
 make_default_activity(0.006)
 for c = 10041, 10053 do

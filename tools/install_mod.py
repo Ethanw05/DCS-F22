@@ -40,7 +40,10 @@ def git(*args):
 def runtime_names():
     raw = git('ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
               *RUNTIME_DIRECTORIES, *RUNTIME_FILES)
-    names = sorted(set(name for name in raw.split('\0') if name))
+    # Tracked files deleted in the working tree are not runtime inputs.
+    deleted = set(git('ls-files', '-z', '--deleted', '--',
+                      *RUNTIME_DIRECTORIES, *RUNTIME_FILES).split('\0'))
+    names = sorted(set(name for name in raw.split('\0') if name and name not in deleted))
     if not 1 <= len(names) <= 25000:
         raise ValueError('Runtime file inventory exceeds declared bounds')
     for name in names:

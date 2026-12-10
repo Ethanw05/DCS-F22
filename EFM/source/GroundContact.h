@@ -18,6 +18,10 @@ struct GroundContact {
     // configured gear coordinates, stroke and tire radii fit inside 12 m.
     static constexpr double maximum_reach_m = 12.0;
     static constexpr double minimum_load_n = 100.0;
+    // DCS reports a non-zero acting force on every leg, retracted or airborne
+    // (a constant ~15.4 kN in the 2026-12-09 logs), so force alone is not
+    // contact. A leg carries load only while its strut is compressed.
+    static constexpr double minimum_compression = 0.005;
 
     void sample(std::size_t index, double compression, double fx, double fy,
                 double fz, double now_s) {
@@ -26,7 +30,8 @@ struct GroundContact {
         wheel.stamp_s = -1.0;
         if (!std::isfinite(compression) || !bounded_three(fx, fy, fz, 2000000.0) ||
             !within(now_s, 0.0, 1e9)) return;
-        wheel = {std::max(0.0, fy), compression, now_s};
+        const bool compressed = compression > minimum_compression;
+        wheel = {compressed ? std::max(0.0, fy) : 0.0, compression, now_s};
     }
     bool fresh(const Wheel& wheel, double now_s) const {
         return wheel.stamp_s >= 0.0 && now_s >= wheel.stamp_s &&

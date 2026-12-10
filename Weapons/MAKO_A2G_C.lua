@@ -23,9 +23,9 @@
 
 --v1.1
 local MASS = 590 -- kg, launch mass; fm.I and the loadout derive from it.
--- Air-to-ground missile category (13-L11). wsTypeOfWeapon below still uses the
--- AA-missile level-3 type {4,4,7}: the A/G missile wsType could not be confirmed
--- from any file in this repo, so it is unchanged pending a check in DCS.
+-- Air-to-ground missile (13-L11): CAT_MISSILES and level-3 wsType_AS_Missile (8),
+-- as DCS Scripts/Database/wsTypes.lua defines it and the stock LD-10 anti-radiation
+-- missile uses ({4,4,8}; {4,4,7} is wsType_AA_Missile).
 local MAKO_A2G_C = {
 	category		= CAT_MISSILES,
 	name			  = "MAKO_A2G_C",
@@ -34,7 +34,7 @@ local MAKO_A2G_C = {
 	user_name		= _("MAKO-AG-C"),
 	mass			= MASS,
 	model			= 'MAKO_A2G_C',
-	wsTypeOfWeapon  = {4,4,7,WSTYPE_PLACEHOLDER},	
+	wsTypeOfWeapon  = {4,4,8,WSTYPE_PLACEHOLDER},
 	Escort 			= 0,
 	Head_Type 		= 3,  
 	sigma 			= {1, 1, 1},

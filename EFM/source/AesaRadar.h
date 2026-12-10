@@ -18,6 +18,11 @@ inline constexpr std::size_t maximum_tracks = 64;
 inline constexpr std::size_t maximum_candidates = 128;
 inline constexpr std::size_t maximum_returns_per_dwell = 8;
 inline constexpr std::size_t maximum_pending = 32;
+// Priority request slots (F22_AESA_PRIORITY_01..18): 0 primary/acquisition,
+// 1 secondary, 2..9 missile support, then the AUTO sensor manager's globe
+// files: globe 4-5 at the fire-control rate, globe 3 at the priority rate.
+inline constexpr std::size_t priority_slots = 18;
+inline constexpr std::size_t globe_inner_first = 10, globe_track_first = 13;
 inline constexpr std::size_t maximum_visibility_queries = 16;
 struct Vector { double n{}, u{}, e{}; };
 Vector operator+(Vector a, Vector b) noexcept;
@@ -83,7 +88,7 @@ struct Controls {
     SurfaceRequest surface_request{};
     double resource = 1, azimuth{}, elevation{}, half_azimuth = maximum_array_angle;
     double half_elevation = 10 * degree, range_m = default_air_range_m;
-    std::array<std::uint32_t, 10> priority_ids{};
+    std::array<std::uint32_t, priority_slots> priority_ids{};
     std::uint32_t selected_id{}, fire_control_id{};
     bool gun_tracking{};
     std::uint64_t generation = 1;

@@ -73,6 +73,9 @@ enum class Signal : std::size_t {
     GearRightIntegrity, GearRightUpLocked, GearRightDownLocked, GearNoseLamp,
     GearLeftLamp, GearRightLamp, CabinValid, OxygenEffectQualified,
     CanopyEffectQualified,
+    BleedLeakRequest, AbosSwitchState, AbosLeftPsi, AbosRightPsi, AbosLow,
+    OxygenFlow, BleedIsolated, IcawBleedHot, IcawObogsFail, IcawCabinPressure,
+    IcawAirCooling, AirDataDegraded,
     Count
 };
 
@@ -154,7 +157,11 @@ inline constexpr std::array<const char*, static_cast<std::size_t>(Signal::Count)
     "EFM_GEAR_RIGHT_DOOR_VALID", "EFM_GEAR_RIGHT_DOOR_POSITION", "EFM_GEAR_RIGHT_INTEGRITY",
     "EFM_GEAR_RIGHT_UP_LOCKED", "EFM_GEAR_RIGHT_DOWN_LOCKED", "N_GEAR_LIGHT",
     "L_GEAR_LIGHT", "R_GEAR_LIGHT", "EFM_CABIN_VALID",
-    "EFM_OXYGEN_EFFECT_QUALIFIED", "EFM_CANOPY_EFFECT_QUALIFIED"
+    "EFM_OXYGEN_EFFECT_QUALIFIED", "EFM_CANOPY_EFFECT_QUALIFIED",
+    "F22_BLEED_LEAK_REQUEST", "F22_ABOS_SWITCH", "F22_ABOS_L_PSI", "F22_ABOS_R_PSI",
+    "F22_ABOS_LOW", "F22_OXYGEN_FLOW", "EFM_BLEED_ISOLATED", "F22_ICAW_C_BLEED_HOT",
+    "F22_ICAW_OBOGS_FAIL", "F22_ICAW_CABIN_PRESSURE", "F22_ICAW_AIR_COOLING",
+    "F22_AIR_DATA_DEGRADED"
 };
 static_assert([] {
     for (const auto* name : signal_names) if (name == nullptr) return false;

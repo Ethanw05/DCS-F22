@@ -1,4 +1,10 @@
 -- GPL-3.0-or-later. A/G mode of our one common radar; coordinates require returns.
+-- Ground modes are SAR MAP and GMT (see AG_Radar_Modes.lua). The map image is
+-- the host simulator's ground-radar render: the sector map is its real-beam
+-- image and the EXP1-3 patches are its Doppler-sharpened image. It is shown
+-- monochrome and labelled SAR; it is not a synthesized-aperture simulation
+-- (no aperture time, squint limits or resolution model), which the host
+-- renderer does not expose.
 local config = dofile(LockOn_Options.script_path .. "Systems/Radar_Config.lua")
 local Model = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Computer.lua")
 local Display = dofile(LockOn_Options.script_path .. "Systems/Radar_Display.lua")
@@ -6,7 +12,16 @@ local Modes = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Modes.lua")
 local Collection = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Collection.lua")
 local Protocol = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Protocol.lua")
 local TargetSnapshot = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Snapshot.lua")
-local M = {}
+local Targets = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Targets.lua")
+-- Inputs of the retired mode set (sea, terrain avoidance, ranging, fast
+-- processing, beam shape, declutter). Their command ids still exist in saved
+-- bindings; they are accepted and ignored.
+local retired_commands = { sea = true, ta = true, agr = true, fast = true, beam = true, declutter = true }
+-- F22_AG_STATUS: why the page has no live image, most basic cause first.
+-- The format shows one specific text per code instead of a generic label.
+local status = { live = 0, radar_off = 1, radar_not_ready = 2, no_position = 3, sensor_not_ready = 4,
+    image_not_ready = 5, frozen = 6, silent = 7 }
+local M = { status = status }
 local command_body -- Unwrapped M.command; assigned where the public wrapper is defined.
 local function next_sequence(value)
     return value % 16777215 + 1
@@ -24,9 +39,6 @@ local function search_family(mode)
     if mode == 1 then
         return 1
     end
-    if Modes.sea(mode) then
-        return 4
-    end
     return Modes.search(mode) and 2 or 0
 end
 
@@ -34,9 +46,6 @@ local function matches_family(family, get)
     local map, sea = get("F22_AG_NATIVE_MAP") == 1, get("F22_AG_NATIVE_SEA") == 1
     if family == 1 then
         return map and not sea
-    end
-    if family == 4 then
-        return sea and not map
     end
     return family == 2 and not map and not sea
 end
@@ -122,15 +131,11 @@ function M.new(get, put, native_command)
         "EXPANSION",
         "EXP_PENDING",
         "DATA",
-        "DECLUTTER",
         "PLOT_SHOW",
         "EXP1_AVAILABLE",
-        "BEAM_AVAILABLE",
         "CURSOR_SHOW",
         "OPTIONS_AVAILABLE",
         "RANGE_AVAILABLE",
-        "INTL_AVAILABLE",
-        "FAST_AVAILABLE",
         "CORRAL_SHOW",
         "FAST",
         "VIDEO_EXPANSION",
@@ -147,8 +152,11 @@ function M.new(get, put, native_command)
     }) do
         put("F22_AG_" .. n, 0)
     end
+    -- The native image source still reads these three; they are constants now.
     put("F22_AG_VIDEO_FAN", 1)
     put("F22_AG_GAIN_INDEX", 5)
+    Targets.initialize(put)
+    put("F22_AG_STATUS", status.radar_off)
     put("F22_AG_VIDEO_QUALIFIED", 1)
     for i = 0, 60 do
         put("F22_AG_CURSOR_ARC_" .. i .. "_X", 0)
@@ -172,8 +180,9 @@ function M.new(get, put, native_command)
         operating = false,
         video_gain = 0.5,
         video_erase = 1,
-        interleave = false,
         track_sequence = 0,
+        targets = Targets.new(),
+        emitters = {},
         controls = Modes.new(),
         collection = Collection.new(get),
     }, { __index = M })
@@ -182,8 +191,6 @@ end
 function M:cancel_track()
     if self.model.mode == 3 then
         self.model.mode = 2
-    elseif self.model.mode == 5 then
-        self.model.mode = 4
     end
     self.selected_id = nil
     self.track_requested = false
@@ -203,10 +210,7 @@ function M:cancel_preview()
 end
 
 function M:cursor_point(now)
-    if
-        Modes.ranging(self.model.mode)
-        or (self.controls.expansion > 0 and (not self.model.exp_view or not self.model.exp_view.qualified))
-    then
+    if self.controls.expansion > 0 and (not self.model.exp_view or not self.model.exp_view.qualified) then
         return
     end
     local m, c = self.model, self.controls
@@ -249,6 +253,8 @@ function M:begin_track(candidate, now)
     -- Native sensing must confirm it with a fresh observation for this request.
     -- Keep the expanded patch while the native acquisition completes.
     self:cancel_track()
+    -- The track owns the designation now; stored map targets stay selectable.
+    self.targets:release()
     if self.get("F22_AG_DESIGNATION_VALID") > 0.5 then
         self.model.sequence = next_sequence(self.model.sequence)
         self.put("F22_AG_DESIGNATION_VALID", 0)
@@ -311,13 +317,13 @@ function M:command(name, value, powered, now)
     then
         return
     end
-    -- Ranging modes own a fixed sector (TA 70 deg); the AZ cycle cannot restore it.
-    if name == "azimuth" and Modes.ranging(m.mode) then
-        return
+    if name == "interrogate" then
+        return -- Was the map/GMT interleave toggle; retired with that option.
     end
-    if name == "interrogate" or name == "swap_targets" then
-        if Modes.search(m.mode) and self.controls.expansion == 0 then
-            self.interleave = not self.interleave
+    if name == "swap_targets" then
+        -- Step the weapon designation between TGT 1 and TGT 2.
+        if powered then
+            self:select_target(self.targets:step(), now)
         end
         return
     end
@@ -365,7 +371,7 @@ function M:command(name, value, powered, now)
         m.range_nm = Modes.range_step(m.mode, m.range_nm, -1)
     end
     if name == "azimuth" then
-        local widths = (m.mode == 1 or Modes.sea(m.mode)) and { 120, 90, 45, 20 } or { 90, 45, 20 }
+        local widths = Modes.widths(m.mode)
         local next_index = 1
         for i, w in ipairs(widths) do
             if m.width == w then
@@ -391,7 +397,11 @@ function M:command(name, value, powered, now)
     if not powered then
         return
     end
-    if name == "undesignate" or name == "clear_secondary" then
+    if name == "clear_secondary" then
+        -- Drops the stored target that is not the current designation.
+        self.targets:clear_inactive()
+    elseif name == "undesignate" then
+        self.targets:clear()
         self.pending_autorange = nil
         self:cancel_preview()
         self.controls.pending = 0
@@ -440,6 +450,12 @@ function M:command(name, value, powered, now)
             return
         end
         self:cancel_track()
+        -- A geolocated emitter marker under the cursor supplies its own fix.
+        local source = Targets.source_map
+        local emitter = self:emitter_under_cursor(candidate)
+        if emitter then
+            candidate, source = emitter, Targets.source_emitter
+        end
         if self.controls.expansion == 0 then
             if self.video_frozen then
                 self.pending_autorange = candidate
@@ -453,10 +469,12 @@ function M:command(name, value, powered, now)
         self.put("F22_AG_RADAR_CANDIDATE", 1)
         -- A fixed coordinate is never live; update() owns this flag for tracks.
         self.put("F22_AG_DESIGNATION_LIVE", 0)
-        self:designate_point(candidate, now, 3)
-        -- This is a completed coordinate designation. Hornet 49FEE0 begins a
-        -- temporary TDC preview; 4A2B80 clears that hold on release/handoff.
-        -- Do not turn a completed designation into the separate FRZ function.
+        -- The new point becomes TGT 1/TGT 2 and the current weapon designation.
+        if self:designate_point(candidate, now, 3) then
+            self.targets:store(candidate, now, source)
+        end
+        -- This is a completed coordinate designation; the cursor preview hold
+        -- ends on release. It is not the separate image-freeze function.
         if log and log.write then
             log.write(
                 "F22_AG_MAP_DESIGNATE",
@@ -501,6 +519,28 @@ function M:designate_point(point, now, kind)
     return true
 end
 
+-- The plot-unit position of the cursor and the emitter marker under it.
+function M:emitter_under_cursor(cursor)
+    local pose, m = self.pose, self.model
+    if m.mode ~= 1 or not pose or #self.emitters == 0 then
+        return
+    end
+    local x, y = m:project(cursor, pose)
+    return Targets.emitter_under(self.emitters, function(p)
+        return m:project(p, pose)
+    end, x, y)
+end
+
+-- Put a stored target on the weapon designation (F22_AG_DESIGNATION_*).
+function M:select_target(point, now)
+    if not point then
+        return false
+    end
+    self:cancel_track()
+    self.put("F22_AG_DESIGNATION_LIVE", 0)
+    return self:designate_point(point, now, 3)
+end
+
 function M:update(pose, now, dt, powered, ready)
     local get, put, m = self.get, self.put, self.model
     local map_pose = Model.video_pose(pose)
@@ -508,7 +548,7 @@ function M:update(pose, now, dt, powered, ready)
     self:expanded_view(map_pose)
     -- Overlay and TDC coordinates use the native sweep's source frame. Reading
     -- a newer INS pose here used to drag the cursor across retained terrain.
-    if map_pose and (m.mode == 1 or self.interleave) and get("F22_AG_VIDEO_REFERENCE_VALID") > 0.5 then
+    if map_pose and m.mode == 1 and get("F22_AG_VIDEO_REFERENCE_VALID") > 0.5 then
         map_pose = {
             north = get("F22_AG_VIDEO_REFERENCE_NORTH"),
             altitude = get("F22_AG_VIDEO_REFERENCE_ALTITUDE"),
@@ -531,6 +571,7 @@ function M:update(pose, now, dt, powered, ready)
         self.frozen_pose = nil
         self:cancel_preview()
         self:cancel_track()
+        self.targets:clear()
         self.controls = Modes.new()
         m.exp_view = nil
     end
@@ -540,7 +581,7 @@ function M:update(pose, now, dt, powered, ready)
     put("F22_AG_RADAR_PAGE", 1)
     put("F22_AG_RADAR_RANGE_NM", m.range_nm)
     put("F22_AG_RADAR_WIDTH_DEG", m.width)
-    put("F22_AG_INTERLEAVE", self.interleave and 1 or 0)
+    put("F22_AG_INTERLEAVE", 0)
     local operating = powered
         and ready
         and self.protocol.ready
@@ -557,6 +598,23 @@ function M:update(pose, now, dt, powered, ready)
         end
     end
     put("F22_AG_RADAR_OPERATING", operating and 1 or 0)
+    local reason = status.live
+    if not powered then
+        reason = status.radar_off
+    elseif not ready then
+        reason = status.radar_not_ready
+    elseif pose == nil then
+        reason = status.no_position
+    elseif not operating then
+        reason = status.sensor_not_ready
+    elseif self.controls.silent and not self.controls.active then
+        reason = status.silent
+    elseif self.video_frozen and not self.preview_pose then
+        reason = status.frozen
+    elseif get("F22_AG_VIDEO_SOURCE_PRESENT") > 0.5 and get("F22_AG_VIDEO_READY") < 0.5 then
+        reason = status.image_not_ready
+    end
+    put("F22_AG_STATUS", reason)
     for _, n in ipairs({
         "F22_RADAR_STT_VALID",
         "F22_RADAR_SELECTED_VALID",
@@ -632,11 +690,9 @@ function M:update(pose, now, dt, powered, ready)
         end
         selected.x, selected.y = m:project(selected.display, map_pose)
         self.selected_id = selected.id
-        -- Preserve the selected point across format changes. Mode labels
-        -- require a measured object of the corresponding domain.
-        if Modes.sea(m.mode) then
-            m.mode = selected.kind == 2 and selected.domain == 3 and 5 or 4
-        elseif m.mode == 2 or m.mode == 3 then
+        -- Preserve the selected point across format changes. The track label
+        -- requires a measured ground mover.
+        if Modes.search(m.mode) then
             m.mode = selected.kind == 2 and selected.domain == 2 and 3 or 2
         end
     end
@@ -776,8 +832,8 @@ function M:update(pose, now, dt, powered, ready)
     end
     put("F22_AG_VIDEO_TIME", now)
     -- GMT and MAP share the renderer and the same finite AESA service budget.
-    put("F22_AG_VIDEO_ENABLE", operating and m.mode ~= 7 and 1 or 0)
-    put("F22_AG_MAP_VIDEO_SHOW", m.mode == 7 and 0 or 1)
+    put("F22_AG_VIDEO_ENABLE", operating and 1 or 0)
+    put("F22_AG_MAP_VIDEO_SHOW", 1)
     put("F22_AG_VIDEO_FOV_DEG", ev and ev.fov or m.width)
     put("F22_AG_ANTENNA_VALID", operating and elevation ~= nil and 1 or 0)
     put("F22_AG_ANTENNA_DEG", operating and elevation and math.deg(elevation) or 0)
@@ -821,7 +877,6 @@ function M:update(pose, now, dt, powered, ready)
             "VIDEO_REASON",
             "VIDEO_ENABLE",
             "EXPANSION",
-            "FAST",
             "VIDEO_FOV_DEG",
             "VIDEO_CENTER_M",
             "VIDEO_SPAN_M",
@@ -1052,20 +1107,10 @@ function M:switch_mode(mode)
     local c, m = self.controls, self.model
     self.pending_autorange = nil
     self:cancel_preview()
-    if Modes.ranging(m.mode) or Modes.ranging(mode) then
-        self:cancel_track()
-        c.patch = nil
-    end
     m.mode = mode
     c.expansion = 0
     c.pending = 0
     m.exp_view = nil
-    self.interleave = false
-    if mode == 6 then
-        m.width = 70
-    elseif m.width == 70 then
-        m.width = 90
-    end
     local ranges = Modes.ranges(mode)
     m.range_nm = math.min(m.range_nm, ranges[#ranges])
     if mode == 2 and m.width == 120 then
@@ -1118,14 +1163,21 @@ function M:control_command(name, powered, now)
         end
         return true
     end
-    local modes = { rws = 1, tws = 2, sea = 4, ta = 6, agr = 7 }
-    if modes[name] or name == "toggle" or name == "search_toggle" then
+    if retired_commands[name] then
+        return true
+    end
+    -- The shared RS/MTT inputs arrive here as "rws"/"tws" (SAR MAP / GMT).
+    local requested
+    for _, entry in ipairs(Modes.list) do
+        if entry.command == name then
+            requested = entry.id
+        end
+    end
+    if requested or name == "toggle" or name == "search_toggle" then
         if not powered or self.video_frozen or self.preview_pose then
             return true
         end
-        local mode = modes[name] or ({ [1] = 2, [2] = 4, [3] = 4, [4] = 6, [5] = 6, [6] = 7, [7] = 1 })[m.mode] or 1
-        if name == "search_toggle" then mode = m.mode == 1 and 2 or 1 end
-        self:switch_mode(mode)
+        self:switch_mode(requested or Modes.next_mode(m.mode))
         return true
     end
     if name == "silent" then
@@ -1136,6 +1188,14 @@ function M:control_command(name, powered, now)
             self:cancel_preview()
             self:cancel_track()
             self:hold_image(c.silent)
+        end
+        return true
+    elseif name == "vertical_span" then
+        -- FRZ: hold the current image while the radar keeps operating. The map
+        -- otherwise refreshes on its own; there is no capture control. RSET or
+        -- a second press resumes collection.
+        if powered and self.operating and not c.silent and not self.preview_pose then
+            self:hold_image(not self.video_frozen)
         end
         return true
     elseif name == "active" then
@@ -1157,36 +1217,20 @@ function M:control_command(name, powered, now)
             c.gain = math.max(1, math.min(9, c.gain + (name == "gain_up" and 1 or -1)))
         end
         return true
-    elseif name == "declutter" then
-        if powered and c.data then
-            c.declutter = not c.declutter
-        end
-        return true
-    elseif name == "fast" then
-        if powered and c.expansion > 0 and not self.video_frozen then
-            c.fast = not c.fast
-        end
-        return true
-    elseif name == "beam" then
-        if powered and not Modes.ranging(m.mode) and not self.video_frozen and c.expansion < 3 then
-            c.fan = not c.fan
-            c.epoch = (c.epoch or 0) + 1
-        end
-        return true
     elseif name == "reset" then
         if powered and not (c.silent and not c.active) then
             self:cancel_preview()
             self:cancel_track()
+            self.pending_autorange = nil
             local quiet = c.silent
             self.controls = Modes.new()
             self.controls.silent = quiet
             local ranges = Modes.ranges(m.mode)
             m.range_nm = math.min(40, ranges[#ranges])
-            m.width = m.mode == 6 and 70 or 90
+            m.width = 90
             m.cursor_az = 0
             m.cursor_fraction = 0.5
             m.exp_view = nil
-            self.interleave = false
             self.video_erase = self.video_erase + 1
             self.video_frame = nil
             self:hold_image(quiet)
@@ -1195,7 +1239,7 @@ function M:control_command(name, powered, now)
     end
     local level = ({ exp1 = 1, exp2 = 2, exp3 = 3 })[name]
     if name == "zoom_in" or name == "zoom_out" or name == "zoom_normal" then
-        if not powered or Modes.ranging(m.mode) or self.video_frozen then return true end
+        if not powered or self.video_frozen then return true end
         local current = c.pending > 0 and c.pending or c.expansion
         level = name == "zoom_normal" and 0
             or math.max(0, math.min(3, current + (name == "zoom_in" and 1 or -1)))
@@ -1211,7 +1255,7 @@ function M:control_command(name, powered, now)
         level = c.expansion % 3 + 1
     end
     if level then
-        if powered and not Modes.ranging(m.mode) and not self.video_frozen then
+        if powered and not self.video_frozen then
             self:switch_expansion(level, now or m.clock)
         end
         return true
@@ -1228,8 +1272,7 @@ function M:publish_controls(operating, view, hold)
     put("F22_AG_ACTIVE", c.active and 1 or 0)
     put("F22_AG_ACTIVE_AVAILABLE", operating and c.silent and not c.active and 1 or 0)
     put("F22_AG_DATA", c.data and 1 or 0)
-    put("F22_AG_DECLUTTER", c.declutter and 1 or 0)
-    put("F22_AG_FAST", c.fast and c.expansion > 0 and 1 or 0)
+    put("F22_AG_FAST", 0)
     put("F22_AG_EXPANSION", c.expansion)
     put("F22_AG_EXP_PENDING", c.pending)
     put("F22_AG_VIDEO_EXPANSION", c.expansion)
@@ -1243,20 +1286,14 @@ function M:publish_controls(operating, view, hold)
     put("F22_AG_VIDEO_PATCH_AZ", c.patch_az or 0)
     put("F22_AG_VIDEO_PATCH_DISTANCE", c.patch_distance or 0)
     put("F22_AG_VIDEO_ANTENNA_DEG", c.antenna)
-    put("F22_AG_VIDEO_FAN", c.fan and 1 or 0)
+    put("F22_AG_VIDEO_FAN", 1)
     put("F22_AG_GAIN_INDEX", c.gain)
-    put("F22_AG_OPTIONS_AVAILABLE", operating and not hold and not Modes.ranging(m.mode) and 1 or 0)
-    put("F22_AG_RANGE_AVAILABLE", operating and not hold and c.expansion == 0 and m.mode ~= 7 and 1 or 0)
-    put("F22_AG_INTL_AVAILABLE", Modes.search(m.mode) and c.expansion == 0 and 1 or 0)
-    put("F22_AG_FAST_AVAILABLE", c.expansion > 0 and 1 or 0)
+    put("F22_AG_OPTIONS_AVAILABLE", operating and not hold and 1 or 0)
+    put("F22_AG_RANGE_AVAILABLE", operating and not hold and c.expansion == 0 and 1 or 0)
     put("F22_AG_VIDEO_QUALIFIED", c.expansion > 0 and (not view or not view.qualified) and 0 or 1)
-    put("F22_AG_BEAM_AVAILABLE", operating and not hold and not Modes.ranging(m.mode) and c.expansion < 3 and 1 or 0)
-    put("F22_AG_CURSOR_SHOW", not Modes.ranging(m.mode) and 1 or 0)
-    put("F22_AG_PLOT_SHOW", m.mode ~= 7 and 1 or 0)
-    put(
-        "F22_AG_EXP1_AVAILABLE",
-        (m.mode == 1 or Modes.search(m.mode) or c.expansion > 0) and operating and not hold and 1 or 0
-    )
+    put("F22_AG_CURSOR_SHOW", 1)
+    put("F22_AG_PLOT_SHOW", 1)
+    put("F22_AG_EXP1_AVAILABLE", operating and not hold and 1 or 0)
     local p = c.pending > 0 and self:cursor_point(self.update_time)
     local v = p and Modes.exp_geometry(self.live_pose or self.pose, p, c.pending)
     put("F22_AG_CORRAL_SHOW", v and 1 or 0)
@@ -1292,6 +1329,8 @@ function M:source_transition()
     self.controls.active_end = nil
     self.controls.pending = 0
     self.collection.generation = nil
+    -- Designations are bound to the native source epoch; so are the stored targets.
+    self.targets:clear()
     self.put("F22_AG_DESIGNATION_VALID", 0)
     self.put("F22_AG_DESIGNATION_LIVE", 0)
     self.model.sequence = next_sequence(self.model.sequence)
@@ -1358,9 +1397,27 @@ function M:publish_mark(now, healthy)
     self.put("F22_AG_MAP_TARGET_VALID", valid and 1 or 0)
 end
 
+-- TGT 1 / TGT 2 and geolocated-emitter markers on the current map frame.
+function M:publish_targets(healthy)
+    local pose, m = self.pose, self.model
+    local project
+    if healthy and pose then
+        project = function(p)
+            return m:project(p, pose)
+        end
+    end
+    local operating = healthy and self.operating
+    self.emitters = operating and m.mode == 1 and Targets.emitters(self.get, self.terrain) or {}
+    local designated = healthy and not self.track_requested and self.get("F22_AG_DESIGNATION_VALID") > 0.5
+    self.targets:publish(self.put, operating and project or nil, function(x, y)
+        return math.abs(x) <= Model.plot_half_width and math.abs(y) <= Model.plot_half_height
+    end, designated, self.emitters)
+end
+
 function M:update(pose, now, dt, powered, ready)
     local healthy = invoke(self, update_body, now, pose, now, dt, powered, ready)
     self:publish_mark(now, healthy)
+    self:publish_targets(healthy)
     return healthy
 end
 

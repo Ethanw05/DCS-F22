@@ -188,8 +188,17 @@ function SetCommand(command,value)
         if type(value)~='number' or value~=value or math.abs(value)==math.huge then return end
         local down=decode_swap(value,devices.AVIONICS)>.5
         local old=swap_held[command];swap_held[command]=down
+        -- The up-front displays are not reconfigurable (Code One): the left
+        -- shows ICAW/CNI, the right the standby flight group. Their first
+        -- bezel keys page the ICAW list and select the SFG GINS source.
         if down and not old and parameters.MAIN_POWER:get() == 1 then
-            R_UFD_ADI=1-R_UFD_ADI
+            if command==left_UFD_swap then
+                dispatch_action(devices.PILOT_WARNING_SYSTEM,11007,1)
+                dispatch_action(devices.PILOT_WARNING_SYSTEM,11007,0)
+            else
+                local source=reference_handle('F22_GINS_SFG_SOURCE'):get()
+                dispatch_action(devices.FLIGHT_GUIDANCE,11852,source==1 and 2 or 1)
+            end
         end
         return
     end

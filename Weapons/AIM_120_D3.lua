@@ -19,6 +19,9 @@
 
 --v1.1
 local MASS = 165.0 -- kg; legacy M, fm.mass and both loadouts
+-- Internal carriage (single-round loadout, main bay) is on the airframe's LAU-142/A
+-- AVEL vertical ejector; it has no separate store shape or CLSID. The LAU-115
+-- entry below is the external wing-pylon dual rack and keeps its CLSID.
 local LAU_115_MASS = 50 -- kg, stock DCS LAU-115 with two LAU-127 rails
 local LAU_115_2X_CX = 0.000739765625 + 2 * 0.00061
 --v1.1

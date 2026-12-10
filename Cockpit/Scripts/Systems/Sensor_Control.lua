@@ -13,7 +13,8 @@ function M.page(context, focus)
 	return 0
 end
 function M.is_radar(context,focus)
-	if context.common_formats then return M.page(context,focus)==1 end
+	-- TSD (1) and the Attack format (15) present the same radar scope.
+	if context.common_formats then local page=M.page(context,focus);return page==1 or page==15 end
 	return focus==2 and M.page(context,focus)==1
 end
 -- Range steps use the focused format's existing scale owner. Zoom on NAV
