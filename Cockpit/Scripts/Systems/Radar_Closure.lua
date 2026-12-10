@@ -1,8 +1,6 @@
 -- GPL-3.0-or-later. Closing-positive measured world velocity, m/s to knots.
 local M = {}
-local function finite(value)
-    return type(value) == "number" and value == value and math.abs(value) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function vector(value, a, b, c)
     return value and finite(value[a]) and finite(value[b]) and finite(value[c])
 end

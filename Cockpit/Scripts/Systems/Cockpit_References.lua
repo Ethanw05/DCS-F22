@@ -4,7 +4,7 @@ local M={}
 local fields={'EFM_VEHICLE_VALID','EFM_MASS_VALID','EFM_MASS_KG','EFM_TRIM_VALID',
     'EFM_TRIM_LEFT_DEG','EFM_TRIM_RIGHT_DEG','EFM_INTERNAL_FUEL_KG','EFM_EXTERNAL_FUEL_KG',
     'F22_ESSENTIAL_POWER','EFM_GEAR_DOWN_LOCKED','EFM_GEAR_UP_LOCKED','EFM_GEAR_UNSAFE'}
-local function finite(value)return Envelope.finite(value)and math.abs(value)<1e9 end
+local finite=dofile(LockOn_Options.script_path..'Systems/Numeric.lua').below(1e9)
 local function mass(sample)
     local value=sample('EFM_MASS_KG')
     if sample('EFM_MASS_VALID')~=1 or not finite(value)or value<=0 then return 'WEIGHT --'end

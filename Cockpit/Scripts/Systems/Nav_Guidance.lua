@@ -3,9 +3,7 @@ local N = dofile(LockOn_Options.script_path .. "Systems/Nav_Computer.lua")
 local Radio = dofile(LockOn_Options.script_path .. "Systems/Radio_Navigation.lua")
 local Magnetic = dofile(LockOn_Options.script_path .. "Systems/Magnetic_Reference.lua")
 local Approach = dofile(LockOn_Options.script_path .. "Systems/Manual_Approach.lua")
-local function clamp(v, a, b)
-    return math.max(a, math.min(b, v))
-end
+local clamp = N.clamp
 
 local function selected_course(get)
     local course = get("F22_NAV_COURSE_TRUE")
@@ -19,12 +17,12 @@ end
 return function(get, set, own, s, received, maneuver_kind, maneuver)
     local ready = get("F22_INS_READY") == 1
     local selection = get("F22_NAV_REFERENCE")
-    local suffix = selection == 1 and "M" or selection == 0 and "T" or "?"
+    local suffix = Magnetic.suffix(selection)
     local reference
     if selection == 0 then
         reference = 0
     elseif selection == 1 and received.physical_current then
-        reference = Magnetic.declination(get, received.physical.generation, received.now)
+        reference = Radio.declination(get, received)
     end
     set("HUD_HEADING_REFERENCE", suffix)
     set("F22_NAV_GUIDANCE_VALID", 0)
@@ -34,8 +32,8 @@ return function(get, set, own, s, received, maneuver_kind, maneuver)
     set("F22_NAV_CDI_VALID", 0)
     set("F22_NAV_CDI_SCALE_TEXT", "")
     set("HUD_NAV_STEER_VALID", 0)
-    set("F22_NAV_DISPLAY_VALID", 0)
     set("F22_NAV_COMPASS_VALID", 0)
+    set("F22_NAV_COMPASS_ROT", 0)
     set('F22_NAV_TRACK_VALID',0)
     set("F22_NAV_HEADING_TEXT", "---" .. suffix)
     Approach.publish(get, set, received, own)
@@ -46,27 +44,6 @@ return function(get, set, own, s, received, maneuver_kind, maneuver)
     local heading_target = get("F22_AP_HEADING")
     local heading_target_valid = N.finite(heading_target) and heading_target >= 0 and heading_target <= 360
     set("HUD_HDG_BUG_VALID", own and heading_target_valid and get("MAIN_POWER") > 0.5 and 1 or 0)
-    if not own then
-        return
-    end
-    local map_heading=own.map_heading or own.heading
-    set('F22_NAV_OWN_ROT',N.wrap(map_heading-own.heading))
-    if N.finite(own.track) then
-        set('F22_NAV_TRACK_ROT',N.wrap(map_heading-own.track))
-        set('F22_NAV_TRACK_VALID',1)
-    end
-    local hdg_delta = heading_target_valid and math.deg(N.wrap(math.rad(heading_target) - own.heading)) or 0
-    set("HUD_HDG_BUG_DEG", clamp(hdg_delta, -15, 15))
-    set("F22_NAV_HDG_BUG_ROT", N.wrap(map_heading-math.rad(heading_target_valid and heading_target or 0)))
-    set("F22_NAV_HEADING_TEXT", "---" .. suffix)
-    if reference ~= nil then
-        set("F22_NAV_COMPASS_ROT", (map_heading - reference) % (2 * math.pi))
-        set("F22_NAV_COMPASS_VALID", 1)
-        set(
-            "F22_NAV_HEADING_TEXT",
-            string.format("%03d%s", math.floor(math.deg(own.heading - reference) + 0.5) % 360, suffix)
-        )
-    end
     if source ~= 0 then
         set("F22_NAV_DESIGNATED", 0)
     end
@@ -75,6 +52,8 @@ return function(get, set, own, s, received, maneuver_kind, maneuver)
         set("HUD_WP_CUE_VALID", 0)
         set("HUD_WP_OFFSCREEN", 0)
         set("HUD_WP_VALID", 0)
+        set("HUD_WP_TTG_VALID", 0)
+        set("HUD_WP_BRG_VALID", 0)
     end
     if source == 1 then
         set("HUD_WP_INFO", radio_range and string.format('DME %.1f T%03d%s',radio_range/1852,
@@ -92,9 +71,15 @@ return function(get, set, own, s, received, maneuver_kind, maneuver)
         set("HUD_WP_INFO", "IRS ALIGN")
         set("HUD_WP_TTG_TEXT", "--:--:--")
         set("F22_NAV_STATUS_TEXT", get("F22_INS_STATUS_TEXT"))
+    elseif not s and get("F22_NAV_OWN_VALID") ~= 1 then
+        set("HUD_WP_INFO", "IRS POSITION INVALID")
+        set("F22_NAV_STATUS_TEXT", "IRS POSITION INVALID")
+    elseif not own then
+        set("HUD_WP_INFO", "IRS HEADING INVALID")
+        set("F22_NAV_STATUS_TEXT", "IRS HEADING INVALID")
     end
     local bearing, distance, course, cross, steer, localizer
-    local lookahead = math.max(1852, (own.gs or 0) * 25)
+    local lookahead = math.max(1852, (own and own.gs or 0) * 25)
     local c = selected_course(get)
     if source == 0 and s and ready then
         bearing = s.bearing
@@ -157,7 +142,6 @@ return function(get, set, own, s, received, maneuver_kind, maneuver)
         local range_text=distance and string.format('%s %.1fNM',support,distance/1852) or support..' --'
         set('F22_NAV_SUPPORT_TEXT',range_text)
         set('HUD_WP_INFO','ILS / '..range_text)
-        set('F22_NAV_BRG_TEXT','BRG --')
         set('F22_NAV_DIST_TEXT',range_text)
         local inbound=Radio.ils_course(get)
         course=inbound and math.rad(inbound) or nil
@@ -166,6 +150,30 @@ return function(get, set, own, s, received, maneuver_kind, maneuver)
         set("F22_NAV_TTG_TEXT", "")
         set("F22_NAV_XTK_TEXT", "")
         -- Approach is advisory; no unvalidated automatic localizer/glideslope coupling.
+    end
+    -- Single writer for HEADING/BRG text and BRG_ROT (Navigation_System no longer pre-writes them).
+    set("F22_NAV_BRG_TEXT", not bearing and "BRG --" or reference ~= nil
+        and string.format("BRG %03d%s", math.floor(math.deg(bearing - reference) + 0.5) % 360, suffix)
+        or "BRG ---" .. suffix)
+    if not own then
+        set("F22_NAV_TO_FROM", "")
+        set("F22_NAV_COURSE_TEXT", source == 2 and get("F22_NAV_CRS_TEXT") or "CRS --")
+        return
+    end
+    local map_heading=own.map_heading or own.heading
+    set('F22_NAV_OWN_ROT',N.wrap(map_heading-own.heading))
+    if N.finite(own.track) then
+        set('F22_NAV_TRACK_ROT',N.wrap(map_heading-own.track))
+        set('F22_NAV_TRACK_VALID',1)
+    end
+    local hdg_delta = heading_target_valid and math.deg(N.wrap(math.rad(heading_target) - own.heading)) or 0
+    set("HUD_HDG_BUG_DEG", clamp(hdg_delta, -15, 15))
+    set("F22_NAV_HDG_BUG_ROT", N.wrap(map_heading-math.rad(heading_target_valid and heading_target or 0)))
+    if reference ~= nil then
+        set("F22_NAV_COMPASS_ROT", (map_heading - reference) % (2 * math.pi))
+        set("F22_NAV_COMPASS_VALID", 1)
+        set("F22_NAV_HEADING_TEXT", string.format("%03d%s",
+            math.floor(math.deg(own.heading - reference) + 0.5) % 360, suffix))
     end
     if maneuver_kind and maneuver_kind>0 then
         steer=maneuver and maneuver.valid and maneuver.track or nil
@@ -183,12 +191,6 @@ return function(get, set, own, s, received, maneuver_kind, maneuver)
         set("HUD_NAV_BUG_DEG", clamp(relative, -15, 15))
         set("HUD_NAV_BUG_EDGE", relative < -15 and -1 or (relative > 15 and 1 or 0))
         set("F22_NAV_BRG_ROT", N.wrap(map_heading-bearing))
-        set(
-            "F22_NAV_BRG_TEXT",
-            reference ~= nil
-                    and string.format("BRG %03d%s", math.floor(math.deg(bearing - reference) + 0.5) % 360, suffix)
-                or "BRG ---" .. suffix
-        )
     end
     local steering_valid=(source==1 or source==0 and ready) and N.finite(steer)
     local track=N.finite(own.track) and own.track or nil

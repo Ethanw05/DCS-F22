@@ -136,7 +136,7 @@ BGROUND.collimated 			= false
 BGROUND.isvisible 			= true
 BGROUND.init_pos 			= {0, 0, 0} --L-R,U-D,F-B
 BGROUND.init_rot 			= {0, 0, 0}
-BGROUND.element_params 		= {"MFD_OPACITY",page_parameter}--this may not be bneeded check when more pages done for backlight on page 7 RWR fc3 bs
+BGROUND.element_params 		= {"MFD_OPACITY",page_parameter}
 BGROUND.controllers			= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 BGROUND.level 				= 2
 BGROUND.h_clip_relation     = h_clip_relations.COMPARE
@@ -151,8 +151,8 @@ FUELQTY.collimated 			= false
 FUELQTY.isvisible 			= true
 FUELQTY.init_pos 			= {0, -1.359, 0} --L-R,U-D,F-B
 FUELQTY.init_rot 			= {0, 0, 0}
---FUELQTY.element_params 		= {"MFD_OPACITY","LMFD_FUEL_PAGE"}--this may not be bneeded check when more pages done for backlight on page 7 RWR fc3 bs
-FUELQTY.element_params 		= {"MFD_OPACITY",page_parameter,"FUEL"}--this may not be bneeded check when more pages done for backlight on page 7 RWR fc3 bs
+--FUELQTY.element_params 		= {"MFD_OPACITY","LMFD_FUEL_PAGE"}
+FUELQTY.element_params 		= {"MFD_OPACITY",page_parameter,"FUEL"}
 FUELQTY.controllers			= {
                                 {"opacity_using_parameter",0},
                                 {"parameter_in_range",1,0.9,1.1},
@@ -171,8 +171,8 @@ FUELQTY2.collimated 			= false
 FUELQTY2.isvisible 			= true
 FUELQTY2.init_pos 			= {0, -2.715, 0} --L-R,U-D,F-B {0, -2.7166, 0} --L-R,U-D,F-B
 FUELQTY2.init_rot 			= {0, 0, 0}
---FUELQTY.element_params 		= {"MFD_OPACITY","LMFD_FUEL_PAGE"}--this may not be bneeded check when more pages done for backlight on page 7 RWR fc3 bs
-FUELQTY2.element_params 		= {"MFD_OPACITY",page_parameter,"FUEL"}--this may not be bneeded check when more pages done for backlight on page 7 RWR fc3 bs
+--FUELQTY.element_params 		= {"MFD_OPACITY","LMFD_FUEL_PAGE"}
+FUELQTY2.element_params 		= {"MFD_OPACITY",page_parameter,"FUEL"}
 FUELQTY2.controllers			= {
                                 {"opacity_using_parameter",0},
                                 {"parameter_in_range",1,0.9,1.1},
@@ -191,8 +191,8 @@ FUELQTY_TANK.collimated 		    = false
 FUELQTY_TANK.isvisible 		        = true
 FUELQTY_TANK.init_pos 			    = {0, -0.475, 0} --L-R,U-D,F-B
 FUELQTY_TANK.init_rot 			    = {0, 0, 0}
---FUELQTY_TANK.element_params 	    = {"MFD_OPACITY","LMFD_FUEL_PAGE"}--this may not be bneeded check when more pages done for backlight on page 7 RWR fc3 bs
-FUELQTY_TANK.element_params 	    = {"MFD_OPACITY",page_parameter,"FUELT"}--this may not be bneeded check when more pages done for backlight on page 7 RWR fc3 bs
+--FUELQTY_TANK.element_params 	    = {"MFD_OPACITY","LMFD_FUEL_PAGE"}
+FUELQTY_TANK.element_params 	    = {"MFD_OPACITY",page_parameter,"FUELT"}
 FUELQTY_TANK.controllers		    =   {
                                             {"opacity_using_parameter",0},
                                             {"parameter_in_range",1,0.9,1.1},
@@ -211,7 +211,7 @@ FUEL_BLK.collimated 		= false
 FUEL_BLK.isvisible 			= true
 FUEL_BLK.init_pos 			= {0, 0, 0} --L-R,U-D,F-B
 FUEL_BLK.init_rot 			= {0, 0, 0}
-FUEL_BLK.element_params 	= {page_parameter,"MAIN_POWER"}--this may not be bneeded check when more pages done for backlight on page 7 RWR fc3 bs
+FUEL_BLK.element_params 	= {page_parameter,"MAIN_POWER"}
 FUEL_BLK.controllers		= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 FUEL_BLK.level 				= 2
 FUEL_BLK.h_clip_relation    = h_clip_relations.COMPARE
@@ -241,7 +241,7 @@ FUELFRAME.collimated 			= false
 FUELFRAME.isvisible 			= true
 FUELFRAME.init_pos 			= {0, 0, 0} --L-R,U-D,F-B
 FUELFRAME.init_rot 			= {0, 0, 0}
-FUELFRAME.element_params 		= {"MFD_OPACITY",page_parameter}--this may not be bneeded check when more pages done for backlight on page 7 RWR fc3 bs
+FUELFRAME.element_params 		= {"MFD_OPACITY",page_parameter}
 FUELFRAME.controllers			= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 FUELFRAME.level 				= 2
 FUELFRAME.h_clip_relation     = h_clip_relations.COMPARE
@@ -256,7 +256,7 @@ FUEL_BX.collimated 			= false
 FUEL_BX.isvisible 			= true
 FUEL_BX.init_pos 			= {0, 0, 0} --L-R,U-D,F-B
 FUEL_BX.init_rot 			= {0, 0, 0}
-FUEL_BX.element_params 		= {page_parameter,"MAIN_POWER"}--this may not be bneeded check when more pages done for backlight on page 7 RWR fc3 bs
+FUEL_BX.element_params 		= {page_parameter,"MAIN_POWER"}
 FUEL_BX.controllers			= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 FUEL_BX.level 				= 2
 FUEL_BX.h_clip_relation     = h_clip_relations.COMPARE
@@ -286,7 +286,7 @@ TINYSHIT.collimated 		= false
 TINYSHIT.isvisible 			= true
 TINYSHIT.init_pos 			= {0, 0, 0} --L-R,U-D,F-B
 TINYSHIT.init_rot 			= {0, 0, 0}
-TINYSHIT.element_params 	= {"MFD_OPACITY",page_parameter}--this may not be bneeded check when more pages done for backlight on page 7 RWR fc3 bs
+TINYSHIT.element_params 	= {"MFD_OPACITY",page_parameter}
 TINYSHIT.controllers		= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 TINYSHIT.level 				= 2
 TINYSHIT.h_clip_relation    = h_clip_relations.COMPARE

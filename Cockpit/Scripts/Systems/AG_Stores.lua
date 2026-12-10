@@ -28,9 +28,7 @@ local function valid_count(value)
     return type(value) == "number" and value >= 0 and value <= 128 and value % 1 == 0
 end
 
-local function finite(value)
-    return type(value) == "number" and value == value and math.abs(value) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 
 local function shot_matches(shot, request, now)
     if type(shot) ~= "table" then
@@ -209,7 +207,10 @@ function M:edit(action)
     if action == "less" then
         profile.quantity = math.max(profile.pair, profile.quantity - profile.pair)
     elseif action == "more" then
-        profile.quantity = math.min(8, group and group.count or 1, profile.quantity + profile.pair)
+        -- Clamp to the largest pair multiple within the quantity limit and the group count.
+        local cap = math.min(M.limits.quantity, group and group.count or 1)
+        local cap_multiple = math.floor(cap / profile.pair) * profile.pair
+        profile.quantity = math.max(profile.pair, math.min(cap_multiple, profile.quantity + profile.pair))
     elseif action == "interval" then
         profile.interval_mode = 0
         profile.interval = profile.interval == 0.1 and 0.2

@@ -566,11 +566,11 @@ local unitPayloads = {
 			["name"] = "20) FERRY",
 			["pylons"] = {
 				[1] = {
-					["CLSID"] = "{E1F29B21-F291-4589-9FD8-3272EEC69506}",
+					["CLSID"] = "{LDTP_FUEL_Tank}",
 					["num"] = 10,
 				},
 				[2] = {
-					["CLSID"] = "{E1F29B21-F291-4589-9FD8-3272EEC69506}",
+					["CLSID"] = "{LDTP_FUEL_Tank}",
 					["num"] = 2,
 				},
 			},
@@ -736,7 +736,7 @@ local unitPayloads = {
 	["unitType"] = "F-22A",
 }
 -- Two internal BRU-61/A racks: eight SDBs, two AMRAAMs and two Sidewinders.
-for index = 19, 20 do
+for variant = 1, 2 do
     local pylons = {
         {num=1, CLSID="{AIM9X-BLKII}"}, {num=11, CLSID="{AIM9X-BLKII}"},
         {num=3, CLSID="{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"},
@@ -744,23 +744,23 @@ for index = 19, 20 do
         {num=5, CLSID="{F22_BRU61_4X_GBU39}"}, {num=7, CLSID="{F22_BRU61_4X_GBU39}"},
     }
     local name = "8xGBU-39/B, 2xAIM-120C, 2xAIM9X BLK II"
-    if index == 20 then
+    if variant == 2 then
         pylons[7] = {num=6, CLSID="{F22_IRST}"}
         name = name .. ", IRST POD"
     end
-    unitPayloads.payloads[index] = {name=name, displayName=name, pylons=pylons, tasks={32}}
+    local payloads = unitPayloads.payloads
+    payloads[#payloads + 1] = {name=name, displayName=name, pylons=pylons, tasks={32}}
 end
--- Existing community A/A weapons are enabled by user request. These stores remain unavailable.
--- Retain surviving preset names; carriage registration is not functionality.
-local optional_stores={
+-- Preserve saved mission names and label presets that contain unsupported stores.
+local unsupported_stores={
     ['{MAKO_A2G_C}']=true,
 }
-for index=1,20 do
-    local payload=unitPayloads.payloads[index]
-    local selected_off=false
+for _,payload in ipairs(unitPayloads.payloads) do
     for _,station in pairs(payload.pylons) do
-        if optional_stores[station.CLSID] then selected_off=true end
+        if unsupported_stores[station.CLSID] then
+            payload.displayName=payload.displayName..' [F-22A UNSUPPORTED]'
+            break
+        end
     end
-    if selected_off then payload.displayName=payload.displayName..' [OPTIONAL OFF]' end
 end
 return unitPayloads		

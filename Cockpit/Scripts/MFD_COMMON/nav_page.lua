@@ -50,6 +50,9 @@ local function line(x1,y1,x2,y2,color,parent)
     e.indices={0,1,2,0,2,3};add(e,nil,parent or main)
 end
 local art=dofile(LockOn_Options.script_path..'MFD_COMMON/texture_art.lua')
+-- Map radius, point/leg slots and terrain grid come from their publishers.
+local Nav=dofile(LockOn_Options.script_path..'Systems/Nav_Computer.lua')
+local Terrain=dofile(LockOn_Options.script_path..'Systems/Nav_Terrain.lua')
 add(art.quad('background',0,0,2,2*aspect),'BACKGROUND',main)
 local page_key=page_parameter..'_DATA'
 local format_root=main
@@ -62,12 +65,12 @@ local terrain_root=group('TERRAIN',0,0,{'F22_NAV_TERRAIN_VALID'},{{'parameter_in
 local terrain_colors={{7,11,7,255},{13,12,7,255},{17,14,11,255},{21,21,20,255}}
 local terrain_materials={}
 for i,c in ipairs(terrain_colors)do terrain_materials[i]=MakeMaterial(nil,c)end
-for i=1,81 do
+for i=1,Terrain.slots do
  local p=string.format('F22_NAV_TERRAIN_%02d_',i)
  local tile=group('TERRAIN_TILE_'..i,0,0,{p..'X',p..'Y','F22_NAV_TERRAIN_ROT'},
   {{'move_left_right_using_parameter',0,1},{'move_up_down_using_parameter',1,1},{'rotate_using_parameter',2,1}},terrain_root)
  for level=1,4 do
-  local e=CreateElement('ceMeshPoly');local h=.56/9*scale
+  local e=CreateElement('ceMeshPoly');local h=Nav.radius/Terrain.grid*scale
   e.material=terrain_materials[level];e.primitivetype='triangles'
   e.vertices={{-h,-h},{h,-h},{h,h},{-h,h}};e.indices={0,1,2,0,2,3}
   e.element_params={p..'LEVEL'};e.controllers={{'parameter_in_range',0,level-.1,level+.1}}
@@ -76,7 +79,7 @@ for i=1,81 do
 end
 for i=0,71 do
     local a=i*2*math.pi/72;local r=i%2==0 and .61 or .59
-    line(.56*math.sin(a),.56*math.cos(a),r*math.sin(a),r*math.cos(a),'blue',compass)
+    line(Nav.radius*math.sin(a),Nav.radius*math.cos(a),r*math.sin(a),r*math.cos(a),'blue',compass)
 end
 for i=0,11 do
     local a=i*math.pi/6
@@ -107,7 +110,7 @@ runway_line.controllers={{'line_object_set_point_using_parameters',0,0,1,physica
 add(runway_line,'DESTINATION_RUNWAY',map)
 -- The controller was verified in common CockpitBase: point index, X/Y
 -- parameter indices, physical X/Y gains. It updates real line vertices.
-for i=1,32 do
+for i=1,Nav.slots do
     local p=string.format('F22_NAV_LEG_%02d_',i)
     for active=0,1 do
         local e=CreateElement('ceSimpleLineObject');e.material=material[active==1 and 'green' or 'blue']
@@ -131,13 +134,14 @@ end
 local own_symbol=group('OWNSHIP',0,0,{'F22_NAV_OWN_ROT'},{{'rotate_using_parameter',0,1}},map)
 line(0,.04,-.027,-.025,'white',own_symbol);line(-.027,-.025,0,-.01,'white',own_symbol)
 line(0,-.01,.027,-.025,'white',own_symbol);line(.027,-.025,0,.04,'white',own_symbol)
-local glide=group('ILS_GLIDESLOPE',.48,0,{'HUD_ILS_GS_VALID','HUD_ILS_GS'},
- {{'parameter_in_range',0,.9,1.1},{'move_up_down_using_parameter',1,.20}},map)
-line(-.025,0,0,.018,'green',glide);line(0,.018,.025,0,'green',glide)
-line(.025,0,0,-.018,'green',glide);line(0,-.018,-.025,0,'green',glide)
 local hdg=group('HDG_BUG' ,0,0,{'F22_NAV_HDG_BUG_ROT'},{{'rotate_using_parameter',0,1}},map)
 line(-.025,.62,-.025,.66,'white',hdg);line(-.025,.66,.025,.66,'white',hdg);line(.025,.66,.025,.62,'white',hdg)
 local ils=group('ILS_REFERENCE',0,0,{'F22_NAV_SOURCE'},{{'parameter_in_range',0,1.9,2.1}},map)
+-- Glideslope diamond lives under the ILS reference so it never shows without its scale.
+local glide=group('ILS_GLIDESLOPE',.48,0,{'HUD_ILS_GS_VALID','HUD_ILS_GS'},
+ {{'parameter_in_range',0,.9,1.1},{'move_up_down_using_parameter',1,.20}},ils)
+line(-.025,0,0,.018,'green',glide);line(0,.018,.025,0,'green',glide)
+line(.025,0,0,-.018,'green',glide);line(0,-.018,-.025,0,'green',glide)
 text('LOC',0,-.29,nil,'blue',ils,.0032)
 text('GS',.48,.28,nil,'blue',ils,.0032)
 text('%s',.48,-.28,'F22_ILS_GS_TEXT','white',ils,.0030)
@@ -162,7 +166,10 @@ for _,x in ipairs({-.20,-.10,.10,.20})do line(x,-.008,x,.008,'blue',cdi)end
 text('%s',.65,.82,'F22_NAV_SOURCE_TEXT','green',nil,.0034)
 text('%s',.65,.75,'F22_NAV_TO_FROM','blue',nil,.0032)
 text('%s',.65,.68,'F22_NAV_CDI_SCALE_TEXT','blue',nil,.0034)
-local designation=group('DESIGNATION',0,0,{'F22_NAV_DESIGNATION_ACTIVE'},{{'parameter_in_range',0,.9,1.1}})
+-- Shares the -0.48..-0.50 band with radio/maneuver/procedure status: show only when those are off.
+local designation=group('DESIGNATION',0,0,{'F22_NAV_DESIGNATION_ACTIVE','F22_NAV_SOURCE','F22_MANEUVER_KIND',
+ 'F22_PROCEDURE_ACTIVE'},{{'parameter_in_range',0,.9,1.1},{'parameter_in_range',1,-.1,.1},
+ {'parameter_in_range',2,-.1,.1},{'parameter_in_range',3,-.1,.1}})
 text('%s',0,-.50,'F22_NAV_DESIGNATION_ELEV_TEXT','green',designation,.0034)
 local unavailable=group('UNAVAILABLE',0,0,{'F22_NAV_DISPLAY_VALID'},{{'parameter_in_range',0,-.1,.1}})
 text('%.22s',0,-.60,'F22_NAV_STATUS_TEXT','yellow',unavailable,.0036)
@@ -175,8 +182,10 @@ text('%.26s',0,-.48,'F22_MANEUVER_TEXT','green',maneuver_status,.0032)
 local procedure_status=group('ROUTE_APPROACH',0,0,{'F22_NAV_SOURCE','F22_PROCEDURE_ACTIVE'},
  {{'parameter_in_range',0,-.1,.1},{'parameter_in_range',1,.9,1.1}})
 text('%.26s',0,-.48,'F22_PROCEDURE_TEXT','green',procedure_status,.0032)
-for _,state in ipairs({3,4,5,7})do
- local status=group('DESIGNATION_STATUS_'..state,0,0,{'F22_NAV_DESIGNATE_STATUS'},{{'parameter_in_range',0,state-.1,state+.1}})
+for _,state in ipairs({3,4,5,6,7})do
+ -- Under VALID: the UNAVAILABLE status owns (0,-.60) when the display is invalid.
+ local status=group('DESIGNATION_STATUS_'..state,0,0,{'F22_NAV_DESIGNATE_STATUS'},
+  {{'parameter_in_range',0,state-.1,state+.1}},valid)
  text('%.22s',0,-.60,'F22_NAV_DESIGNATE_STATUS_TEXT','yellow',status,.0036)
 end
 local fix=group('FIX_NAME',0,0,{'F22_NAV_DESIGNATE_STATUS'},{{'parameter_in_range',0,-.1,2.9}},valid)

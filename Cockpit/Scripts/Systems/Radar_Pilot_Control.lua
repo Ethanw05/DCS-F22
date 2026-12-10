@@ -3,25 +3,12 @@
 local M = {handles = {bug = true, stt_selected = true, return_search = true,
     next_track = true, previous_track = true, reject_selected = true}}
 local acm = {BORE = true, VACQ = true, WIDE = true}
-local function finite(value)
-    return type(value) == "number" and value == value and math.abs(value) < 1e9
-end
-local function cursor_cost(c, t)
-    if c.mode == "VSR" then return c.velocity_view:cost(c, t) end
-    local az = t.scope_az or t.current_az or t.az
-    local distance = t.scope_range or t.current_range or t.range
-    if not finite(az) or not finite(distance) then return math.huge end
-    local scale = c.cursor_display_range or c:range() / c.zoom_factor
-    local dx = distance * math.sin(az) - c.cursor_range * math.sin(c.cursor_az)
-    local dy = distance * math.cos(az) - c.cursor_range * math.cos(c.cursor_az)
-    return (dx * dx + dy * dy) / (scale * .06) ^ 2
-end
 local function cursor_target(c)
     local best, score, count = nil, 1, 0
     for id, track in pairs(c.tracks) do
         count = count + 1
         if count > 64 then break end
-        local cost = cursor_cost(c, track)
+        local cost = c:cursor_cost(track)
         if c:age(track) <= c:memory_time() and cost < score then best, score = id, cost end
     end
     return best

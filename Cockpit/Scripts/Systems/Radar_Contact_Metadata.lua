@@ -2,9 +2,7 @@
 local Labels = dofile(LockOn_Options.script_path .. 'Systems/RWR_Computer.lua')
 local M = {}
 
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 
 local function current(age, limit)
     return finite(age) and age >= 0 and age <= limit

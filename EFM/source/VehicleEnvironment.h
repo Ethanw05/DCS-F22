@@ -1,6 +1,7 @@
 #pragma once
 
 #include "VehicleSystems.h"
+#include "FuelSystem.h"
 
 namespace RaptorVehicle {
 // The SDK unit is known, but its physiology response is not qualified. Keep
@@ -60,7 +61,7 @@ struct Environment {
         const double ambient_c = input.ambient_k - 273.15;
         const double ram = unit(input.tas_mps / 150.0);
         const double refrigeration = conditioned_air && !input.cooling_failed ? 1.0 : 0.0;
-        const double sink = unit(input.internal_fuel_kg / 8200.0);
+        const double sink = unit(input.internal_fuel_kg / FuelSystem::capacity_kg);
         // Estimated kJ/K capacities and kW conductances, explicit energy balance.
         const double equipment_heat_kw = input.powered ? 12.0 : 0.0;
         const double transfer_kw = 0.8 * (equipment_c - coolant_c);
@@ -80,7 +81,7 @@ struct Environment {
         return valid_air_inputs(input) && input.kinematics_valid &&
             within(input.canopy_position, 0.0, 1.0) &&
             within(input.tas_mps, 0.0, 5000.0) &&
-            within(input.internal_fuel_kg, 0.0, 8200.0);
+            within(input.internal_fuel_kg, 0.0, FuelSystem::capacity_kg);
     }
     static bool source_available(const EnvironmentInputs& input) {
         return input.powered && input.bleed_selected && !input.ecs_failed &&

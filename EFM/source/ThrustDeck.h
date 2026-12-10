@@ -4,6 +4,13 @@
 #include <cmath>
 
 namespace RaptorVehicle {
+constexpr double dry_anchor_mach = 1.8;
+constexpr double ab_anchor_mach = 2.2;
+constexpr double dry_anchor_n = 230000.0;
+constexpr double ab_anchor_n = 536500.0;
+constexpr double static_dry_n = 112654.0;
+constexpr double static_ab_n = 155688.0;
+
 // Estimated continuation of the existing mod deck, not recovered F119 data.
 // Declare 0..2.4 Mach as the table envelope; continue the last nonzero dry/AB
 // anchor with bounded exponential decay rather than interpolating a sentinel

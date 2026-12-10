@@ -1,8 +1,6 @@
 -- GPL-3.0-or-later. Heading-up 10-second horizontal ground-motion vectors.
 local M = { seconds = 10, radar_age = 6 }
-local function finite(v)
-    return type(v) == 'number' and v == v and math.abs(v) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 function M.current(stamp, now, limit)
     return finite(stamp) and finite(now) and now >= stamp and now - stamp <= limit
 end

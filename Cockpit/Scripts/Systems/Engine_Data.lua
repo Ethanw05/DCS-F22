@@ -2,6 +2,7 @@
 -- simulation payload; they are not production F119 operating limitations.
 local Envelope = dofile(LockOn_Options.script_path .. 'Systems/Physical_Snapshot.lua')
 local M = {}
+-- 3950 = RaptorVehicle::hydraulic_nominal_psi (EFM/source/VehicleSystems.h).
 local specifications = {
     {'rpm', 'RPM_PCT', 0, 120}, {'temperature', 'TEMP_C', -273.15, 4000},
     {'oil', 'OIL_PSI', 0, 400}, {'nozzle', 'NOZZLE_PCT', 0, 100},

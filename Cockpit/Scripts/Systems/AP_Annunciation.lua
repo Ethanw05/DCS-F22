@@ -1,9 +1,7 @@
 -- Bounded AP-drop notification transport. It never asserts a damaged FCS.
 local M = {}
 local prefix = 'F22_AP_ANN_'
-local function finite(value)
-    return type(value)=='number' and value==value and math.abs(value)<math.huge
-end
+local finite = dofile(LockOn_Options.script_path..'Systems/Physical_Snapshot.lua').finite
 function M.integer(value,low,high)
     return finite(value) and value>=low and value<=high and value%1==0
 end

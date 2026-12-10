@@ -1,8 +1,6 @@
 -- GPL-3.0-or-later. Coherent native optical reports, World time and body radians.
-local M = { capacity = 16, maximum_age = .35, hold_seconds = 5 }
-local function finite(v)
-    return type(v) == 'number' and v == v and math.abs(v) < 1e12
-end
+local M = { capacity = 16, maximum_age = .35, fresh_seconds = .5, hold_seconds = 5 }
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e12)
 local function integer(v, low, high)
     return finite(v) and v >= low and v <= high and v % 1 == 0
 end
@@ -13,7 +11,7 @@ local function boolean(v)
     return v == 0 or v == 1
 end
 local function admissible(row, now, stamp)
-    if not integer(row.source, 1, 4294967295) or not fresh(now, row.time, .5) then return false end
+    if not integer(row.source, 1, 4294967295) or not fresh(now, row.time, M.fresh_seconds) then return false end
     if row.time > stamp + .05 or not finite(row.az) or not finite(row.el) then return false end
     if math.abs(row.az) > math.pi + .001 or math.abs(row.el) > math.pi / 2 + .001 then return false end
     if not boolean(row.threat_code) or not integer(row.decision, 0, 8) then return false end

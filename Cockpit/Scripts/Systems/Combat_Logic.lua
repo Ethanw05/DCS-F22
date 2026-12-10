@@ -54,6 +54,10 @@ function M.new(emit)
 	function s:observe_mode(mode)
 		self:cancel_ground_preview()
 		self.mode = mode
+		-- A mode change made elsewhere (keyboard, other owner) ends the dogfight override.
+		if mode ~= task_modes.gun then
+			self.dogfight = false
+		end
 		if mode == 2 or mode == 3 or mode == 5 then
 			self.last_aa = mode
 		end
@@ -90,7 +94,6 @@ function M.new(emit)
 			emit("nws")
 		elseif self.mode == 7 then
 			self:cancel_ground_preview()
-			emit("undesignate")
 			emit("ag_clear")
 		elseif self.mode == 1 and c.selected == 0 and c.nav_target then
 			emit("nav_undesignate")

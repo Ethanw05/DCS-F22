@@ -15,15 +15,16 @@
 namespace {
 using GroundSensorHostProfile::Modules;
 using AesaHostProfile::Image;
-constexpr Modules ground_previous{{{0x6ac12468,0x59a000},{0x6aae1e0e,0x46000},{0x6aae1d9b,0x14000},{0x6ac122f4,0x125b000}},{0x6aae1df2,0x62000}};
-constexpr Modules ground_current{{{0x6adbad09,0x68e000},{0x6ad87426,0x46000},{0x6acb804e,0x14000},{0x6adbace0,0x127b000}},{0x6acb8063,0x62000}};
+constexpr Modules ground_legacy{{{0x6ac12468,0x59a000},{0x6aae1e0e,0x46000},{0x6aae1d9b,0x14000},{0x6ac122f4,0x125b000}},{0x6aae1df2,0x62000}};
+constexpr Modules ground_previous{{{0x6adbad09,0x68e000},{0x6ad87426,0x46000},{0x6acb804e,0x14000},{0x6adbace0,0x127b000}},{0x6acb8063,0x62000}};
+constexpr Modules ground_current{{{0x6afec04f,0x68e000},{0x6af4082c,0x46000},{0x6ae72056,0x14000},{0x6af75e2c,0x128d000}},{0x6ae720c2,0x62000}};
 unsigned checks{},failures{};
 void check(bool ok,const char* reason){++checks;if(!ok){++failures;std::printf("FAIL %s\n",reason);}}
 std::array<Image*,5> images(Modules& m){return {&m.scene.cockpit,&m.scene.objects,&m.scene.world,&m.scene.general,&m.graphics};}
 struct GroundFixture {
     std::array<std::vector<std::byte>,5> memory;
     std::string_view denied{};int absent=-1;
-    GroundFixture(){const std::array<std::size_t,5> capacity{0x68e000,0x46000,0x14000,0x127b000,0x62000};for(unsigned i=0;i<5;++i)memory[i].resize(capacity[i]);}
+    GroundFixture(){const std::array<std::size_t,5> capacity{0x68e000,0x46000,0x14000,0x128d000,0x62000};for(unsigned i=0;i<5;++i)memory[i].resize(capacity[i]);}
     IMAGE_DOS_HEADER* dos(unsigned i){return reinterpret_cast<IMAGE_DOS_HEADER*>(memory[i].data());}
     IMAGE_NT_HEADERS64* nt(unsigned i){return reinterpret_cast<IMAGE_NT_HEADERS64*>(memory[i].data()+128);}
     void reset(Modules m){
@@ -88,7 +89,7 @@ void header_and_export_failures(){
         "??0Camera@Graphics@@QEAA@W4Type@01@@Z","?getClipVolume@Camera@Graphics@@QEBAPEBVClipVolume@@XZ",
         "?Position@MovingObject@@UEAAAEBV?$wPosition3@M@@XZ","?instance@viObjectManager@@2PEAV1@EA",
         "?globalLand@@3PEAVwTerrain@@EA","?intersectSegment@@YAPEBDAEBVISceneObject@@AEBVVec3d@osg@@1AEAV23@AEAN2@Z"};
-    for(const auto& bundle:{ground_previous,ground_current})for(const auto name:required){
+    for(const auto& bundle:{ground_legacy,ground_previous,ground_current})for(const auto name:required){
         ground_fixture.reset(bundle);ground_fixture.denied=name;NativeGroundSensor::Api adapter;adapter.initialize();
         check(!adapter.ready.load()&&adapter.reason==3,"every required scene/camera export independently gates readiness");
     }

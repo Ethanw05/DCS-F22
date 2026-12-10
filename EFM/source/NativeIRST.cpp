@@ -1,6 +1,7 @@
 // GPL-3.0-or-later. Owned avIRSensor, not an aircraft-module service.
 #include "NativeIRST.h"
 #include "IRSTCore.h"
+#include "NativeHostAccess.h"
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <array>
@@ -11,30 +12,12 @@
 namespace NativeIRST {
 namespace {
 using namespace IRSTCore;
+using NativeHostAccess::method;
+using NativeHostAccess::read;
+using NativeHostAccess::readable;
 struct Pose {
     double m[16]{};
 };
-bool readable(const void *pointer, std::size_t bytes) noexcept {
-    MEMORY_BASIC_INFORMATION info{};
-    if (!pointer || !VirtualQuery(pointer, &info, sizeof(info)))
-        return false;
-    const auto offset =
-        reinterpret_cast<std::uintptr_t>(pointer) - reinterpret_cast<std::uintptr_t>(info.BaseAddress);
-    return info.State == MEM_COMMIT && !(info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) &&
-           bytes <= info.RegionSize && offset <= info.RegionSize - bytes;
-}
-template <class T> bool read(const void *source, T &out) noexcept {
-    if (!readable(source, sizeof(T)))
-        return false;
-    std::memcpy(&out, source, sizeof(T));
-    return true;
-}
-template <class T> T method(void *object, std::size_t slot) noexcept {
-    void **table{};
-    if (!read(object, table) || !readable(table, (slot + 1) * sizeof(void *)))
-        return nullptr;
-    return reinterpret_cast<T>(table[slot]);
-}
 struct Api {
     using Method = void(__fastcall *)(void *);
     using Power = void(__fastcall *)(void *, bool);
@@ -59,42 +42,26 @@ struct Api {
         out = reinterpret_cast<T>(GetProcAddress(module, name));
         ready = out != nullptr && ready;
     }
-    bool image_profile(HMODULE module, unsigned stamp, unsigned size) noexcept {
-        const auto base = reinterpret_cast<const std::byte *>(module);
-        IMAGE_DOS_HEADER dos{};
-        IMAGE_NT_HEADERS64 pe{};
-        if (!read(base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0)
-            return false;
-        if (!read(base + dos.e_lfanew, pe) || pe.Signature != IMAGE_NT_SIGNATURE)
-            return false;
-        return pe.FileHeader.TimeDateStamp == stamp && pe.OptionalHeader.SizeOfImage == size;
-    }
-    bool profile(HMODULE module) noexcept {
-        const auto base = reinterpret_cast<const std::byte *>(module);
-        IMAGE_DOS_HEADER dos{};
-        IMAGE_NT_HEADERS64 pe{};
-        if (!read(base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0 ||
-            !read(base + dos.e_lfanew, pe) || pe.Signature != IMAGE_NT_SIGNATURE)
-            return false;
-        if (pe.FileHeader.TimeDateStamp != 0x6adbad09 || pe.OptionalHeader.SizeOfImage != 0x68e000)
-            return false;
-        // MCP/IDA: current constructor, first64 bytes, position-independent code.
+    bool profile(HMODULE module, HMODULE general, HMODULE world) noexcept {
+        // avIRSensor constructor hash per NativeHostAccess::builds entry.
+        static constexpr std::uint64_t constructor_hashes[]{0xe2450e42520e7477ULL, 0xe8ac4b123662cd1dULL};
+        static_assert(std::size(constructor_hashes) == NativeHostAccess::build_count);
+        const auto constructor = GetProcAddress(module, "??0avIRSensor@cockpit@@QEAA@XZ");
         std::array<unsigned char, 64> code{};
-        if (!read(base + 0x41e8f0, code))
+        if (!read(reinterpret_cast<const void*>(constructor), code))
             return false;
         std::uint64_t hash = 14695981039346656037ULL;
         for (const auto byte : code)
             hash = (hash ^ byte) * 1099511628211ULL;
-        return hash == 0xe2450e42520e7477ULL;
+        const auto build = NativeHostAccess::build_index(module, general, world);
+        return build < NativeHostAccess::build_count && hash == constructor_hashes[build];
     }
     bool resolve() noexcept {
         ready = false;
         auto module = GetModuleHandleW(L"CockpitBase.dll");
         auto world = GetModuleHandleW(L"World.dll");
         auto general = GetModuleHandleW(L"WorldGeneral.dll");
-        if (!module || !world || !general || !profile(module))
-            return false;
-        if (!image_profile(general, 0x6adbace0, 0x127b000) || !image_profile(world, 0x6acb804e, 0x14000))
+        if (!module || !world || !general || !profile(module, general, world))
             return false;
         ready = true;
         bind(module, construct, "??0avIRSensor@cockpit@@QEAA@XZ");
@@ -117,8 +84,8 @@ struct Api {
 constexpr std::array<const char *, 11> input_names{"SEQ",           "TIME", "GENERATION", "POWER", "PRESENT",
                                                    "STATION",       "AZ",   "EL",         "WIDTH", "SELECTED",
                                                    "PHYSICAL_VALID"};
-constexpr std::array<const char *, 9> header_names{"SEQ",     "TIME",    "EPOCH",    "READY",    "REASON",
-                                                   "SCAN_AZ", "SCAN_EL", "OVERFLOW", "AVAILABLE"};
+constexpr std::array<const char *, 10> header_names{"SEQ", "TIME", "EPOCH", "READY", "REASON",
+                                                    "SCAN_AZ", "SCAN_EL", "OVERFLOW", "AVAILABLE", "SAMPLER_TIME"};
 constexpr std::array<const char *, 5> row_names{"VALID", "ID", "TIME", "AZ", "EL"};
 struct Ports {
     std::array<void *, input_names.size()> inputs{};
@@ -186,7 +153,7 @@ bool install_sensitivity() noexcept {
 bool constructed{}, accepting{};
 Request request{};
 Snapshot snapshot{};
-double last_sample{-100}, previous_generation{-1};
+double last_sample{-100}, last_callback{-100}, previous_generation{-1};
 unsigned dwell{}, sequence{};
 void dispose() noexcept {
     if (constructed) {
@@ -232,17 +199,24 @@ bool control_flags(const InputValues &v) noexcept {
             return false;
     return v[10] == 1;
 }
-Request controls(EDPARAM &p, double now) noexcept {
+Request controls(EDPARAM &p, double now, bool &in_progress) noexcept {
     InputValues v{};
     v[0] = number(p, ports.inputs[0]);
-    if (!even_sequence(v[0]))
+    if (!even_sequence(v[0])) {
+        in_progress = identifier(v[0], 1, 15999999);
         return {};
+    }
     for (std::size_t i = 1; i < v.size(); ++i) {
         v[i] = number(p, ports.inputs[i]);
         if (!std::isfinite(v[i]))
             return {};
     }
-    if (v[0] != number(p, ports.inputs[0]) || !fresh(now, v[1], .35))
+    const double after = number(p, ports.inputs[0]);
+    if (v[0] != after) {
+        in_progress = identifier(after, 1, 16000000);
+        return {};
+    }
+    if (!fresh(now, v[1], header_age))
         return {};
     if (!control_flags(v) || !control_identifiers(v) || !control_geometry(v))
         return {};
@@ -287,7 +261,7 @@ Pose mount_pose(void *aircraft, unsigned station, const Frame &basis, bool &vali
 }
 bool observe(void *object, double now, const Frame &beam, const Frame &body) noexcept {
     unsigned key{};
-    if (!object || !read(static_cast<std::byte *>(object) + 28, key) || !key)
+    if (!NativeHostAccess::object_id(object, key))
         return false;
     api.target(sensor.data(), object); // Object was admitted by THIS native IR query.
     double az{}, el{}, stamp{};
@@ -316,17 +290,18 @@ bool collect(double now, const Frame &beam, const Frame &body) noexcept {
     return true;
 }
 void measure(const Request &r, double now) noexcept {
-    using Own = void *(__fastcall *)(void *);
     void *aircraft = api.aircraft();
-    const auto own = method<Own>(aircraft, 40);
-    void *moving = own ? own(aircraft) : nullptr;
+    void *moving = NativeHostAccess::own_object(aircraft);
     if (!moving) {
         invalidate(6);
         return;
     }
     Vector direction = scan(dwell++, r.az, r.el, r.width);
+    // Point at the selected file's last projected bearing for as long as it is
+    // still listed (project() retires it after contact_lifetime), not only while
+    // the scan has refreshed it in the last second.
     const auto selected = snapshot.memory.find(r.selected);
-    const bool tracking = selected && fresh(now, selected->time, 1.);
+    const bool tracking = selected && fresh(now, selected->time, contact_lifetime);
     if (tracking)
         direction = {selected->az, selected->el, 0};
     snapshot.az = direction.x;
@@ -368,15 +343,19 @@ void measure(const Request &r, double now) noexcept {
 void publish(EDPARAM &p, const Snapshot &s, double now) noexcept {
     sequence = (sequence % 15999998) + 2;
     bool ok = p.setParamNumber(ports.headers[0], sequence - 1);
-    const bool ready = s.ready && fresh(now, s.time, .35);
-    const std::array<double, 8> values{
-        s.time, static_cast<double>(s.epoch), ready ? 1. : 0.,    static_cast<double>(s.reason), s.az,
-        s.el,   s.memory.overflow ? 1. : 0.,  api.ready ? 1. : 0.};
+    const bool commanded = request.valid && request.present && request.power && fresh(now, request.time, header_age);
+    const bool sampler = fresh(now, last_callback, header_age);
+    const bool ready = s.ready && commanded && sampler && request.generation == previous_generation
+        && fresh(now, s.time, header_age);
+    const unsigned reason = api.ready && !sampler ? 7 : s.reason;
+    const std::array<double, 9> values{
+        s.time, static_cast<double>(s.epoch), ready ? 1. : 0., static_cast<double>(reason), s.az,
+        s.el, s.memory.overflow ? 1. : 0., api.ready ? 1. : 0., last_callback};
     for (std::size_t i = 0; i < values.size(); ++i)
         ok = p.setParamNumber(ports.headers[i + 1], values[i]) && ok;
     for (std::size_t i = 0; i < capacity; ++i) {
         const auto &t = s.memory.tracks[i];
-        const bool valid = ready && t.id && fresh(now, t.time, 2.5);
+        const bool valid = ready && t.id && fresh(now, t.time, contact_lifetime);
         const std::array<double, 5> row{valid ? 1. : 0., static_cast<double>(t.id), t.time, t.az, t.el};
         for (std::size_t j = 0; j < row.size(); ++j)
             ok = p.setParamNumber(ports.rows[i][j], row[j]) && ok;
@@ -414,8 +393,15 @@ void initialize(EDPARAM &p) noexcept {
         }
     }
     request = {};
+    // Keep the epoch (just advanced by retire()) and track numbering monotonic so
+    // a Lua reader that outlives this cycle never matches a renumbered contact.
+    const auto epoch = snapshot.epoch;
+    const auto next_id = snapshot.memory.next_id;
     snapshot = {};
+    snapshot.epoch = epoch ? epoch : 1;
+    snapshot.memory.next_id = next_id ? next_id : 1; // The epoch changed, so a wrapped ID cannot alias.
     last_sample = -100;
+    last_callback = -100;
     previous_generation = -1;
     dwell = 0;
     accepting = true;
@@ -428,8 +414,9 @@ void update(EDPARAM &p) noexcept {
         return;
     }
     const double now = api.clock ? api.clock() : -100;
-    const auto next = controls(p, now);
-    request = next;
+    bool in_progress = false;
+    const auto next = controls(p, now, in_progress);
+    if (!in_progress || !fresh(now, request.time, header_age)) request = next;
     const auto copied = snapshot;
     publish(p, copied, now);
     ReleaseSRWLockExclusive(&state_lock);
@@ -442,6 +429,7 @@ void sample() noexcept {
     }
     const auto r = request;
     const double now = api.clock();
+    last_callback = std::isfinite(now) && now >= 0 ? now : -100;
     if (now < last_sample || r.generation != previous_generation) {
         invalidate(5);
         ++snapshot.epoch;
@@ -450,7 +438,7 @@ void sample() noexcept {
         previous_generation = r.generation;
     }
     unsigned reason = 0;
-    if (!r.valid || !fresh(now, r.time, .35))
+    if (!r.valid || !fresh(now, r.time, header_age))
         reason = 5;
     else if (!r.present)
         reason = 2;
@@ -477,6 +465,7 @@ void retire() noexcept {
     AcquireSRWLockExclusive(&state_lock);
     accepting = false;
     request = {};
+    last_callback = -100;
     invalidate(5);
     ++snapshot.epoch;
     dispose();

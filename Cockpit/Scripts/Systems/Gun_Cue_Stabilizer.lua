@@ -1,4 +1,4 @@
--- GPL-3.0-or-later. Target-lead cue damping in world rotation coordinates.
+-- GPL-3.0-or-later. Maneuver reference cue damping in world rotation coordinates.
 -- Current aircraft attitude and target LOS are never filtered here.
 -- Cutoffs are presentation policies, not documented F-22 sight parameters.
 local M = {}
@@ -70,20 +70,13 @@ local function apply(from, filtered, offset, out)
 end
 function M.new()
     local names={'LOW','HIGH','LEFT','RIGHT'}
-    local state={lead=group(1,.8,40,40),references=group(4,1.2,8,5),aim={0,0,0},cues={}}
+    -- Native weapon motion is the only runtime source: 8..24 Hz reference cutoffs.
+    local state={references=group(4,8,24,5),cues={}}
     for _,name in ipairs(names) do state.cues[name]={0,0,0} end
     function state:reset()
-        self.lead.time=nil
         self.references.time=nil
     end
-    function state:primary(now, aim, los)
-        if not rotation(los,aim,self.lead.raw,0) then return end
-        advance(self.lead,now)
-        return apply(los,self.lead.filtered,0,self.aim)
-    end
-    function state:maneuver(now, cues, native_motion)
-        self.references.minimum = native_motion and 8 or 1.2
-        self.references.maximum = native_motion and 24 or 8
+    function state:maneuver(now, cues)
         for index,name in ipairs(names) do
             if not rotation(cues.base,cues[name],self.references.raw,(index-1)*3) then return end
         end

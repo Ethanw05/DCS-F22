@@ -5,6 +5,8 @@ dofile(LockOn_Options.script_path .. "fonts.lua")
 SetScale(FOV)
 local scale = GetScale()
 local geometry = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Computer.lua")
+-- Plot frame half extents and full-range scales shared with the A/G computer.
+local PW, PH, PX, PY = geometry.plot_half_width, geometry.plot_half_height, geometry.plot_x_scale, geometry.plot_y_scale
 local aspect = GetAspect and GetAspect() or 1
 local display = dofile(LockOn_Options.script_path .. "MFD_COMMON/display_layout.lua").for_display(page_parameter,aspect,scale)
 local plot_layout = display.ground_plot
@@ -98,8 +100,8 @@ local main = gate('F22_AG_MAIN',view_parameter,0)
 local function video_quad(name,ta)
 local video = CreateElement("ceTexPoly")
 video.material = colors.video
-video.vertices = {{-.825*content_x,-.76*content_y},{.825*content_x,-.76*content_y},
-	{.825*content_x,.76*content_y},{-.825*content_x,.76*content_y}}
+video.vertices = {{-PW*content_x,-PH*content_y},{PW*content_x,-PH*content_y},
+	{PW*content_x,PH*content_y},{-PW*content_x,PH*content_y}}
 video.indices = {0,1,2,0,2,3}
 video.tex_coords = ta and {{.09,.91},{.91,.91},{.91,.09},{.09,.09}} or {{0,1},{1,1},{1,0},{0,0}}
 video.element_params = {"F22_AG_VIDEO_READY", "F22_AG_RADAR_OPERATING","F22_AG_MAP_VIDEO_SHOW","F22_AG_MODE"}
@@ -141,7 +143,7 @@ local function plot_line(x1,y1,x2,y2)
 	-- Clip grid geometry before creation; no stencil state escapes this format.
 	local t0,t1=0,1
 	local dx,dy=x2-x1,y2-y1
-	for _,edge in ipairs({{-dx,x1+.825},{dx,.825-x1},{-dy,y1+.76},{dy,.76-y1}}) do
+	for _,edge in ipairs({{-dx,x1+PW},{dx,PW-x1},{-dy,y1+PH},{dy,PH-y1}}) do
 		local p,q=edge[1],edge[2]
 		if p==0 then if q<0 then return end
 		else
@@ -155,26 +157,27 @@ end
 for _,radius in ipairs({.25,.5,.75,1}) do
 	for angle=-60,59,2 do
 		local a,b=math.rad(angle),math.rad(angle+2)
-		plot_line(math.sin(a)*radius*1.65,-.76+math.cos(a)*radius*1.52,
-			math.sin(b)*radius*1.65,-.76+math.cos(b)*radius*1.52)
+		plot_line(math.sin(a)*radius*PX,-PH+math.cos(a)*radius*PY,
+			math.sin(b)*radius*PX,-PH+math.cos(b)*radius*PY)
 	end
 end
 for _,angle in ipairs({-60,-30,0,30,60}) do
 	local a=math.rad(angle)
-	plot_line(0,-.76,math.sin(a)*1.65,-.76+math.cos(a)*1.52)
+	plot_line(0,-PH,math.sin(a)*PX,-PH+math.cos(a)*PY)
 end
-line(-.825,-.76,.825,-.76,"grid",plot)
-line(-.825,.76,.825,.76,"grid",plot)
-line(-.825,-.76,-.825,.76,"grid",plot)
-line(.825,-.76,.825,.76,"grid",plot)
-line(-.04,-.81,0,-.76,"white",ordinary)
-line(0,-.76,.04,-.81,"white",ordinary)
+line(-PW,-PH,PW,-PH,"grid",plot)
+line(-PW,PH,PW,PH,"grid",plot)
+line(-PW,-PH,-PW,PH,"grid",plot)
+line(PW,-PH,PW,PH,"grid",plot)
+line(-.04,-.81,0,-PH,"white",ordinary)
+line(0,-PH,.04,-.81,"white",ordinary)
 -- One compact readout row outside the image. The active mode already
 -- appears on its physical bezel key, so it needs no second title row.
 local function readout(value,x,param,color,parent,alignment)
  text(value,x,plot_layout.readout_y,param,color,parent,.0037,alignment,true)
 end
-readout('EL %+.0f',-plot_layout.half_width,'F22_AG_ANTENNA_DEG','white',normal,'LeftCenter')
+readout('EL %+.0f',-plot_layout.half_width,'F22_AG_ANTENNA_DEG','white',
+ gate('F22_AG_ANTENNA_READOUT','F22_AG_ANTENNA_VALID',1,normal),'LeftCenter')
 readout('GAIN %.0f',-.08,'F22_AG_GAIN_INDEX','green',normal)
 readout('FTT',.28,nil,'white',gate('F22_AG_FTT_TITLE','F22_AG_FIXED_TRACK',1,normal))
 readout('%.0f NM',plot_layout.half_width,'F22_AG_RADAR_RANGE_NM','white',plot,'RightCenter')
@@ -213,7 +216,7 @@ local map_mode=gate("F22_AG_MAP_MODE","F22_AG_MODE",1,gate("F22_AG_MAP_SEARCH","
 -- ccIndicator line_object_set_point_using_parameters controller updates real
 -- vertices; no guessed custom controller or fixed discrete range rings.
 local azline=CreateElement("ceSimpleLineObject")
-azline.material=colors.white;azline.vertices={{0,-.76*content_y},{0,.76*content_y}};azline.indices={0,1}
+azline.material=colors.white;azline.vertices={{0,-PH*content_y},{0,PH*content_y}};azline.indices={0,1}
 azline.primitivetype="lines";azline.width=.0007*content
 azline.element_params={"F22_AG_CURSOR_AZ_X","F22_AG_CURSOR_AZ_Y"}
 azline.controllers={{"line_object_set_point_using_parameters",1,0,1,scale*content_x,scale*content_y}}
@@ -228,8 +231,6 @@ for i=1,60 do
 		{"line_object_set_point_using_parameters",1,2,3,scale*content_x,scale*content_y}}
 	add(arc,map_mode,"F22_AG_MAP_RANGE_CURSOR_"..i)
 end
-local unqualified = gate("F22_AG_RDR_MAP_UNAVAILABLE", "F22_AG_VIDEO_GEOMETRY_QUALIFIED", 0, map_mode)
-status("VIDEO",unqualified)
 group("F22_AG_GMT_MODE",{"F22_AG_MODE"},{{"parameter_in_range",0,1.9,5.1}},live)
 local gmt="F22_AG_GMT_MODE"
 
@@ -245,13 +246,13 @@ for i=1,64 do
 end
 group("F22_AG_GMT_SELECTED",{"F22_AG_TRACK_X","F22_AG_TRACK_Y","F22_AG_TRACK_VALID"},
 	{{"move_left_right_using_parameter",0,1},{"move_up_down_using_parameter",1,1},{"parameter_in_range",2,.9,1.1}},live)
-for i=1,4 do local y=4*(i-2.5)/840*1.52;line(-22/840*1.65,y,22/840*1.65,y,"white","F22_AG_GMT_SELECTED")end
+for i=1,4 do local y=4*(i-2.5)/840*PY;line(-22/840*PX,y,22/840*PX,y,"white","F22_AG_GMT_SELECTED")end
 group("F22_AG_GMT_MOTION",{"F22_AG_TRACK_MOTION_VALID"},{{"parameter_in_range",0,.5,1.5}},"F22_AG_GMT_SELECTED")
 group("F22_AG_GMT_VECTOR",{"F22_AG_TRACK_VECTOR_ROT"},{{"rotate_using_parameter",0,1}},"F22_AG_GMT_MOTION")
-line(0,0,0,20/840*1.52,"white","F22_AG_GMT_VECTOR")
+line(0,0,0,20/840*PY,"white","F22_AG_GMT_VECTOR")
 local tracked=gate("F22_AG_GMT_DATA","F22_AG_TRACK_VALID",1,live)
 text("%.0f",-.05,0,"F22_AG_TRACK_SPEED","white","F22_AG_GMT_MOTION",.0037,"RightCenter")
-text("%03.0fÂ°",.05,0,"F22_AG_TRACK_HEADING","white","F22_AG_GMT_MOTION",.0037,"LeftCenter")
+text("%03.0f°",.05,0,"F22_AG_TRACK_HEADING","white","F22_AG_GMT_MOTION",.0037,"LeftCenter")
 status("MEM",gate("F22_AG_GMT_COAST_LABEL","F22_AG_TRACK_COAST",1,tracked))
 status("TRACK",gate("F22_AG_GMT_TRACK_LABEL","F22_AG_TRACK_COAST",0,tracked))
 group("F22_AG_RDR_TARGET", { "F22_AG_MAP_TARGET_X", "F22_AG_MAP_TARGET_Y", "F22_AG_MAP_TARGET_VALID" }, {
@@ -268,11 +269,13 @@ line(0,.018,0,.055,"white",target)
 -- on an840px plot), adapted to this display's physical aspect ratio.
 for _,sign in ipairs({-1,1})do
 	local cut=CreateElement("ceMeshPoly");cut.material=colors.background;cut.primitivetype="triangles"
-	cut.vertices={{sign*.825*content_x,-.76*content_y},{sign*43/840*1.65*content_x,-.76*content_y},
-		{sign*.825*content_x,(-.76+218/840*1.52)*content_y}}
+	cut.vertices={{sign*PW*content_x,-PH*content_y},{sign*43/840*PX*content_x,-PH*content_y},
+		{sign*PW*content_x,(-PH+218/840*PY)*content_y}}
 	cut.indices=sign>0 and {0,1,2} or {0,2,1};add(cut,ordinary)
 end
+-- The DATA/MODES menus (views 2/3) own the title line at y .60; hide the warning there.
+group('F22_AG_RF_WARNING_GATE',{view_parameter},{{"parameter_in_range",0,-.1,1.9}},root)
 dofile(LockOn_Options.script_path..'Systems/RWR_Warning_Indicator.lua')(
- {group=group,text=text},root,'F22_AG_RF_WARNING',0,.66,.0052)
+ {group=group,text=text},'F22_AG_RF_WARNING_GATE','F22_AG_RF_WARNING',0,.66,.0052)
 
 end

@@ -1,9 +1,11 @@
 -- GPL-3.0-or-later. Deterministic radar presentation/track-file computer.
 -- Input observations come from a sensor; this module never enumerates world objects.
 -- RWS/TWS/SAM/VACQ/BORE are simulation workflows, not classified F-22 logic.
-local M = { fresh_seconds = 6, support_seconds = 6, maximum_tracks = 64, maximum_hits = 255 }
+local config = dofile(LockOn_Options.script_path .. "Systems/Radar_Config.lua")
+local M = { fresh_seconds = 6, support_seconds = 6, acm_memory_seconds = 10, maximum_tracks = 64, maximum_hits = 255 }
 -- Selectable search extent, not guaranteed detection or weapon range.
-M.maximum_range_m = 260 * 1852
+M.maximum_range_m = config.maximum_range_m
+M.array_limit = config.array_limit
 -- Keep this numerical owner independent of host globals/file loading.
 local metadata_fields = {"coalition_known","coalition_affiliation",
     "association_valid","filter_valid","position_sigma_m","velocity_sigma_mps","range_sigma_m",
@@ -25,9 +27,7 @@ M.profiles = {
 	VACQ = { code = 2, az = 5, lo = -13, hi = 46, nm = 10 },
 	WIDE = { code = 3, az = 15, lo = -10, hi = 10, nm = 10 },
 }
-local function finite(x)
-	return type(x) == "number" and x == x and math.abs(x) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function clamp(x, a, b)
 	return math.max(a, math.min(b, x))
 end
@@ -95,7 +95,6 @@ function M.new()
 		selected = nil,
 		clock = 0,
 		power = false,
-		plots = {},
 		native_mode = -1,
 		acquire = false,
 		acquire_time = 0,
@@ -106,11 +105,25 @@ function M.new()
 		return_mode = "RWS",
 	}
 	r.move_cursor = move_cursor
+	-- Normalized cursor hit cost; < 1 is inside the designation gate.
+	function r:cursor_cost(t)
+		if self.mode == "VSR" then return self.velocity_view:cost(self, t) end
+		local bearing = t.scope_az or t.current_az or t.az
+		local distance = t.scope_range or t.current_range or t.range
+		if not finite(bearing) or not finite(distance) then return math.huge end
+		local dx = distance * math.sin(bearing) - self.cursor_range * math.sin(self.cursor_az)
+		local dy = distance * math.cos(bearing) - self.cursor_range * math.cos(self.cursor_az)
+		return (dx * dx + dy * dy) / (cursor_scale(self) * .06) ^ 2
+	end
 	function r:profile()
 		return M.profiles[self.mode]
 	end
+	-- Search files live only as long as the native owner keeps them
+	-- (AesaTrackFilter::maximum_memory_s = 6 s), so search modes have no
+	-- separate Lua coast/memory state: memory ends where freshness ends.
+	-- ACM profiles keep a 1 s freshness, so their coast state is reachable.
 	function r:memory_time()
-		return (self.mode == "TWS" or self.return_mode == "TWS") and 20 or 10
+		return self:profile() and M.acm_memory_seconds or M.fresh_seconds
 	end
 	-- Freshness is an explicit simulation policy, not an accuracy percentage.
 	function r:fresh_time()
@@ -232,7 +245,6 @@ function M.new()
         self.expand, self.zoom_factor = false, 1
         self.expand_n, self.expand_e = nil, nil
 		self.tracks = {}
-		self.plots = {}
 		self.selected = nil
 		self.secondary = nil
 		self.acquire = false
@@ -310,7 +322,6 @@ function M.new()
 			self.return_mode = self.mode
 			self.acquire = false
 			self.locked = false
-			self.plots = {}
 		elseif c == "undesignate" then
 			local rejected = self.selected or self.acquire_id
 			for id, t in pairs(self.tracks) do
@@ -372,12 +383,7 @@ function M.new()
 			end
 			local best, score = nil, math.huge
 			for id, t in pairs(self.tracks) do
-                local bearing = t.scope_az or t.current_az or t.az
-                local distance = t.scope_range or t.current_range or t.range
-                local dx = distance*math.sin(bearing)-self.cursor_range*math.sin(self.cursor_az)
-                local dy = distance*math.cos(bearing)-self.cursor_range*math.cos(self.cursor_az)
-                local cost = (dx*dx+dy*dy)/(cursor_scale(self)*.06)^2
-				if self.mode == "VSR" then cost = self.velocity_view:cost(self, t) end
+				local cost = self:cursor_cost(t)
 				if self.clock - t.observed <= self:memory_time() and cost < 1 and cost < score then
 					best = id
 					score = cost
@@ -436,36 +442,20 @@ function M.new()
 		if o.age < 0 or o.age > self:memory_time() or o.range < 40 then
 			return false
 		end
-		if o.measurement_source == 2 and not (finite(o.north) and finite(o.altitude) and finite(o.east)) then
+		if not (finite(o.north) and finite(o.altitude) and finite(o.east)) then
 			return false
 		end
 		-- A retained source was already sensed. Mode/ownship geometry changes
 		-- must not reject a genuine newer observation of that same source.
-		if o.native_id and self:source(o.native_id) then
+		if self:source(o.native_id) then
 			return true
 		end
-		if self.native_mode == 3 then
-			return math.abs(o.az) <= rad(60) and math.abs(o.el) <= rad(60)
-		end
 		-- A current owned report has already passed native sensing. Its
-		-- original observation remains authoritative after later search changes.
-		if o.measurement_source == 2 then
-			return o.range <= self.ranges[#self.ranges] * 1852
-				and math.abs(o.az) <= rad(60) + 1e-9
-				and math.abs(o.el) <= rad(60) + 1e-9
-		end
-		if o.range > self:range() then return false end
-		-- During native acquisition the candidate may move outside the
-		-- original search pattern. Fresh sensor updates must still guide the
-		-- existing acquisition; they are not new STT claims.
-		if self.acquire and self.native_mode == 2 then
-			return math.abs(o.az) <= rad(60) and math.abs(o.el) <= rad(60)
-		end
-		local p = self:profile()
-		if p then
-			return math.abs(o.az) <= rad(p.az) and o.el >= rad(p.lo) and o.el <= rad(p.hi)
-		end
-		return math.abs(o.az) <= rad(self.azimuth) and math.abs(o.el - self.elevation) <= rad(self.vertical_span / 2)
+		-- original observation remains authoritative after later search changes;
+		-- only the array field of regard and the selectable extent still apply.
+		return o.range <= M.maximum_range_m
+			and math.abs(o.az) <= M.array_limit + 1e-9
+			and math.abs(o.el) <= M.array_limit + 1e-9
 	end
 	function r:update(dt, observations, native_mode, owned_snapshot)
 		self.clock = self.clock + dt
@@ -487,7 +477,7 @@ function M.new()
 			self.acquire = false
 			self.acquire_id = nil
 		end
-		if self.acquire and self.clock - self.acquire_time > 4 then
+		if self.acquire and self.clock - self.acquire_time > config.acquisition_timeout_s then
 			self.acquire = false
 			self.acquire_id = nil
 		end
@@ -514,7 +504,6 @@ function M.new()
 				end
 			end
 		end
-		self.plots = obs
 		-- NativeAesaRadar alone associates measurements and filters velocity.
 		-- Lua retains only pilot file IDs, selections and presentation history.
 		local candidates, by_source = {}, {}
@@ -553,7 +542,6 @@ function M.new()
 					t.range = o.range
 					t.az = o.az
 					t.el = o.el
-					t.iff = o.iff
 					t.observed = stamp
 					t.north = o.north
 					t.east = o.east
@@ -565,16 +553,6 @@ function M.new()
 					t.native_id = o.native_id
 					t.measurement_source = o.measurement_source
 					copy_metadata(t,o)
-				end
-				if o.iff == 1 then
-					t.friend_until = math.max(t.friend_until or 0, self.clock - o.age + 30)
-					t.hostile_until = nil
-				elseif o.iff == 0 then
-					t.hostile_until = math.max(t.hostile_until or 0, self.clock - o.age + 30)
-				end
-				if o.iff == 1 or o.iff == 0 then
-					t.ident_class = o.iff
-					t.ident_time = math.max(t.ident_time or -1, self.clock - o.age)
 				end
 			end
 		end
@@ -591,14 +569,13 @@ function M.new()
 					range = o.range,
 					az = o.az,
 					el = o.el,
-					iff = o.iff,
+					-- Identity comes only from matched IFF replies (Radar_IFF).
+					iff = -1,
 					current_range = o.range,
 					current_az = o.az,
 					current_el = o.el,
 					observed = o.observed or self.clock - o.age,
 					hits = 1,
-					friend_until = o.iff == 1 and self.clock - o.age + 30 or nil,
-					hostile_until = o.iff == 0 and self.clock - o.age + 30 or nil,
 					native_id = o.native_id,
 					measurement_source = o.measurement_source,
 					north = o.north,
@@ -610,15 +587,9 @@ function M.new()
 					velocity_valid = o.velocity_valid,
 				}
 				copy_metadata(self.tracks[id],o)
-				if o.iff == 1 or o.iff == 0 then
-					self.tracks[id].ident_class = o.iff
-					self.tracks[id].ident_time = self.clock - o.age
-				end
 			end
 		end
 		for id, t in pairs(self.tracks) do
-			t.iff = (t.friend_until and self.clock < t.friend_until) and 1
-				or (t.hostile_until and self.clock < t.hostile_until) and 0 or -1
 			if self.clock - t.observed > self:memory_time() then
 				self:forget(id)
 			end
@@ -639,7 +610,6 @@ function M.new()
 					and math.abs(o.az) <= rad(profile.az)
 					and o.el >= rad(profile.lo)
 					and o.el <= rad(profile.hi)
-					and o.iff ~= 1
 					and (not t or t.iff ~= 1)
 					and (not t or not t.acm_rejected_at)
 					and (not candidate or o.range < candidate.range)

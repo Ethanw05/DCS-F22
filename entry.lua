@@ -18,7 +18,7 @@
 
 self_ID = "F-22A by GrinnelliDesigns"
 declare_plugin(self_ID, {
-    image        = "FC3.bmp",
+    image        = "F-22A.png",
     installed    = true,
     dirName      = current_mod_path,
     binaries     = {'F22', },
@@ -31,7 +31,6 @@ declare_plugin(self_ID, {
     state         = "installed",
     update_id     = "F-22A",
     info          = _("F-22A Raptor 3D Model by GrinnelliDesigns; EFM by BHOOP Studios"),
-    encyclopedia_path = current_mod_path .. '/Encyclopedia',
     Skins = {{name = _("F-22A"), dir = "Theme"}},
     Missions = {{name = _("F-22A"), dir = "Missions"}},
     LogBook = {{name = _("F-22A"), type = "F-22A"}},
@@ -50,8 +49,6 @@ mount_vfs_texture_path(current_mod_path .. "/Textures/Weapons.zip")
 mount_vfs_texture_path(current_mod_path .. "/Textures/F22_SDB")
 
 -------------------
-
-mount_vfs_model_path(current_mod_path .. "/Shapes")
 
 dofile(current_mod_path.."/VLO Fuel Tank.lua")
 dofile(current_mod_path.."/IRST Sensor.lua")
@@ -72,7 +69,7 @@ config_path = cfg_path,
 suspension = suspension,
 }
 
--- Own cockpit and EFM. Do not instantiate the inherited F-15 cockpit/HUD.
+-- Own cockpit and EFM; no FC3 module is required.
 -- Radar, weapons, RWR, navigation and EW use our devices and shared DCS services.
 make_flyable('F-22A', current_mod_path..'/Cockpit/Scripts/', FM, current_mod_path..'/comm.lua')
 

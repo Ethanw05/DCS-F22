@@ -1,10 +1,10 @@
 -- GPL-3.0-or-later. I-NAV-001 selected altitude admission, schema 1.
 -- Ages are transport policies in World/model seconds, not aircraft sensor specs.
+-- Altitude_System uses these limits; NativeAltimetry.cpp mirrors them (result_max_age/future_tolerance).
 local M = { maximum_age = .2, future_tolerance = .01 }
 M.__index = M
-local function finite(v)
-    return type(v) == 'number' and v == v and math.abs(v) < math.huge
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Physical_Snapshot.lua').finite
+local FT_PER_M = 3.280839895
 local function integer(v, minimum, maximum)
     return finite(v) and v >= minimum and v <= maximum and v % 1 == 0
 end
@@ -58,8 +58,8 @@ local function header(self, generation, now)
         and fresh(self.published, now) and integer(self.selection, 0, 2)
 end
 local function qualify_source(name, source, now)
-    local minimum, maximum = -3000 * 3.280839895, 32000 * 3.280839895
-    if name == 'RADAR' then minimum, maximum = 0, 20000 * 3.280839895 end
+    local minimum, maximum = -3000 * FT_PER_M, 32000 * FT_PER_M
+    if name == 'RADAR' then minimum, maximum = 0, 20000 * FT_PER_M end
     source.valid = source.flag == 1 and finite(source.value)
         and source.value >= minimum and source.value <= maximum and fresh(source.stamp, now)
 end

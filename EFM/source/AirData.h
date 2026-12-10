@@ -6,6 +6,9 @@
 // SI perfect-gas air data. SFTE handbook sections 4.1/4.4; no F-22
 // sensor accuracy or production schedule is implied by these relationships.
 namespace RaptorAirData {
+constexpr double knots_per_mps = 3600.0 / 1852.0;
+constexpr double sea_temperature_k = 288.15;
+constexpr double gravity_mps2 = 9.80665;
 constexpr double sea_pressure_pa = 101325.0;
 constexpr double sea_density_kg_m3 = 1.225;
 constexpr double sea_sound_mps = 340.293988;

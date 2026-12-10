@@ -3,9 +3,7 @@
 -- budget instead of claiming ideal dead reckoning has real INS accuracy or adding
 -- arbitrary position noise. Aiding correction is slew-limited to avoid route jumps.
 local M = {}
-local function finite(v)
-    return type(v) == "number" and v == v and math.abs(v) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 
 function M.new()
     return setmetatable({ valid = false, error = 15, heading_error = 0.1 }, { __index = M })

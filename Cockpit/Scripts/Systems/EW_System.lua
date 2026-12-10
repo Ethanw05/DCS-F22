@@ -102,15 +102,13 @@ local function publish_control()
     publish("F22_CM_SYSTEM", system)
     publish("F22_CM_READY", ready and 1 or 0)
     publish("F22_CM_SELF_TEST", test_until and 1 or 0)
-    publish("F22_CM_CLOCK_VALID", clock_valid and 1 or 0)
-    publish("F22_CM_EVENT_SOURCE_READY", event_source_ready and 1 or 0)
-    publish("F22_CM_SEMI_AVAILABLE", ready and event_source_ready and 1 or 0)
+    -- SEMI and AUTO share one availability: a ready dispenser and a current MWS event source.
     publish("F22_CM_AUTO_AVAILABLE", ready and event_source_ready and 1 or 0)
-    publish("F22_CM_BYPASS_INDEPENDENT", 0) -- Direct singles share MAIN_POWER.
-    publish("F22_EW_SUPPLY_OWNER", supply.snapshot.owned and 1 or 0)
-    publish("F22_EW_SUPPLY_VALID", supply.valid and 1 or 0)
-    publish("F22_EW_ELECTRICAL_AVAILABLE", supply.electrical and 1 or 0)
-    publish("F22_ECM_POWER_AVAILABLE", supply.mission and 1 or 0)
+end
+
+-- The single CM readiness rule; callers refresh inventory_valid first.
+local function cm_ready()
+    return supply.electrical and clock_valid and system == 2 and inventory_valid and not test_until
 end
 
 local function refresh_supply()
@@ -130,7 +128,7 @@ local function refresh_supply()
     if not supply.mission then
         requested = false
     end
-    ready = supply.electrical and clock_valid and system == 2 and inventory_valid and not test_until
+    ready = cm_ready()
 end
 
 function post_initialize()
@@ -183,7 +181,6 @@ local function cm_command(command)
     elseif command == 11113 then
         runner:stop()
     end
-    publish_control()
 end
 
 local function single(command)
@@ -235,7 +232,6 @@ function SetCommand(command, value)
     end
     if command >= 10910 and command <= 10914 then
         programs:command(command)
-        publish_control()
     elseif command >= 11100 and command <= 11113 or command == 11117 then
         cm_command(command)
     elseif command == ecm_toggle or command == 136 then
@@ -278,7 +274,7 @@ local function update_cm(device, valid, chaff, flare)
     if test_until and clock >= test_until then
         test_until = nil
     end
-    ready = powered and clock_valid and system == 2 and valid and not test_until
+    ready = cm_ready()
     refresh_events()
     threat_events:dispatch(clock, runner, ready)
     runner:update(device, chaff, flare, clock, ready, powered)

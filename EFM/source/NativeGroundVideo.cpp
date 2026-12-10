@@ -471,7 +471,8 @@ View read_view(EDPARAM& p,bool ready,bool& malformed) {
   next.east=get(p,"F22_AG_VIDEO_EAST"); next.heading=get(p,"F22_AG_VIDEO_HEADING");
   next.range_nm=get(p,"F22_AG_RADAR_RANGE_NM");next.width_deg=get(p,"F22_AG_VIDEO_FOV_DEG");
   next.collection=get(p,"F22_AG_VIDEO_COLLECTION");
-  next.scan_direction=get(p,"F22_AG_VIDEO_SCAN_DIRECTION");next.scan_fraction=get(p,"F22_AG_VIDEO_SCAN_FRACTION");
+  // scan_direction stays 1: ImageCycle::capture owns the image's direction.
+  next.scan_fraction=get(p,"F22_AG_VIDEO_SCAN_FRACTION");
   next.gain=get(p,"F22_AG_VIDEO_GAIN");next.erase_sequence=get(p,"F22_AG_VIDEO_ERASE_SEQUENCE");
   const bool mode_valid=integer(get(p,"F22_AG_MODE"),1,7,next.mode);
   next.gmt=next.mode==2||next.mode==3||next.mode==4||next.mode==5;
@@ -513,6 +514,31 @@ void publish_reference(EDPARAM& p,bool frame_available) {
   put(p,"F22_AG_VIDEO_REFERENCE_CENTER_M",reference.center_m);put(p,"F22_AG_VIDEO_REFERENCE_SPAN_M",reference.span_m);
   put(p,"F22_AG_VIDEO_REFERENCE_EPOCH",reference.view_epoch);
 }
+// GroundVideoView::Geometry is the single owner of the mode/EXP geometry
+// table. It is constant, so it is published once per parameter context;
+// AG_Radar_Modes.lua reads it (F22_AG_GEOMETRY_SCHEMA marks it complete).
+const EDPARAM* geometry_owner{};
+std::uint64_t geometry_epoch{};
+void publish_geometry(EDPARAM& p) {
+  if (geometry_owner==&p && geometry_epoch==p.epoch()) return;
+  namespace G=GroundVideoView::Geometry;
+  bool ok=true;
+  const auto set=[&p,&ok](const std::string& name,double value){ ok=p.setParamNumber(parameter(p,name),value)&&ok; };
+  set("F22_AG_GEOMETRY_SCHEMA",0);
+  set("F22_AG_GEOMETRY_RANGE_MIN_NM",G::minimum_range_nm);
+  for (std::size_t mode=1;mode<G::maximum_range_nm.size();++mode)
+    set("F22_AG_GEOMETRY_RANGE_MAX_NM_"+std::to_string(mode),G::maximum_range_nm[mode]);
+  set("F22_AG_GEOMETRY_EXP_FOV_DEG_1",G::exp_fov_deg[1]);
+  set("F22_AG_GEOMETRY_EXP_FOV_DEG_2",G::exp_fov_deg[2]);
+  set("F22_AG_GEOMETRY_EXP3_APERTURE_M",G::exp3_aperture_m);
+  for (std::size_t level=1;level<G::exp_maximum_nm.size();++level)
+    set("F22_AG_GEOMETRY_EXP_MAX_NM_"+std::to_string(level),G::exp_maximum_nm[level]);
+  set("F22_AG_GEOMETRY_EXP_MIN_M",G::exp_minimum_m);
+  set("F22_AG_GEOMETRY_EXP_AZ_LIMIT_DEG",G::exp_azimuth_limit_deg);
+  if (!ok) return; // Retry next update; the Lua fallback stays in use meanwhile.
+  set("F22_AG_GEOMETRY_SCHEMA",1);
+  if (ok) {geometry_owner=&p;geometry_epoch=p.epoch();}
+}
 int availability_reason(bool ready,bool malformed,bool enabled,bool frame_available) {
   if (guard.reason()) return guard.reason();
   if (!ready) return api.reason?api.reason:5;
@@ -520,8 +546,13 @@ int availability_reason(bool ready,bool malformed,bool enabled,bool frame_availa
   return 0;
 }
 }
+// Last strings set into the current parameter context; reset() clears them
+// so a new context receives the strings again even when unchanged.
+std::string published_resources, published_grid;
 void reset() {
   withdraw_callbacks();
+  published_resources.clear();published_grid.clear();
+  geometry_owner=nullptr;geometry_epoch=0;
   timing_enabled=false;
   gpu_probe_enabled=false;
   previous_probe={};probe_erase=0;
@@ -546,6 +577,7 @@ void set_aircraft(const AesaRadar::Pose* pose,double stamp) noexcept {
   std::lock_guard<std::mutex> lock(view_mutex);aircraft=a;
 }
 void update(EDPARAM &p) {
+  publish_geometry(p);
   api.initialize();
   bool ready=false;
   if (api.ready && get(p,source_marker)>.5) {
@@ -598,13 +630,11 @@ void update(EDPARAM &p) {
     put(p,prefix+"NONZERO",GroundVideoProbe::channel_nonzero[i]);put(p,prefix+"MEAN",GroundVideoProbe::channel_mean[i]);put(p,prefix+"MAX",GroundVideoProbe::channel_max[i]);
   }
   {
-    static std::string published;
     std::lock_guard<std::mutex> hold(GroundVideoProbe::resources_mutex);
-    if(published!=GroundVideoProbe::resources) {
-      published=GroundVideoProbe::resources;
-      p.setParamString(p.getParamHandle("F22_AG_VIDEO_GPU_RESOURCES"),published.c_str());
+    if(published_resources!=GroundVideoProbe::resources) {
+      published_resources=GroundVideoProbe::resources;
+      p.setParamString(p.getParamHandle("F22_AG_VIDEO_GPU_RESOURCES"),published_resources.c_str());
     }
-    static std::string published_grid;
     if(published_grid!=GroundVideoProbe::grid){published_grid=GroundVideoProbe::grid;
       p.setParamString(p.getParamHandle("F22_AG_VIDEO_GPU_GRID"),published_grid.c_str());}
   }

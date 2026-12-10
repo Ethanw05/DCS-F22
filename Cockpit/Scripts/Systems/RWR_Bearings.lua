@@ -16,9 +16,7 @@ local function origin_at(history,stamp)
         return {n=last.position.n,u=last.position.u,e=last.position.e,time=stamp}
     end
 end
-local function finite(x)
-	return type(x) == "number" and x == x and math.abs(x) < 1e12
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e12)
 local function changed(old,c,stamp)
     return not old or math.abs(math.atan2(math.sin(c.az-old.az),math.cos(c.az-old.az)))>1e-7
         or math.abs(c.el-old.el)>1e-7 or c.age<old.age-1e-4 or stamp>old.stamp+.075

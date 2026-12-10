@@ -13,6 +13,21 @@ int main() {
         f.powered = f.healthy = true; f.ground = f.gear = false;
         f.alt = 9750; f.agl = 1000; f.tas = f.gs = 300; f.ias = 180;
         f.pitch = f.aoa = .05;
+        for (auto mode : {Att, Altitude, RadarAltitude, VerticalSpeed}) {
+            Controller c;
+            Frame changing = f;
+            changing.vs = 3;
+            require(c.engage(mode, Manual, changing), "Initial unpreset vertical engagement failed");
+            const auto pitch = c.captured_pitch, alt = c.selected_alt;
+            const auto agl = c.captured_agl, speed = c.selected_vs;
+            changing.pitch += .1; changing.alt += 40; changing.agl -= 30; changing.vs -= 5;
+            c.command(11604, changing);
+            changing.nav_valid = true;
+            c.command(11605, changing);
+            require(c.vertical == mode && c.lateral == Navigation && c.captured_pitch == pitch
+                && c.selected_alt == alt && c.captured_agl == agl && c.selected_vs == speed,
+                "A lateral-only mode selection recaptured the vertical target");
+        }
         for (double climb : {-12., 0., 12.}) {
             Controller c;
             f.vs = climb;

@@ -5,9 +5,7 @@ local gates = { "input", "native", "power", "airborne", "armed", "store", "conse
 local labels = { "RELEASE UP", "WEAPON UNAVAILABLE", "NO MISSION POWER",
     "ON GROUND", "MASTER SAFE", "NO READY STORE", "CONSENT LOST", "NO PROGRAM", "NO TARGET",
     "OPENING BAY", "WAIT SOLUTION", "OUTSIDE LAR", "GUIDANCE UNAVAILABLE", "WAIT GUIDANCE", "NAV UNAVAILABLE" }
-local function finite(value)
-    return type(value) == "number" and value == value and math.abs(value) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 function M.new(get, put)
     put("F22_AG_RELEASE_INHIBIT_REASON", 1)
     return setmetatable({ get = get, put = put, next_log = 0, clock = nil, active = false }, { __index = M })

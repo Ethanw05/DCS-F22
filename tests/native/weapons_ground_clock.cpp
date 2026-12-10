@@ -137,6 +137,31 @@ bool expect(bool condition, const char* reason) {
 }
 
 int main() {
+    struct MockImage {
+        IMAGE_DOS_HEADER dos{};
+        IMAGE_NT_HEADERS64 pe{};
+    };
+    const auto header=[](DWORD stamp,DWORD size) {
+        MockImage image{};
+        image.dos.e_magic=IMAGE_DOS_SIGNATURE;
+        image.dos.e_lfanew=static_cast<LONG>(offsetof(MockImage,pe));
+        image.pe.Signature=IMAGE_NT_SIGNATURE;
+        image.pe.FileHeader.Machine=IMAGE_FILE_MACHINE_AMD64;
+        image.pe.FileHeader.TimeDateStamp=stamp;
+        image.pe.OptionalHeader.Magic=IMAGE_NT_OPTIONAL_HDR64_MAGIC;
+        image.pe.OptionalHeader.SizeOfImage=size;
+        return image;
+    };
+    auto cockpit=header(0x6afec04f,0x68e000);
+    auto solver=header(0x6af40b68,0x277000);
+    auto world=header(0x6ae72056,0x14000);
+    auto matches=[&] {
+        return NativeGunSight::supported_build(reinterpret_cast<HMODULE>(&cockpit),
+            reinterpret_cast<HMODULE>(&solver),reinterpret_cast<HMODULE>(&world));
+    };
+    if(!expect(matches(),"Current matched cannon-sight host rejected"))return 1;
+    solver.pe.FileHeader.TimeDateStamp=0x6ad66192;
+    if(!expect(!matches(),"Mixed cannon-sight hosts accepted"))return 1;
     EDPARAM parameters;
     configure(parameters);
     unsigned failures=0, cases=0;

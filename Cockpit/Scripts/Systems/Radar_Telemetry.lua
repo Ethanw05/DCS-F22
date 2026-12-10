@@ -251,9 +251,7 @@ local missile_fields = {
 	"TTG_SOURCE",
 }
 local pose_fields = { "north_m", "altitude_m", "east_m", "heading_rad", "pitch_rad", "roll_rad" }
-local function finite(v)
-	return type(v) == "number" and v == v and math.abs(v) < 1e15
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e15)
 local function number(v)
 	return finite(v) and string.format("%.9g", v) or "nan"
 end

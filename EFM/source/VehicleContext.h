@@ -28,6 +28,7 @@ struct VehicleContext {
     FuelSystem fuel;
     UtilityDemand utility_demand;
     GroundContact ground_contact;
+    double surface_elevation_m = 0.0;
     BrakeEnergy left_brake;
     BrakeEnergy right_brake;
     double raw_body_ay_mps2 = 0.0;
@@ -60,7 +61,7 @@ struct VehicleContext {
     bool extinguishing_attempt = false;
     bool alive = true;
 
-    void reset(bool hot, double initial_spool = 0.67) {
+    void reset(bool hot, double initial_spool = EngineController::idle_core) {
         const unsigned next_generation = generation + 1;
         *this = {};
         generation = next_generation;

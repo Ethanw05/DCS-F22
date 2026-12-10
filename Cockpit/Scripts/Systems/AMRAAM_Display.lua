@@ -1,9 +1,7 @@
 -- Hornet-inspired presentation of the mod's existing DCS weapon estimates.
 -- The lead cue assumes constant target velocity; it is not the F-22 ASE solver.
 local M = {}
-local function finite(value)
-    return type(value) == "number" and value == value and math.abs(value) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 
 local function prediction(get, now, id)
     local age = now - get("F22_TOF_TIME")

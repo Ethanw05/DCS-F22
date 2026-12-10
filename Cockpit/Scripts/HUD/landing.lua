@@ -53,5 +53,5 @@ return function(api)
         {{'parameter_in_range',0,.9,1.1}},'HUD_APPROACH_DIRECTOR')
     api.line(0,radius,0,radius*1.7,width,'HUD_APPROACH_DIRECTOR_VERTICAL')
     api.group('HUD_MARKER_BEACON',0,0,{'HUD_ILS_MARKER'},{{'parameter_in_range',0,.9,3.1}})
-    api.label(0,-.55,'F22_ILS_MARKER_TEXT','%s',.019,'HUD_MARKER_BEACON')
+    api.label(0,-.585,'F22_ILS_MARKER_TEXT','%s',.019,'HUD_MARKER_BEACON')
 end

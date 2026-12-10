@@ -127,7 +127,7 @@ BGROUND.collimated 			= false
 BGROUND.isvisible 			= true
 BGROUND.init_pos 			= {0, 0, 0} --L-R,U-D,F-B
 BGROUND.init_rot 			= {0, 0, 0}
-BGROUND.element_params 		= {"MFD_OPACITY",page_parameter}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+BGROUND.element_params 		= {"MFD_OPACITY",page_parameter}
 BGROUND.controllers			= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 BGROUND.level 				= 2
 BGROUND.h_clip_relation     = h_clip_relations.COMPARE
@@ -143,7 +143,7 @@ FCSP.collimated 			= false
 FCSP.isvisible 			    = true
 FCSP.init_pos 			    = {0, 0, 0} --L-R,U-D,F-B
 FCSP.init_rot 			    = {0, 0, 0}
-FCSP.element_params 		= {"MFD_OPACITY",page_parameter}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+FCSP.element_params 		= {"MFD_OPACITY",page_parameter}
 FCSP.controllers			= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 FCSP.level 				    = 2
 FCSP.h_clip_relation        = h_clip_relations.COMPARE
@@ -160,7 +160,7 @@ FCSIND.collimated 			= false
 FCSIND.isvisible 			= true
 FCSIND.init_pos 			= {0, 0, 0} --L-R,U-D,F-B
 FCSIND.init_rot 			= {0, 0, 0}
-FCSIND.element_params 		= {"MFD_OPACITY",page_parameter}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+FCSIND.element_params 		= {"MFD_OPACITY",page_parameter}
 FCSIND.controllers			= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 FCSIND.level 				= 2
 FCSIND.h_clip_relation      = h_clip_relations.COMPARE
@@ -176,7 +176,7 @@ FCS_RR.collimated 			= false
 FCS_RR.isvisible 			= true
 FCS_RR.init_pos 			= {0.2075, -0.17, 0} --L-R,U-D,F-B
 FCS_RR.init_rot 			= {180, 0, 0}
-FCS_RR.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_RR"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+FCS_RR.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_RR"}
 FCS_RR.controllers			=   {
                                     {"opacity_using_parameter",0},
                                     {"parameter_in_range",1,0.9,1.1},
@@ -196,7 +196,7 @@ FCS_LR.collimated 			= false
 FCS_LR.isvisible 			= true
 FCS_LR.init_pos 			= {-0.2125, -0.17, 0} --L-R,U-D,F-B
 FCS_LR.init_rot 			= {180, 0, 0}
-FCS_LR.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_LR"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+FCS_LR.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_LR"}
 FCS_LR.controllers			=   {
                                     {"opacity_using_parameter",0},
                                     {"parameter_in_range",1,0.9,1.1},
@@ -216,7 +216,7 @@ FCS_LA.collimated 			= false
 FCS_LA.isvisible 			= true
 FCS_LA.init_pos 			= {-0.7535, -0.3175, 0} --L-R,U-D,F-B
 FCS_LA.init_rot 			= {90, 0, 0}
-FCS_LA.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_LA"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+FCS_LA.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_LA"}
 FCS_LA.controllers			=   {
                                     {"opacity_using_parameter",0},
                                     {"parameter_in_range",1,0.9,1.1},
@@ -234,7 +234,7 @@ FCS_RA.collimated 			= false
 FCS_RA.isvisible 			= true
 FCS_RA.init_pos 			= {0.7535, -0.315, 0} --L-R,U-D,F-B
 FCS_RA.init_rot 			= {90, 0, 0}
-FCS_RA.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_RA"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+FCS_RA.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_RA"}
 FCS_RA.controllers			=   {
                                     {"opacity_using_parameter",0},
                                     {"parameter_in_range",1,0.9,1.1},
@@ -252,7 +252,7 @@ FCS_LE.collimated 			= false
 FCS_LE.isvisible 			= true
 FCS_LE.init_pos 			= {-0.562, -0.71, 0} --L-R,U-D,F-B
 FCS_LE.init_rot 			= {90, 0, 0}
-FCS_LE.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_LE"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+FCS_LE.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_LE"}
 FCS_LE.controllers			=   {
                                     {"opacity_using_parameter",0},
                                     {"parameter_in_range",1,0.9,1.1},
@@ -270,7 +270,7 @@ FCS_RE.collimated 			= false
 FCS_RE.isvisible 			= true
 FCS_RE.init_pos 			= {0.562, -0.71, 0} --L-R,U-D,F-B
 FCS_RE.init_rot 			= {90, 0, 0}
-FCS_RE.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_RE"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+FCS_RE.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_RE"}
 FCS_RE.controllers			=   {
                                    {"opacity_using_parameter",0},
                                    {"parameter_in_range",1,0.9,1.1},
@@ -288,7 +288,7 @@ FCS_LF.collimated 			= false
 FCS_LF.isvisible 			= true
 FCS_LF.init_pos 			= {0.54, 0.591, 0} --L-R,U-D,F-B
 FCS_LF.init_rot 			= {270, 0, 0}
-FCS_LF.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_LF"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+FCS_LF.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_LF"}
 FCS_LF.controllers			=   {
                                     {"opacity_using_parameter",0},
                                     {"parameter_in_range",1,0.9,1.1},
@@ -306,7 +306,7 @@ FCS_RF.collimated 			= false
 FCS_RF.isvisible 			= true
 FCS_RF.init_pos 			= {0.734, 0.591, 0} --L-R,U-D,F-B
 FCS_RF.init_rot 			= {270, 0, 0}
-FCS_RF.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_RF"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+FCS_RF.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_RF"}
 FCS_RF.controllers			=   {
                                     {"opacity_using_parameter",0},
                                     {"parameter_in_range",1,0.9,1.1},
@@ -324,7 +324,7 @@ FCS_L_LEF.collimated 			= false
 FCS_L_LEF.isvisible 			= true
 FCS_L_LEF.init_pos 			    = {-0.674, 0.592, 0} --L-R,U-D,F-B
 FCS_L_LEF.init_rot 			    = {270, 0, 0}
-FCS_L_LEF.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_LEF"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+FCS_L_LEF.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_LEF"}
 FCS_L_LEF.controllers			=   {
                                         {"opacity_using_parameter",0},
                                         {"parameter_in_range",1,0.9,1.1},
@@ -342,7 +342,7 @@ FCS_R_LEF.collimated 			= false
 FCS_R_LEF.isvisible 			= true
 FCS_R_LEF.init_pos 			    = {-0.476, 0.592, 0} --L-R,U-D,F-B
 FCS_R_LEF.init_rot 			    = {270, 0, 0}
-FCS_R_LEF.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_LEF"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+FCS_R_LEF.element_params 		= {"MFD_OPACITY",page_parameter,"FCS_LEF"}
 FCS_R_LEF.controllers			=   {
                                         {"opacity_using_parameter",0},
                                         {"parameter_in_range",1,0.9,1.1},

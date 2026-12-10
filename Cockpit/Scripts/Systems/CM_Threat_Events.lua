@@ -24,7 +24,7 @@ function M.new(get)
     local self = { get = get, snapshot = snapshots.new(get), slots = {},
         physical = physical.new(get, { "EFM_PHYSICAL_WORLD_STAMP", "EFM_PHYSICAL_WORLD_CLOCK_KIND" }),
         currentness = currentness.new(),
-        ready = false, epoch = 0, clock = nil, pending_source = 0, overflow = false }
+        ready = false, epoch = 0, clock = nil, pending_source = 0 }
     for i = 1, M.capacity do self.slots[i] = {} end
     clear(self)
     self.currentness:reset()
@@ -33,13 +33,23 @@ end
 function M:reset()
     clear(self)
     self.currentness:reset()
-    self.ready, self.epoch, self.clock, self.overflow = false, 0, nil, false
+    self.ready, self.epoch, self.clock = false, 0, nil
 end
 local function find_slot(self, source, now)
     local empty
     for i = 1, M.capacity do
         local slot = self.slots[i]
-        if slot.source == source then return slot end
+        if slot.source == source then
+            -- A source quiet for the retirement gap returns as a new episode.
+            if slot.delivered and now - slot.seen > M.retirement_seconds then
+                slot.delivered = false
+                if log and log.write then -- TEMP VERIFY(09-L4)
+                    log.write("F22_VERIFY", log.INFO, string.format(
+                        "09-L4 returning source=%.0f gap=%.2f new episode", source, now - slot.seen))
+                end
+            end
+            return slot
+        end
         if slot.source == 0 or now - slot.seen > M.retirement_seconds then
             empty = empty or slot
         end
@@ -48,7 +58,7 @@ local function find_slot(self, source, now)
         empty.source, empty.delivered = source, false
         return empty
     end
-    self.overflow = true -- Never evict a current episode and dispense twice.
+    -- Full: never evict a current episode and dispense twice.
 end
 function M:sample(now, powered, runner)
     local packet = self.snapshot:read(now)

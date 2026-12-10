@@ -14,22 +14,18 @@ struct BrakeEnergy {
     static constexpr double radius_m = 0.605;
     static constexpr double disc_capacity_j_k = 60000.0;
     static constexpr double tire_capacity_j_k = 30000.0;
-    double energy_j = 0.0;
+    double energy_j = 0.0; // cumulative work, published as the brake-energy diagnostic
     double temperature_c = 15.0;
     double tire_temperature_c = 15.0;
     double ambient_temperature_c = 15.0;
     double wheel_speed_raw = 0.0;
+    // Fresh GroundContact wheel load for this step (0 when stale); set by the caller.
     double normal_force_n = 0.0;
-    double contact_stamp_s = -1.0;
     std::array<double, 3> contact_m{};
-    bool wheel_sample_valid = false;
+    bool contact_point_valid = false;
     bool initialized = false;
     bool tire_failed = false;
 
-    bool contact_fresh(double now_s) const {
-        return contact_stamp_s >= 0.0 && now_s >= contact_stamp_s &&
-            now_s - contact_stamp_s <= 0.1 && normal_force_n > 1.0;
-    }
     double effectiveness() const {
         // Estimated gradual fade: full through 450 C, 25% at/above 1000 C.
         const double fade = 1.0 - 0.75 * unit((temperature_c - 450.0) / 550.0);

@@ -1,4 +1,5 @@
 #pragma once
+#include "HighAlpha.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,6 +14,7 @@ constexpr double degrees(double rad) { return rad * 180.0 / pi; }
 constexpr double hydraulic_nominal_psi = 3950.0; // preserves mod display scale
 constexpr double fan_reference_rpm = 12000.0;   // estimated API unit anchor
 constexpr double core_reference_rpm = 16000.0;  // estimated API unit anchor
+// LDTP 605 gal; keep in step with GALLON_TO_KG and Weight in "VLO Fuel Tank.lua".
 constexpr double external_tank_capacity_kg = 605.0 * 3.785 * 0.81482;
 
 inline double finite(double x, double fallback = 0.0) {
@@ -36,6 +38,28 @@ inline double lag(double current, double target, double tau, double dt) {
     return current + (target - current) * -std::expm1(-std::max(0.0, finite(dt)) / tau);
 }
 
+// Core-spool anchors (fraction of core_reference_rpm) shared by the engine
+// controller, instruments, power, bleed and hydraulics. Mod estimates, NOT
+// F119 limits. EngineController re-exports idle/dry/military for callers.
+struct EngineCore {
+    static constexpr double idle = 0.67;
+    static constexpr double dry_span = 0.355;
+    static constexpr double military = idle + dry_span;           // 1.025, full dry
+    static constexpr double maximum = 1.10;                       // full throttle target
+    static constexpr double throttle_span = maximum - idle;       // 0.43
+    static constexpr double augmentation_onset = 1.03;            // AB fuel/thrust fraction starts
+    static constexpr double augmentation_light = 1.035;           // AB lights / nozzle opens
+    static constexpr double generator_online = 0.61;
+    static constexpr double generator_hold = 0.59;                // generator drop-out and bleed
+    static constexpr double ses_fuel = 0.4;                       // SES start-fuel recharge
+    static constexpr double pump_start = 0.2;
+    static constexpr double pump_span = 0.4;
+};
+// Engine-driven hydraulic pump output fraction for a core spool.
+inline double pump_fraction(double spool) {
+    return unit((spool - EngineCore::pump_start) / EngineCore::pump_span);
+}
+
 // A schedule restricts the commanded envelope, not the physical ability to
 // center. Maintain a 20 deg/s neutral-return rate even when scheduled slew=0.
 // Hydraulic failure, in contrast, really can leave a nozzle in place.
@@ -54,15 +78,16 @@ struct Engine {
     static double heat_target(double spool) {
         // Estimated display envelope: 450 C idle / 730 C dry / 850 C AB at
         // 15 C ambient. These are useful mod states, not measured F119 EGT.
-        return spool <= .67 ? 435 * unit((spool - .2) / .47) :
-            435 + 280 * unit((spool - .67) / .355);
+        return spool <= EngineCore::idle ? 435 * unit((spool - .2) / (EngineCore::idle - .2)) :
+            435 + 280 * unit((spool - EngineCore::idle) / EngineCore::dry_span);
     }
     static double fan_target(double core) {
-        core = std::clamp(finite(core), 0.0, 1.1);
-        return core <= .67 ? core * (.55 / .67) : .55 + (core - .67) * (.55 / .43);
+        core = std::clamp(finite(core), 0.0, EngineCore::maximum);
+        return core <= EngineCore::idle ? core * (.55 / EngineCore::idle) :
+            .55 + (core - EngineCore::idle) * (.55 / EngineCore::throttle_span);
     }
     void reset(double spool, double ambient_k) {
-        core = std::clamp(finite(spool), 0.0, 1.1); fan = fan_target(core);
+        core = std::clamp(finite(spool), 0.0, EngineCore::maximum); fan = fan_target(core);
         const double ambient_c = finite(ambient_k, 288.15) - 273.15;
         temperature_c = ambient_c + (core > .4 ? heat_target(core) : 0);
         oil_psi = core > .2 ? std::min(270.0, core * 270.0) : 0;
@@ -71,11 +96,12 @@ struct Engine {
     static double nozzle_target(double spool) {
         if (spool <= .70) return 100;
         if (spool <= .90) return (0.90 - spool) / .20 * 100;
-        return unit((spool - 1.035) / .065) * 100;
+        return unit((spool - EngineCore::augmentation_light) /
+            (EngineCore::maximum - EngineCore::augmentation_light)) * 100;
     }
     void update(double spool, bool burning, double ab_fraction, double ambient_k, double dt,
                 double extra_start_heat_c = 0.0, bool motoring = false) {
-        spool = std::clamp(finite(spool), 0.0, 1.1);
+        spool = std::clamp(finite(spool), 0.0, EngineCore::maximum);
         core = lag(core, spool, .35, dt);
         fan = lag(fan, fan_target(spool), .8, dt);
         const double ambient_c = finite(ambient_k, 288.15) - 273.15;
@@ -106,21 +132,13 @@ struct Hydraulics {
         previous_brake_demand = 0.0;
         left_inventory = right_inventory = 1.0;
     }
-    static double advance(double pressure, double spool, double health, bool failed, double dt) {
-        // Engine-driven pumps build from 20 to 60% core speed. Failure dumps
-        // pressure; shutdown leaks it down over 8 s. These are mod estimates.
-        const double pump = unit((spool - .2) / .4) * unit(health);
-        const double target = failed ? 0 : hydraulic_nominal_psi * pump;
-        const double rate = failed ? 2500 : (target > pressure ? 2200 : 500);
-        return slew(pressure, target, rate, dt);
-    }
     void update(double left_spool, double right_spool, double left_health,
                 double right_health, bool left_failed, bool right_failed,
-                double brake_demand, double speed_mps, double dt) {
+                double brake_demand, double dt) {
         if (!within(dt, 0.0, 1.0) || dt == 0.0) return;
-        const double left_source = std::max(unit((left_spool - .2) / .4) * left_capacity * unit(left_health),
+        const double left_source = std::max(pump_fraction(left_spool) * left_capacity * unit(left_health),
                                             apu_source ? 0.65 : 0.0);
-        const double right_source = std::max(unit((right_spool - .2) / .4) * right_capacity * unit(right_health),
+        const double right_source = std::max(pump_fraction(right_spool) * right_capacity * unit(right_health),
                                              apu_source ? 0.65 : 0.0);
         // Circuit failure represents the existing dump/leak abstraction, while
         // individual pump failures do not consume fluid. Rates are estimates.
@@ -139,7 +157,6 @@ struct Hydraulics {
             brake_reserve = std::max(0.0, brake_reserve - 0.05 * application - 0.0005 * dt);
         }
         previous_brake_demand = unit(brake_demand);
-        static_cast<void>(speed_mps); // retained source-compatible legacy signature
     }
     static double advance_loaded(double pressure, double capacity, double load, bool failed, double dt) {
         if (failed) return slew(pressure, 0.0, 2500.0, dt);
@@ -158,10 +175,11 @@ struct Hydraulics {
 // A shared aerodynamic scale is retained until flight data justify retuning.
 // Blend the existing ground/flight engine tables by airspeed, never WOW, so
 // crossing the suspension contact threshold cannot jump installed thrust.
+inline double blend_by_airspeed(double stationary, double moving, double tas_mps) {
+    return stationary + (moving - stationary) * RaptorAero::SmoothUnit(tas_mps / 100.0);
+}
 inline double installed_thrust(double static_n, double table_n, double tas_mps) {
-    const double t = unit(tas_mps / 100.0);
-    const double blend = t * t * (3 - 2 * t);
-    return static_n + (table_n - static_n) * blend;
+    return blend_by_airspeed(static_n, table_n, tas_mps);
 }
 inline double relative_thrust(double thrust, double reference) {
     return reference > 1 ? std::clamp(finite(thrust) / reference, 0.0, 2.0) : 0;

@@ -1,8 +1,8 @@
 -- GPL-3.0-or-later. COM pages issue requests; native readbacks alone confirm tuning.
 local M = {}
-local function finite(v)
-    return type(v) == "number" and v == v and math.abs(v) < 1e12
-end
+-- AM channel table owned by EFM/source/RadioRequests.h, read through CNI_Preload.
+local Channels = dofile(LockOn_Options.script_path .. "Systems/CNI_Preload.lua")
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e12)
 local function snapshot(get, index)
     local prefix = "F22_COM" .. index .. "_"
     local seq, generation = get("F22_COM_REQUEST_SEQUENCE"), get("F22_COM_REQUEST_GENERATION")
@@ -14,7 +14,7 @@ local function snapshot(get, index)
         and finite(seq) and seq >= 2 and seq % 2 == 0 and get("F22_COM_REQUEST_VALID") == 1
         and get("F22_COM_RESULT_GENERATION") == generation and get("F22_COM_NATIVE_READY") == 1
         and get(prefix .. "UI_VALID") == 1 and get("MAIN_POWER") == 1
-        and finite(data.hz) and data.hz >= 118e6 and data.hz <= 399975000
+        and Channels.com_hz_valid(data.hz)
         and (data.on == 0 or data.on == 1) and finite(data.volume) and data.volume >= 0 and data.volume <= 1
         and seq == get("F22_COM_REQUEST_SEQUENCE") and generation == get("F22_COM_REQUEST_GENERATION")
     return data
@@ -51,7 +51,7 @@ function M.rows(s, get, send, action, number, integer)
             command(11466, 1)
             s:open("COM MENU", true)
         end)
-        rows[2] = action("SELECT COM" .. index, function()
+        rows[2] = action("SELECT COM" .. (index % 3 + 1), function()
             s.com_index = index % 3 + 1
             send("COM_SYSTEM", 11460, s.com_index)
         end)
@@ -76,9 +76,10 @@ function M.rows(s, get, send, action, number, integer)
     local valid, hz = data.valid, data.hz
     local frequency = valid and string.format("COM%d %.3f AM", index, hz / 1e6) or "COM" .. index .. " FREQ ---"
     rows[1] = number(frequency, 0, function(b)
-        local v, err = integer(b, 118000, 399975)
+        local bands = Channels.com_limits().bands
+        local v, err = integer(b, bands[1][1] / 1000, bands[#bands][2] / 1000)
         if not v then return nil, err end
-        if v % 25 ~= 0 or (v > 151975 and v < 225000) then return nil, "AM 25 KHZ STEP" end
+        if not Channels.com_hz_valid(v * 1000) then return nil, "AM 25 KHZ STEP" end
         return pending(11461, v, function()
             local achieved = snapshot(get, index)
             return achieved.valid and achieved.hz == v * 1000

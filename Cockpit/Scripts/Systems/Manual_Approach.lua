@@ -16,16 +16,15 @@ function M.publish(get,set,received,own)
     set('F22_ILS_MARKER_TEXT',marker_valid and (({'MARKER --','OUTER MARKER','MIDDLE MARKER','INNER MARKER'})[marker+1] or 'MARKER --') or 'MARKER --')
     set('HUD_ILS_MARKER',marker_valid and marker or 0)
     set('HUD_ILS_DISPLAY_ENABLE',show and 1 or 0)
-    local loc,gs=received:ils()
+    local raw_loc,raw_gs=received:ils()
     -- avILS supplies 0.6 times angular error; positive GS means aircraft high.
     -- Full scale +/-2.5deg LOC and +/-0.7deg GS; not facility/F-22 calibration.
-    loc,gs=Radio.ils_deviation(loc,gs)
+    local loc,gs=Radio.ils_deviation(raw_loc,raw_gs)
     loc=show and loc or nil
     gs=show and gs or nil
     set('F22_ILS_GS_TEXT',gs and (gs>.1 and 'BELOW GS' or gs<-.1 and 'ABOVE GS' or 'ON GS') or 'NO GS')
     if loc~=nil then set('HUD_ILS_LOC',loc);set('HUD_ILS_LOC_VALID',1)end
     if gs~=nil then set('HUD_ILS_GS',gs);set('HUD_ILS_GS_VALID',1)end
-    local raw_loc,raw_gs=received:ils()
     local inbound=Radio.ils_course(get)
     local r=director:update({
         enabled=get('F22_APPROACH_FD')==1 and get('F22_NAV_SOURCE')==2

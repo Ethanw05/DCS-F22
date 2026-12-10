@@ -3,11 +3,6 @@
 -- Positive heading = clockwise from north; positive pitch = nose up.
 -- Roll convention requires in-game comparison with DCS base sensor values.
 local M={}
-local pi=math.pi
--- DCS Lua 5.1 math.atan supports one argument; forward is guaranteed positive.
-function M.wrap(angle)
-    return (angle + 2*pi) % (2*pi)
-end
 function M.body(dx,dy,dz,heading,pitch,roll)
     for _,v in ipairs({dx,dy,dz,heading,pitch,roll}) do
         if type(v)~='number' or v~=v or math.abs(v)==math.huge then return end
@@ -23,6 +18,7 @@ function M.body(dx,dy,dz,heading,pitch,roll)
     local up=right0*sr+up0*cr
     return forward,right,up
 end
+-- Single-argument math.atan below is safe: forward is guaranteed positive.
 function M.project(dx,dy,dz,heading,pitch,roll)
     local forward,right,up=M.body(dx,dy,dz,heading,pitch,roll)
     if not forward then return nil,nil,nil end

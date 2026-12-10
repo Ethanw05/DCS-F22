@@ -14,8 +14,8 @@ bool membership(EDPARAM& port) {
     surveillance.affiliation=-1;surveillance.position.n=10400;
     accept(surveillance,12);
     if(reports.size()!=2)return false;
-    const auto& member=reports.at({2,200,200,true});
-    const auto& target=reports.at({2,200,200,false});
+    const auto& member=reports.at({200,200,true});
+    const auto& target=reports.at({200,200,false});
     if(!member.flight || member.time!=10 || member.received!=10 || target.ppli || target.time!=12
         || target.affiliation!=-1)return false;
     publish_latency(port,14);
@@ -59,7 +59,7 @@ bool pressure() {
     if(capacity_dropped!=1||reports.contains(report_key(fresh)))return false;
     fresh.time=24;accept(fresh,24);
     if(reports.size()!=64||capacity_evicted!=1||!reports.contains(report_key(fresh)))return false;
-    if(!reports.contains({2,1000,1000,true})||reports.at({2,1000,1000,true}).time!=10)return false;
+    if(!reports.contains({1000,1000,true})||reports.at({1000,1000,true}).time!=10)return false;
     Report newer=fresh;newer.source=2001;newer.time=37;
     accept(newer,37); // Expired rows must be cleared before accepting this arrival.
     return reports.size()==2&&reports.contains(report_key(newer))&&capacity_dropped==1;
@@ -72,9 +72,9 @@ bool identity_expiry() {
     accept(ppli,10);
     Report surveillance;surveillance.source=200;surveillance.reporter=300;surveillance.time=35;
     accept(surveillance,35);
-    if(reports.size()!=2 || reports.at({2,300,200,false}).affiliation!=-1)return false;
+    if(reports.size()!=2 || reports.at({300,200,false}).affiliation!=-1)return false;
     retire_reports(36.01);
-    return reports.size()==1 && reports.contains({2,300,200,false}) &&
+    return reports.size()==1 && reports.contains({300,200,false}) &&
         reports.begin()->second.affiliation==-1 && !reports.begin()->second.flight;
 }
 

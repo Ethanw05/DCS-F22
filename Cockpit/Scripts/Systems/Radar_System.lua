@@ -46,11 +46,10 @@ for i = 1, 24 do
 end
 -- Native-video consumers must bind their handles before indicators initialize.
 for _, name in ipairs({
- "F22_AG_VIDEO_SOURCE_PRESENT", "F22_AG_VIDEO_GEOMETRY_QUALIFIED", "F22_AG_VIDEO_READY",
+ "F22_AG_VIDEO_SOURCE_PRESENT", "F22_AG_VIDEO_READY",
  "F22_AG_VIDEO_REASON", "F22_AG_VIDEO_FRAMES", "F22_AG_VIDEO_ENABLE", "F22_AG_VIDEO_TIME",
  "F22_AG_VIDEO_NORTH", "F22_AG_VIDEO_ALTITUDE", "F22_AG_VIDEO_EAST", "F22_AG_VIDEO_HEADING",
- "F22_AG_VIDEO_FOV_DEG", "F22_AG_VIDEO_SCAN_DIRECTION", "F22_AG_VIDEO_SCAN_FRACTION",
- "F22_AG_VIDEO_SCAN_AZ_DEG", "F22_AG_VIDEO_GAIN", "F22_AG_VIDEO_GAIN_PCT",
+ "F22_AG_VIDEO_FOV_DEG", "F22_AG_VIDEO_SCAN_FRACTION", "F22_AG_VIDEO_GAIN",
  "F22_AG_VIDEO_FROZEN", "F22_AG_VIDEO_ERASE_SEQUENCE",
 }) do h(name) end
 local telemetry_config = dofile(LockOn_Options.script_path .. "Systems/Radar_Config.lua")
@@ -102,7 +101,6 @@ local previous_hud_mode = 0
 local weapon_patterns = { [3] = "BORE", [5] = "WIDE" }
 local last_fusion = nil
 local latest_pose = nil
-local publish_sequence = 0
 local last_acquire_request = -100
 local previous_acquire_mode = -1
 local cursor_clock = nil
@@ -278,8 +276,14 @@ function SetCommand(command, value)
 		end
 		return
 	end
-	if command >= 10600 and command <= 10665 then
+	if command >= 10600 and command <= commands.ground_undesignate then
 		value = input_value(value, devices.RADAR_COMPUTER)
+	end
+	if command == commands.ground_undesignate then
+		if value > 0 and ag then
+			ag:command("undesignate", value, get("MAIN_POWER") > .5, command_time)
+		end
+		return
 	end
 	if iff_input(by_id[command], value, command_time) then return end
 	if get("HUD_MODE") == 7 and ag then
@@ -426,7 +430,6 @@ function post_initialize()
 	-- supply and a qualified native backend; deliberate OFF remains respected.
 	computer.power = true
 	put("RADAR_PWR", 0)
-	put("F22_RADAR_SUPPLY", 0)
 	put("F22_RADAR_BACKEND_READY", 0)
 	put("F22_RADAR_FC_ENABLE", 1)
 	put("F22_RADAR_STT_VALID", 0)
@@ -456,7 +459,7 @@ local function withdraw_clock()
     aesa:publish(computer.clock,computer,0,false,false,nil)
     ag:update(nil,computer.clock,0,false,false)
     tactical.publish(computer,put,false,nil,aesa.generation)
-    for _,name in ipairs({"RADAR_PWR","F22_RADAR_SUPPLY","F22_RADAR_BACKEND_READY","F22_RADAR_STT_VALID",
+    for _,name in ipairs({"RADAR_PWR","F22_RADAR_BACKEND_READY","F22_RADAR_STT_VALID",
         "F22_RADAR_SUPPORT_ENABLED","F22_RADAR_OBSERVATION_BACKEND_READY","F22_RADAR_FC_ENABLE",
         "F22_RADAR_DESIGNATION_VALID","F22_RADAR_SELECTED_VALID","F22_RADAR_SELECTED_ID","F22_RADAR_ACM_CONTEXT",
         "F22_RADAR_SECONDARY_VALID",
@@ -480,7 +483,6 @@ end
 function update()
 	local model_time = sync_model_clock()
 	if not model_time then withdraw_clock();return end
-	local step = 0
 	local cursor_dt = cursor_clock and model_time - cursor_clock or 0
 	cursor_clock = model_time
 	if not display.finite(cursor_dt) or cursor_dt < 0 or cursor_dt > .25 then
@@ -509,7 +511,7 @@ function update()
 			heading = heading,
 			pitch = pitch,
 			roll = roll,
-			time = computer.clock + step,
+			time = computer.clock,
 		}
 	end
 	latest_pose = pose
@@ -527,24 +529,18 @@ function update()
 		computer:move_cursor(x_rate * cursor_dt * 0.4, y_rate * cursor_dt * 0.4, nil, 60)
 	end
 	local powered = computer.power and get("MAIN_POWER") > 0.5
+	-- A lock IFF result survives only while STT continues across frames.
 	local now_stt = get("F22N_RADAR_MODE") == 3
-	if now_stt and not was_stt then
-		lock_iff = nil
-	end
-	if not now_stt then
+	if not (now_stt and was_stt) then
 		lock_iff = nil
 	end
 	was_stt = now_stt
 	identification:update(computer.clock, powered)
-	put("F22_RADAR_EMISSION_INHIBIT", emission_inhibited and 1 or 0)
-	identification:publish(put)
-	put("F22_RADAR_SUPPLY", powered and 1 or 0)
 	put("RADAR_PWR", powered and 1 or 0)
 	local ready = get("F22_AESA_DRIVER_READY") == 1
 	local service_resource = radar_resource:update(computer.clock,powered)
 	ready = ready and service_resource >= resource_policy.minimum_resource and pose~=nil
 	radar_resource:publish(put)
-	put("F22_RADAR_DEVICE_ID", devices.RADAR_NATIVE)
 	-- The A/G computer keeps its frozen picture powered in SIL while the
 	-- owned AESA transmitter is independently inhibited.
 	if hud_mode==7 then
@@ -563,10 +559,10 @@ function update()
 		donor_cue:retire(computer.clock)
 		sensor_tasks:reset()
 		sensor_tasks:publish(put,computer.clock)
-		local background = aesa:read(computer.clock + step, pose, display)
+		local background = aesa:read(computer.clock, pose, display)
 		put("F22_RADAR_OBSERVATION_BACKEND_READY", aesa.ready and 1 or 0)
 		if aesa.generation_changed then computer:reset();aesa.locked,aesa.acquiring=nil,nil end
-		computer:update(step, background, 1, aesa.ready)
+		computer:update(0, background, 1, aesa.ready)
 		identification:apply(computer,aesa.generation,computer.clock)
 		identification:publish(put)
 		aesa:publish(computer.clock, computer, service_resource, powered and ready, true, nil)
@@ -589,23 +585,19 @@ function update()
 		acquiring = false
 	end
 	measured_motion:update()
-	if computer.velocity_view:refresh(computer, pose, measured_motion, computer.clock) then
-		native_command(510)
-	end
-	local observations = aesa:read(computer.clock + step, pose, display)
+	local observations = aesa:read(computer.clock, pose, display)
 	if aesa.generation_changed then computer:reset();aesa.locked,aesa.acquiring=nil,nil end
 	local observations_ready = aesa.ready == true
 	put("F22_RADAR_OBSERVATION_BACKEND_READY", observations_ready and 1 or 0)
-	local native_mode = aesa:state(computer.clock + step, computer, observations)
+	local native_mode = aesa:state(computer.clock, computer, observations)
 	local stt_observation = nil
 	for i = 1, #observations do
 		if observations[i].native_id == aesa.locked then stt_observation = observations[i]; break end
 	end
 	if powered and ready then
-		computer:update(step, observations, native_mode, observations_ready)
+		computer:update(0, observations, native_mode, observations_ready)
 	else
 		computer:reset()
-		computer.clock = computer.clock + step
 	end
 	if native_mode == 3 and stt_observation then
 		for id, t in pairs(computer.tracks) do
@@ -626,11 +618,11 @@ function update()
 	end
 	identification:apply(computer,aesa.generation,computer.clock)
 	identification:publish(put)
+	local support = aesa:support_targets()
 	local required = {}
 	for i = 1, 8 do
-		local p = string.format("F22_MSL_%02d_", i)
-		local id = get(p .. "TARGET")
-		if get(p .. "SUPPORT_REQUIRED") > 0.5 and display.finite(id) and id > 0 then
+		local id = support[i]
+		if display.finite(id) and id > 0 then
 			required[#required + 1] = id
 		end
 	end
@@ -650,7 +642,7 @@ function update()
 	-- IRST contributes a bearing cue only. All radar detection and lock remain owned here.
 	scan=irst_cue:apply(computer.clock,scan,powered and ready and get('HUD_MODE')~=7
 		and native_mode~=3 and not computer.acquire)
-	aesa:publish(computer.clock, computer, service_resource, powered and ready, false, scan)
+	aesa:publish(computer.clock, computer, service_resource, powered and ready, false, scan, support)
 	sensor_tasks:publish(put,computer.clock,scan)
 	if log and log.write then
 		local task=sensor_tasks.status or{}
@@ -668,10 +660,6 @@ function update()
 	end
 	put("F22_RADAR_SEARCH_REQUEST_VALID", powered and ready and scan and 1 or 0)
 	put("F22_RADAR_SCAN_OBLIGATIONS", scan and scan.obligations or 0)
-	put("F22_RADAR_SUPPORT_OVERDUE", scan and scan.support_overdue or 0)
-	put("F22_RADAR_SUPPORT_TASKS", scan and scan.support_count or 0)
-	put("F22_RADAR_REVISIT_REMAINING", scan and scan.support_count > 0 and scan.revisit_remaining or 0)
-	put("F22_RADAR_SUPPORT_DEGRADED", scan and scan.support_count > 0 and (scan.support_overdue > 0) and 1 or 0)
 	put("F22_RADAR_SCAN_RANGE_NM", scan and scan.range / 1852 or computer:range() / 1852)
 	local mode = not powered and "OFF"
 		or (not ready or (not observations_ready and native_mode ~= 3)) and "SENSOR N/A"
@@ -709,8 +697,9 @@ function update()
 	put("F22_RADAR_STT_AZIMUTH", stt_valid and sa or 0)
 	put("F22_RADAR_STT_ELEVATION", stt_valid and se or 0)
 	local identified_track = stt_observation and computer:source(stt_observation.native_id)
-	local friend = stt_valid and (stt_observation.iff == 1 or identified_track and identified_track.iff == 1)
-	put("F22_RADAR_STT_IFF", friend and 1 or stt_valid and identified_track and identified_track.iff == 0 and 0 or -1)
+	-- Only matched IFF replies identify a track; there is no hostile classification source.
+	local friend = stt_valid and identified_track and identified_track.iff == 1
+	put("F22_RADAR_STT_IFF", friend and 1 or -1)
 	local closure = stt_valid and measured_motion.valid
 		and closure_math.relative(stt_observation, pose, measured_motion, computer.clock)
 	local closure_valid = type(closure) == "number"
@@ -794,7 +783,7 @@ function update()
 	local visible = {}
 	if powered and ready and native_mode == 3 then
 		local r, a, e = sr, sa, se
-		if stt_valid and math.abs(a) <= math.rad(60) then
+		if stt_valid and math.abs(a) <= telemetry_config.array_limit then
 			lock_iff = get("F22_RADAR_STT_IFF")
 			visible[1] = {
 				id = locked_track and locked_track.id or 0,
@@ -803,7 +792,6 @@ function update()
 				el = e,
 				stt = true,
 				iff = lock_iff or -1,
-				ident_class = locked_track and locked_track.ident_class or lock_iff,
 				native_id = locked_track and locked_track.native_id or nil,
 			}
 			visible[1].observed = locked_track and locked_track.observed
@@ -865,9 +853,8 @@ function update()
 		local current_az = t and (t.current_az or t.az) or 0
 		local valid = t
 			and current_range >= 40
-			and math.abs(current_az) <= math.rad(60)
+			and math.abs(current_az) <= telemetry_config.array_limit
 			and (computer.expand or current_range <= scope_range)
-		put(p .. "VALID", valid and 1 or 0)
 		local age = t and t.observed and math.max(0, computer.clock - t.observed) or 0
 		local x, y = 0, 0
 		if t then
@@ -950,7 +937,7 @@ function update()
 			last_fusion = signature
 		end
 	end
-	if powered and computer.clock >= next_scope_diagnostic and log and log.write then
+	if telemetry_config.telemetry_enabled and powered and computer.clock >= next_scope_diagnostic and log and log.write then
 		next_scope_diagnostic = computer.clock + 1
 		log.write(
 			"F22_RADAR_SCOPE",
@@ -1024,7 +1011,6 @@ function update()
 		put(p .. "ID", t and t.native_id or 0)
 		put(p .. "AGE", t and math.max(0, computer.clock - t.observed) or 999)
 	end
-	publish_sequence = publish_sequence + 1
 	-- Support of an existing launched ID is independent of selecting a new
 	-- TWS launch target. The electronic scheduler continues servicing other files.
 	put("F22_RADAR_SUPPORT_ENABLED", requested_power and aesa.ready and 1 or 0)
@@ -1032,9 +1018,7 @@ function update()
 	put("F22_TWS_TARGET_ID", computer:supportable(selected) and selected.native_id or 0)
 	publish_pilot_context(powered, ready, selected)
 	put("F22_TWS_TARGET_AGE", selected and math.max(0, computer.clock - selected.observed) or 999)
-	put("F22_TWS_TARGET_RANGE", selected and (selected.current_range or selected.range) or 0)
 	tactical.publish(computer, put, powered and ready, stt_observation,aesa.generation)
-	put("F22_TWS_PUBLISH_SEQUENCE", publish_sequence)
 	local quality_track = selected
 	if native_mode == 3 then
 		quality_track = locked_track
@@ -1085,11 +1069,6 @@ function update()
 	end
 	put("F22_RADAR_SELECTED_CLOSURE_VALID", selected_closure ~= nil and 1 or 0)
 	put("F22_RADAR_SELECTED_CLOSURE_KTS", selected_closure or 0)
-	if telemetry and type(get_model_time) == "function" then
-		local ok, model_time = pcall(get_model_time)
-		if ok then
-			telemetry:sample(model_time, pose)
-		end
-	end
+	if telemetry then telemetry:sample(model_time, pose) end
 end
 need_to_be_closed = false

@@ -1,9 +1,10 @@
 -- GPL-3.0-or-later. Offboard state directs RF search; no track/acquisition authority.
 local Link = dofile(LockOn_Options.script_path .. 'Systems/Radar_Donor_Link.lua')
 local Tasking = dofile(LockOn_Options.script_path .. 'Systems/Radar_Sensor_Tasking.lua')
-local maximum_range = dofile(LockOn_Options.script_path .. 'Systems/Radar_Computer.lua').maximum_range_m
+local config = dofile(LockOn_Options.script_path .. 'Systems/Radar_Config.lua')
+local maximum_range = config.maximum_range_m
 local M = {}
-local function finite(value) return type(value)=='number' and value==value and math.abs(value)<1e9 end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function packet_number(field, value)
     if field == 'SOURCE' then
         return type(value) == 'number' and value >= 1 and value <= 4294967295 and value % 1 == 0
@@ -28,7 +29,7 @@ local function packet_valid(p, now, epoch)
     return (p.OBSERVATION_KNOWN == 0 or p.OBSERVATION_KNOWN == 1)
         and positive_integer(p.REQUEST) and p.REQUEST < 8000000
         and positive_integer(p.SOURCE) and positive_integer(p.EPOCH) and p.EPOCH == epoch
-        and request_clock(p,now) and p.VN^2 + p.VU^2 + p.VE^2 <= 1500^2
+        and request_clock(p,now) and p.VN^2 + p.VU^2 + p.VE^2 <= config.maximum_target_speed_mps^2
 end
 local function position_valid(pose)
     return pose ~= nil and finite(pose.north) and finite(pose.altitude) and finite(pose.east)

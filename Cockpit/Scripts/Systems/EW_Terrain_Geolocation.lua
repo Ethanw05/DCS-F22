@@ -2,10 +2,8 @@
 -- Mod assumptions: stationary ground emitter, 1-degree angle and 50-m height
 -- envelope. No emitter positions or signal-strength-to-distance conversion.
 local M = { max_tracks = 16, max_range = 160000, step = 1000,
-    lifetime = 6, max_radius = 10000, angle_error = math.rad(1) }
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < 1e9
-end
+    lifetime = 6, max_radius = 10000, angle_error = math.rad(1), ground_motion_allowance = 30 }
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function position(value)
     return type(value) == 'table' and finite(value.n) and finite(value.u) and finite(value.e)
 end
@@ -81,7 +79,7 @@ function M.current(fix, now)
     if not finite(fix.radius) or fix.radius <= 0 or fix.radius > M.max_radius then return end
     local out = { n = fix.n, u = fix.u, e = fix.e, time = fix.time, method = 2, schema = 1 }
     out.age = now - fix.time
-    out.radius = fix.radius + 30 * out.age
+    out.radius = fix.radius + M.ground_motion_allowance * out.age
     if out.radius <= M.max_radius then return out end
 end
 local function agrees(fix, origin, world)

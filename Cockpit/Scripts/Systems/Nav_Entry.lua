@@ -1,9 +1,8 @@
 -- GPL-3.0-or-later. Fixed-format keypad transaction, decimal degrees internally.
 local M = {}
-local minimum_feet, maximum_feet = -500 / .3048, 20000 / .3048
-local function finite(x)
-    return type(x) == "number" and x == x and math.abs(x) < math.huge
-end
+local N = dofile(LockOn_Options.script_path .. "Systems/Nav_Computer.lua")
+local minimum_feet, maximum_feet = -500 * N.FT_PER_M, 20000 * N.FT_PER_M
+local finite = N.finite
 
 local function between(value, low, high)
     return finite(value) and value >= low and value <= high

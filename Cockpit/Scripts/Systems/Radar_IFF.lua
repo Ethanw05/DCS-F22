@@ -1,12 +1,8 @@
 -- GPL-3.0-or-later. Saved IFF intent and matched native replies for owned tracks.
 local Provider = dofile(LockOn_Options.script_path..'Systems/IFF_Provider.lua')
-local M = {request_seconds = 8, maximum = 64}
-local function finite(v)
-    return type(v) == 'number' and v == v and math.abs(v) < math.huge
-end
-local function integer(v, maximum)
-    return finite(v) and v >= 0 and v <= maximum and v % 1 == 0
-end
+local M = {request_seconds = Provider.request_seconds, maximum = 64}
+local Reader = dofile(LockOn_Options.script_path..'Systems/IFF_Native_State.lua')
+local finite, integer = Reader.finite, Reader.integer
 local function packet(value)
     if type(value) ~= 'table' or value.schema ~= 2 or value.provider_ready ~= true then return false end
     if type(value.available) ~= 'boolean' or type(value.active) ~= 'boolean' then return false end
@@ -110,7 +106,7 @@ function M.new(instance)
         if name ~= 'interrogate' and name ~= 'interrogate_los' then return false end
         if not self.powered or not finite(now) or now < 0 then return false end
         if not finite(az) or not finite(el) then return false end
-        self.mode = name == 'interrogate_los' and 2 or 1
+        self.mode = Provider.modes[name] -- F22_RADAR_IFF_REQUEST uses the provider encoding.
         self.started, self.until_time, self.az, self.el = now, now + M.request_seconds, az, el
         self.auto_attempted = false
         return self:attempt(name, now, az, el)
@@ -123,10 +119,9 @@ function M.new(instance)
             if track.iff_received and (now < track.iff_received - .05
                 or track.iff_epoch ~= self.context
                 or track.iff_radar_generation ~= generation) then track.iff_friend_until = nil end
+            -- Matched native replies are the only identity source for radar tracks.
             local own = finite(track.iff_friend_until) and now < track.iff_friend_until
-            local independent = finite(track.friend_until) and now < track.friend_until
-            local hostile = finite(track.hostile_until) and now < track.hostile_until
-            track.iff = (own or independent) and 1 or hostile and 0 or -1
+            track.iff = own and 1 or -1
             track.iff_identity_unknown = own
         end
     end

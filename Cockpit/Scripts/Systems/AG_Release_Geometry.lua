@@ -2,7 +2,7 @@
 -- No weapon drag, guidance, GPS handoff, fuze or actual release consent.
 local M={}
 local g=9.80665
-local function finite(n) return type(n)=="number" and n==n and math.abs(n)<1e8 end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e8)
 function M.timeToRelease(n,e,h,vn,ve,vu,tn,te,th)
     for _,x in ipairs({n,e,h,vn,ve,vu,tn,te,th}) do
         if not finite(x) then return nil end

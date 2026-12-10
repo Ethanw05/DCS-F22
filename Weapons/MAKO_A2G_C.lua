@@ -22,19 +22,23 @@
 
 
 --v1.1
-MAKO_A2G_C = {
-	category		= CAT_AIR_TO_AIR,
+local MASS = 590 -- kg, launch mass; fm.I and the loadout derive from it.
+-- Air-to-ground missile category (13-L11). wsTypeOfWeapon below still uses the
+-- AA-missile level-3 type {4,4,7}: the A/G missile wsType could not be confirmed
+-- from any file in this repo, so it is unchanged pending a check in DCS.
+local MAKO_A2G_C = {
+	category		= CAT_MISSILES,
 	name			  = "MAKO_A2G_C",
 	displayName		  = _("Mako Multi-Mission Hypersonic Missile - Anti Radiation"),
 	display_name_short = "MAKO-AG-C",
 	user_name		= _("MAKO-AG-C"),
-	mass			= 590,
+	mass			= MASS,
 	model			= 'MAKO_A2G_C',
 	wsTypeOfWeapon  = {4,4,7,WSTYPE_PLACEHOLDER},	
 	Escort 			= 0,
 	Head_Type 		= 3,  
 	sigma 			= {1, 1, 1},
-	M 				= 590.0,   
+	M 				= MASS,   
 	H_max 			= 30000.0,  
 	H_min 			= -1,  
 	Diam 			= 231.0,
@@ -116,7 +120,7 @@ MAKO_A2G_C = {
 		boost_time 							= 0,
 		custom_smoke_dissipation_factor 	= 0.2,
 		effect_type 						= 0,
-		fuel_mass 							= 240,
+		fuel_mass 							= 86, -- boost + ramjet ~300 kg of the 590 kg (~50 %), 240:600 ratio kept
 		impulse 							= 350,
 		nozzle_orientationXYZ 				= {{0,0,0}},
 		nozzle_position 					= {{-1.75,0,0}},
@@ -133,11 +137,11 @@ MAKO_A2G_C = {
 	
 
 	fm = {
-		mass        	= 590,  
+		mass        	= MASS,  
 		caliber     	= 0.36,  
 		cx_coeff    	= {1, 0.3, 0.65, 0.023, 1.6},
 		L           	= 6.6,
-		I           	= 1 / 12 * 707.0 * 6.6 * 6.6,
+		I           	= 1 / 12 * MASS * 6.6 * 6.6,
 		Ma          	= 3,
 		Mw          	= 10,
 		wind_sigma		= 0.0,
@@ -165,7 +169,7 @@ MAKO_A2G_C = {
 		boost_time 							= 0,
 		custom_smoke_dissipation_factor 	= 0.45,
 		effect_type 						= 1,
-		fuel_mass 							= 600,
+		fuel_mass 							= 214,
 		impulse 							= 0,
 		inlet_area 							= 0.04,
 		min_start_speed 					= 480,
@@ -201,10 +205,10 @@ declare_weapon(MAKO_A2G_C)
 
 declare_loadout(
 	{
-		category		= CAT_AIR_TO_AIR,
+		category		= CAT_MISSILES,
 		Picture			= "MAKO_A2A_C.png",
 		wsTypeOfWeapon  = MAKO_A2G_C.wsTypeOfWeapon,		
-		displayName		= _("Mako Multi-Mission Hypersonic Missile - Anti Radiation"),
+		displayName		= _("Mako Multi-Mission Hypersonic Missile - Anti Radiation [F-22A UNSUPPORTED]"),
 		CLSID       	= '{MAKO_A2G_C}',
 		attribute		= MAKO_A2G_C.wsTypeOfWeapon,
 		Count			= 1,

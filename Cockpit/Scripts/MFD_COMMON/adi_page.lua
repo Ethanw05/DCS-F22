@@ -153,7 +153,7 @@ BGROUND.collimated 			= false
 BGROUND.isvisible 			= true
 BGROUND.init_pos 			= {0, 0, 0} --L-R,U-D,F-B
 BGROUND.init_rot 			= {0, 0, 0}
-BGROUND.element_params 		= {"MFD_OPACITY",page_parameter}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+BGROUND.element_params 		= {"MFD_OPACITY",page_parameter}
 BGROUND.controllers			= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 BGROUND.level 				= 11
 BGROUND.h_clip_relation     = h_clip_relations.COMPARE
@@ -370,7 +370,7 @@ ADIMASK.collimated 			= false
 ADIMASK.isvisible 			= true
 ADIMASK.init_pos 			= {0, 0.12, 0} --L-R,U-D,F-B
 ADIMASK.init_rot 			= {0, 0, 0}
-ADIMASK.element_params 		= {page_parameter}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+ADIMASK.element_params 		= {page_parameter}
 ADIMASK.controllers			= {{"opacity_using_parameter",0}}--MENU PAGE = 1
 ADIMASK.level 				= 11
 ADIMASK.h_clip_relation     = h_clip_relations.COMPARE
@@ -385,7 +385,7 @@ ADIMASKGLOW.collimated 			= false
 ADIMASKGLOW.isvisible 			= true
 ADIMASKGLOW.init_pos 			= {0, 0.12, 0} --L-R,U-D,F-B
 ADIMASKGLOW.init_rot 			= {0, 0, 0}
-ADIMASKGLOW.element_params 		= {"MFD_OPACITY",page_parameter}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+ADIMASKGLOW.element_params 		= {"MFD_OPACITY",page_parameter}
 ADIMASKGLOW.controllers			= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 ADIMASKGLOW.level 				= 11
 ADIMASKGLOW.h_clip_relation     = h_clip_relations.COMPARE
@@ -400,7 +400,7 @@ SLIPBOX.collimated 			= false
 SLIPBOX.isvisible 			= true
 SLIPBOX.init_pos 			= {0, -0.64, 0} --L-R,U-D,F-B
 SLIPBOX.init_rot 			= {0, 0, 0}
-SLIPBOX.element_params 		= {"MFD_OPACITY",page_parameter,"SLIP"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+SLIPBOX.element_params 		= {"MFD_OPACITY",page_parameter,"SLIP"}
 SLIPBOX.controllers			= {
                                 {"opacity_using_parameter",0},
                                 {"parameter_in_range",1,0.9,1.1},
@@ -419,7 +419,7 @@ ADIMASKSLIP.collimated 			= false
 ADIMASKSLIP.isvisible 			= true
 ADIMASKSLIP.init_pos 			= {0, 0.12, 0} --L-R,U-D,F-B
 ADIMASKSLIP.init_rot 			= {0, 0, 0}
-ADIMASKSLIP.element_params 		= {page_parameter}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+ADIMASKSLIP.element_params 		= {page_parameter}
 ADIMASKSLIP.controllers			= {{"opacity_using_parameter",0}}--MENU PAGE = 1
 ADIMASKSLIP.level 				= 11
 ADIMASKSLIP.h_clip_relation     = h_clip_relations.COMPARE
@@ -434,7 +434,7 @@ ADIMASKSLIPGLOW.collimated 			= false
 ADIMASKSLIPGLOW.isvisible 			= true
 ADIMASKSLIPGLOW.init_pos 			= {0, 0.12, 0} --L-R,U-D,F-B
 ADIMASKSLIPGLOW.init_rot 			= {0, 0, 0}
-ADIMASKSLIPGLOW.element_params 		= {page_parameter,"MFD_OPACITY",}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+ADIMASKSLIPGLOW.element_params 		= {page_parameter,"MFD_OPACITY",}
 ADIMASKSLIPGLOW.controllers			= {{"parameter_in_range",0,0.9,1.1},{"opacity_using_parameter",1}}--MENU PAGE = 1
 ADIMASKSLIPGLOW.level 				= 11
 ADIMASKSLIPGLOW.h_clip_relation     = h_clip_relations.COMPARE
@@ -449,7 +449,7 @@ BOXES.collimated 			= false
 BOXES.isvisible 			= true
 BOXES.init_pos 			= {0, 0.12, 0} --L-R,U-D,F-B
 BOXES.init_rot 			= {0, 0, 0}
-BOXES.element_params 		= {"MFD_OPACITY",page_parameter}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+BOXES.element_params 		= {"MFD_OPACITY",page_parameter}
 BOXES.controllers			= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 BOXES.level 				= 11
 BOXES.h_clip_relation     = h_clip_relations.COMPARE
@@ -464,7 +464,7 @@ RING.collimated 			= false
 RING.isvisible 			= true
 RING.init_pos 			= {0, 0.12, 0} --L-R,U-D,F-B
 RING.init_rot 			= {0, 0, 0}
-RING.element_params 		= {"MFD_OPACITY",page_parameter}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+RING.element_params 		= {"MFD_OPACITY",page_parameter}
 RING.controllers			= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 RING.level 				= 11
 RING.h_clip_relation     = h_clip_relations.COMPARE

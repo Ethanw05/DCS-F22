@@ -1,10 +1,11 @@
 -- GPL-3.0-or-later. Bounded native optical-warning memory; no aircraft IRST.
-local M = { memory_seconds = 3, fresh_seconds = 0.5, capacity = 16, hold_seconds = 5 }
+-- Packet capacity, freshness and hold come from the snapshot admission rules.
+local Snapshot = dofile(LockOn_Options.script_path .. "Systems/MWS_Snapshot.lua")
+local M = { memory_seconds = 3, fresh_seconds = Snapshot.fresh_seconds, capacity = Snapshot.capacity,
+    hold_seconds = Snapshot.hold_seconds }
 M.__index = M
 
-function M.finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < 1e12
-end
+M.finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e12)
 
 function M.sector(az)
     local clock = math.floor(az / (math.pi / 6) + 0.5) % 12
@@ -74,13 +75,13 @@ end
 
 function M.new()
     local self = setmetatable({ tracks = {}, contacts = {}, slots = {}, clock = 0,
-        overflow = false, input_truncated = false, evictions = 0 }, M)
+        overflow = false, evictions = 0 }, M)
     for index = 1, M.capacity do self.slots[index] = { source = 0, time = 0, az = 0, el = 0 } end
     return self
 end
 
 function M:update(now, observations, enabled)
-    self.overflow, self.input_truncated = false, false
+    self.overflow = false
     if not M.finite(now) or now < 0 then clear(self); return end
     if now < self.clock or not enabled then clear(self) end
     self.clock = now
@@ -94,7 +95,6 @@ function M:update(now, observations, enabled)
         self.contacts[index] = nil
     end
     if enabled and type(observations) == 'table' then
-        self.input_truncated = observations[M.capacity + 1] ~= nil
         for index = 1, M.capacity do ingest(self, observations[index], now) end
     end
     for index = 1, M.capacity do

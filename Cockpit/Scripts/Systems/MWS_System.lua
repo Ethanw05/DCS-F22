@@ -1,4 +1,5 @@
 -- GPL-3.0-or-later. Independent missile warning, distinct from radar reception.
+local diagnostics_enabled = false -- F22_MWS / F22_MWS_SAMPLE logs; development only.
 local dev = GetSelf()
 dofile(LockOn_Options.script_path .. "devices.lua")
 local library = dofile(LockOn_Options.script_path .. "Systems/MWS_Computer.lua")
@@ -51,7 +52,6 @@ for _, name in ipairs({
     "F22_MWS_NATIVE_EVIDENCE_TIME",
     "F22_MWS_NATIVE_OVERFLOW",
     "F22_MWS_EPOCH",
-    "F22_MWS_HELD",
     "F22_MWS_ALERT",
     "F22_MWS_COUNT",
     "F22_MWS_BLINK",
@@ -60,12 +60,7 @@ for _, name in ipairs({
     "F22_MWS_COAST",
     "F22_MWS_AUDIO_PRIORITY",
     "F22_MWS_AUDIO_UNTIL",
-    "F22_MWS_AUDIO_READY",
     "F22_MWS_MUTED",
-    "F22_MWS_SUPPLY_VALID",
-    "F22_MWS_MEMORY_CAPACITY",
-    "F22_MWS_MEMORY_OVERFLOW",
-    "F22_MWS_MEMORY_EVICTIONS",
     "F22_MWS_INPUT_TRUNCATED",
     "F22_MWS_FRESH_COUNT",
 }) do
@@ -77,7 +72,7 @@ for i = 1, 16 do
         parameter_handle(p .. suffix)
     end
     p = string.format("F22_MWS_%02d_", i)
-    for _, suffix in ipairs({ "VALID", "SOURCE", "AZ", "EL", "AGE", "COAST", "X", "Y" }) do
+    for _, suffix in ipairs({ "VALID", "SOURCE", "AZ", "EL", "AGE", "COAST", "SHOW", "X", "Y" }) do
         parameter_handle(p .. suffix)
     end
 end
@@ -85,6 +80,7 @@ local enabled, muted = true, false
 local held = {}
 local host, sound = nil, nil
 local signature = nil
+local audio_error = nil
 local next_sample = 0
 local publish_sequence = 0
 for _, c in ipairs({ 10920, 10921 }) do
@@ -125,17 +121,14 @@ function post_initialize()
         "COUNT",
         "BLINK",
         "COAST",
-        "SUPPLY_VALID",
-        "MEMORY_OVERFLOW",
-        "MEMORY_EVICTIONS",
         "INPUT_TRUNCATED",
         "FRESH_COUNT",
     }) do
         put("F22_MWS_" .. name, 0)
     end
-    put("F22_MWS_MEMORY_CAPACITY", library.capacity)
     for index = 1, library.capacity do
         put(string.format("F22_MWS_%02d_VALID", index), 0)
+        put(string.format("F22_MWS_%02d_SHOW", index), 0)
     end
 end
 
@@ -148,7 +141,6 @@ function update()
     supply:update()
     local powered = enabled and supply.electrical and clock_valid
     put("F22_MWS_SUPPLY", powered and 1 or 0)
-    put("F22_MWS_SUPPLY_VALID", supply.valid and 1 or 0)
     local packet = native_snapshot:read(now)
     local ready = powered and packet.ready
     if ready and packet.epoch ~= source_epoch then
@@ -157,10 +149,9 @@ function update()
         source_epoch = packet.epoch
     end
     receiver:update(now, packet.contacts, ready)
-    put("F22_MWS_MEMORY_CAPACITY", library.capacity)
-    put("F22_MWS_MEMORY_OVERFLOW", receiver.overflow and 1 or 0)
-    put("F22_MWS_MEMORY_EVICTIONS", receiver.evictions)
-    put("F22_MWS_INPUT_TRUNCATED", receiver.input_truncated and 1 or 0)
+    -- The native publisher writes at most capacity rows; its COUNT is the full total.
+    local native_count = get("F22_MWS_NATIVE_COUNT")
+    put("F22_MWS_INPUT_TRUNCATED", ready and native_count > library.capacity and 1 or 0)
     local contacts = {}
     local fresh_count = 0
     for _, raw in ipairs(receiver.contacts) do
@@ -190,7 +181,8 @@ function update()
     put("F22_MWS_ALERT", alert and 1 or 0)
     put("F22_MWS_COUNT", #contacts)
     put("F22_MWS_FRESH_COUNT", fresh_count)
-    put("F22_MWS_BLINK", alert and now % 0.5 < 0.35 and 1 or 0)
+    local blink_on = now % 0.5 < 0.35
+    put("F22_MWS_BLINK", alert and blink_on and 1 or 0)
     put("F22_MWS_CLOCK", first and library.sector(first.az) or 0)
     put("F22_MWS_ELEVATION", first and (first.el > math.rad(10) and 1 or first.el < math.rad(-10) and -1 or 0) or 0)
     put("F22_MWS_COAST", first and first.coast and 1 or 0)
@@ -199,7 +191,6 @@ function update()
     put("F22_MWS_PUBLISH_SEQUENCE", publish_sequence - 1)
     put("F22_MWS_PUBLISH_SCHEMA", 1)
     put("F22_MWS_EPOCH", source_epoch)
-    put("F22_MWS_HELD", first and first.held and 1 or 0)
     for i = 1, 16 do
         local p = string.format("F22_MWS_%02d_", i)
         local c = contacts[i]
@@ -209,6 +200,8 @@ function update()
         put(p .. "EL", c and c.el or 0)
         put(p .. "AGE", c and c.age or 999)
         put(p .. "COAST", c and c.coast and 1 or 0)
+        -- Fresh bearings blink; coasting memory/hold bearings stay steady.
+        put(p .. "SHOW", c and (c.coast or blink_on) and 1 or 0)
         put(p .. "X", c and math.sin(c.az) * 0.9 or 0)
         put(p .. "Y", c and math.cos(c.az) * 0.9 or 0)
     end
@@ -234,9 +227,16 @@ function update()
             end
         end
     end)
-    put("F22_MWS_AUDIO_READY", ok and sound and 1 or 0)
     put("F22_MWS_AUDIO_PRIORITY", ok and playing and 1 or 0)
     put("F22_MWS_AUDIO_UNTIL", ok and playing and now + 0.15 or 0)
+    local message = not ok and tostring(err) or nil
+    if message ~= audio_error and message and log and log.write then
+        log.write("F22_MWS_AUDIO", log.ERROR, message)
+    end
+    audio_error = message
+    if not diagnostics_enabled then
+        return
+    end
     local state = string.format(
         "power=%d ready=%d count=%d audio=%d first=%d clock=%d coast=%d reason=%.0f voice=%d voice_until=%.3f",
         powered and 1 or 0,
@@ -290,9 +290,6 @@ function update()
                     table.concat(source_ids, "|")
                 )
             )
-        end
-        if not ok then
-            log.write("F22_MWS_AUDIO", log.ERROR, tostring(err))
         end
     end
 end

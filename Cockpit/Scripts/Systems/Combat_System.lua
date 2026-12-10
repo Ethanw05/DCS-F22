@@ -31,7 +31,7 @@ local function toggle_steering()
 	local state = steering.values
 	if steering.valid and state.EFM_GROUND_VALID == 1 and state.EFM_WEIGHT_ON_WHEELS == 1
 		and physical.boolean(state.EFM_NWS_SELECTED) then
-		-- The EFM owns steering authority; the inherited FC3 562 command does not.
+		-- The EFM owns steering authority; the stock DCS 562 steering command does not.
 		dispatch_action(nil, 11701, 1 - state.EFM_NWS_SELECTED)
 	end
 end
@@ -198,6 +198,5 @@ function update()
 		-- Fabricated UP events here erase physical ownership across recovery.
 	end
 	publish_display_control()
-	put("F22_DOGFIGHT", logic.dogfight and 1 or 0)
 end
 need_to_be_closed = false

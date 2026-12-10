@@ -39,9 +39,16 @@ void mode_lifecycle() {
     for (double gear : {.49, .51, .46, .54}) {
         frame.gear = gear;
         require(owner.update(frame, .01).mode == Mode::PowerApproach, "Gear noise caused mode chatter");
+        require(owner.landing_configuration(), "Gear noise flickered landing configuration");
     }
     frame.gear = .4;
     require(owner.update(frame, .01).mode == Mode::UpAndAway, "Go-around retraction did not release PA");
+    require(!owner.landing_configuration(), "Retraction kept landing configuration");
+    frame.air_data_valid = false;
+    frame.gear = .6;
+    require(owner.update(frame, .01).mode == Mode::Emergency &&
+        owner.landing_configuration(), "Emergency mode lost the gear configuration latch");
+    frame.air_data_valid = true;
     frame.ground = true;
     frame.gear = 1.0;
     require(owner.update(frame, .01).mode == Mode::Takeoff, "Touch-and-go did not restore TO");

@@ -378,6 +378,18 @@ void interleaved_track_freshness(EDPARAM& p) {
     require(NativeGroundSensor::track_memory(contact,false,stamp-.001),"future ground observation became live");
     std::cout<<"PASS measured ground freshness survives interleaved air jobs without RF credit\n";
 }
+void bounded_dense_scene(EDPARAM& p) {
+    configure(p);
+    objects.at(second_memory.data()).type[0] = 3;
+    scene.assign(140, second_memory.data());
+    scene.push_back(first_memory.data());
+    tick(p, 1); tick(p, 1.061, false);
+    require(value("F22_AG_GMT_COUNT") == 1 && NativeGroundSensor::output.contacts[0].domain == 2,
+        "unrelated maritime scene entries hid the eligible land return");
+    scene.assign(600, second_memory.data());
+    tick(p, 1.2);
+    require(value("F22_AG_GMT_TRUNCATED") > 0, "dense scene did not expose raw-budget truncation");
+}
 void acquisition_and_fixed(EDPARAM& p) {
     configure(p);scene={first_memory.data()};
     tick(p,1,true,true,1);require(!value("F22_AG_NATIVE_TRACK_VALID"),"cue granted immediate object track");
@@ -385,6 +397,7 @@ void acquisition_and_fixed(EDPARAM& p) {
     require(value("F22_AG_NATIVE_TRACK_VALID")==1&&value("F22_AG_NATIVE_TRACK_ID")==1&&
         value("F22_AG_NATIVE_TRACK_TYPE")!=3,"measured matching acquisition failed");
     require(value("F22_AG_NATIVE_TRACK_TIME")==1,"selected report was retimed at release");
+    require(value("F22_AG_NATIVE_TRACK_DOMAIN")==2,"measured land object lost its domain");
     configure(p);scene={first_memory.data()};
     tick(p,1,true,true,1);tick(p,1.061,false,true,2);
     require(value("F22_AG_NATIVE_TRACK_VALID")==0,"late request A report satisfied request B");
@@ -668,6 +681,7 @@ void publication_context_change(EDPARAM& p) {
 int main() {
     EDPARAM actual;
     slow_convoy_admission(actual);
+    bounded_dense_scene(actual);
     query_ownership(actual);packet_admission(actual);camera_admission(actual);measured_association(actual);interleaved_track_freshness(actual);acquisition_and_fixed(actual);convoy_selection(actual);maintenance_fairness(actual);scheduled_convoys(actual);retirement(actual);mode_family(actual);publication_failure(actual);publication_context_change(actual);
     std::cout<<"Actual ground callback software ports pass; DCS ABI/lifetime/effects remain unqualified.\n";
 }

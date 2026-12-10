@@ -10,8 +10,9 @@ inline double wrap(double a) { return std::remainder(a, 2 * pi); }
 inline double clamp(double x, double lo, double hi) {
   return std::clamp(x, lo, hi);
 }
+// Mach hold scales Mach into m/s-like units so it shares the CAS hold gains.
+constexpr double mach_speed_scale = 180.;
 // Calibrated airspeed from the same perfect-gas pitot relation used by the HUD.
-inline double pitot(double mach) { return RaptorAirData::pitot_ratio(mach); }
 inline double cas(double tas, double sound, double pressure) {
   return RaptorAirData::calibrated_speed(tas, sound, pressure);
 }
@@ -95,14 +96,14 @@ public:
       return false;
     }
     const bool pitch_change = vertical != p;
-    captured_pitch = f.pitch;
-    captured_roll = f.roll;
-    if(p == Altitude && !altitude_preset) selected_alt = f.alt;
-    if(p == RadarAltitude && !radar_preset) captured_agl = f.agl;
-    if(p == VerticalSpeed && !vs_preset) selected_vs = f.vs;
+    if (lateral != r) captured_roll = f.roll;
     vertical = p;
     lateral = r;
     if (pitch_change) {
+      captured_pitch = f.pitch;
+      if (p == Altitude && !altitude_preset) selected_alt = f.alt;
+      if (p == RadarAltitude && !radar_preset) captured_agl = f.agl;
+      if (p == VerticalSpeed && !vs_preset) selected_vs = f.vs;
       integral = 0;
       commanded_vs = std::isfinite(f.vs) ? f.vs : 0;
     }
@@ -123,7 +124,7 @@ public:
       if(c==11620&&value>=0&&value<360){selected_heading=value*rad;heading_preset=true;}
       else if(c==11621&&value>=0&&value<=65000){selected_alt=value/3.280839895;altitude_preset=true;}
       else if(c==11622&&std::abs(value)<=6000){selected_vs=value/196.850394;vs_preset=true;}
-      else if(c==11623&&value>=160&&value<=700){selected_speed=value/1.943844492;speed_preset=true;}
+      else if(c==11623&&value>=160&&value<=700){selected_speed=value/RaptorAirData::knots_per_mps;speed_preset=true;}
       else if(c==11624&&value>=.2&&value<=2){selected_mach=value;mach_preset=true;}
       else if(c==11625&&value>=200&&value<=5000){captured_agl=value/3.280839895;radar_preset=true;}
       return;
@@ -224,7 +225,7 @@ public:
       last_left_throttle = f.left_throttle;
       last_right_throttle = f.right_throttle;
       throttle_integral = throttle;
-      last_speed = mach_hold ? f.mach * 180. : f.ias;
+      last_speed = mach_hold ? f.mach * mach_speed_scale : f.ias;
       speed_rate = 0;
       return;
     }
@@ -335,9 +336,9 @@ public:
         return;
       }
       if (mach_hold && !std::isfinite(f.mach)) { end_throttle(2, f.time); return; }
-      const double error = mach_hold ? (selected_mach - f.mach) * 180.
+      const double error = mach_hold ? (selected_mach - f.mach) * mach_speed_scale
                                      : (selected_speed - f.ias);
-      const double measured = mach_hold ? f.mach * 180. : f.ias;
+      const double measured = mach_hold ? f.mach * mach_speed_scale : f.ias;
       speed_rate +=
           ((measured - last_speed) / dt - speed_rate) * std::min(dt, 1.);
       last_speed = measured;

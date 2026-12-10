@@ -5,6 +5,7 @@
 #include "VehicleEnvironment.h"
 #include "VehicleConfiguration.h"
 #include "BrakeEnergy.h"
+#include "GroundContact.h"
 #include <array>
 #include <iostream>
 #include <limits>
@@ -81,6 +82,44 @@ void capacity_refusal() {
     flight_require(fuel.burn(1, 10, false, ledger) == 10, "Freed capacity did not admit a fresh burn");
     flight_require(drain(ledger)[0] == 10, "Recovered burn was not charged once");
 }
+void shared_feed_endurance() {
+    FuelSystem fuel;
+    MassLedger ledger;
+    fuel.set_internal(FuelSystem::capacity_kg);
+    fuel.boost = 1;
+    for (unsigned step = 0; step < 2400 && fuel.feed_available(true, false); ++step) {
+        const auto before = inventory(fuel, 0);
+        fuel.transfer_internal(25, ledger);
+        const auto delivered = fuel.burn_engines({2, 2}, false, ledger);
+        const auto after = inventory(fuel, 0);
+        const auto removed = drain(ledger);
+        flight_require(delivered[0] > 0 && flight_close(delivered[0], delivered[1]),
+            "An engine starved prematurely or common feed was allocated asymmetrically");
+        for (std::size_t field = 0; field < 4; ++field)
+            flight_require(flight_close(before[field] - after[field], removed[field]),
+                "Common feed burn bypassed the mass/first-moment ledger");
+    }
+    flight_require(flight_close(fuel.internal_kg(), 3 * FuelSystem::unusable_feed_kg),
+        "Common feed left usable fuel stranded");
+    fuel.set_internal(0);
+    flight_require(fuel.accept_internal(20, ledger) == 20 && fuel.feed_available(false, false) &&
+        !fuel.feed_available(false, true), "Low-quantity refill or isolation did not qualify common feed");
+    const auto partial = fuel.burn_engines({4, 2}, false, ledger);
+    flight_require(partial[0] == 4 && partial[1] == 2, "Incremental refuel was not usable by both engines");
+}
+void staggered_ground_contact() {
+    GroundContact contact;
+    const std::array<double, 3> down{1, 1, 1};
+    contact.sample(0, 0, 0, 0, 0, 1);
+    contact.update(down, 1, true, 1);
+    flight_require(!contact.valid, "A single unloaded wheel proved airborne with stale main gear");
+    contact.sample(1, 0, 0, 1000, 0, 1);
+    contact.update(down, 1, true, 1);
+    flight_require(contact.valid && contact.loaded, "Qualified single-wheel loading did not prove WOW");
+    for (std::size_t wheel = 0; wheel < down.size(); ++wheel) contact.sample(wheel, 0, 0, 0, 0, 2);
+    contact.update(down, 1, true, 2);
+    flight_require(contact.valid && !contact.loaded, "Fresh unloaded legs did not establish airborne");
+}
 void stored_energy() {
     const double nan = std::numeric_limits<double>::quiet_NaN();
     for (double bad : {nan, std::numeric_limits<double>::infinity(), -1.0, 1.1}) {
@@ -146,11 +185,11 @@ void oxygen_endpoint() {
 void transfer_clock_and_brakes() {
     Configuration config;
     config.last_transfer_s = 5;
-    config.update(.02, 0, true, true, 1, 4);
+    config.update(.02, false, true, true, 1, 4);
     flight_require(!config.refuel_transfer, "Future transfer survived clock rollback");
-    config.update(.02, 0, true, true, 1, 5.2);
+    config.update(.02, false, true, true, 1, 5.2);
     flight_require(config.refuel_transfer, "Recent actual transfer was lost");
-    config.update(.02, 0, true, true, 1, 5.5);
+    config.update(.02, false, true, true, 1, 5.5);
     flight_require(!config.refuel_transfer, "Expired transfer remained active");
     BrakeEnergy brake;
     brake.normal_force_n = 100000;
@@ -167,7 +206,8 @@ void transfer_clock_and_brakes() {
 }
 int main() {
     try {
-        conservation_campaign(); capacity_refusal(); stored_energy();
+        conservation_campaign(); capacity_refusal(); shared_feed_endurance();
+        stored_energy(); staggered_ground_contact();
         source_loss_and_zero_time(); oxygen_endpoint(); transfer_clock_and_brakes();
         std::cout << "Finite resource normal/limit/refusal/failure/recovery cases passed\n";
         return 0;

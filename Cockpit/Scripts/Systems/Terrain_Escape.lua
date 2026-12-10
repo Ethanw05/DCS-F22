@@ -7,16 +7,9 @@ local M = {
     g_onset = 8, max_g = 6, one_g_eas = 80,
 }
 local Director = dofile(LockOn_Options.script_path .. "Systems/Terrain_Director.lua")
+local Math = dofile(LockOn_Options.script_path .. "Systems/HUD_FlightMath.lua")
+local finite, clamp, wrap = Math.finite, Math.clamp, Math.wrap
 local g = 9.80665
-local function finite(x)
-	return type(x) == "number" and x == x and math.abs(x) < 1e9
-end
-local function clamp(x, a, b)
-	return math.max(a, math.min(b, x))
-end
-local function wrap(x)
-	return (x + math.pi) % (2 * math.pi) - math.pi
-end
 local function approach(x, target, step)
 	return x + clamp(target - x, -step, step)
 end
@@ -81,8 +74,7 @@ local function simulate(s, height, option, trace)
         max_load, roll_limit = math.min(max_load, 1.5), math.min(roll_limit, math.rad(30))
     end
     local path = {valid = true, minimum = math.huge, name = option or "current",
-        bank = option == "level" and 0 or bank,
-        direction = option == "level" and wrap(-bank) or 0}
+        bank = option == "level" and 0 or bank}
     local initial_clearance, initial_ground, trace_margin, previous_points, previous_time, previous_clearance
     path.terrain_rise = 0
     while elapsed <= M.horizon do
@@ -165,13 +157,13 @@ local function direct(result, director, now, roll)
     result.priority = d.threat and 3 or 0
     result.best = d.mode == 0 and paths[1] or d.mode == 1 and paths[2]
         or (paths[1].safe and paths[1] or paths[2])
+    -- Diagnostic only (F22_TAWS log). The threat is defined by the same two
+    -- paths, so this is always `not threat`; it is not a no-escape indication.
     result.escape_valid = paths[1].safe or paths[2].safe
-    result.no_escape = not paths[1].safe and not paths[2].safe
     return result
 end
-function M.solve(s, height, director, visible)
-    local ready, reason = valid(s, height)
-    if not ready then return {valid = false, reason = reason} end
+-- Trajectory prediction only; callers have checked valid() and own the director.
+local function predict(s, height, visible)
     local terrain, count, trace = query(height, visible)
     local current = simulate(s, terrain, nil, trace)
     if not current.valid then return {valid = false, reason = 3, queries = count()} end
@@ -183,17 +175,19 @@ function M.solve(s, height, director, visible)
         and s.cas < 102.888889 and s.vu <= 2 and s.vu >= -8
         and math.abs(s.roll) < math.rad(20) and s.nz >= 0.7 and s.nz <= 1.4
         and current.terrain_rise <= 5 and not current.obstruction then
-        if type(director) == "table" then director:reset() end
         return {valid = true, threat = false, landing = true, queries = count(), current = current}
     end
     local vertical = simulate(s, terrain, "level", trace)
     local oblique = simulate(s, terrain, "oblique", trace)
     if not vertical.valid or not oblique.valid then return {valid = false, reason = 3, queries = count()} end
-    local result = {valid = true, paths = {vertical, oblique}, current = current, queries = count(),
-        impact = current.impact or vertical.impact or oblique.impact, trace = trace ~= nil,
-        recovery_margin = vertical.safe or oblique.safe}
+    return {valid = true, paths = {vertical, oblique}, current = current, queries = count(),
+        impact = current.impact or vertical.impact or oblique.impact, trace = trace ~= nil}
+end
+function M.solve(s, height, director, visible)
+    local ready, reason = valid(s, height)
+    if not ready then return {valid = false, reason = reason} end
     director = type(director) == "table" and director or Director.new()
-    return direct(result, director, finite(s.now) and s.now or 0, s.roll)
+    return direct(predict(s, height, visible), director, finite(s.now) and s.now or 0, s.roll)
 end
 function M.new()
     local self = {director = Director.new()}
@@ -216,7 +210,8 @@ function M.new()
                 or state.generation ~= self.state.generation
         end
         if refresh then
-            local result = M.solve(state, height, self.director, visible)
+            -- valid() was checked above; direct() below runs the director once.
+            local result = predict(state, height, visible)
             result.time = now
             -- Keep the pose/epoch that actually produced cached geometry.
             result.source = {generation=state.generation,n=state.n,u=state.u,e=state.e,
@@ -226,7 +221,6 @@ function M.new()
                 vu=state.vu,fcs_fault=state.fcs_fault,gear=state.gear,approach=state.approach,
                 generation=state.generation}
             self.height, self.visible = height, visible
-            if not result.valid then self.director:reset() end
         end
         -- Roll/PULL transition follows live bank, even between terrain queries.
         return direct(self.result, self.director, now, state.roll)

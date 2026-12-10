@@ -31,6 +31,17 @@ def source_data():
         data[name] = [float(value) for value in match[1].split(",") if value.strip()]
     for name in ("Cy0", "cx_gear", "cx_brk", "cx_flap", "cy_flap"):
         data[name] = float(re.search(r"\b" + name + r"\s*=\s*([0-9.]+)", text)[1])
+    for header, names in (
+        ("ThrustDeck.h", ("dry_anchor_mach", "ab_anchor_mach", "dry_anchor_n", "ab_anchor_n",
+                          "static_dry_n", "static_ab_n")),
+        ("EngineController.h", ("idle_flow_kg_s", "dry_flow_kg_s", "augmentation_flow_kg_s")),
+    ):
+        source = (ROOT / "EFM/source" / header).read_text()
+        for name in names:
+            match = re.search(r"\bconstexpr double " + name + r"\s*=\s*([0-9.]+)\s*;", source)
+            if not match:
+                raise ValueError(f"Missing EFM constant {header}: {name}")
+            data[name] = float(match[1])
     if len(data["mach_table"]) != 13:
         raise ValueError("Review mapping after EFM table shape changes")
     return data
@@ -62,15 +73,28 @@ def engine_point(data, mach, height, afterburner=False):
     """Two healthy engines, fully settled MIL or maximum augmentation; N and kg/s."""
     ratio, sound = atmosphere(height)
     name = "ab_thrust" if afterburner else "max_thrust"
-    anchor_mach, anchor_n = (2.2, 536500) if afterburner else (1.8, 230000)
+    setting = "ab" if afterburner else "dry"
+    anchor_mach, anchor_n = data[setting + "_anchor_mach"], data[setting + "_anchor_n"]
     thrust = interpolate(data["mach_table"], data[name], mach)
     if mach > anchor_mach:
         thrust = anchor_n * math.exp(-(min(mach, 2.4) - anchor_mach))
-    static_n = 155688 if afterburner else 112654
+    static_n = data["static_" + setting + "_n"]
     t = min(1, mach * sound / 100)
     thrust = static_n + (thrust - static_n) * t * t * (3 - 2 * t)
-    flow = (6.5 if afterburner else 1.5) * ratio * (1 + .5 * mach)
+    flow = (data["dry_flow_kg_s"] + (data["augmentation_flow_kg_s"] if afterburner else 0)) * ratio * (1 + .5 * mach)
     return 2 * thrust * ratio, 2 * flow
+
+
+def smooth_unit(t):
+    t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def wave_drag_factor(mach):
+    """Mirror of RAPTOR.cpp wave_drag_factor (Mach only, 01-M2); keep in sync."""
+    rise = smooth_unit((mach - 0.9) / 0.2)
+    taper = 1.0 - 0.4 * smooth_unit((mach - 1.2) / 0.4)
+    return 1.0 + 0.5 * rise * taper
 
 
 def polar_fit(data, mach):
@@ -110,7 +134,7 @@ def model():
     for mach in MACH:
         b2, b4 = polar_fit(data, mach)
         value = lambda key: interpolate(data["mach_table"], data[key], mach)
-        aero["table_data"].append([mach, value("cx0"), value("Cya"), b2, b4,
+        aero["table_data"].append([mach, value("cx0") * wave_drag_factor(mach), value("Cya"), b2, b4,
                                    value("OmxMax"), interpolate(old_m, old_alpha, mach),
                                    value("CyMax")])
     # Retain legacy flight-planning coefficients: their host interpretation is
@@ -138,7 +162,7 @@ def model():
     for speed in rpm:
         fraction = max(0, (speed - 67) / 33)
         thrust = idle_ratio + (1 - idle_ratio) * fraction * fraction
-        flow = (.126 + 1.374 * fraction) / 1.5
+        flow = (data["idle_flow_kg_s"] + (data["dry_flow_kg_s"] - data["idle_flow_kg_s"]) * fraction) / data["dry_flow_kg_s"]
         thrust_k.append(0 if speed == 0 else thrust)
         tsfc_k.append(flow / thrust)
     engine["extended"].update(
@@ -146,6 +170,30 @@ def model():
         TSFC_throttle_responce=dict(RPM=rpm, K=tsfc_k),
         rpm_throttle_responce=dict(throttle=[0, .85, 1], RPM=[67, 100, 100]))
     return dict(aerodynamics=aero, engine=engine)
+
+
+def check_aircraft_thrust(data):
+    """F-22A.lua thrust_sum_* (kgf, two engines) must follow the EFM static thrust."""
+    text = (ROOT / "F-22A.lua").read_text()
+    for key, name in (("thrust_sum_max", "static_dry_n"), ("thrust_sum_ab", "static_ab_n")):
+        match = re.search(r"\b" + key + r"\s*=\s*([0-9.]+)", text)
+        expected = 2 * data[name] / G
+        if not match or abs(float(match[1]) - expected) > 0.01:
+            raise SystemExit(f"F-22A.lua {key} must be {expected:.2f} (2 * {name} / g)")
+
+
+def check_aircraft_speed():
+    """F-22A.lua V_max_h (m/s) must be Mach_max at H_max (ISA sound speed)."""
+    text = (ROOT / "F-22A.lua").read_text()
+    value = {}
+    for key in ("Mach_max", "H_max", "V_max_h"):
+        match = re.search(r"\b" + key + r"\s*=\s*([0-9.]+)", text)
+        if not match:
+            raise SystemExit(f"F-22A.lua is missing {key}")
+        value[key] = float(match[1])
+    expected = value["Mach_max"] * atmosphere(value["H_max"])[1]
+    if abs(value["V_max_h"] - expected) > 0.01:
+        raise SystemExit(f"F-22A.lua V_max_h must be {expected:.2f} (Mach_max at H_max, ISA)")
 
 
 def lua(value, indent=0):
@@ -180,6 +228,8 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     content = render()
+    check_aircraft_thrust(source_data())
+    check_aircraft_speed()
     if args.check:
         if not OUTPUT.is_file() or OUTPUT.read_text() != content:
             raise SystemExit("AI SFM is stale; regenerate and rerun performance checks")

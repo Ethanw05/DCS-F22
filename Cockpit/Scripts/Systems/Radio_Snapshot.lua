@@ -1,6 +1,7 @@
 -- Current observation of native receiver state; never synthesizes received signals.
 local Physical=dofile(LockOn_Options.script_path..'Systems/Physical_Snapshot.lua')
 local Currentness=dofile(LockOn_Options.script_path..'Systems/Sensor_Freshness.lua')
+local CNI=dofile(LockOn_Options.script_path..'Systems/CNI_Preload.lua')
 local M={}
 M.__index=M
 local payload={
@@ -14,9 +15,7 @@ local controls={'F22_TCN_CHANNEL','F22_TCN_BAND','F22_TCN_MODE','F22_ILS_FREQ_KH
 local function integer(value,lo,hi)
     return Physical.finite(value) and value>=lo and value<=hi and value%1==0
 end
-local function frequency(value)
-    return integer(value,108100,111950) and (value%200==100 or value%200==150)
-end
+local frequency=CNI.ils_khz_valid
 local function committed(before)
     return integer(before[1],2,16777214) and before[1]%2==0 and before[2]==1 and before[3]==1
 end
@@ -64,7 +63,7 @@ end
 local function tacan(self)
     local v,r=self.values,self.requests
     return self:powered() and v.F22_TCN_POWER==1
-        and integer(r[1],1,126) and integer(r[2],0,1) and integer(r[3],0,4)
+        and CNI.tacan_channel_valid(r[1]) and integer(r[2],0,1) and integer(r[3],0,4)
         and v.F22_RADIONAV_TCN_CHANNEL==r[1] and v.F22_RADIONAV_TCN_BAND==r[2]
         and v.F22_RADIONAV_TCN_MODE==r[3]
 end

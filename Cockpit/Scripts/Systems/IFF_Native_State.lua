@@ -7,13 +7,12 @@ local row_fields = {'TRACK','REQUEST','RADAR_GENERATION','RECEIVED_TIME',
 local physical_fields = {'EFM_POWER_OWNER','EFM_PHYSICAL_VALID','EFM_PHYSICAL_GENERATION',
     'EFM_PHYSICAL_STAMP','EFM_PHYSICAL_CLOCK_KIND','F22_AP_CLOCK','F22_ELECTRICAL_VALID','MAIN_POWER',
     'EFM_PHYSICAL_WORLD_STAMP','EFM_PHYSICAL_WORLD_CLOCK_KIND'}
-local function finite(v)
-    return type(v) == 'number' and v == v and math.abs(v) < math.huge
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(math.huge)
 local function integer(v, maximum)
     return finite(v) and v >= 0 and v <= maximum and v % 1 == 0
 end
 local function flag(v) return v == 0 or v == 1 end
+M.finite, M.integer = finite, integer -- Shared with IFF_Provider and Radar_IFF.
 local function current(now, stamp, lease)
     return finite(now) and now >= 0 and finite(stamp) and stamp >= 0
         and now - stamp >= -.05 and now - stamp <= lease
@@ -39,9 +38,12 @@ local function row_valid(row, h, now)
 end
 local function physical_valid(p, h, now)
     if h.AVAILABLE == 0 then return h.ACTIVE == 0 and h.COUNT == 0 and h.RESPONDER_APPLIED == 0 end
-    return p[1] == 1 and p[2] == 1 and p[3] == h.PHYSICAL_GENERATION and p[3] >= 1
-        and integer(p[3], 4294967295) and p[5] == 1 and current(p[6], p[4], .25)
-        and p[7] == 1 and p[8] == 1 and p[10] == 2 and current(now, p[9], .25)
+    local generation = p.EFM_PHYSICAL_GENERATION
+    return p.EFM_POWER_OWNER == 1 and p.EFM_PHYSICAL_VALID == 1 and generation == h.PHYSICAL_GENERATION
+        and generation >= 1 and integer(generation, 4294967295) and p.EFM_PHYSICAL_CLOCK_KIND == 1
+        and current(p.F22_AP_CLOCK, p.EFM_PHYSICAL_STAMP, .25)
+        and p.F22_ELECTRICAL_VALID == 1 and p.MAIN_POWER == 1 and p.EFM_PHYSICAL_WORLD_CLOCK_KIND == 2
+        and current(now, p.EFM_PHYSICAL_WORLD_STAMP, .25)
 end
 function M.new(get)
     local s = { get = get, names = {}, row_names = {}, header = {}, staging = {},
@@ -79,7 +81,7 @@ function M.new(get)
         self:withdraw('NATIVE_UNAVAILABLE')
         local h, v = self.header, self.value
         h.SEQUENCE = get(self.names.SEQUENCE) -- Commit marker precedes every protected field.
-        for index, name in ipairs(physical_fields) do self.physical[index] = get(name) end
+        for _, name in ipairs(physical_fields) do self.physical[name] = get(name) end
         for _, key in ipairs(fields) do if key ~= 'SEQUENCE' then h[key] = get(self.names[key]) end end
         if not header_valid(h, now) or not status_valid(h) then return v end
         if not physical_valid(self.physical, h, now) then return v end
@@ -89,9 +91,9 @@ function M.new(get)
             if not row_valid(row, h, now) then return v end
             for other = 1, index - 1 do if self.staging[other].TRACK == row.TRACK then return v end end
         end
-        for index, name in ipairs(physical_fields) do
-            self.physical_after[index] = get(name)
-            if self.physical_after[index] ~= self.physical[index] then return v end
+        for _, name in ipairs(physical_fields) do
+            self.physical_after[name] = get(name)
+            if self.physical_after[name] ~= self.physical[name] then return v end
         end
         if h.SEQUENCE ~= get(self.names.SEQUENCE) or h.EPOCH ~= get(self.names.EPOCH) then return v end
         v.provider_ready, v.available, v.active = true, h.AVAILABLE == 1, h.ACTIVE == 1

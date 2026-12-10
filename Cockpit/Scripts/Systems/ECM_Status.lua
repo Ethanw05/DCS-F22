@@ -1,6 +1,6 @@
 -- GPL-3.0-or-later. Own simulator ECM effect, separate from switch acknowledgement.
 local M = { off=0, requested=1, enabled=2, jamming=3, failed=4, unknown=5 }
-local function finite(v) return type(v)=='number' and v==v and math.abs(v)<1e9 end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function identity(sequence,generation)
     return finite(sequence) and sequence>0 and sequence%2==0
         and finite(generation) and generation>0 and generation%1==0

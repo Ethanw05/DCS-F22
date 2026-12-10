@@ -78,10 +78,4 @@ function M.collect(mission, database, coalition)
     end
     return result, overflow
 end
-function M.project(n, e, own_n, own_e, heading, range_nm)
-    local gain = .84 / (range_nm * 1852)
-    local dn, de = n - own_n, e - own_e
-    return (-dn * math.sin(heading) + de * math.cos(heading)) * gain,
-        (dn * math.cos(heading) + de * math.sin(heading)) * gain, gain
-end
 return M

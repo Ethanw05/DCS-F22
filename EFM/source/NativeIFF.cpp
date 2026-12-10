@@ -2,6 +2,7 @@
 #include "NativeIFF.h"
 #include "NativeIFFCore.h"
 #include "NativeIFFCandidates.h"
+#include "NativeHostAccess.h"
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <algorithm>
@@ -16,44 +17,13 @@
 
 namespace NativeIFF { namespace {
 using namespace NativeIFFCore;
-int native_fault(unsigned code) noexcept;
-bool readable(const void* pointer, std::size_t bytes) noexcept {
-    MEMORY_BASIC_INFORMATION info{};
-    if (!pointer || !VirtualQuery(pointer, &info, sizeof(info))) return false;
-    if (info.State != MEM_COMMIT || (info.Protect & (PAGE_GUARD | PAGE_NOACCESS))) return false;
-    const auto address = reinterpret_cast<std::uintptr_t>(pointer);
-    const auto base = reinterpret_cast<std::uintptr_t>(info.BaseAddress);
-    return bytes <= info.RegionSize && address >= base && address - base <= info.RegionSize - bytes;
-}
+using NativeHostAccess::native_fault;
+using NativeHostAccess::readable;
 template<class T> bool load(const void* pointer, T& value) noexcept {
-    static_assert(std::is_trivially_copyable_v<T>);
-    if (!readable(pointer, sizeof(value))) return false;
-    __try { std::memcpy(&value, pointer, sizeof(value)); return true; }
-    __except(native_fault(GetExceptionCode())) { return false; }
-}
-template<class F> F method(void* object, std::size_t slot) noexcept {
-    void** table{};
-    void* address{};
-    if (!load(object, table) || !table) return nullptr;
-    if (!load(table + slot, address)) return nullptr;
-    return reinterpret_cast<F>(address);
-}
-bool profile(HMODULE module, DWORD stamp, DWORD size) noexcept {
-    IMAGE_DOS_HEADER dos{};
-    if (!load(module, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE) return false;
-    if (dos.e_lfanew < 0 || dos.e_lfanew > 1048576) return false;
-    IMAGE_NT_HEADERS64 pe{};
-    const auto header = reinterpret_cast<const std::byte*>(module) + dos.e_lfanew;
-    return load(header, pe) && pe.Signature == IMAGE_NT_SIGNATURE
-        && pe.FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64
-        && pe.FileHeader.TimeDateStamp == stamp && pe.OptionalHeader.SizeOfImage == size;
+    return NativeHostAccess::read(pointer, value);
 }
 template<class F> F exported(HMODULE module, const char* name) noexcept {
     return module ? reinterpret_cast<F>(GetProcAddress(module,name)) : nullptr;
-}
-int native_fault(unsigned code) noexcept {
-    return code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_IN_PAGE_ERROR
-        || code == EXCEPTION_ILLEGAL_INSTRUCTION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH;
 }
 struct Vector { double n{}, u{}, e{}; };
 struct Pose { Vector position{}, forward{}, up{}, right{}; };
@@ -75,7 +45,6 @@ bool rigid_pose(const Pose& p) noexcept {
 struct Api {
     using Clock = double(__cdecl*)();
     using Aircraft = void*(__cdecl*)();
-    using Own = void*(__fastcall*)(void*);
     using Point = Vector*(__fastcall*)(void*, Vector*);
     using Position = const float*(__fastcall*)(void*);
     using Side = int(__fastcall*)(const void*);
@@ -99,9 +68,15 @@ struct Api {
         return clock && aircraft && point && position && own_side && instance && shared;
     }
     bool modules() const noexcept { return common && general && world; }
-    bool qualified() const noexcept {
-        return profile(common,0x6adbad09,0x68e000) && profile(general,0x6adbace0,0x127b000)
-            && profile(world,0x6acb804e,0x14000);
+    // WorldGeneral.dll singleton/table RVAs per NativeHostAccess::builds entry.
+    struct Layout {
+        unsigned singleton, table;
+    };
+    const Layout* layout() const noexcept {
+        static constexpr Layout layouts[]{{0x291ae0,0x1fbc20},{0x293ac0,0x1fcc40}};
+        static_assert(std::size(layouts) == NativeHostAccess::build_count);
+        const auto build = NativeHostAccess::build_index(common, general, world);
+        return build < NativeHostAccess::build_count ? &layouts[build] : nullptr;
     }
     bool signatures() const noexcept {
         constexpr std::array<unsigned char, 16> query_start{
@@ -119,7 +94,8 @@ struct Api {
         general = GetModuleHandleW(L"WorldGeneral.dll");
         world = GetModuleHandleW(L"World.dll");
         if (!modules()) return;
-        if (!qualified()) { reason = 2; return; }
+        const auto* selected = layout();
+        if (!selected) { reason = 2; return; }
         clock = exported<Clock>(world,"?GetModelTime@wTime@@SANXZ");
         aircraft = exported<Aircraft>(common,"?c_LA@cockpit@@YAPEAVIwoLA@@XZ");
         point = exported<Point>(general,"?GetPoint@MovingObject@@UEAA?AVVec3d@osg@@XZ");
@@ -127,10 +103,12 @@ struct Api {
         own_side = exported<Side>(general,"?Coalition@MovingObject@@QEBA?BW4wcCoalitionName@@XZ");
         instance = exported<Instance>(general,"?getInstance@IwWorldIFF@@SAPEAV1@XZ");
         const auto base = reinterpret_cast<std::byte*>(general);
+        // TEMP VERIFY(11-L7): these RVAs are shared by both WorldGeneral builds; only
+        // signatures() checks them. F22_IFF_NATIVE_API_REASON is recorded by F22BlackBox.
         query = reinterpret_cast<Query>(base + 0x11df80);
         registration = reinterpret_cast<Register>(base + 0x11e070);
-        shared = reinterpret_cast<void**>(base + 0x291ae0);
-        expected_table = reinterpret_cast<void**>(base + 0x1fbc20);
+        shared = reinterpret_cast<void**>(base + selected->singleton);
+        expected_table = reinterpret_cast<void**>(base + selected->table);
         available = exports() && signatures();
         reason = available ? 0u : 3u;
     }
@@ -164,8 +142,10 @@ struct NativeBackend final : Backend {
         __try {
             NativeReply value{};
             if (query(instance,&value,own,target,mask) != &value) return false;
+            // A malformed reply (status > 3 or wrong suffix) is a skipped row for
+            // the core, not a backend fault: only a failed call marks it unhealthy.
             output = value;
-            return value.status <= 3 && value.suffix == target % 100;
+            return true;
         } __except(native_fault(GetExceptionCode())) { return false; }
     }
     bool query(std::uint32_t target, NativeReply& output) noexcept override {
@@ -187,7 +167,8 @@ struct NativeBackend final : Backend {
         }
         NativeReply reply{};
         if (!query(own,reply)) return false;
-        const bool acknowledged = enabled ? reply.status == 1 : reply.status == 0 || reply.status == 2;
+        const bool acknowledged = reply.suffix == own % 100
+            && (enabled ? reply.status == 1 : reply.status == 0 || reply.status == 2);
         if (!acknowledged) return false;
         registered = enabled;
         registration_pending = enabled;
@@ -208,7 +189,7 @@ struct NativeBackend final : Backend {
         if (!invoke_registration(api.registration,service,own,0)) return false;
         NativeReply reply{};
         if (!invoke_query(api.query,service,own,own,mask,reply)) return false;
-        if (reply.status != 0 && reply.status != 2) return false;
+        if (reply.suffix != own % 100 || (reply.status != 0 && reply.status != 2)) return false;
         registered = registration_pending = false;
         return true;
     }
@@ -221,9 +202,8 @@ struct NativeBackend final : Backend {
     static bool invoke_owner(void*& value, unsigned& id, int& side) noexcept {
         __try {
             void* aircraft = api.aircraft();
-            const auto get = method<Api::Own>(aircraft,40);
-            value = get ? get(aircraft) : nullptr;
-            if (!value || !load(static_cast<std::byte*>(value)+28,id) || !id) return false;
+            value = NativeHostAccess::own_object(aircraft);
+            if (!NativeHostAccess::object_id(value,id)) return false;
             side = api.own_side(value);
             return true;
         } __except(native_fault(GetExceptionCode())) { return false; }

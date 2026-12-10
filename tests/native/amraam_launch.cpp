@@ -30,6 +30,14 @@ bool check(bool condition, const char* message) {
     if (!condition) std::cerr << message << '\n';
     return condition;
 }
+void* __cdecl payload() {
+    static void** table = NativeSidewinder::payload_table.data() + 1;
+    return &table;
+}
+void* incomplete_launch_frame(const char* name) {
+    if (std::strcmp(name, "F22_SHOT_01_ID") == 0) return nullptr;
+    return WeaponParameterPort::handle(name);
+}
 }
 int main() {
     using namespace NativeSidewinder;
@@ -82,7 +90,32 @@ int main() {
     EDPARAM parameters;
     WeaponParameterPort::bind(parameters);
     auto& cells = WeaponParameterPort::cells;
+    cells["HUD_MODE"].value = 2;
+    cells["F22_IR_EXPOSURE_TIME"].success = false;
+    IrControls controls;
+    launch_master_mode = read_launch_mode(parameters);
+    failures += !check(!controls.load(parameters) && launch_master_mode == 2,
+        "Unrelated IR read discarded a valid release mode");
+    cells["HUD_MODE"].success = false;
+    launch_master_mode = read_launch_mode(parameters);
+    const auto calls_before_invalid_mode = calls;
+    failures += !check(!record_payload_launch(nullptr, 3, 0, 42, point, true)
+        && calls == calls_before_invalid_mode && payload_attempt.reason == 8,
+        "Unavailable release mode reached the native launcher");
+    cells["HUD_MODE"].success = true;
+    launch_master_mode = read_launch_mode(parameters);
     api.profile_valid = true;
+    api.payload = &payload;
+    tick_sequence = 1;
+    parameters.ed_param_api.pfn_ed_cockpit_get_parameter_handle = &incomplete_launch_frame;
+    publish_launch_events(parameters);
+    failures += !check(cells["F22_LAUNCH_EVENTS_READY"].value == 0
+        && cells["F22_LAUNCH_FRAME_SEQUENCE"].value == 1, "Incomplete shot row was committed");
+    WeaponParameterPort::bind(parameters);
+    ++tick_sequence;
+    publish_launch_events(parameters);
+    failures += !check(cells["F22_LAUNCH_EVENTS_READY"].value == 1
+        && cells["F22_LAUNCH_FRAME_SEQUENCE"].value == 4, "Complete shot publication did not recover");
     cells["F22_MRM_MODE_SEQUENCE"].value = 20;
     cells["F22_MRM_VISUAL"].value = 1;
     cells["F22_MRM_MODE_TIME"].value = now;

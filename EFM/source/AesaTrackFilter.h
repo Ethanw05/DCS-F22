@@ -14,6 +14,10 @@ using Matrix = std::array<std::array<double, 6>, 6>;
 // this process model has the same uncertainty growth at different revisits.
 inline constexpr double acceleration_spectral_density = 100; // Game estimate.
 inline constexpr double maximum_memory_s = 6;
+// Normalized innovation squared admitted for one measured report; game estimate.
+inline constexpr double innovation_gate = 36;
+// Largest air-target speed accepted as a measured velocity; game estimate.
+inline constexpr double maximum_speed_mps = 1500;
 inline constexpr double pi = 3.14159265358979323846;
 inline double dot(Vector a, Vector b) noexcept {
     double result = 0;
@@ -248,11 +252,11 @@ public:
         // Reject inconsistent reports without replacing the established track.
         // A gap exceeding the declared six-second association memory starts
         // a tentative track; arbitrary outlier counts never grant authority.
-        if (!std::isfinite(score) || score>36) return false;
+        if (!std::isfinite(score) || score>innovation_gate) return false;
         p.hits=std::min(255u,p.hits+1);p.time=s.time;
         double worst=0;
         for(std::size_t i=3;i<6;++i) worst=std::max(worst,p.covariance[i][i]);
-        p.velocity_valid=p.hits>=2 && worst<=10000 && dot(p.velocity,p.velocity)<=1500*1500;
+        p.velocity_valid=p.hits>=2 && worst<=10000 && dot(p.velocity,p.velocity)<=maximum_speed_mps*maximum_speed_mps;
         state_=p;return true;
     }
 };

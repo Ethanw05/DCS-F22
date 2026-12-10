@@ -23,7 +23,7 @@ function M.new(primary)
     local self={banks={primary or N.new({}),N.new({}),N.new({})},active=1,preview=1,review=1}
     function self:cycle()self.preview=self.preview%3+1;self.review=1;return true,self.preview end
     function self:scroll(delta)
-        self.review=math.max(1,math.min(math.max(1,#self.banks[self.preview].route-3),self.review+delta*4))
+        self.review=math.max(1,math.min(math.max(1,#self.banks[self.preview].route-4),self.review+delta*5))
         return true
     end
     function self:copy()

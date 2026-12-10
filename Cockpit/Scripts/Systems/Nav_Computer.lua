@@ -1,9 +1,19 @@
 -- GPL-3.0-or-later. Own mission-route guidance; all bearings are true/world.
 -- AUTO anticipates ordinary route turns; DIRECT/manual/OBS retain fix capture.
 local M = { ranges = { 5, 10, 20, 40, 80, 160, 320 }, slots = 32, radius = 0.56 }
+-- Shared navigation units and gates (single definition for nav modules and nav_page).
+M.M_PER_FT = 0.3048
+M.FT_PER_M = 1 / M.M_PER_FT
+M.M_PER_NM = 1852
+M.KT_PER_MPS = 3600 / M.M_PER_NM
+M.MIN_TRACK_GS_MPS = 5 * M.M_PER_NM / 3600 -- 5 kt: below it track and TTG are undefined.
+M.CAPTURE_M = 0.3 * M.M_PER_NM -- Fix capture radius (route and hold).
+M.SEQUENCE_MIN_GS_MPS = 15 -- Automatic sequencing gate.
+M.MANEUVER_MIN_GS_MPS = 30 -- Turn anticipation and hold/arc gate.
 local pi = math.pi
-function M.finite(v)
-    return type(v) == "number" and v == v and math.abs(v) < math.huge
+M.finite = dofile(LockOn_Options.script_path .. "Systems/Physical_Snapshot.lua").finite
+function M.clamp(v, a, b)
+    return math.max(a, math.min(b, v))
 end
 
 local function integer(value, low, high)
@@ -14,20 +24,7 @@ local function position(north, east)
     return M.finite(north) and M.finite(east) and math.abs(north) <= 1e7 and math.abs(east) <= 1e7
 end
 
-function M.atan2(y, x)
-    if x > 0 then
-        return math.atan(y / x)
-    end
-    if x < 0 then
-        return math.atan(y / x) + (y >= 0 and pi or -pi)
-    end
-    if y > 0 then
-        return pi / 2
-    elseif y < 0 then
-        return -pi / 2
-    end
-    return 0
-end
+M.atan2 = math.atan2 -- Lua 5.1 provides it; kept as an alias for existing callers.
 
 function M.wrap(v)
     return (v + pi) % (2 * pi) - pi
@@ -217,7 +214,7 @@ function M.new(raw, height)
         local w = self.route[self.selected]
         if not w or not integer(feet,0,60000) then return false end
         self:save_edit()
-        w.alt, w.msl, w.reference = feet*.3048, feet*.3048, 'MSL'
+        w.alt, w.msl, w.reference = feet*M.M_PER_FT, feet*M.M_PER_FT, 'MSL'
         return true
     end
     function self:scale(n)
@@ -242,7 +239,7 @@ local function sequence_sample(self, own)
     return true
 end
 -- Clip even a leg with both endpoints outside but crossing the circular map.
-function M.clip(x1, y1, x2, y2)
+function M.clip(x1, y1, x2, y2, out)
     local dx, dy = x2 - x1, y2 - y1
     local a = dx * dx + dy * dy
     if a < 1e-16 then
@@ -259,7 +256,9 @@ function M.clip(x1, y1, x2, y2)
     if high <= low then
         return
     end
-    return { x1 = x1 + low * dx, y1 = y1 + low * dy, x2 = x1 + high * dx, y2 = y1 + high * dy }
+    out = out or {}
+    out.x1, out.y1, out.x2, out.y2 = x1 + low * dx, y1 + low * dy, x1 + high * dx, y1 + high * dy
+    return out
 end
 
 local function geometry(self, own)
@@ -296,7 +295,7 @@ local function anticipating(self, own, s, sequence_enabled)
     local next_point = self.route[self.selected + 1]
     if not self.automatic or sequence_enabled == false or self.direct_origin or self.designation
         or s.waypoint.fly_over or not next_point or not s.course or not s.along
-        or not M.finite(own.gs) or own.gs < 30 or own.gs > 1000 then return false end
+        or not M.finite(own.gs) or own.gs < M.MANEUVER_MIN_GS_MPS or own.gs > 1000 then return false end
     local n, e = next_point.x - s.waypoint.x, next_point.y - s.waypoint.y
     local length = math.sqrt(n * n + e * e)
     local turn = math.abs(M.wrap(M.atan2(e, n) - s.course))
@@ -310,7 +309,7 @@ local function anticipating(self, own, s, sequence_enabled)
         s.length * .45, length * .45)
     s.turn_lead = lead
     return lead > 0 and s.along >= s.length - lead and s.along < s.length
-        and math.abs(s.cross) <= math.min(.3 * 1852, lead * .2)
+        and math.abs(s.cross) <= math.min(M.CAPTURE_M, lead * .2)
 end
 
 function M.solution(self, own, sequence_enabled)
@@ -323,12 +322,12 @@ function M.solution(self, own, sequence_enabled)
         return
     end
     local distance = s.distance
-    local captured = distance <= 0.3 * 1852
+    local captured = distance <= M.CAPTURE_M
         or (s.along and s.along >= s.length and math.abs(s.cross) <= 0.75 * 1852 and distance <= 1.5 * 1852)
     s.turn_lead = nil
     local turn = anticipating(self, own, s, sequence_enabled)
     local fresh = sequence_sample(self, own)
-    if fresh and not self.designation and M.finite(own.gs) and own.gs > 15 and (captured or turn) then
+    if fresh and not self.designation and M.finite(own.gs) and own.gs > M.SEQUENCE_MIN_GS_MPS and (captured or turn) then
         if self.automatic and sequence_enabled ~= false and self.selected < #self.route then
             local previous = s.waypoint.id
             self.selected = self.selected + 1
@@ -341,7 +340,7 @@ function M.solution(self, own, sequence_enabled)
                 return
             end
             s.sequence_from = previous
-            s.sequence_reason = turn and "TURN" or distance <= 0.3 * 1852 and "CAPTURE" or "PASSED"
+            s.sequence_reason = turn and "TURN" or distance <= M.CAPTURE_M and "CAPTURE" or "PASSED"
         elseif self.direct_origin or self.selected == #self.route then
             self.arrived = true
         end
@@ -349,44 +348,51 @@ function M.solution(self, own, sequence_enabled)
     distance = s.distance
     s.arrived = self.arrived
     s.direct = self.direct_origin ~= nil
-    if M.finite(own.gs) and own.gs > 2.572222 then
+    if M.finite(own.gs) and own.gs > M.MIN_TRACK_GS_MPS then
         s.ttg = distance / own.gs
     end
-    local scale = M.radius / (M.ranges[self.range_index] * 1852)
+    local scale = M.radius / (M.ranges[self.range_index] * M.M_PER_NM)
     local sh, ch = math.sin(own.map_heading or own.heading), math.cos(own.map_heading or own.heading)
     local function map(p)
         local n, e = p.x - own.x, p.y - own.y
         return (e * ch - n * sh) * scale, (n * ch + e * sh) * scale
     end
-    s.points = {}
-    s.legs = {}
-    s.route_legs = {} -- Unclipped mission geometry for other displays' independent scales.
+    -- Reuse the per-computer buffers and their entries; only the used prefix is valid.
+    local points, legs = s.points or {}, s.legs or {}
+    local route_legs = s.route_legs or {} -- Unclipped mission geometry for other displays' independent scales.
+    s.points, s.legs, s.route_legs = points, legs, route_legs
+    local np, nl, nr = 0, 0, 0
     local first = math.max(1, math.min(self.selected - 8, #self.route - M.slots + 1))
     for i = first, math.min(#self.route, first + M.slots - 1) do
         local p = self.route[i]
         local x, y = map(p)
-        s.points[#s.points + 1] = {
-            x = x,
-            y = y,
-            id = p.id,
-            active = i == self.selected,
-            visible = x * x + y * y <= (M.radius - 0.02) ^ 2,
-        }
+        np = np + 1
+        local item = points[np] or {}
+        points[np] = item
+        item.x, item.y, item.id, item.active = x, y, p.id, i == self.selected
+        item.visible = x * x + y * y <= (M.radius - 0.02) ^ 2
         local previous = self.route[i - 1] or self.origin
         if i == self.selected and self.direct_origin then
             previous = self.direct_origin
         end
         if previous then
-            s.route_legs[#s.route_legs + 1] = {n1=previous.x,e1=previous.y,
-                n2=p.x,e2=p.y,active=i == self.selected}
+            nr = nr + 1
+            local route_leg = route_legs[nr] or {}
+            route_legs[nr] = route_leg
+            route_leg.n1, route_leg.e1, route_leg.n2, route_leg.e2 = previous.x, previous.y, p.x, p.y
+            route_leg.active = i == self.selected
             local px, py = map(previous)
-            local leg = M.clip(px, py, x, y)
+            local leg = M.clip(px, py, x, y, legs[nl + 1] or {})
             if leg then
+                nl = nl + 1
+                legs[nl] = leg
                 leg.active = i == self.selected
-                s.legs[#s.legs + 1] = leg
             end
         end
     end
+    for i = np + 1, #points do points[i] = nil end
+    for i = nl + 1, #legs do legs[i] = nil end
+    for i = nr + 1, #route_legs do route_legs[i] = nil end
     return s
 end
 return M

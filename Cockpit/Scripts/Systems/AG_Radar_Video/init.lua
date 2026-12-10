@@ -10,10 +10,10 @@ page_subsets = {[1] = LockOn_Options.script_path .. "Systems/AG_Radar_Video/empt
 pages = {{1}}
 get_param_handle("F22_AG_VIDEO_SOURCE_PRESENT"):set(1)
 
--- Geometry qualified 2026-10-26: camera cardinal/range regressions and native
--- texture-registration measurements in moving flight. Native ABI/ownership,
+-- Geometry qualified 2026-10-26 (camera cardinal/range regressions and native
+-- texture registration in moving flight); the former constant
+-- F22_AG_VIDEO_GEOMETRY_QUALIFIED gate was removed. Native ABI/ownership,
 -- source readiness and fresh command-time snapshots remain separate gates.
-get_param_handle("F22_AG_VIDEO_GEOMETRY_QUALIFIED"):set(1)
 get_param_handle("F22_AG_VIDEO_TIMING_DIAGNOSTIC"):set(0)
 -- GPU staging/readback stalls are for an explicitly requested qualification run.
 get_param_handle("F22_AG_VIDEO_GPU_DIAGNOSTIC"):set(0)

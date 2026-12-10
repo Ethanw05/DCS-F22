@@ -27,7 +27,11 @@ void *native_message{};
 std::array<char, 512> message_a{}, message_b{};
 void *bad_read{};
 bool tear{}, fail_start{};
-void *handle(const char *name) { return &values[name]; }
+bool missing_volume{};
+void *handle(const char *name) {
+  if (missing_volume && std::strcmp(name,"F22_COM2_REQUEST_VOLUME")==0) return nullptr;
+  return &values[name];
+}
 void write(void *p, double v) { *static_cast<double *>(p) = v; }
 bool read(const void *p, double &v, bool) {
   ++reads;
@@ -256,7 +260,32 @@ void verify_detuned_channels(EDPARAM &p) {
   update(p);
 }
 } // namespace
+void check_cockpit_profiles() {
+  struct HeaderImage {
+    IMAGE_DOS_HEADER dos{};
+    IMAGE_NT_HEADERS64 pe{};
+  } header_image;
+  header_image.dos.e_magic = IMAGE_DOS_SIGNATURE;
+  header_image.dos.e_lfanew = static_cast<LONG>(offsetof(HeaderImage, pe));
+  header_image.pe.Signature = IMAGE_NT_SIGNATURE;
+  header_image.pe.FileHeader.Machine = IMAGE_FILE_MACHINE_AMD64;
+  header_image.pe.OptionalHeader.Magic = IMAGE_NT_OPTIONAL_HDR64_MAGIC;
+  header_image.pe.OptionalHeader.SizeOfImage = 0x68e000;
+  auto module = reinterpret_cast<HMODULE>(&header_image);
+  header_image.pe.FileHeader.TimeDateStamp = 0x6adbad09;
+  const auto* older = cockpit_profile(module);
+  CHECK(older && older->message_deleter_rva == 0x41670);
+  header_image.pe.FileHeader.TimeDateStamp = 0x6afec04f;
+  const auto* newer = cockpit_profile(module);
+  CHECK(newer && newer->radio_timestamp == 0x6b044d33 &&
+        newer->inter_timestamp == 0x6ae7204e && newer->inter_image_size == 0xe44000 &&
+        newer->message_deleter_rva == 0x3f4e0);
+  header_image.pe.OptionalHeader.SizeOfImage = 0x68f000;
+  CHECK(!cockpit_profile(module));
+  CHECK(!cockpit_profile(nullptr));
+}
 int main() {
+  check_cockpit_profiles();
   try {
     EDPARAM p;
     setup(p);
@@ -434,6 +463,29 @@ int main() {
     p.invalidate();
     reset(p);
     CHECK(!native_message && !permissions[0] && !lease.active());
+    now = 100;
+    setup(p);
+    parameters = Parameters{};
+    missing_volume = true;
+    CHECK(!initialize(p));
+    down(p);
+    CHECK(values["F22_COM_NATIVE_READY"] == 0 && !lease.active());
+    missing_volume = false;
+    next_parameter_bind = 0; // The bounded retry interval has elapsed.
+    update(p);
+    CHECK(values["F22_COM_NATIVE_READY"] == 1 && !lease.active());
+    up(p);
+    down(p);
+    CHECK(lease.active());
+    const auto rebound = p.ed_param_api;
+    p.invalidate();
+    p.ed_param_api = rebound;
+    update(p);
+    CHECK(values["F22_COM_NATIVE_READY"] == 1 && !lease.active());
+    up(p);
+    down(p);
+    CHECK(lease.active());
+    reset(p);
     p.ed_param_api = parameter_api;
     setup(p);
     up(p);

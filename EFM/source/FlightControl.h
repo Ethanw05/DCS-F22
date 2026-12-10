@@ -16,7 +16,7 @@ struct Frame {
     double alpha_deg = 0.0;
     double normal_g = 1.0;
     double positive_g = 9.0;
-    double negative_g = -4.0;
+    double negative_g = -3.0;
     double gear = 0.0;
     bool ground = false;
     bool air_data_valid = false;
@@ -47,6 +47,12 @@ public:
     Output output;
 
     void reset() { *this = Controller{}; }
+
+    // Gear-down configuration from this mode machine (gear hysteresis plus the
+    // takeoff latch). Matches the Takeoff/PowerApproach modes and keeps
+    // tracking the latches while Emergency is selected. Other owners (e.g.
+    // speedbrake mixing) use this instead of their own gear threshold.
+    bool landing_configuration() const { return initialized && (takeoff_pending || approach); }
 
     Output update(const Frame& frame, double dt) {
         if (!valid_commands(frame) || !bounded(dt, 0.000001, 0.1)) {
@@ -165,4 +171,13 @@ private:
         output.roll_stick *= scale;
     }
 };
+
+// Elevon pitch/roll mixer: pitch keeps priority, roll uses the remaining travel.
+inline void allocate_elevons(double pitch, double roll, double& left, double& right) {
+    pitch = std::clamp(std::isfinite(pitch) ? pitch : 0.0, -1.0, 1.0);
+    const double residual = 1.0 - std::abs(pitch);
+    roll = std::clamp(std::isfinite(roll) ? roll : 0.0, -residual, residual);
+    left = pitch - roll;
+    right = pitch + roll;
+}
 } // namespace RaptorFCS

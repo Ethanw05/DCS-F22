@@ -5,9 +5,7 @@ local M = {maximum_interval = .5, window = .24, capacity = 32}
 
 local Observer = dofile(LockOn_Options.script_path .. 'Systems/Gun_Maneuver_Observer.lua')
 
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < 1e8
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e8)
 
 local function norm(v)
     return math.sqrt(v[1]^2 + v[2]^2 + v[3]^2)

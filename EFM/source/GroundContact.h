@@ -26,7 +26,7 @@ struct GroundContact {
         wheel.stamp_s = -1.0;
         if (!std::isfinite(compression) || !bounded_three(fx, fy, fz, 2000000.0) ||
             !within(now_s, 0.0, 1e9)) return;
-        wheel = {std::hypot(fx, fy, fz), compression, now_s};
+        wheel = {std::max(0.0, fy), compression, now_s};
     }
     bool fresh(const Wheel& wheel, double now_s) const {
         return wheel.stamp_s >= 0.0 && now_s >= wheel.stamp_s &&
@@ -41,17 +41,23 @@ struct GroundContact {
             if (!within(position, 0.0, 1.0)) return;
             extended = extended || position > .5;
         }
+        // This channel measures wheel loading only. Belly contact has no suspension callback.
         if (!extended || (surface_valid && clearance_m > maximum_reach_m)) {
             valid = true;
             return;
         }
+        bool all_extended_fresh = true;
         for (std::size_t index = 0; index < wheels.size(); ++index) {
             if (gear_positions[index] <= .5) continue;
             const auto& wheel = wheels[index];
-            if (!fresh(wheel, now_s)) continue;
-            valid = true;
-            loaded = loaded || wheel.reaction_n > minimum_load_n;
+            if (!fresh(wheel, now_s)) {
+                all_extended_fresh = false;
+            } else if (wheel.reaction_n > minimum_load_n) {
+                loaded = valid = true;
+                return;
+            }
         }
+        valid = all_extended_fresh;
         // Positive strut travel alone never establishes wheel loading. No
         // height-only contact fallback; unknown near-ground feedback is invalid.
     }

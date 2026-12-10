@@ -1,8 +1,7 @@
 -- GPL-3.0-or-later. Pilot-selected holding and received TACAN arc guidance.
 local N=dofile(LockOn_Options.script_path..'Systems/Nav_Computer.lua')
 local M={}
-local function clamp(v,a,b)return math.max(a,math.min(b,v))end
-local function finite(v)return N.finite(v)end
+local clamp,finite=N.clamp,N.finite
 function M.new()
     local self={kind=0,course=0,seconds=60,right=true,radius=10,radial=0,phase='',exit=false}
     function self:configure(key,value)
@@ -15,6 +14,7 @@ function M.new()
     end
     function self:hold(point)
         if not point or not finite(point.x) or not finite(point.y) then return false end
+        self.turn_radius=nil
         self.fix={x=point.x,y=point.y,id=point.id}
         self.kind,self.phase,self.exit,self.last=1,'ENTRY',false,nil
         return true
@@ -25,7 +25,7 @@ function M.new()
     function self:update(own,source,bearing,dme)
         local out={valid=false,text='MANEUVER OFF'}
         if self.kind==0 then return out end
-        if not own or not finite(own.stamp) or not finite(own.gs) or own.gs<30 or not finite(own.track) then
+        if not own or not finite(own.stamp) or not finite(own.gs) or own.gs<N.MANEUVER_MIN_GS_MPS or not finite(own.track) then
             out.text='MANEUVER DATA LOST';return out
         end
         if self.last and own.stamp<self.last then self:cancel();out.text='MANEUVER RESET';return out end
@@ -60,7 +60,7 @@ function M.new()
             -- Pilot flies the applicable parallel/teardrop/direct entry. Capture only
             -- established inbound, so ARM never commands an immediate reversal.
             out.text='HOLD ARM - ENTER INBOUND'
-            if distance<.3*1852 and inbound_error<math.rad(30) and math.abs(cross)<.2*1852 then
+            if distance<N.CAPTURE_M and inbound_error<math.rad(30) and math.abs(cross)<.2*1852 then
                 self.turn_radius=radius;transition('TURN OUT')
             end
             return out
@@ -80,7 +80,7 @@ function M.new()
             if own.stamp-self.phase_time>=self.seconds then self.outbound_end=along;transition('TURN IN') end
         elseif self.phase=='INBOUND' then
             out.track=(c-dir*clamp(math.atan(cross/math.max(500,own.gs*15)),-.5,.5))%(2*math.pi)
-            if along>=0 and math.abs(cross)<.3*1852 then
+            if along>=0 and math.abs(cross)<N.CAPTURE_M then
                 if self.exit then self:cancel();out.text='HOLD EXIT';return out end
                 self.turn_radius=own.gs*own.gs/(9.80665*math.tan(bank));transition('TURN OUT')
             end

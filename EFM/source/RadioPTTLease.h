@@ -9,12 +9,15 @@ struct Identity {
   std::array<double, RadioRequests::count> generation{};
   double controller_generation{}, intercom_generation{};
   void *intercom{};
-  bool same(const Identity &other) const noexcept {
+  // Same native objects, regardless of the cockpit request generations.
+  bool same_native(const Identity &other) const noexcept {
     return context == other.context && radio == other.radio &&
            communicator == other.communicator && registry == other.registry &&
-           generation == other.generation &&
+           intercom == other.intercom;
+  }
+  bool same(const Identity &other) const noexcept {
+    return same_native(other) && generation == other.generation &&
            controller_generation == other.controller_generation &&
-           intercom == other.intercom &&
            intercom_generation == other.intercom_generation;
   }
   bool unique() const noexcept {

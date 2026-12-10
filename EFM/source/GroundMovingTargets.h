@@ -31,6 +31,7 @@ struct RawReturn {
     unsigned private_source{};
     Vec point{}, velocity{};
     double stamp{};
+    unsigned domain{};
 };
 struct Contact {
     unsigned id{}; // Owned token; no simulator object ID is published.
@@ -41,6 +42,7 @@ struct Contact {
     bool velocity_valid{}, filter_valid{};
     double position_sigma_m{}, velocity_sigma_mps{}, range_rate{}, rate_sigma_mps{};
     bool association_valid{};
+    unsigned domain{};
 };
 // Simulator search admission, not an APG-77 specification. The former borrowed
 // 8kt cutoff discarded moving DCS convoy leaders at 2..4m/s. Keep a finite
@@ -50,11 +52,6 @@ inline constexpr double maximum_speed_kt = 55;
 inline bool moving(Vec v) {
     const double speed = length(v)*knot;
     return std::isfinite(speed) && speed >= minimum_speed_kt && speed <= maximum_speed_kt;
-}
-inline bool illuminated(Vec relative, double heading, double az, double half, double range) {
-    const double distance = length(relative);
-    return std::isfinite(distance) && distance >= 100 && distance <= range && relative.u < 0
-        && std::abs(difference(bearing(relative), heading+az)) <= half;
 }
 class Contacts {
     std::array<Contact, maximum_tracks> values_{};
@@ -72,7 +69,7 @@ public:
 };
 enum class ClockState { current, discontinuity, unavailable };
 struct Statistics {
-    unsigned pending{}, tracks{}, dropped{}, ambiguous{}, token_exhausted{};
+    unsigned pending{}, tracks{}, ambiguous{};
 };
 // The single owner of ground EKFs, tokens and latest measured contacts.
 // NativeGroundSensor coordinates an entire source-epoch retirement whenever
@@ -85,6 +82,10 @@ class Measurements {
         RequestIdentity request{};
         unsigned requested_token{};
         bool tracking{}, occupied{};
+        unsigned domain{};
+        bool matches_domain(unsigned known) const noexcept {
+            return !domain || !known || domain == known;
+        }
     };
     struct Track {
         Contact value{};
@@ -138,7 +139,7 @@ class Measurements {
     bool commit(const Report& report, std::size_t index) noexcept {
         auto& track = tracks_[index];
         const bool born = !track.value.id;
-        if (born && next_token_ >= maximum_token) { ++stats_.token_exhausted; return false; }
+        if (born && next_token_ >= maximum_token) return false;
         if (!track.filter.observe(report.sample)) { track.value.association_valid = false; return false; }
         const auto& state = track.filter.state();
         Contact value{};
@@ -161,6 +162,7 @@ class Measurements {
         value.range_rate = report.sample.range_rate;
         value.rate_sigma_mps = report.sample.rate_sigma;
         value.association_valid = true;
+        value.domain = report.domain ? report.domain : track.value.domain;
         track.value = value;
         track.tracking = report.tracking && (!report.requested_token || report.requested_token == value.id);
         track.request = report.request;
@@ -169,7 +171,7 @@ class Measurements {
     void birth(const Report& report) noexcept {
         bool overlap = false;
         for (auto& track : tracks_) {
-            if (!track.value.id || track.value.stamp != report.sample.time) continue;
+            if (!track.value.id || track.value.stamp != report.sample.time || !report.matches_domain(track.value.domain)) continue;
             if (track.filter.association_score(report.sample) > AesaAssociation::gate) continue;
             track.value.association_valid = false;
             overlap = true;
@@ -177,17 +179,16 @@ class Measurements {
         if (overlap) { ++stats_.ambiguous; return; }
         for (std::size_t i = 0; i < tracks_.size(); ++i) {
             if (tracks_[i].value.id) continue;
-            if (!commit(report, i)) ++stats_.dropped;
+            (void)commit(report, i);
             return;
         }
-        ++stats_.dropped;
     }
     void associate(const std::array<Report*, maximum_returns>& reports, std::size_t count) noexcept {
         AesaAssociation::Assignment match{};
         std::array<bool, maximum_tracks> assigned{};
         for (std::size_t row = 0; row < count; ++row)
             for (std::size_t column = 0; column < tracks_.size(); ++column)
-                if (tracks_[column].value.id) {
+                if (tracks_[column].value.id && reports[row]->matches_domain(tracks_[column].value.domain)) {
                     const auto cost=tracks_[column].filter.association_cost(reports[row]->sample);
                     match.offer(row,column,cost.innovation,cost.likelihood);
                 }
@@ -275,10 +276,11 @@ public:
             }
             if (!report.occupied && !available) available = &report;
         }
-        if (!available || same_dwell >= maximum_returns) { ++stats_.dropped; return false; }
+        if (!available || same_dwell >= maximum_returns) return false;
         const auto measured = sample(raw, origin, own_velocity, heading);
         if (!AesaTrackFilter::valid_sample(measured)) return false;
-        *available = {measured, raw.private_source, raw.stamp+.06/resource, request, requested_token, tracking, true};
+        *available = {measured, raw.private_source, raw.stamp+.06/resource, request, requested_token,
+            tracking, true, raw.domain};
         refresh_statistics();
         return true;
     }

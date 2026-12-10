@@ -1,6 +1,7 @@
 // GPL-3.0-or-later. BombSight ABI checked in the user's installed CockpitBase.
 #include "NativeAGWeapons.h"
 #include "WeaponFlightFrame.h"
+#include "NativeHostAccess.h"
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <array>
@@ -49,6 +50,29 @@ struct Request {
  }
 };
 bool failed=false;
+constexpr DWORD current_cockpit = NativeHostAccess::weapon_builds[2].cockpit_stamp;
+const IMAGE_NT_HEADERS64* image_headers(HMODULE module) {
+ if(!module)return nullptr;
+ const auto base=reinterpret_cast<const std::byte*>(module);
+ const auto dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+ if(dos->e_magic!=IMAGE_DOS_SIGNATURE || dos->e_lfanew<static_cast<LONG>(sizeof(*dos))
+    || dos->e_lfanew>0x100000)return nullptr;
+ const auto pe=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+dos->e_lfanew);
+ return pe->Signature==IMAGE_NT_SIGNATURE && pe->FileHeader.Machine==IMAGE_FILE_MACHINE_AMD64
+  && pe->OptionalHeader.Magic==IMAGE_NT_OPTIONAL_HDR64_MAGIC ? pe : nullptr;
+}
+bool supported_bomb_sight(const IMAGE_NT_HEADERS64& cockpit,const IMAGE_NT_HEADERS64* solver) {
+ const auto stamp=cockpit.FileHeader.TimeDateStamp;
+ const auto size=cockpit.OptionalHeader.SizeOfImage;
+ for(const auto& build:NativeHostAccess::weapon_builds){
+  if(stamp!=build.cockpit_stamp || size!=build.cockpit_size)continue;
+  if(stamp!=current_cockpit)return true;
+  // The current cockpit delegates the solve to the matched WeaponsBase service.
+  return solver && solver->FileHeader.TimeDateStamp==build.weapons_base_stamp
+   && solver->OptionalHeader.SizeOfImage==build.weapons_base_size;
+ }
+ return false;
+}
 struct Api {
  using Ctor=void*(__fastcall*)(void*,const void*);
  using Dtor=void(__fastcall*)(void*);
@@ -59,13 +83,9 @@ struct Api {
  bool resolve() {
   if(ready)return true;
   auto m=GetModuleHandleW(L"CockpitBase.dll");if(!m)return false;
-  auto b=reinterpret_cast<const std::byte*>(m);
-  auto dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(b);
-  if(dos->e_magic!=IMAGE_DOS_SIGNATURE)return false;
-  auto pe=reinterpret_cast<const IMAGE_NT_HEADERS64*>(b+dos->e_lfanew);
-  const bool legacy=pe->FileHeader.TimeDateStamp==0x6ac12468 && pe->OptionalHeader.SizeOfImage==0x59a000;
-  const bool current=pe->FileHeader.TimeDateStamp==0x6adbad09 && pe->OptionalHeader.SizeOfImage==0x68e000;
-  if(pe->Signature!=IMAGE_NT_SIGNATURE || (!legacy && !current))return false;
+  const auto cockpit=image_headers(m);
+  const auto solver=image_headers(GetModuleHandleW(L"WeaponsBase.dll"));
+  if(!cockpit || !supported_bomb_sight(*cockpit,solver))return false;
   ctor=reinterpret_cast<Ctor>(GetProcAddress(m,"??0BombSight@cockpit@@QEAA@PEBV?$WindTableProxy_@M@weapon_base@@@Z"));
   dtor=reinterpret_cast<Dtor>(GetProcAddress(m,"??1BombSight@cockpit@@UEAA@XZ"));
   type=reinterpret_cast<Set>(GetProcAddress(m,"?setBombType@BombSight@cockpit@@QEAAXAEBVwsType@@@Z"));

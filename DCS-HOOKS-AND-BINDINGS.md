@@ -8,6 +8,33 @@ The native export index contains **264 literal binding references (206 distinct 
 
 This is a developer document. It does not change the aircraft installation, saved controls or diagnostic hooks. Export presence was checked against DLLs on disk; no DCS runtime qualification was performed for this inventory.
 
+## DCS 2.9.32.30490 compatibility
+
+The November update changed all 16 DCS DLLs in the October inventory. The 206 recorded module and export pairs are present, and 155 moved. The DLL snapshot below remains the October baseline.
+
+| Area | Source status for 2.9.32.30490 |
+|---|---|
+| [TACAN and ILS](EFM/source/NativeNavigationHost.h) | The additional profile uses the current CRT import slots. The native object sizes, receiver subobjects and context pointer still match. The mapped PE is accepted and the allocator fixture checks both versions. |
+| [COM and intercom](EFM/source/NativeRadiosHost.h) | The additional profile joins the inspected CockpitBase, wRadio and Inter builds. The electrical and communicator subobjects, menu call and voice-message lifetime checks were compared with the installed binaries. |
+| [Missile warning](EFM/source/NativeMWS.cpp) | The new profile matches the cockpit contact type, native CRT imports and warning-slot layout. The contact and publication fixtures pass for the existing behavior. |
+| [BombSight](EFM/source/NativeAGWeapons.cpp) and [CannonSight](EFM/source/NativeGunSight.cpp) | The existing game solver adapters accept the matched new DLLs. The native object storage, published bindings and inputs were checked against the installed binaries. The software tests reject mixed module versions. |
+| [Ground-video renderer](EFM/source/GroundVideoHostProfile.h) | The standalone renderer adapter accepts the new five-DLL bundle. The indicator methods, render target and camera fields match. The optional API and profile tests pass. Live imagery still requires the radar scene feed. |
+| [Air radar](EFM/source/AesaHostProfile.h) | The four-module bundle uses the WorldGeneral ECM table at `0x1f06c8`. Its constructor stores the owner at +8 and double strength at +16. Slots 1 and 4 still resolve to `0x80c70` and `0x80c60`. These were inspected after normal DLL initialization in a separate process. |
+| Ground sensor | The scene checks now admit the matched GraphicsVista, CockpitBase, edObjects, World and WorldGeneral images. The clip-volume and segment queries retain their separate callback contracts. |
+| IFF | The borrowed service moved to WorldGeneral global `0x293ac0` with table `0x1fcc40`. Query and registration remain at `0x11df80` and `0x11e070`. The adapter checks service identity before using either call. |
+| IRST | The exported avIRSensor constructor moved to CockpitBase `0x41f000`. Its 64-byte FNV-1a signature is `0xe8ac4b123662cd1d`. The adapter checks that signature and the CockpitBase, WorldGeneral and World versions together. |
+| Contact identity and stores | The shared lookup moved to CockpitBase `0x2fe400`. Its 49-byte signature is `0x51418c51962d3af8`. The payload call site still dispatches slot 50. The stores adapter pairs the current cockpit with the current Weapons image. The time-of-flight estimator checks the WeaponsBase version independently. |
+| Datalink | The adapter matches CockpitBase, wRadio, WorldGeneral, edCore and World together and checks the shared lookup before use. The native terminal, transceiver and status allocations remain 0x340, 0x2b8 and 0x28 bytes. |
+| Optional GPU readback | The diagnostic accepts the current dx11backend and Renderer pair and checks the concrete renderer table before reading a target. |
+
+In 2.9.32.30490, the edObjects manager's slots 20 and 24 resolve to `0xc170` and `0xcae0`. Search takes a 24-byte float box, a mask and a by-value callable. Segment takes two three-double endpoints, a mask and the same callable type. Both invoke traversal synchronously and destroy the incoming callable before returning an integer. Keep scene references within the callback. The CockpitBase Lua device still uses slot 6 for update and slot 0 for FinalRelease. The host stores its borrowed responder pointer at cockpit context +256. World supplies the double model clock. The October comparison is recorded in commit `55224a2`.
+
+Detect It Easy identified VMProtect on WorldGeneral and Inter among the 16 current DCS DLLs. The October record in `55224a2` describes an emulator-produced snapshot. For this build, normal Windows DLL initialization in a separate process exposed the interface code needed for comparison. CockpitBase, edObjects and World supplied file-backed code.
+
+A diagnostic build ran the mod's own binding initializers against the installed DLLs in a separate process. Air radar, ground sensor, ground video, contact identity, IFF, IRST, datalink, stores, missile warning, COM/VOIP, radio navigation, cannon sight and bomb sight all resolved. This check exercises module admission, symbol lookup and the signature checks in those initializers. It ends before a mission creates the cockpit devices.
+
+The Release build passed all 46 registered CTest cases. Simulator callback order, cockpit lifecycle, rendered output, received signals and COM audio require flight evidence. The subsystem and source-location inventories below describe the October checkout. Commit `0916e9d` subsequently removed the SAR implementation and its renderer-phase observer. Ground video and its optional GPU probe remain in the current aircraft.
+
 ## Contents
 
 - [Update procedure](#update-procedure)
@@ -84,7 +111,7 @@ These are the main non-export dependencies. The linked owner contains the comple
 |---|---|
 | Sidewinder / contact identity / datalink | [NativeSidewinderHost.h](EFM/source/NativeSidewinderHost.h): 49-byte FNV-1a object-lookup signature. Legacy CockpitBase `0x6ac12468 / 0x59a000`: lookup `0x2165d0`, hash `0x452660c42fa89b4a`. Current `0x6adbad09 / 0x68e000`: lookup `0x2fe650`, hash `0xdbd7d715791c239f`. Both source profiles currently have `payload_qualified=true`. This flag is source policy, not fresh runtime evidence |
 | Sidewinder | `eqSidewinderNew` storage `0x480`; TOF object storage 8 bytes; launcher transform virtual slot 64; payload launch/type slots 50/20. Inspect seeker/platform, payload and missile member reads in the owner too |
-| AESA | [AesaHostProfile.h](EFM/source/AesaHostProfile.h): current ECM table/active/strength RVAs `0x1ef6a8 / 0x80c70 / 0x80c60`; legacy `0x1d0778 / 0x65bd0 / 0x65bc0`. Scene/registered-object conversion slots 6/7, scene ID slot 1, manager scene query 20 and segment query 24, terrain ray 15, own-object 40, orientation basis 3, registry lookup 2, velocity 38, unit loads 73/74/75, ECM interface 57 then active/strength 1/4; RCS receiver member offset 296 |
+| AESA | [AesaHostProfile.h](EFM/source/AesaHostProfile.h): 2.9.32.30490 ECM table/active/strength RVAs `0x1f06c8 / 0x80c70 / 0x80c60`; 2.9.31.29434 `0x1ef6a8 / 0x80c70 / 0x80c60`; legacy `0x1d0778 / 0x65bd0 / 0x65bc0`. Scene/registered-object conversion slots 6/7, scene ID slot 1, manager scene query 20 and segment query 24, terrain ray 15, own-object 40, orientation basis 3, registry lookup 2, velocity 38, unit loads 73/74/75, ECM interface 57 then active/strength 1/4; scene type text member offset 296 |
 | Ground sensor | [GroundSensorHostProfile.h](EFM/source/GroundSensorHostProfile.h) extends the scene bundle with GraphicsVista. Scene conversion/ID slots 6/7/1; velocity 38; terrain intersection 13; manager segment/volume queries 24/19; unit response 59 then RCS slot 6; own-object 40. Check camera and clip-volume storage |
 | Ground video | [GroundVideoHostProfile.h](EFM/source/GroundVideoHostProfile.h) gates CockpitBase, Visualizer, SceneRenderer, enlight and GraphicsVista. World is also loaded for the clock but is not one of that five-image bundle. Indicator target member offset **1136**, context/controller checks, render-target vector layout and camera storage remain private dependencies |
 | Navigation | [NativeNavigationHost.h](EFM/source/NativeNavigationHost.h): CockpitBase `0x6adbad09 / 0x68e000`; malloc/free IAT `0x538478 / 0x538468`; verify against ucrtbase exports. TACAN **2856**, ILS **3352**, electrical probe **5800** bytes; context offset **24**, TACAN receiver **2064**, ILS receiver **2048**. `StringView32` size/capacity offsets **16/24**. Match allocation and destruction ownership |

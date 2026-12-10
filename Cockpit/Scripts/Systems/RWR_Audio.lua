@@ -19,7 +19,7 @@ local function cue(added,locked,alert,muted)
 end
 function M.new()
     local a={known={}}
-    function a:update(_dt,contacts,powered,muted,alert)
+    function a:update(contacts,powered,muted,alert)
         if not powered then
             self.known={}
             return {loop=nil,event=nil}

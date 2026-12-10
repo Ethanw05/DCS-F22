@@ -247,7 +247,8 @@ group('HUD_FPM_GHOST',0,boresight_y,{'HUD_FPM_GHOST_Y','HUD_FPM_GHOST_X','HUD_PO
 line(-.013,0,.013,0,.003,'HUD_FPM_GHOST')
 line(0,-.013,0,.013,.003,'HUD_FPM_GHOST')
 group('HUD_FPM_LIMIT',0,0,{'HUD_FPM_OFFGLASS'},{{'parameter_in_range',0,.9,1.1}})
-static(0,-.76,'FPM LIMIT',.020,'HUD_FPM_LIMIT')
+-- Above the gun 'TRACK  ARC 2KM' legend (tactical_page.lua, y -.78).
+static(0,-.72,'FPM LIMIT',.020,'HUD_FPM_LIMIT')
 
 -- Compact heading presentation measured from the supplied F-22 reference.
 -- Current heading is a separate box above the scale. Moving degree labels
@@ -317,6 +318,8 @@ label(-.72,-.45,'F22_AP_STATUS_TEXT','%s',.018,nil,'LeftCenter')
 -- Separate line below the AP status, clear of the left flight-data block.
 group('HUD_NWS_STATUS',-.62,-.51,{'HUD_NWS_ACTIVE'},{{'parameter_in_range',0,.9,1.1}})
 static(0,0,'NWS',.021,'HUD_NWS_STATUS')
+group('HUD_GEAR_REJECT_STATUS',-.72,-.57,{'HUD_GEAR_REJECT_VALID'},{{'parameter_in_range',0,.9,1.1}})
+label(0,0,'HUD_GEAR_REJECT_TEXT','%s',.016,'HUD_GEAR_REJECT_STATUS','LeftCenter')
 
 dofile(LockOn_Options.script_path..'HUD/navigation.lua')({group=group,line=line,layout_scale=layout_scale})
 

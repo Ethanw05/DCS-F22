@@ -39,7 +39,7 @@ local function setup(c)
 end
 function M.for_page(view, get)
     local controls = {[13] = {label = 'MENU', action = 'menu'}}
-    if view == 1 then setup(controls, get) else primary(controls, get) end
+    if view == 1 then setup(controls) else primary(controls, get) end
     return controls
 end
 return M

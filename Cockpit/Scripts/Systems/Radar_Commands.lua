@@ -64,4 +64,5 @@ return {
     stt_selected = 10663,
     reject_selected = 10664,
     iff_scan = 10665,
+    ground_undesignate = 10666,
 }

@@ -74,7 +74,7 @@ for command, control in pairs(M.controls) do
 end
 
 local functional_categories = {
-    [10713] = "F-22 Displays", [10721] = "F-22 Navigation", [10722] = "F-22 Radar",
+    [10713] = "F-22 Displays", [10715] = "F-22 Autopilot", [10721] = "F-22 Navigation", [10722] = "F-22 Radar",
     [10725] = "F-22 Radar", [10726] = "F-22 Displays", [10727] = "F-22 Displays",
     [10733] = "F-22 Targeting", [10741] = "F-22 Displays", [10748] = "F-22 Weapons",
     [10749] = "F-22 Displays", [10750] = "F-22 Displays", [10751] = "F-22 Displays",

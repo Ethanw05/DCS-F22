@@ -1,9 +1,8 @@
 -- GPL-3.0-or-later. Pilot-flown ILS director, independent of autopilot commands.
 -- Gains/capture windows are mod design values, not F-22 flight-control data.
 local M = {}
-local function finite(v) return type(v)=='number' and v==v and math.abs(v)<1e8 end
-local function clamp(v,a,b) return math.max(a,math.min(b,v)) end
-local function wrap(v) return (v+math.pi)%(2*math.pi)-math.pi end
+local Math=dofile(LockOn_Options.script_path..'Systems/HUD_FlightMath.lua')
+local finite,clamp,wrap=Math.finite,Math.clamp,Math.wrap
 function M.new()
     local self={}
     function self:reset()

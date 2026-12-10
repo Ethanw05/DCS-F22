@@ -19,6 +19,7 @@
 
 local dev = GetSelf()
 local sensor_data = get_base_data()
+local display_routing = dofile(LockOn_Options.script_path .. "Systems/Display_Routing.lua")
 local EngineIndications = dofile(LockOn_Options.script_path..'Systems/Engine_Indications.lua')
 local engine_indications = EngineIndications.new(get_param_handle)
 local left_rpm_valid = get_param_handle('F22_ENGINE_L_RPM_VALID')
@@ -45,14 +46,15 @@ baro_current:set(0)
 dofile(LockOn_Options.script_path.."devices.lua")
 dofile(LockOn_Options.script_path.."command_defs.lua")
 
-local update_rate = 0.006 --0.006
+local update_rate = 0.02 -- 50 Hz; timing below uses elapsed seconds, not tick counts
 make_default_activity(update_rate)
+local STARTUP_DIAGNOSTIC_S = 0.6 -- was 100 ticks at the former 0.006 s step
 
+local weight_on_wheels = get_param_handle("WoW")
+local LB_PER_KG = 2.20462262
 local parameters =
 {
 	-- Engine
-	APU_POWER			 = get_param_handle("APU_POWER"),
-	APU_RPM_STATE		 = get_param_handle("APU_RPM_STATE"),
 	BATTERY_POWER		 = get_param_handle("BATTERY_POWER"),
 	MAIN_POWER		     = get_param_handle("MAIN_POWER"),
 	L_GEN_POWER			 = get_param_handle ("L_GEN_POWER"),
@@ -61,18 +63,13 @@ local parameters =
 	-- Indicator
 	UFD_OPACITY		     = get_param_handle("UFD_OPACITY"),
 	MFD_OPACITY		     = get_param_handle("MFD_OPACITY"),
-	ICP_OPACITY		     = get_param_handle("ICP_OPACITY"),
 	R_ADI_OPACITY     	 = get_param_handle("R_ADI_OPACITY"),
 	R_WAR_OPACITY 		 = get_param_handle("R_WAR_OPACITY"),
 	L_ADI_OPACITY     	 = get_param_handle("L_ADI_OPACITY"),
 	L_WAR_OPACITY 		 = get_param_handle("L_WAR_OPACITY"),
-	ADI_PITCH 		     = get_param_handle("ADIPITCH"),
-	ADI_ROLL			 = get_param_handle("ADIROLL"),
 	BARO 				 = get_param_handle("BAROALT"),
 	RPM_L                = get_param_handle("RPM_L"),
 	RPM_R                = get_param_handle("RPM_R"),
-	EGT_L                = get_param_handle("EGT_L"),
-	EGT_R                = get_param_handle("EGT_R"),
 	FUELL                = get_param_handle("FUELL"),
 	FUEL                 = get_param_handle("FUEL"),
 	FUELT                = get_param_handle("FUELT"),
@@ -85,32 +82,17 @@ local parameters =
 	FLAPS_MOVE 		     = get_param_handle("FLAPS_MOVE"),	
 	FLAPS_DOWN		     = get_param_handle("FLAPS_DOWN"),	
 	AAR_LIGHT 		     = get_param_handle("AAR_LIGHT"),	
-	L_FIRE_LIGHT 		 = get_param_handle("L_FIRE_LIGHT"),	
-	R_FIRE_LIGHT 		 = get_param_handle("R_FIRE_LIGHT"),	
 	L_GEN_OUT 		     = get_param_handle("L_GEN_OUT"),	
 	R_GEN_OUT 		     = get_param_handle("R_GEN_OUT"),	
 	HYD_LIGHT 		     = get_param_handle("HYD_LIGHT"),	
 	CAUTION_LIGHT		 = get_param_handle("CAUTION_LIGHT"),	
 	OIL_LIGHT			 = get_param_handle("OIL_LIGHT"),
-	APU_READY			 = get_param_handle("APU_READY"),
 	APU_SPOOL			 = get_param_handle("APU_SPOOL"),
 	L_OIL_COLOR	     	 = get_param_handle("L_OIL_COLOR"),
 	R_OIL_COLOR	     	 = get_param_handle("R_OIL_COLOR"),
 	L_HYD_COLOR			 = get_param_handle("L_HYD_COLOR"),
 	R_HYD_COLOR			 = get_param_handle("R_HYD_COLOR"),
 
-	LMFD_MENU_PAGE       = get_param_handle("LMFD_MENU_PAGE"),
-	LMFD_FCS_PAGE        = get_param_handle("LMFD_FCS_PAGE"),
-	LMFD_FUEL_PAGE       = get_param_handle("LMFD_FUEL_PAGE"),
-	LMFD_ADI_PAGE        = get_param_handle("LMFD_ADI_PAGE"),
-	LMFD_BAY_PAGE        = get_param_handle("LMFD_BAY_PAGE"),
-	LMFD_CHECKLIST_PAGE  = get_param_handle("LMFD_CHECKLIST_PAGE"),
-	LMFD_SMS_PAGE        = get_param_handle("LMFD_SMS_PAGE"),
-	LMFD_HSI_PAGE        = get_param_handle("LMFD_HSI_PAGE"),
- 	LMFD_PAGE            = get_param_handle("LMFD_PAGE"),
-	LMFD_MASK            = get_param_handle("LMFD_MASK"),
-	RMFD_MASK            = get_param_handle("RMFD_MASK"),
-	PMFD_MASK            = get_param_handle("PMFD_MASK"),
 	DAY_NIGHT	         = get_param_handle("DAY_NIGHT"),
     EFM_INTERNAL_FUEL_KG = get_param_handle("EFM_INTERNAL_FUEL_KG"),
     EFM_EXTERNAL_FUEL_KG = get_param_handle("EFM_EXTERNAL_FUEL_KG"),
@@ -120,7 +102,8 @@ local parameters =
 local day_night = 0
 local mfd_brightness_knob = 1
 local ufd_brightness_knob = 1
-local startup_diagnostic_ticks = 0
+local startup_diagnostic_s = 0
+local startup_diagnostic_logged = false
 
 -- Clickable data
 local MFD_KNOB_mouse   = device_commands.Button_3 -- Track mouse scroll
@@ -218,8 +201,7 @@ function update()
     altitude_frame:update(altitude_physical.generation,altitude_physical.valid,Altitude.clock())
     baro_current:set(altitude_frame.sources.BARO.valid and 1 or 0)
     local side_current=side:update(altitude_physical,altitude_frame,Altitude.clock())
-	startup_diagnostic_ticks = startup_diagnostic_ticks + 1
-	--print_message_to_user(parameters.FLAPS_DOWN:get())
+	startup_diagnostic_s = startup_diagnostic_s + update_rate
 
 	--Fix for flaps down light
 	local flapPosL = get_aircraft_draw_argument_value(10)
@@ -230,10 +212,10 @@ function update()
 		parameters.FLAPS_DOWN:set(0)	
 	end
 
-    -- External and internal quantities come directly from EFM state.
-    local fuel_internal_kg = math.max(0.0, parameters.EFM_INTERNAL_FUEL_KG:get())
+    -- External quantity comes from EFM state; FUEL/FUELL use the DCS total.
+    -- FUELTANK and FUELT carry the same value for different page consumers.
     local fuel_external_kg = math.max(0.0, parameters.EFM_EXTERNAL_FUEL_KG:get())
-    parameters.FUELTANK:set(fuel_external_kg * 2.20462262)
+    parameters.FUELTANK:set(fuel_external_kg * LB_PER_KG)
 
 	local MFD_KNOB          = mfd_brightness_knob
 	local UFD_KNOB          = ufd_brightness_knob
@@ -241,35 +223,26 @@ function update()
 	local FLOOD_KNOB        = get_cockpit_draw_argument_value(707)
 	local CANOPY_ARG        = get_cockpit_draw_argument_value(251)
 	local SPD_BRK_ARG       = get_cockpit_draw_argument_value(200)
-	local BINGO_ARG         = get_cockpit_draw_argument_value(225)
 	local FLAPS_MOVE_ARG    = get_cockpit_draw_argument_value(42)
-	local FLAPS_DOWN_ARG    = get_cockpit_draw_argument_value(43)
-	local AAR_ARG           = get_cockpit_draw_argument_value(0)
-	local L_FIRE_ARG        = get_cockpit_draw_argument_value(126)
-	local R_FIRE_ARG        = get_cockpit_draw_argument_value(256)
 	local L_GEN_ARG         = get_cockpit_draw_argument_value(207)
 	local R_GEN_ARG         = get_cockpit_draw_argument_value(219)
 	local HYD_ARG           = get_cockpit_draw_argument_value(208) 
 	local OIL_ARG           = get_cockpit_draw_argument_value(220)
 
-	--parameters.UFD_OPACITY  :set(UFD_KNOB)
-	--parameters.MFD_OPACITY  :set(MFD_KNOB)
 	attitude_references.update()
     local supply=altitude_physical.values
-    parameters.HUD_POWER:set(side_current and supply.MAIN_POWER==1 and supply.BATTERY_POWER==1 and 1 or 0)
+    local main, limited = display_routing.supply(side_current, supply)
+    parameters.HUD_POWER:set(main and 1 or 0)
 	if altitude_frame.sources.BARO.valid then parameters.BARO:set(altitude_frame.sources.BARO.value)end
 	parameters.FUELL        :set(sensor_data.getTotalFuelWeight() * 0.01 ) -- Working, don't change: 0.36622 
-	parameters.FUEL         :set(sensor_data.getTotalFuelWeight() * 2.20462 ) -- Working, don't change: 0.36622
-	parameters.FUELT        :set(fuel_external_kg * 2.20462262) -- Working, don't change: 0.36622 **25725 - 17500 = 8225**
+	parameters.FUEL         :set(sensor_data.getTotalFuelWeight() * LB_PER_KG)
+	parameters.FUELT        :set(fuel_external_kg * LB_PER_KG)
 
 	parameters.CANOPY_LIGHT :set(CANOPY_ARG)
 	parameters.SPD_BRK_LIGHT:set(SPD_BRK_ARG)	
-	parameters.BINGO_LIGHT  :set(BINGO_ARG)	
-	-- parameters.FLAPS_DOWN   :set(FLAPS_DOWN_ARG)	
+	parameters.BINGO_LIGHT  :set(side_current and supply.EFM_FUEL_BINGO == 1 and 1 or 0)
 	parameters.FLAPS_MOVE   :set(FLAPS_MOVE_ARG)	
-	parameters.AAR_LIGHT    :set(AAR_ARG)	
-	parameters.L_FIRE_LIGHT :set(L_FIRE_ARG)	
-	parameters.R_FIRE_LIGHT :set(R_FIRE_ARG)	
+	parameters.AAR_LIGHT    :set(side_current and reference_handle('AAR_READY'):get() == 1 and 1 or 0)
 	parameters.L_GEN_OUT    :set(L_GEN_ARG)	
 	parameters.R_GEN_OUT    :set(R_GEN_ARG)
 
@@ -281,16 +254,11 @@ function update()
     -- guidance distinguishes legibility/brightness from warning content.
     -- Night mode is a bounded gain, NOT subtraction of a fixed 0.9 level.
     local function clamp01(v) return math.max(0, math.min(1, v)) end
-    local apu=supply.APU_RPM_STATE
-    local apu_available=type(apu)=='number' and apu==apu and apu>=2 and apu<=4
-    local electrical_available=side_current and supply.BATTERY_POWER==1
-        and (supply.MAIN_POWER==1 or apu_available)
+    local electrical_available = main or limited
     local night_factor = day_night == 1 and 0.18 or 1.0
     local ufd_brightness = electrical_available and clamp01(UFD_KNOB) * night_factor or 0
     local mfd_brightness = electrical_available and clamp01(MFD_KNOB) * night_factor or 0
     parameters.UFD_OPACITY:set(ufd_brightness)
-    get_param_handle('F22_UFD_EW_PAGE'):set(0)
-    get_param_handle('F22_UFD_STATUS_PAGE'):set(1)
     parameters.MFD_OPACITY:set(mfd_brightness)
     -- The original UFD pages test these as binary format selectors. Brightness
     -- is applied separately by UFD_OPACITY; dimming the selectors hides alerts.
@@ -299,65 +267,24 @@ function update()
     parameters.FLOOD_LIGHT:set(electrical_available and clamp01(FLOOD_KNOB) or 0)
     parameters.PANEL_LIGHT:set(electrical_available and clamp01(CONSOLE_KNOB) or 0)
 
-	-- Day/Night lights
-	-- if day_night == 1 then
-	-- 	parameters.UFD_OPACITY:set(UFD_KNOB - 0.9)
-	-- 	parameters.MFD_OPACITY:set(MFD_KNOB - 0.9)
-	-- end	
-	-- if parameters.MAIN_POWER:get() == 1 and day_night == 0 then
-	-- 	parameters.UFD_OPACITY:set(UFD_KNOB)
-	-- 	parameters.MFD_OPACITY:set(MFD_KNOB)
-	-- 	parameters.FLOOD_LIGHT:set(FLOOD_KNOB)
-	-- 	parameters.PANEL_LIGHT:set(CONSOLE_KNOB)
-	-- elseif parameters.MAIN_POWER:get() == 1 and day_night == 1 then
-	-- 	parameters.UFD_OPACITY:set(UFD_KNOB - 0.9)
-	-- 	parameters.MFD_OPACITY:set(MFD_KNOB - 0.9)
-	-- 	parameters.FLOOD_LIGHT:set(FLOOD_KNOB)
-	-- 	parameters.PANEL_LIGHT:set(CONSOLE_KNOB)
-	-- end
-
 	-- ADI page
-	if parameters.MAIN_POWER:get() == 1 and R_UFD_ADI == 1 then
-		parameters.R_ADI_OPACITY:set(1)
-		parameters.L_ADI_OPACITY:set(0)
-	elseif parameters.MAIN_POWER:get() == 1 and R_UFD_ADI == 0 then
-		parameters.R_ADI_OPACITY:set(0)
-		parameters.L_ADI_OPACITY:set(1)
-	elseif  parameters.MAIN_POWER:get() == 0 then
-		parameters.R_ADI_OPACITY:set(0)
-		parameters.L_ADI_OPACITY:set(0)
-		parameters.PMFD_MASK:set(0)
-		parameters.LMFD_MASK:set(0)
-		parameters.RMFD_MASK:set(0)
-	end	
+	parameters.R_ADI_OPACITY:set(main and R_UFD_ADI == 1 and 1 or 0)
+	parameters.L_ADI_OPACITY:set(main and R_UFD_ADI == 0 and 1 or 0)
 
-	--APU SPOOL
-	if parameters.APU_POWER:get() == 0 and parameters.APU_RPM_STATE:get() > 0.10 and parameters.APU_RPM_STATE:get() < 3.80 then
-		parameters.APU_SPOOL:set(1)
-		parameters.APU_READY:set(0)
-		--print_message_to_user("APU SPOOLING UP")
-	elseif parameters.APU_POWER:get()==1 and parameters.APU_RPM_STATE:get()>.10
-        and parameters.APU_RPM_STATE:get()<3.80 then
-		parameters.APU_SPOOL:set(1)
-		parameters.APU_READY:set(0)
-		--print_message_to_user("APU SPOOLING DOWN")			
-	elseif parameters.APU_POWER:get() == 1 then
-		parameters.APU_SPOOL:set(0)	
-		parameters.APU_READY:set(1)
-		--print_message_to_user("APU READY")
-	else 
-		parameters.APU_SPOOL:set(0)
-		parameters.APU_READY:set(0)
-	end
+
+    local apu_spool = supply.APU_RPM_STATE -- 0..1 achieved APU spool
+    local apu_spooling = side_current and supply.APU_READY == 0
+        and type(apu_spool) == 'number' and apu_spool > .025 and apu_spool <= 1
+    parameters.APU_SPOOL:set(apu_spooling and 1 or 0)
 	--GEN OUT LIGHT FORCE
 	if left_rpm_valid:get()==1 and parameters.L_GEN_POWER:get() == 0
-        and parameters.RPM_L:get() >= 40 and sensor_data.getWOW_NoseLandingGear() == 1 then
+        and parameters.RPM_L:get() >= 40 and weight_on_wheels:get() > 0.5 then
 		parameters.L_GEN_OUT:set(1)
 
 	end
 	--GEN OUT LIGHT FORCE
 	if right_rpm_valid:get()==1 and parameters.R_GEN_POWER:get() == 0
-        and parameters.RPM_R:get() >= 40 and sensor_data.getWOW_NoseLandingGear() == 1 then
+        and parameters.RPM_R:get() >= 40 and weight_on_wheels:get() > 0.5 then
 		parameters.R_GEN_OUT:set(1)
 
 	end
@@ -382,23 +309,9 @@ function update()
         parameters.L_ADI_OPACITY:set(0)
     end
 
-	if MFD_KNOB == 0 then
-		parameters.LMFD_MASK:set(0)
-		parameters.RMFD_MASK:set(0)
-		parameters.PMFD_MASK:set(0)
-	end
-	if parameters.BATTERY_POWER:get() == 0 then
-		parameters.R_ADI_OPACITY:set(0)
-		parameters.R_WAR_OPACITY:set(0)
-		parameters.L_ADI_OPACITY:set(0)
-		parameters.L_WAR_OPACITY:set(0)
-		parameters.UFD_OPACITY:set(0)
-		parameters.MFD_OPACITY:set(0)
-		parameters.FLOOD_LIGHT:set(0)
-		parameters.PANEL_LIGHT:set(0)
-		parameters.ICP_OPACITY:set(0)
-	end
-	if startup_diagnostic_ticks == 100 and log and log.write then
+	if not startup_diagnostic_logged and startup_diagnostic_s >= STARTUP_DIAGNOSTIC_S
+		and log and log.write then
+		startup_diagnostic_logged = true
 		log.write("F22_DISPLAYS", log.INFO, string.format(
 			"startup battery=%.0f main=%.0f efm_valid=%.0f rpm_l=%.1f rpm_r=%.1f hud=%.0f mfd=%.2f ufd=%.2f",
 			parameters.BATTERY_POWER:get(), parameters.MAIN_POWER:get(),

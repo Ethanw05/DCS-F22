@@ -13,13 +13,21 @@ function M.ils_deviation(loc,gs)
     return bounded(loc,M.ils_loc_scale),bounded(gs,M.ils_gs_scale)
 end
 
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < 1e9
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
+
+-- One native declination capture per receiver sample (received.now changes every update);
+-- guidance, maneuver and data pages reuse it instead of re-reading the snapshot.
+function M.declination(get,received)
+    if received.declination_now~=received.now then
+        received.declination_now=received.now
+        received.declination_value=Magnetic.declination(get,received.physical.generation,received.now)
+    end
+    return received.declination_value
 end
 
 function M.true_bearing(get,received)
     local bearing=received:bearing()
-    local variation=Magnetic.declination(get,received.physical.generation,received.now)
+    local variation=M.declination(get,received)
     if bearing==nil or variation==nil then return nil end
     return (bearing + variation) % (2 * math.pi)
 end
@@ -52,7 +60,7 @@ function M.publish_data(get, set, received)
     set('F22_NAV_TCN_BRG_AVAILABLE', bearing and 1 or 0)
     set('F22_NAV_TCN_RANGE_AVAILABLE', range and 1 or 0)
     set('F22_NAV_TCN_BRG_TEXT', bearing and string.format('BRG %03d%s',
-        math.floor(math.deg(bearing) + .5) % 360, magnetic and 'M' or 'T') or 'BRG --')
+        math.floor(math.deg(bearing) + .5) % 360, Magnetic.suffix(reference)) or 'BRG --')
     set('F22_NAV_TCN_DIST_TEXT', range and string.format('DME %.1fNM', range / 1852) or 'DME --')
 end
 
@@ -65,8 +73,11 @@ function M.publish_cdi(set, source, bearing, course, cross, localizer)
     end
     set('F22_NAV_CDI_VALID', deviation and 1 or 0)
     set('F22_NAV_CDI', deviation or 0)
-    set('F22_NAV_CDI_SCALE_TEXT', deviation and (source==2 and 'LOC 2.5D'
-        or source == 1 and 'CDI 4/8D' or 'CDI 2NM') or '')
+    -- Labels are in degrees and match the scales above: LOC full scale is
+    -- ils_loc_scale (0.6*2.5 = 1.5 deg); TACAN half/full scale is 4/8 deg.
+    -- The LCD stroke font maps code point 176 to its degree glyph.
+    set('F22_NAV_CDI_SCALE_TEXT', deviation and (source==2 and 'LOC 1.5°'
+        or source == 1 and 'CDI 4°/8°' or 'CDI 2NM') or '')
     return deviation ~= nil
 end
 

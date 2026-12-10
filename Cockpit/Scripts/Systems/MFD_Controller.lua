@@ -63,11 +63,6 @@ function M.new(param,send,ground_override)
   if page==R.pages.menu and p.page~=R.pages.menu then p.last=p.page end
   p.page=page;p.view=0;data_view_changed(previous);self:publish()
  end
- function s:cycle(panel)
-  local current=self.panels[panel].page
-  for i,page in ipairs(R.order)do if page==current then self:select(panel,R.order[i%#R.order+1]);return end end
-  self:select(panel,R.order[1])
- end
  local actions={}
  actions.menu=function(panel) s:select(panel,R.pages.menu)end
  actions['return']=function(panel,p) s:select(panel,p.last)end
@@ -115,6 +110,13 @@ function M.new(param,send,ground_override)
   local p=self.panels[panel];local a=control(panel,b)
   if not a or a.condition and get(a.condition)<.5 then return end
   send('COMBAT_SYSTEM',10742,({3,4,5,2})[panel])
+  -- Absorb the focus change this press caused (the dispatch is synchronous) so
+  -- update() does not release the key that is still held on this panel.
+  local focus=get('F22_SOI')
+  if self.focus~=nil and focus~=self.focus then
+   for other=1,4 do if other~=panel then self:release_panel(other)end end
+  end
+  self.focus=focus
   execute(panel,p,a,key)
   self:publish()
  end
@@ -123,17 +125,15 @@ function M.new(param,send,ground_override)
   if s.powered then presented=p.page
   elseif s.limited and index==1 then presented=R.pages.eng end
   put('F22_'..name..'_PRESENTED_FORMAT',presented)
-  put(name..'_BLANK_PAGE',s.limited and index~=1 and 1 or 0)
   put('F22_'..name..'_FORMAT',p.page);put('F22_'..name..'_VIEW',p.view)
   if name=='PMFD' then put('F22_PMFD_PAGE',p.page)
   else put(name..'_PAGE',R.legacy[p.page])end
   for page in pairs(R.suffix)do put(R.flag(name,page),presented==page and 1 or 0)end
  end
  local function publish_subpages(name,p)
-  put(name..'_HSI_PAGE_DATA',p.page==R.pages.nav and p.view or 0)
   put('F22_SMS_UI_PAGE_'..name,p.page==R.pages.stores and p.view or 0)
   put('F22_DEF_DETAIL_'..name,p.page==R.pages.def and p.view or 0)
-  put(name..'_MASK',s.powered and p.page==R.pages.tsd and 1 or 0)
+  put(name..'_MASK',s.powered and get('MFD_OPACITY')>0 and p.page==R.pages.tsd and 1 or 0)
  end
  local function button_label(a)
   if not s.powered or not a then return ''end
@@ -172,7 +172,6 @@ function M.new(param,send,ground_override)
   end
  end
  function s:publish()
-  put('F22_MFD_LIMITED_SUPPLY',self.limited and 1 or 0)
   local any_stores=false
   for i,name in ipairs(R.panels)do
    local p=self.panels[i]
@@ -181,7 +180,6 @@ function M.new(param,send,ground_override)
   end
   local aa=get('HUD_MODE')>=2 and get('HUD_MODE')<=6
   put('F22_SMS_PROGRAM_PAGE',any_stores and not aa and 1 or 0);put('F22_SMS_AA_CONTEXT',aa and 1 or 0)
-  for _,k in ipairs({'LMFD_SMS_PAGE','PMFD_MAP_PAGE','PMFD_SYS_PAGE','PMFD_CONFIG_PAGE','PMFD_SFM_PAGE'})do put(k,0)end
  end
  local function sync_role()
   local role=get('HUD_MODE')==7 and'AG'or'AA'
@@ -189,7 +187,7 @@ function M.new(param,send,ground_override)
   for panel=1,4 do s:release_panel(panel)end
   for _,p in ipairs(s.panels)do
    if p.page==R.pages.tsd then p.view=0
-   elseif p.page==R.pages.stores and role=='AA'and p.view~=2 and p.view~=5 then p.view=0 end
+   elseif p.page==R.pages.stores and role=='AA'and p.view~=2 then p.view=0 end
   end
   s.role=role
  end

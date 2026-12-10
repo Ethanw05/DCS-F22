@@ -63,14 +63,14 @@ radar_colors={'WHITE':[240,247,246,255],'BLUE':[113,188,240,255],
     'GREEN':[0,255,0,255],'YELLOW':[255,220,64,255],'RED':[255,78,78,255],'MAGENTA':[235,80,211,255]}
 for name,color in radar_colors.items():
     colors['F22_RDR_'+name]=color;colors['F22_RDR_FONT_'+name]=color
-colors.update({'PFD_FONT':[0,255,0,255],'UFD_FONT':[255,255,255,255],'UFD_FONT_YELLOW':[255,255,0,255],'UFD_FONT_RED':[255,0,0,255]})
+colors.update({'UFD_FONT_GREEN':[0,255,0,255],'UFD_FONT':[255,255,255,255],'UFD_FONT_YELLOW':[255,255,0,255],'UFD_FONT_RED':[255,0,0,255]})
 font_def=lua.execute('return dofile(SCRIPT_ROOT.."HUD/font.lua")')
 # Use the same original SVG storage parser as the HUD preview.
 font_parser=(ROOT/'tools/render_hud_preview.py').read_text()
 exec(font_parser[font_parser.index('stroke_ids='):font_parser.index('def project_vector')])
 
 atlas=Image.open(ROOT/'Cockpit/Scripts/IndicationTextures/FONT_PFD.dds').convert('RGBA')
-source=(ROOT/'Cockpit/Scripts/fonts.lua').read_text().split('local F22_PFD =',1)[1].split('F18_xsize',1)[0]
+source=(ROOT/'Cockpit/Scripts/fonts.lua').read_text().split('local F22_PFD =',1)[1].split('UFD_GRN',1)[0]
 glyphs={}
 for index,code in re.findall(r'\[(\d+)\]\s*=\s*\{(\d+),\s*141,\s*256\}',source):
     i=int(index)-1;glyphs[chr(int(code))]=atlas.crop(((i%8)*256,(i//8)*256,(i%8)*256+141,(i//8)*256+256))

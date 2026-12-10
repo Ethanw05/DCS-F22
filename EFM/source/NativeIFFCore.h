@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include "NumericChecks.h"
 
 namespace NativeIFFCore {
 inline constexpr std::size_t capacity = 64, queries_per_step = 4;
@@ -37,8 +38,6 @@ struct Row {
     double received{};
     NativeReply raw{};
     bool valid{}, friendly{};
-    // The shared service returns no original identity timestamp.
-    bool identity_time_known = false;
 };
 struct Result {
     bool available{}, active{}, responder_applied{};
@@ -57,7 +56,7 @@ public:
     virtual bool query(std::uint32_t target, NativeReply&) noexcept = 0;
     virtual bool responder(bool enabled) noexcept = 0;
 };
-inline bool finite(double value) noexcept { return std::isfinite(value); }
+inline bool finite(double value) noexcept { return Numeric::finite(value); }
 inline bool fresh(double now, double stamp, double lease) noexcept {
     return finite(now) && now >= 0 && finite(stamp) && stamp >= 0
         && now - stamp >= -.05 && now - stamp <= lease;
@@ -122,9 +121,13 @@ class Service {
             if (row.valid && row.track == candidate.track) { selected = &row; break; }
             if (!row.valid && !selected) selected = &row;
         }
-        if (!selected) selected = &result_.rows[cursor_ % capacity];
+        if (!selected) {
+            // Full table: replace the oldest reply (independent of the scan cursor).
+            selected = &result_.rows[0];
+            for (auto& row : result_.rows) if (row.received < selected->received) selected = &row;
+        }
         *selected = {candidate.track, candidate.host, c.request, frame.generation,
-            now, reply, true, reply.status == 1, false};
+            now, reply, true, reply.status == 1};
     }
     bool query_one(const Candidate& candidate, const Control& c, const Frame& frame,
                    Backend& backend, double now) noexcept {
@@ -142,7 +145,7 @@ class Service {
         std::size_t attempts = 0;
         for (std::size_t visited = 0; visited < frame.count && attempts < queries_per_step; ++visited) {
             const auto& candidate = frame.candidates[cursor_ % frame.count];
-            cursor_ = (cursor_ + 1) % capacity;
+            cursor_ = (cursor_ + 1) % frame.count; // Wrap at the frame, so no candidate is skipped.
             if (!in_scope(candidate, c, now) || !backend.binding(candidate, frame.generation)) continue;
             ++attempts;
             if (!query_one(candidate,c,frame,backend,now)) return;

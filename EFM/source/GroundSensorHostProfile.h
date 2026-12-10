@@ -8,9 +8,10 @@ struct Modules {
     AesaHostProfile::Image graphics{};
 };
 struct Profile { Modules modules{}; };
-inline constexpr std::array<Profile,2> profiles{{
+inline constexpr std::array<Profile,3> profiles{{
     {{AesaHostProfile::profiles[0].modules,{0x6aae1df2,0x62000}}},
     {{AesaHostProfile::profiles[1].modules,{0x6acb8063,0x62000}}},
+    {{AesaHostProfile::profiles[2].modules,{0x6ae720c2,0x62000}}},
 }};
 inline constexpr const Profile* select(const Modules& modules) noexcept {
     if (!AesaHostProfile::select(modules.scene)) return nullptr;

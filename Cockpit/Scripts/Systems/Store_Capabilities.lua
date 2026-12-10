@@ -61,13 +61,14 @@ definitions["{F22_BRU61_4X_GBU39}"].auto_only = true
 -- it cannot claim a supported guided-bomb effect or receive release consent.
 add({ "{GBU32_JDAM}" }, 3, 7, "unsupported", false, true)
 add({ "{6CEB49FC-DED8-4DED-B053-E1F033FF72D3}" }, 5, 3, "ir", true)
-add(
-    { "{5CE2FF2A-645A-4197-B48D-8720AC69394F}", "{AIM9X-BLKII}", "{LAU_115_2xAIM9X-II}", "{LAU_115_2xAIM9X-II}}" },
-    6,
-    3,
-    "ir",
-    true
-)
+local aim9x_ids =
+    { "{5CE2FF2A-645A-4197-B48D-8720AC69394F}", "{AIM9X-BLKII}", "{LAU_115_2xAIM9X-II}", "{LAU_115_2xAIM9X-II}}" }
+add(aim9x_ids, 6, 3, "ir", true)
+-- AIM-9X store identities (set), shared with IR_Seeker's seeker profile.
+M.aim9x = {}
+for _, id in ipairs(aim9x_ids) do
+    M.aim9x[id] = true
+end
 add({
     "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",
     "{AIM-120C-7}",
@@ -79,7 +80,7 @@ add({ "{AIM-120D-3}", "{LAU_115_2xAIM-120D-3}" }, 8, 2, "radar", true)
 add({ "{AIM-260A}", "{LAU_115_2xAIM-260A}" }, 9, 2, "radar", true)
 -- The offered A/G MAKO has no verified coordinate/missile launch adapter.
 add({ "{MAKO_A2G_C}" }, 11, 7, "unsupported", false, true)
-add({ "{LDTP_FUEL_Tank}", "{E1F29B21-F291-4589-9FD8-3272EEC69506}" }, 12, nil, "fuel", false)
+add({ "{LDTP_FUEL_Tank}" }, 12, nil, "fuel", false)
 add({ "{F22_IRST}" }, 13, nil, "sensor", false)
 definitions["{F22_IRST}"].optional_equipment = "irst_pod"
 definitions["{F22_IRST}"].functional_sensor = true

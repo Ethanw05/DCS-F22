@@ -4,14 +4,13 @@ local M={}
 local Stores=dofile(LockOn_Options.script_path..'Systems/Store_Capabilities.lua')
 local Frames=dofile(LockOn_Options.script_path..'Systems/Gun_Frames.lua')
 local Feedback=dofile(LockOn_Options.script_path..'Systems/IR_Feedback.lua')
-local aim9x={['{5CE2FF2A-645A-4197-B48D-8720AC69394F}']=true,
-    ['{AIM9X-BLKII}']=true,['{LAU_115_2xAIM9X-II}']=true,['{LAU_115_2xAIM9X-II}}']=true}
+local aim9x=Stores.aim9x
 function M.profile(info)
     if not Stores.station(info) or info.count<=0 then return 0 end
     local w=info.weapon or {}
     return (w.level4==136 or aim9x[info.CLSID or info.clsid or '']) and 1 or 0
 end
-local function finite(v) return type(v)=='number' and v==v and math.abs(v)<math.huge end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(math.huge)
 function M.project(frame,direction)
     for axis=1,3 do if not finite(direction[axis]) then return end end
     local b=Frames.body(frame,direction)

@@ -58,7 +58,7 @@ return function(api)
 		"HUD_MISSILE_SUPPORT"
 	)
 	static(readouts.aam_prediction_x,readouts.aam_support,"SUP COAST",0.019,"HUD_MISSILE_SUPPORT_COAST",'LeftCenter')
-	for _, mode in ipairs({ 2, 3, 4, 5, 6 }) do
+	for _, mode in ipairs({ 2, 3, 5 }) do
 		local root = "HUD_ENGAGEMENT_" .. mode
 		group(
 			root,

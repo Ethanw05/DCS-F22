@@ -3,22 +3,25 @@
 local P = dofile(LockOn_Options.script_path .. 'Systems/Planned_Threat_Data.lua')
 local Ring = dofile(LockOn_Options.script_path .. 'Systems/Threat_Ring_Geometry.lua')
 local plot = dofile(LockOn_Options.script_path .. 'Systems/Tactical_Plot.lua')
+-- DEF scope radius is the native-owned RWR presentation table (Tactical::RwrPresentation).
+local presentation = dofile(LockOn_Options.script_path .. 'Systems/RWR_Proximity.lua').presentation
 local dev, sensors = GetSelf(), get_base_data()
 local active, pending = {}, {}
 local fields = {'n', 'e', 'radius', 'heading', 'a', 'b'}
 local count, row, mask, received = 0, 0, 0, 0
 local stamp, last_time, started = -100, -100, -100
 local transaction, rejected, overflow = false, false, false
+-- RING LIMIT: the committed mission list overflowed, or a ring overflowed its strips this frame.
+local mission_limited, ring_limited = false, false
 local ready = get_param_handle('F22_PLANNED_READY')
 local limited = get_param_handle('F22_PLANNED_LIMIT')
-local total = get_param_handle('F22_PLANNED_COUNT')
 local power = get_param_handle('MAIN_POWER')
 local pan_x = get_param_handle('F22_RADAR_PAN_X')
 local pan_y = get_param_handle('F22_RADAR_PAN_Y')
 local zoom = get_param_handle('F22_RADAR_ZOOM')
 local views = {
     {name='RADAR', radius=1.25, cy=-.40, range='F22_RADAR_RANGE_NM'},
-    {name='DEF', radius=.84, cy=.045, range='F22_DEF_DISPLAY_RANGE_NM'},
+    {name='DEF', radius=presentation().scope_radius, cy=.045, range='F22_DEF_DISPLAY_RANGE_NM'},
 }
 for i = 1, P.capacity do active[i], pending[i] = {}, {} end
 for _, view in ipairs(views) do
@@ -46,7 +49,8 @@ make_default_activity(.1)
 
 local function clear()
     count, stamp, transaction, mask = 0, -100, false, 0
-    ready:set(0); total:set(0)
+    mission_limited = false
+    ready:set(0)
     for _, view in ipairs(views) do view.ready:set(0) end
 end
 local function commit(value)
@@ -58,7 +62,7 @@ local function commit(value)
     end
     active, pending = pending, active
     count, stamp = received, now
-    total:set(count); limited:set(overflow and 1 or 0)
+    mission_limited = overflow
     transaction = false
 end
 local function row_valid(r, value)
@@ -96,7 +100,7 @@ local function geometry(r, out, x, y, heading, nm, view)
     -- Plot uses clockwise bearing from the top of the heading-up display.
     local runs, overflowed=Ring.build(out.geometry,x,y,radius,
         r.heading+r.a-heading,r.b-r.a,view.clip_radius,view.clip_y)
-    if overflowed then limited:set(1) end
+    if overflowed then ring_limited = true end
     for j=1,Ring.strips do
         local strip, points=out.strips[j],out.geometry[j]
         local valid=j<=runs and points.count>=2
@@ -110,6 +114,7 @@ local function geometry(r, out, x, y, heading, nm, view)
     end
 end
 local function publish(view, n, e, heading, nm)
+    if view.name == "DEF" then view.radius = presentation().scope_radius end
     local expanded = view.name == "RADAR" and zoom:get() > 1
     view.clip_radius, view.clip_y = expanded and 4 or view.radius, expanded and 0 or view.cy
     for i = 1, P.capacity do
@@ -138,6 +143,7 @@ function update()
     local heading_ok, heading = pcall(sensors.getHeading)
     valid = valid and ok and heading_ok and P.finite(n) and P.finite(e) and P.finite(heading)
     ready:set(valid and 1 or 0)
+    ring_limited = false
     for _, view in ipairs(views) do
         view.ready:set(0)
         local nm = view.range:get()
@@ -146,6 +152,7 @@ function update()
             view.ready:set(1)
         end
     end
+    limited:set((mission_limited or ring_limited) and 1 or 0)
 end
-function post_initialize() clear(); limited:set(0) end
+function post_initialize() clear(); ring_limited = false; limited:set(0) end
 need_to_be_closed = false

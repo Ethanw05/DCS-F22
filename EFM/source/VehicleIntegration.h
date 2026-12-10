@@ -15,6 +15,10 @@ bool vehicle_fault(VehicleSignal signal) {
     return !std::isfinite(value) || value >= 0.5;
 }
 
+double vehicle_brake_authority(const RaptorVehicle::BrakeEnergy& brake) {
+    return hydraulics.brakes() * brake.effectiveness();
+}
+
 bool vehicle_feed(bool left) {
     const auto fault = left ? VehicleSignal::LeftFeedFault : VehicleSignal::RightFeedFault;
     return vehicle.fuel.feed_available(left, vehicle_fault(fault));
@@ -73,18 +77,12 @@ RaptorVehicle::EngineInputs vehicle_engine_inputs(bool left) {
 
 void vehicle_start_engine(bool left) {
     auto& engine = left ? vehicle.left_engine : vehicle.right_engine;
-    const bool accepted = engine.start(vehicle_engine_inputs(left));
-    if (accepted) {
-        if (left) RAPTOR::left_engine_switch = true;
-        else RAPTOR::right_engine_switch = true;
-    }
+    engine.start(vehicle_engine_inputs(left));
 }
 
 void vehicle_stop_engine(bool left) {
     auto& engine = left ? vehicle.left_engine : vehicle.right_engine;
     engine.stop();
-    if (left) RAPTOR::left_engine_switch = false;
-    else RAPTOR::right_engine_switch = false;
 }
 
 void vehicle_advance_engine(bool left, double idle_n, double dry_n, double ab_n,
@@ -97,23 +95,16 @@ void vehicle_advance_engine(bool left, double idle_n, double dry_n, double ab_n,
     auto& instruments = left ? left_engine_instruments : right_engine_instruments;
     instruments.update(engine.spool, engine.burning, engine.augmentation_fraction(),
         RAPTOR::atmosphere_temperature, dt, engine.extra_start_heat_c, engine.start_state.starter_engaged);
-    auto& state = left ? RAPTOR::left_engine_state : RAPTOR::right_engine_state;
-    state = engine.phase == RaptorVehicle::EnginePhase::Running ? RAPTOR::RUNNING :
-        (engine.phase == RaptorVehicle::EnginePhase::Off ? RAPTOR::OFF :
-         (engine.burning || engine.phase == RaptorVehicle::EnginePhase::Cranking ?
-          RAPTOR::STARTING : RAPTOR::SHUTDOWN));
-    const double scale = std::max(0.0, RAPTOR::atmosphere_density / 1.225) * input.health;
+    const double scale = std::max(0.0, RAPTOR::density_ratio()) * input.health;
     const double thrust_n = engine.thrust_n(idle_n, dry_n, ab_n) * scale;
     if (left) {
-        RAPTOR::left_engine_switch = engine.requested;
-        RAPTOR::left_throttle_output = RAPTOR::left_engine_power_readout = engine.spool;
+        RAPTOR::left_throttle_output = engine.spool;
         RAPTOR::left_thrust_force = thrust_n;
         RAPTOR::left_ab_timer = engine.augmentation;
         RAPTOR::left_engine_phase = std::fmod(RAPTOR::left_engine_phase +
             instruments.raw_fan_rpm() / 60.0 * dt, 1.0);
     } else {
-        RAPTOR::right_engine_switch = engine.requested;
-        RAPTOR::right_throttle_output = RAPTOR::right_engine_power_readout = engine.spool;
+        RAPTOR::right_throttle_output = engine.spool;
         RAPTOR::right_thrust_force = thrust_n;
         RAPTOR::right_ab_timer = engine.augmentation;
         RAPTOR::right_engine_phase = std::fmod(RAPTOR::right_engine_phase +
@@ -122,6 +113,9 @@ void vehicle_advance_engine(bool left, double idle_n, double dry_n, double ab_n,
 }
 
 void vehicle_sample_power(double dt) {
+    // Torn-read guard: the cockpit lowers RequestValid while rewriting the
+    // requests, so accept them only if valid and the sequence are unchanged
+    // after the fields were read.
     if (vehicle_on(VehicleSignal::RequestValid)) {
         const double sequence = vehicle_bus.read(VehicleSignal::PowerRequestSequence);
         auto requests = vehicle.power.requests;
@@ -144,11 +138,12 @@ void vehicle_sample_power(double dt) {
     faults.left_generator = vehicle_fault(VehicleSignal::LeftGeneratorFault) || vehicle.left_fire_isolated;
     faults.right_generator = vehicle_fault(VehicleSignal::RightGeneratorFault) || vehicle.right_fire_isolated;
     faults.apu = vehicle_fault(VehicleSignal::ApuFault);
-    vehicle.power.update(dt, left_engine_instruments.core, right_engine_instruments.core,
+    // Electrical and pneumatic qualification follows achieved engine state.
+    // Display filtering must not hold a running engine below its idle threshold.
+    vehicle.power.update(dt, vehicle.left_engine.spool, vehicle.right_engine.spool,
         RAPTOR::on_ground, vehicle.fuel.cells[0].quantity_kg > RaptorVehicle::FuelSystem::unusable_feed_kg,
         faults, vehicle.ses);
-    vehicle_bus.write(VehicleSignal::MainPower, vehicle.power.main ? 1.0 : 0.0);
-    vehicle_bus.write(VehicleSignal::BatteryPower, vehicle.power.battery ? 1.0 : 0.0);
+    // MainPower/BatteryPower are published once per callback by vehicle_publish_power().
 }
 
 void vehicle_sample_utility_demand() {
@@ -200,8 +195,8 @@ void vehicle_sample_hydraulic_sources() {
         RAPTOR::on_ground && hydraulics.left() > hydraulics.right();
     hydraulics.left_load += vehicle.utility_demand.left + (maintenance ? vehicle.utility_demand.right : 0.0);
     hydraulics.right_load += maintenance ? 0.0 : vehicle.utility_demand.right;
-    const double left_pump = RaptorVehicle::unit((left_engine_instruments.core - 0.2) / 0.4);
-    const double right_pump = RaptorVehicle::unit((right_engine_instruments.core - 0.2) / 0.4);
+    const double left_pump = RaptorVehicle::pump_fraction(vehicle.left_engine.spool);
+    const double right_pump = RaptorVehicle::pump_fraction(vehicle.right_engine.spool);
     vehicle_bus.write(VehicleSignal::LeftPumpOne, left_one ? left_pump : 0.0);
     vehicle_bus.write(VehicleSignal::LeftPumpTwo, left_two ? left_pump : 0.0);
     vehicle_bus.write(VehicleSignal::RightPumpOne, right_one ? right_pump : 0.0);
@@ -215,12 +210,8 @@ void vehicle_qualify_fuel_delivery(bool left, double requested_kg, double delive
     const double fraction = RaptorVehicle::unit(delivered_kg / requested_kg);
     if (left) {
         RAPTOR::left_thrust_force *= fraction;
-        RAPTOR::left_engine_state = RAPTOR::SHUTDOWN;
-        RAPTOR::left_engine_switch = false;
     } else {
         RAPTOR::right_thrust_force *= fraction;
-        RAPTOR::right_engine_state = RAPTOR::SHUTDOWN;
-        RAPTOR::right_engine_switch = false;
     }
 }
 
@@ -244,16 +235,14 @@ void vehicle_reconcile_external_tanks() {
             ++it;
         } else {
             // Store removal mass belongs to DCS. Never queue its fuel a second time.
-            RAPTOR::external_fuel -= it->second;
             RAPTOR::external_tank_refill_allowed.erase(it->first);
             RAPTOR::external_fuel_callback_stamp.erase(it->first);
             RAPTOR::external_fuel_positions.erase(it->first);
             it = RAPTOR::external_fuel_stations.erase(it);
         }
     }
-    RAPTOR::external_fuel = std::max(0.0, RAPTOR::external_fuel);
     RAPTOR::external_tanks_equipped = !RAPTOR::external_fuel_stations.empty();
-    RAPTOR::total_fuel = RAPTOR::internal_fuel + RAPTOR::external_fuel;
+    RAPTOR::refresh_fuel_totals();
 }
 
 bool vehicle_tank_refill_allowed(int station) {
@@ -298,9 +287,8 @@ void vehicle_transfer_fuel(double dt) {
         moved_external += moved;
     }
     vehicle.fuel.transfer_internal(std::max(0.0, budget_kg - moved_external), vehicle.mass);
-    RAPTOR::external_fuel = std::max(0.0, RAPTOR::external_fuel - moved_external);
     RAPTOR::internal_fuel = vehicle.fuel.internal_kg();
-    RAPTOR::total_fuel = RAPTOR::internal_fuel + RAPTOR::external_fuel;
+    RAPTOR::refresh_fuel_totals();
 }
 
 void vehicle_sample_air() {
@@ -323,8 +311,8 @@ void vehicle_sample_air() {
     else if (!vehicle.control_air.valid) {
         // Explicit estimated seed only when no qualified schedule has existed.
         // It is never exported as a healthy sensor measurement.
-        vehicle.control_air = RaptorAirData::calculate(200.0, 340.293988,
-            1.225, 101325.0, 0.0);
+        vehicle.control_air = RaptorAirData::calculate(200.0, RaptorAirData::sea_sound_mps,
+            RaptorAirData::sea_density_kg_m3, RaptorAirData::sea_pressure_pa, 0.0);
     }
 }
 
@@ -337,9 +325,9 @@ void vehicle_sample_environment(double dt) {
     input.tas_mps = RAPTOR::V_scalar;
     input.internal_fuel_kg = RAPTOR::internal_fuel;
     input.powered = vehicle.power.essential;
-    input.left_bleed = left_engine_instruments.core >= 0.59 &&
+    input.left_bleed = vehicle.left_engine.spool >= RaptorVehicle::EngineCore::generator_hold &&
         vehicle.left_engine.burning && !vehicle.left_fire_isolated;
-    input.right_bleed = right_engine_instruments.core >= 0.59 &&
+    input.right_bleed = vehicle.right_engine.spool >= RaptorVehicle::EngineCore::generator_hold &&
         vehicle.right_engine.burning && !vehicle.right_fire_isolated;
     if (vehicle.power_requests_seen) {
         input.left_bleed = input.left_bleed && vehicle_on(VehicleSignal::LeftBleedRequest);
@@ -365,10 +353,18 @@ void vehicle_sample_environment(double dt) {
     vehicle.environment.update(input, dt);
 }
 
+// EAS used by both gear interlocks: host truth in air-data reversion (02-M1),
+// NaN when no valid speed exists.
+double vehicle_gear_eas_knots() {
+    const auto& gear_air = vehicle.air_data_reversion ? vehicle.air_truth : vehicle.air_sensor.measured;
+    const double gear_eas_ms = gear_air.valid ? gear_air.eas_mps : RaptorAirData::invalid;
+    return gear_eas_ms * RaptorAirData::knots_per_mps;
+}
+
 void vehicle_configuration_command(int command, float value) {
     auto& config = vehicle.configuration;
     if (command == 11700 && value > 0.5f)
-        static_cast<void>(config.extend_alternate(vehicle.ses, RAPTOR::gear_switch));
+        static_cast<void>(config.extend_alternate(vehicle.ses, vehicle_gear_eas_knots(), RAPTOR::gear_switch));
     else if (command == 11701) config.steering_selected = value > 0.5f;
     else if (command == 11702) config.request_hook(value > 0.5f, vehicle.ses);
 }
@@ -454,13 +450,13 @@ double vehicle_utility_supply() {
         hydraulics.shared() : hydraulics.right();
 }
 
-void vehicle_update_configuration(double dt) {
+void vehicle_update_configuration(double dt, bool landing_configuration) {
     auto& config = vehicle.configuration;
     config.refuel_request = vehicle_bus.read(VehicleSignal::RefuelDoorRequest) == 1.0;
     // Missing or malformed disconnect consent must stop native refueling.
     config.refuel_disconnect = vehicle_bus.read(VehicleSignal::RefuelDisconnectRequest) != 0.0;
     if (!RAPTOR::on_ground) config.hydraulic_maintenance_transfer = false;
-    config.update(dt, RAPTOR::gear_pos, vehicle.left_engine.burning,
+    config.update(dt, landing_configuration, vehicle.left_engine.burning,
         vehicle.right_engine.burning, vehicle_utility_supply(), vehicle.time_s);
 }
 
@@ -491,7 +487,7 @@ void vehicle_publish_power() {
             (power.requests.ground_power && RAPTOR::on_ground))},
         {VehicleSignal::MainSource, vehicle_main_source()},
         {VehicleSignal::ApuPower, vehicle_status(power.apu_running)},
-        {VehicleSignal::ApuRpm, power.apu_spool * 4.0},
+        {VehicleSignal::ApuRpm, power.apu_spool}, // 0..1 spool; ApuReady = running
         {VehicleSignal::ApuReady, vehicle_status(power.apu_running)},
         {VehicleSignal::ApuHydraulics, vehicle_status(power.apu_hydraulics)},
         {VehicleSignal::ApuAir, vehicle_status(power.conditioned_air)},
@@ -540,12 +536,13 @@ void vehicle_publish_environment() {
 void vehicle_publish_configuration() {
     const auto& config = vehicle.configuration;
     const auto& wheels = vehicle.ground_contact.wheels;
+    constexpr double approach_aoa_deg = 12.0;
     const auto age = [](const RaptorVehicle::GroundContact::Wheel& wheel) {
         return wheel.stamp_s < 0.0 ? -1.0 : vehicle.time_s - wheel.stamp_s;
     };
     const std::pair<VehicleSignal, double> values[] = {
-        {VehicleSignal::GroundClearance, RAPTOR::altitude_AGL},
-        {VehicleSignal::SurfaceValid, vehicle_status(vehicle.surface_valid)},
+        {VehicleSignal::GroundClearance, vehicle.atmosphere_valid && vehicle.surface_valid ? RAPTOR::altitude_AGL : RaptorAirData::invalid},
+        {VehicleSignal::SurfaceValid, vehicle_status(vehicle.atmosphere_valid && vehicle.surface_valid)},
         {VehicleSignal::Invulnerable, vehicle_status(RAPTOR::invincible)},
         {VehicleSignal::DamageCallbacks, static_cast<double>(vehicle.damage_callbacks)},
         {VehicleSignal::LastDamageCell, static_cast<double>(vehicle.last_damage_cell)},
@@ -560,9 +557,8 @@ void vehicle_publish_configuration() {
         {VehicleSignal::WheelZeroAge, age(wheels[0])},
         {VehicleSignal::WheelOneAge, age(wheels[1])},
         {VehicleSignal::WheelTwoAge, age(wheels[2])},
-        {VehicleSignal::FcsMode, static_cast<double>(config.mode)},
         {VehicleSignal::SingleEngineApproach, vehicle_status(config.single_engine_approach)},
-        {VehicleSignal::ApproachAoa, 12.0}, // retained historical reference; single-engine value unresolved
+        {VehicleSignal::ApproachAoa, approach_aoa_deg}, // retained historical reference; single-engine value unresolved
         {VehicleSignal::GearRejection, static_cast<double>(config.gear_rejection)},
         {VehicleSignal::AirDataReversion, vehicle_status(vehicle.air_data_reversion)},
         {VehicleSignal::ControlScheduleMach, vehicle.control_air.mach},
@@ -588,17 +584,10 @@ void vehicle_publish_fuel() {
     const double apu_flow = vehicle.apu_flow_kg_s;
     const double bingo = vehicle_bus.read(VehicleSignal::BingoRequest);
     const std::pair<VehicleSignal, double> values[] = {
-        {VehicleSignal::LeftEnginePhase, static_cast<double>(vehicle.left_engine.phase)},
-        {VehicleSignal::RightEnginePhase, static_cast<double>(vehicle.right_engine.phase)},
-        {VehicleSignal::LeftStartRejection, static_cast<double>(vehicle.left_engine.rejection)},
-        {VehicleSignal::RightStartRejection, static_cast<double>(vehicle.right_engine.rejection)},
         {VehicleSignal::LeftFeedAvailable, vehicle_status(vehicle_feed(true))},
         {VehicleSignal::RightFeedAvailable, vehicle_status(vehicle_feed(false))},
-        {VehicleSignal::TotalFlow, RAPTOR::left_fuel_rate + RAPTOR::right_fuel_rate + apu_flow},
+        {VehicleSignal::TotalFlow, RAPTOR::left_fuel_rate_kg_s + RAPTOR::right_fuel_rate_kg_s + apu_flow},
         {VehicleSignal::ApuFlow, apu_flow},
-        {VehicleSignal::EngineIndicationSchema, 1.0},
-        {VehicleSignal::LeftEngineFlow, RAPTOR::left_fuel_rate_kg_s},
-        {VehicleSignal::RightEngineFlow, RAPTOR::right_fuel_rate_kg_s},
         {VehicleSignal::MassOverflow, vehicle_status(vehicle.mass.overflow)},
         {VehicleSignal::FuelBingo, vehicle_status(std::isfinite(bingo) && bingo > 0.0 && RAPTOR::total_fuel < bingo)},
         {VehicleSignal::LeftFeedLow, vehicle_status(vehicle.fuel.cells[1].quantity_kg < RaptorVehicle::FuelSystem::low_feed_kg)},
@@ -620,10 +609,10 @@ void vehicle_publish_services() {
         {VehicleSignal::LeftHydraulicInventory, hydraulics.left_inventory},
         {VehicleSignal::RightHydraulicInventory, hydraulics.right_inventory},
         {VehicleSignal::LeftBleedAvailable, vehicle_status(vehicle.left_engine.burning &&
-            !vehicle.left_fire_isolated && left_engine_instruments.core >= 0.59 &&
+            !vehicle.left_fire_isolated && vehicle.left_engine.spool >= RaptorVehicle::EngineCore::generator_hold &&
             (!vehicle.power_requests_seen || vehicle_on(VehicleSignal::LeftBleedRequest)))},
         {VehicleSignal::RightBleedAvailable, vehicle_status(vehicle.right_engine.burning &&
-            !vehicle.right_fire_isolated && right_engine_instruments.core >= 0.59 &&
+            !vehicle.right_fire_isolated && vehicle.right_engine.spool >= RaptorVehicle::EngineCore::generator_hold &&
             (!vehicle.power_requests_seen || vehicle_on(VehicleSignal::RightBleedRequest)))},
         {VehicleSignal::LeftBrakeTemperature, vehicle.left_brake.temperature_c},
         {VehicleSignal::RightBrakeTemperature, vehicle.right_brake.temperature_c},
@@ -634,6 +623,8 @@ void vehicle_publish_services() {
         {VehicleSignal::BrakeEnergyEstimated, 1.0},
         {VehicleSignal::LeftBrakeEffectiveness, vehicle.left_brake.effectiveness()},
         {VehicleSignal::RightBrakeEffectiveness, vehicle.right_brake.effectiveness()},
+        {VehicleSignal::BrakeAuthority, std::min(vehicle_brake_authority(vehicle.left_brake),
+                                                  vehicle_brake_authority(vehicle.right_brake))},
         {VehicleSignal::LeftTireTemperature, vehicle.left_brake.tire_temperature_c},
         {VehicleSignal::RightTireTemperature, vehicle.right_brake.tire_temperature_c},
         {VehicleSignal::LeftTireFailed, vehicle_status(vehicle.left_brake.tire_failed)},
@@ -683,6 +674,15 @@ void vehicle_publish_right_engine_controls() {
 void vehicle_publish_engine_controls() {
     vehicle_publish_left_engine_controls();
     vehicle_publish_right_engine_controls();
+    const std::pair<VehicleSignal, double> values[] = {
+        {VehicleSignal::LeftEnginePhase, static_cast<double>(vehicle.left_engine.phase)},
+        {VehicleSignal::RightEnginePhase, static_cast<double>(vehicle.right_engine.phase)},
+        {VehicleSignal::LeftStartRejection, static_cast<double>(vehicle.left_engine.rejection)},
+        {VehicleSignal::RightStartRejection, static_cast<double>(vehicle.right_engine.rejection)},
+        {VehicleSignal::EngineIndicationSchema, 1.0},
+        {VehicleSignal::LeftEngineFlow, RAPTOR::left_fuel_rate_kg_s},
+        {VehicleSignal::RightEngineFlow, RAPTOR::right_fuel_rate_kg_s}};
+    for (const auto& value : values) vehicle_bus.write(value.first, value.second);
     vehicle_bus.write(VehicleSignal::EngineControlSchema, 1.0);
 }
 
@@ -699,9 +699,9 @@ void vehicle_update_gear(double dt) {
     // Both families are registered for the corresponding leg. The native
     // strut/structural relationship is unqualified; no extra force is added.
     const std::array<double, 3> health = {
-        std::min(RAPTOR::element_integrity[8], RAPTOR::element_integrity[83]),
-        std::min(RAPTOR::element_integrity[15], RAPTOR::element_integrity[84]),
-        std::min(RAPTOR::element_integrity[16], RAPTOR::element_integrity[85])};
+        std::min(RAPTOR::element_integrity[static_cast<size_t>(DamageElement::FrontGear)], RAPTOR::element_integrity[static_cast<size_t>(DamageElement::WheelNose)]),
+        std::min(RAPTOR::element_integrity[static_cast<size_t>(DamageElement::GearLeft)], RAPTOR::element_integrity[static_cast<size_t>(DamageElement::WheelLeft)]),
+        std::min(RAPTOR::element_integrity[static_cast<size_t>(DamageElement::GearRight)], RAPTOR::element_integrity[static_cast<size_t>(DamageElement::WheelRight)])};
     vehicle.configuration.gear.update(dt, RAPTOR::gear_switch,
         vehicle.configuration.alternate_gear ? 1.0 : vehicle_utility_supply(), health);
     RAPTOR::gear_pos = vehicle.configuration.gear.aerodynamic_fraction();
@@ -785,10 +785,14 @@ void vehicle_publish_mass() {
 }
 
 void vehicle_update_brake_energy(double dt) {
-    const double speed = RAPTOR::ground_speed_knots / 1.943844492;
+    const double speed = RAPTOR::ground_speed_knots / RaptorAirData::knots_per_mps;
     const double ambient_c = RAPTOR::atmosphere_temperature - 273.15;
-    const auto update = [speed, ambient_c, dt](RaptorVehicle::BrakeEnergy& brake, double demand) {
-        const bool loaded = RAPTOR::on_ground && brake.contact_fresh(vehicle.time_s);
+    const auto update = [speed, ambient_c, dt](RaptorVehicle::BrakeEnergy& brake, double demand,
+                                               std::size_t wheel_index) {
+        const auto& wheel = vehicle.ground_contact.wheels[wheel_index];
+        brake.normal_force_n = brake.contact_point_valid &&
+            vehicle.ground_contact.fresh(wheel, vehicle.time_s) ? wheel.reaction_n : 0.0;
+        const bool loaded = RAPTOR::on_ground && brake.normal_force_n > 1.0;
         brake.update(demand, speed, ambient_c, loaded, dt);
         const auto& point = brake.contact_m;
         const double longitudinal = RAPTOR::body_ground_velocity.x +
@@ -797,8 +801,8 @@ void vehicle_update_brake_energy(double dt) {
         const double resistance = brake.extra_rolling_force(longitudinal, loaded);
         add_local_force(Vec3(resistance, 0.0, 0.0), Vec3(point[0], point[1], point[2]));
     };
-    update(vehicle.left_brake, RAPTOR::left_brake_achieved);
-    update(vehicle.right_brake, RAPTOR::right_brake_achieved);
+    update(vehicle.left_brake, RAPTOR::left_brake_achieved, 1);
+    update(vehicle.right_brake, RAPTOR::right_brake_achieved, 2);
     vehicle.left_fire = vehicle_on(VehicleSignal::LeftFireFault);
     vehicle.right_fire = vehicle_on(VehicleSignal::RightFireFault);
 }

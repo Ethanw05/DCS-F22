@@ -1,13 +1,14 @@
 // GPL-3.0-or-later. Original counterfactual maneuver references, separate from primary aim.
 #pragma once
 #include "GunTargetMotion.h"
+#include "AirData.h"
 #include <array>
 namespace GunManeuver {
 using GunIntercept::V;
 inline V cross(V a,V b){return{a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 struct Cases {std::array<V,4> acceleration{};double observed_load{};bool valid{};};
 inline Cases references(V velocity,V acceleration){
- Cases result;const double speed=velocity.norm(),g=9.8;
+ Cases result;const double speed=velocity.norm(),g=RaptorAirData::gravity_mps2;
  if(!std::isfinite(speed)||speed<20||!std::isfinite(acceleration.norm()))return result;
  V direction=velocity*(1/speed),gravity{0,-g,0};
  V tangent=direction*GunTargetMotion::dot(acceleration,direction);

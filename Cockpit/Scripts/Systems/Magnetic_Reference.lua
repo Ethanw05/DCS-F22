@@ -1,7 +1,9 @@
 -- Native declination admission. World seconds and physical generation are explicit.
 local M = {}
-local function finite(value)
-    return type(value)=='number' and value==value and math.abs(value)<math.huge
+local finite = dofile(LockOn_Options.script_path .. "Systems/Physical_Snapshot.lua").finite
+-- F22_NAV_REFERENCE selection (0 true, 1 magnetic) to its display suffix.
+function M.suffix(selection)
+    return selection == 1 and "M" or selection == 0 and "T" or "?"
 end
 local function committed(sequence)
     return finite(sequence) and sequence>=2 and sequence<=16777214 and sequence%2==0

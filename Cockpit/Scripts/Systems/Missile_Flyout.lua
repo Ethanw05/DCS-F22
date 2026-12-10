@@ -1,5 +1,8 @@
 -- GPL-3.0-or-later. Hornet-inspired estimated engagement progress, not telemetry.
 local plot = dofile(LockOn_Options.script_path .. 'Systems/Tactical_Plot.lua')
+local events = dofile(LockOn_Options.script_path .. 'Systems/Launch_Events.lua')
+-- DEF scope radius is the native-owned RWR presentation table (Tactical::RwrPresentation).
+local presentation = dofile(LockOn_Options.script_path .. 'Systems/RWR_Proximity.lua').presentation
 local M = {}
 local function usable(m, now)
     return m and m.flyout_source_valid == true and not m.visual
@@ -37,11 +40,7 @@ function M.new(get, put)
         end
     end
     function instance:frame(now, sequence)
-        local time = self.get('F22_LAUNCH_FRAME_TIME')
-        return plot.finite(sequence) and sequence > 0 and sequence % 2 == 0
-            and self.get('F22_LAUNCH_FRAME_SEQUENCE') == sequence
-            and self.get('F22_LAUNCH_FRAME_SCHEMA') == 1 and self.get('F22_LAUNCH_EVENTS_READY') == 1
-            and plot.finite(time) and now-time >= -.05 and now-time <= .35
+        return sequence and events.header(self.get, now, sequence) ~= nil
     end
     function instance:publish(p, m, track, pose, now, view, radius, cy, nm)
         local x,y,rot,phase,seconds,lost = M.predict(m,track,pose,now,nm,radius,cy)
@@ -68,7 +67,8 @@ function M.new(get, put)
             if usable(m,now) then
                 local track = target(m.target,now)
                 self:publish(self.rows[i],m,track,pose,now,'RADAR',1.25,-.40,self.get('F22_RADAR_RANGE_NM'))
-                self:publish(self.rows[i],m,track,pose,now,'DEF',.84,.045,self.get('F22_DEF_DISPLAY_RANGE_NM'))
+                self:publish(self.rows[i],m,track,pose,now,'DEF',presentation().scope_radius,.045,
+                    self.get('F22_DEF_DISPLAY_RANGE_NM'))
             end
         end
         if not self:frame(now,frame) then self:reset() end

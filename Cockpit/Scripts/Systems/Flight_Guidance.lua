@@ -148,11 +148,15 @@ local function publish_course()
         set('F22_ILS_COURSE',(courses[2].true_course-reference)%360)
         set('F22_TCN_COURSE',(courses[1].true_course-reference)%360)
     end
+    return reference
 end
 local function enter_course(index,value)
     courses[index]={true_course=value,set=true}
     if index==2 then set('F22_ILS_COURSE_FREQ_KHZ',get('F22_ILS_FREQ_KHZ'))end
     publish_course()
+end
+local function heading_text(value)
+    return math.floor(value + 0.5) % 360
 end
 for _, key in ipairs({
     "F22_NAV_COURSE_SCHEMA",
@@ -163,11 +167,8 @@ for _, key in ipairs({
 }) do
     h(key)
 end
-local frequencies = {}
-for f = 108100, 111900, 200 do
-    frequencies[#frequencies + 1] = f
-    frequencies[#frequencies + 1] = f + 50
-end
+-- ILS channel list from the native-owned rule (NativeNavigation.h IlsChannels).
+local frequencies = Preload.ils_channels()
 local frequency_index = 23 -- 110.30 MHz
 local names = { [0] = "OFF", [1] = "REC", [2] = "T/R", [3] = "A/A REC", [4] = "A/A T/R" }
 function post_initialize()
@@ -262,22 +263,14 @@ local function apply_command(command, value)
         end
         return
     end
-    local changes_guidance = command >= 10930 and command <= 10938 or command >= 10943 and command <= 10949
-    if changes_guidance and type(value) == "number" and value > 0 then
-        set("F22_NAV_STEER_VALID", 0)
-    end
+    -- F22_NAV_STEER_VALID belongs to Nav_Guidance, which re-evaluates it every nav update.
     if command == 10946 or command == 10947 or command == 10949 or command==11855 or command==11856 then
         if type(value) ~= "number" or value ~= value or get("MAIN_POWER") < 0.5 then
             return
         end
         if command == 10946 and value % 1 == 0 and value >= 1 and value <= 126 then
             set("F22_TCN_CHANNEL", value)
-        elseif
-            command == 10947
-            and value >= 108100
-            and value <= 111950
-            and (value % 200 == 100 or value % 200 == 150)
-        then
+        elseif command == 10947 and Preload.ils_khz_valid(value) then
             for i, f in ipairs(frequencies) do
                 if f == value then
                     frequency_index = i
@@ -372,6 +365,15 @@ function SetCommand(command, value)
         return
     end
     if requested==11041 then transaction:finish(value,apply_command(requested,wanted),wanted);return end
+    if requested == Entry.magnetic_heading then
+        local reference = get("F22_NAV_REFERENCE") == 1 and course_reference() or nil
+        if reference == nil or wanted < 0 or wanted >= 360 then
+            transaction:finish(value, false)
+        elseif transaction:translate(value, 11010, (wanted + reference) % 360) then
+            dispatch_action(nil, Entry.command, value)
+        end
+        return
+    end
     if requested >= 11010 and requested <= 11015 then
         dispatch_action(nil, Entry.command, value)
         return
@@ -398,10 +400,12 @@ function update()
     if not powered then
         set("F22_ENTRY_GUIDANCE_ACTIVE", 0)
     end
-    publish_course()
     if not status_due() then
         return
     end
+    -- Course entries publish immediately (enter_course); the selected source and
+    -- the magnetic reference are re-evaluated here at the 20 Hz status cadence.
+    local d = publish_course()
     local ready = get("F22_INS_READY") == 1
     local text = not ready and get("F22_GINS_NAV_STATUS")
         or (
@@ -414,11 +418,12 @@ function update()
         )
     set("F22_INS_STATUS_TEXT", text)
     set("F22_AP_STATUS_TEXT", hud_status:update())
-    local suffix = get("F22_NAV_REFERENCE") == 1 and "M" or get("F22_NAV_REFERENCE") == 0 and "T" or "?"
-    local d = course_reference()
+    local suffix = Magnetic.suffix(get("F22_NAV_REFERENCE"))
+    local heading = get("F22_AP_HEADING")
     set(
         "F22_AP_HDG_TEXT",
-        d ~= nil and string.format("HDG %03d%s", (get("F22_AP_HEADING") - d) % 360, suffix) or "HDG ---" .. suffix
+        d ~= nil and Physical.finite(heading)
+            and string.format("HDG %03d%s", heading_text(heading - d), suffix) or "HDG ---" .. suffix
     )
     set("F22_AP_ALT_TEXT", string.format("ALT %.0f", get("F22_AP_ALT")))
     set("F22_AP_VS_TEXT", string.format("V/S %+.0f", get("F22_AP_VS")))
@@ -440,14 +445,14 @@ function update()
     set(
         "F22_NAV_CRS_TEXT",
         get('F22_NAV_COURSE_SET')==1 and get("F22_NAV_COURSE_REF_VALID") > 0.5
-            and string.format("CRS %03d%s", get("F22_NAV_COURSE"), suffix)
+            and string.format("CRS %03d%s", heading_text(get("F22_NAV_COURSE")), suffix)
             or "CRS ---" .. suffix
     )
     local ils_course=Radio.ils_course(get)
     set('F22_TCN_COURSE_TEXT',courses[1].set and get('F22_NAV_COURSE_REF_VALID')==1
-        and string.format('CRS %03d%s',get('F22_TCN_COURSE'),suffix) or 'SET TCN COURSE')
+        and string.format('CRS %03d%s',heading_text(get('F22_TCN_COURSE')),suffix) or 'SET TCN COURSE')
     set('F22_ILS_COURSE_VALID',ils_course and 1 or 0)
     set('F22_ILS_COURSE_TEXT',ils_course and get('F22_NAV_COURSE_REF_VALID')==1
-        and string.format('INBD %03d%s',get('F22_ILS_COURSE'),suffix) or 'SET INBD COURSE')
+        and string.format('INBD %03d%s',heading_text(get('F22_ILS_COURSE')),suffix) or 'SET INBD COURSE')
 end
 need_to_be_closed = false

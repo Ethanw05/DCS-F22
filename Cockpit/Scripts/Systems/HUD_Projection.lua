@@ -3,7 +3,7 @@
 -- slopes, not atan angles. Keep solver/telemetry angular contracts unchanged.
 local M={}
 local halfpi=math.pi/2
-local function finite(v)return type(v)=='number' and v==v and math.abs(v)<math.huge end
+local finite=dofile(LockOn_Options.script_path..'Systems/Physical_Snapshot.lua').finite
 function M.planar(az,el)
     -- Independent horizontal/vertical planar angles (atan(right/forward),
     -- atan(up/forward)); not spherical azimuth/elevation.

@@ -18,6 +18,10 @@
 
 
 --v1.1
+local MASS = 165.0 -- kg; legacy M, fm.mass and both loadouts
+local LAU_115_MASS = 50 -- kg, stock DCS LAU-115 with two LAU-127 rails
+local LAU_115_2X_CX = 0.000739765625 + 2 * 0.00061
+--v1.1
 local AIM_120_D3 =
 {
 	category		= CAT_AIR_TO_AIR,
@@ -52,10 +56,10 @@ local AIM_120_D3 =
     Escort = 0,
     Head_Type = 2,
 	sigma = {1, 1, 1},
-    M = 165.0,
+    M = MASS,
     H_max = 25000.0,
     H_min = 1.0,
-    Diam = 169.0,
+    Diam = 178.0, -- mm; matches fm.caliber
     Cx_pil = 2.5,
     D_max = 30000.0,
     D_min = 500.0,
@@ -178,7 +182,7 @@ local AIM_120_D3 =
 	},
 
 	fm = {
-		mass				= 165.0,
+		mass				= MASS,
 		caliber				= 0.178,
 		wind_sigma			= 0.0,
 		wind_time			= 0.0,
@@ -287,7 +291,7 @@ declare_loadout({
     displayName 	= _("AIM-120D3 - Active Radar AAM"),
 	attribute		= AIM_120_D3.wsTypeOfWeapon, 
     Count       	= 1,
-    Weight      	= 165.0,
+    Weight      	= MASS,
     Elements    	= 
 	{
 		{
@@ -309,10 +313,10 @@ declare_loadout({
     Count           = 2,
     -- Stock DCS LAU-115 + 2 LAU-127/AMRAAM payload drag policy.
     -- This launcher coefficient is separate from the missile legacy Cx_pil field.
-    Cx_pil          = 0.000739765625 + 2 * 0.00061,
+    Cx_pil          = LAU_115_2X_CX,
     Picture         = "AIM-120D.png",
     displayName     = _("2x AIM-120D3 - Active Radar AAM"),
-    Weight          = 165 * 2 + 50,
+    Weight          = MASS * 2 + LAU_115_MASS,
 	Elements = {
 	
 		{

@@ -7,6 +7,7 @@ local dev = GetSelf()
 local decode = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
 dofile(LockOn_Options.script_path .. "devices.lua")
 local dt = 0.02
+local KT_PER_MPS = 3600 / 1852
 make_default_activity(dt)
 local handles = {}
 local function h(name)
@@ -38,6 +39,8 @@ local physical = envelope.new(read, {
     "EFM_GEAR_DOWN_LOCKED",
     "EFM_GEAR_UP_LOCKED",
     "EFM_GEAR_UNSAFE",
+    "EFM_GEAR_REJECTION",
+    "EFM_SES_AIR",
     "EFM_NWS_SELECTED",
     "EFM_AIRDATA_VALID",
     "EFM_AIRDATA_STAMP",
@@ -72,7 +75,8 @@ local function heading_display(heading, valid, now)
     if value == nil then
         return
     end
-    put("HUD_HEADING_DISPLAY", math.floor(value) % 360)
+    -- Rounded like the AP/CRS texts (Flight_Guidance heading_text).
+    put("HUD_HEADING_DISPLAY", math.floor(value + 0.5) % 360)
     local base = math.floor(value / 10) * 10
     put("HUD_HEADING_OFFSET", value - base)
     put("HUD_TICK_M20", (base - 20) % 360)
@@ -96,7 +100,6 @@ end
 
 local function sensed_speed()
     local health = flight("EFM_AIRDATA_HEALTH")
-    put("HUD_AIRDATA_DEGRADED", health and health ~= 0 and 1 or 0)
     if
         flight("EFM_AIRDATA_VALID") ~= 1
         or not envelope.fresh(flight("EFM_AIRDATA_STAMP"), physical.clock)
@@ -131,22 +134,21 @@ for _, name in ipairs({
     "HUD_EBRACKET_OFFSET",
     "HUD_EBRACKET_VALID",
     "HUD_NWS_ACTIVE",
+    "HUD_GEAR_REJECT_VALID",
     "HUD_HEADING_DISPLAY_VALID",
     "HUD_SLIP_VALID",
     "HUD_VS_VALID",
     "HUD_G_MAX_VALID",
+    "HUD_BOX_SENSOR_G_VALID",
 }) do
     put(name, 0)
 end
+put("HUD_GEAR_REJECT_TEXT", "")
 local peak_g = nil
 local peak_generation = nil
-local previous_cas = nil
-local acceleration = 0
 local frame_count = 0
 local next_landing_log = 0
 local caged = false
-local high_fast = false
-local approach_pressure = false
 dev:listen_command(11840)
 function SetCommand(command, value)
     if command ~= 11840 or decode(value, devices.HUD_FLIGHT_DATA) <= 0 then
@@ -155,29 +157,26 @@ function SetCommand(command, value)
     physical:update()
     if physical.valid and physical.values.MAIN_POWER == 1 then
         caged = not caged
-        put("HUD_FPM_CAGED", caged and 1 or 0)
     end
 end
 
 function post_initialize()
     currentness:reset()
     caged = false
-    put("HUD_FPM_CAGED", 0)
-    high_fast = false
-    approach_pressure = false
     peak_g = nil
     peak_generation = nil
-    previous_cas = nil
-    acceleration = 0
     put("HUD_FPM_VALID", 0)
     put("HUD_AIRDATA_VALID", 0)
     put("HUD_WIND_VALID", 0)
     put("HUD_GS_VALID", 0)
     put("HUD_ALT_VALID", 0)
     put("HUD_NWS_ACTIVE", 0)
+    put("HUD_GEAR_REJECT_VALID", 0)
+    put("HUD_GEAR_REJECT_TEXT", "")
     put("HUD_HEADING_DISPLAY_VALID", 0)
     put("HUD_SLIP_VALID", 0)
     put("HUD_VS_VALID", 0)
+    put("HUD_BOX_SENSOR_G_VALID", 0)
     put("HUD_G_MAX_VALID", 0)
 end
 
@@ -185,9 +184,6 @@ local function fpm(az, el)
     if not az or not el then
         return
     end
-    put("HUD_FPM_COMPUTED_VALID", 1)
-    put("HUD_FPM_TRUE_AZ", az)
-    put("HUD_FPM_TRUE_EL", el)
     local lateral = math.abs(az) < 0.20
     local vertical = el > -0.25 and el < 0.11
     put("HUD_FPM_OFFGLASS", lateral and vertical and 0 or 1)
@@ -201,8 +197,6 @@ local function fpm(az, el)
         az = 0
     end
     if vertical and (caged or lateral) then
-        put("HUD_FPM_X_RAD", az)
-        put("HUD_FPM_Y_RAD", el)
         local x, y = projection.planar(az, el)
         put("HUD_FPM_X_SLOPE", x)
         put("HUD_FPM_Y_SLOPE", y)
@@ -221,55 +215,27 @@ local function altitude()
     end
 end
 
-local function pressure_confirmation()
-    local now = type(get_model_time) == "function" and get_model_time() or 0
-    local until_time = read("F22_ALT_CONFIRM_UNTIL")
-    local timed = mathhud.finite(until_time) and until_time > now and until_time - now <= 5
-    put("HUD_QNH_VISIBLE", (timed or approach_pressure) and 1 or 0)
-end
-
-local function approach_pressure_context(cas)
-    if not altitude_frame.sources.BARO.valid then
-        approach_pressure = false
-        return
-    end
-    local baro = altitude_frame.sources.BARO.value
-    if not mathhud.finite(baro) then
-        approach_pressure = false
-        return
-    end
-    if baro >= 10000 and cas >= 300 then
-        high_fast = true
-        approach_pressure = false
-    elseif high_fast and baro < 10000 and cas < 300 then
-        approach_pressure = true
-    end
-end
-
 function update()
     physical:update()
+    frame_count = frame_count + 1
     altitude_frame:update(physical.generation, physical.valid, Altitude.clock())
-    put("HUD_AIRDATA_DEGRADED", 0)
     put("HUD_WIND_ARROW_VALID", 0)
-    put("HUD_FPM_COMPUTED_VALID", 0)
     put("HUD_FPM_OFFGLASS", 0)
     put("HUD_FPM_GHOST_VALID", 0)
     altitude()
-    if not altitude_frame.sources.BARO.valid or flight("EFM_HUD_VALID") ~= 1 then
-        approach_pressure = false
-    end
-    pressure_confirmation()
     local pitch, roll, heading, attitude_valid, heading_valid = reference_pose()
     local source_current = cockpit_current(Altitude.clock())
     if peak_generation ~= physical.generation then
         peak_g = nil
         peak_generation = physical.generation
+        put("HUD_BOX_SENSOR_G_VALID", 0)
         put("HUD_G_MAX_VALID", 0)
     end
     attitude_valid = source_current and attitude_valid
     heading_valid = source_current and heading_valid
     heading_display(heading, heading_valid, Altitude.clock())
     put("HUD_REFERENCE_ATTITUDE_VALID", attitude_valid and 1 or 0)
+    -- Read by the EFM autopilot as its heading validity (RAPTOR.cpp navigationFrame).
     put("HUD_REFERENCE_HEADING_VALID", heading_valid and 1 or 0)
     -- Selected references preserve the host's roll convention and gain +1.
     -- Negating roll here would mirror the ladder relative to the ADIs.
@@ -303,6 +269,8 @@ function update()
         put("HUD_BANK_SLIP", mathhud.clamp(beta / math.rad(10), -1, 1) * 0.045)
     end
     local g = source_current and observed(data.getVerticalAcceleration) or nil
+    put("HUD_BOX_SENSOR_G_VALID", g and 1 or 0)
+    put("HUD_BOX_SENSOR_G", g or 0)
     if g then
         peak_g = peak_g and math.max(peak_g, g) or g
         put("HUD_G_MAX_VALID", 1)
@@ -325,6 +293,25 @@ function update()
     local own_contact = flight("EFM_GROUND_VALID") == 1 and envelope.boolean(contact)
     local gear_down = down == 1 and up == 0 and unsafe == 0 and own_contact
     put("HUD_LANDING_CONFIG", gear_down and 1 or 0)
+    local rejection = flight("EFM_GEAR_REJECTION")
+    local gear_message
+    if flight("MAIN_POWER") == 1 then
+        if rejection == 5 then
+            local stored_air = flight("EFM_SES_AIR")
+            gear_message = envelope.finite(stored_air) and stored_air >= .25
+                and "GEAR: AIR DATA / ALT AVAIL" or "GEAR: AIR DATA"
+        elseif rejection == 2 then
+            gear_message = "GEAR: OVERSPEED"
+        elseif rejection == 3 then
+            gear_message = "ALT GEAR: NO AIR"
+        elseif rejection == 4 then
+            gear_message = "GEAR: ALT LATCHED"
+        elseif rejection == 1 then
+            gear_message = "GEAR: WOW"
+        end
+    end
+    put("HUD_GEAR_REJECT_VALID", gear_message and 1 or 0)
+    put("HUD_GEAR_REJECT_TEXT", gear_message or "")
     -- Pilot-requested selection cue, not a claim of measured actuator authority.
     put(
         "HUD_NWS_ACTIVE",
@@ -336,10 +323,9 @@ function update()
     local bracket_valid = gear_down and contact == 0 and bracket_offset ~= nil
     put("HUD_EBRACKET_VALID", bracket_valid and 1 or 0)
     put("HUD_EBRACKET_OFFSET", bracket_valid and bracket_offset or 0)
-    put("HUD_APPROACH_LOW", (bracket_valid and aoa < 11.5) and 1 or 0)
-    put("HUD_APPROACH_HIGH", (bracket_valid and aoa > 12.5) and 1 or 0)
     local now = type(get_model_time) == "function" and get_model_time() or frame_count * dt
-    if gear_down and now >= next_landing_log and log and log.write then
+    -- Approach trace only: gear down and airborne, not the whole parked/taxi phase.
+    if gear_down and contact == 0 and now >= next_landing_log and log and log.write then
         next_landing_log = now + 1
         log.write(
             "F22_LANDING",
@@ -370,52 +356,29 @@ function update()
     put("HUD_GS_VALID", 0)
     put("HUD_WIND_VALID", 0)
     put("HUD_AIRDATA_VALID", 0)
+    local cas, tas = sensed_speed()
+    if cas then
+        cas = cas * KT_PER_MPS
+        put("HUD_CAS", cas)
+        put("HUD_TAS", tas * KT_PER_MPS)
+        -- Negative mathematical rotation gives a clockwise dial needle.
+        put("HUD_IAS_POINTER", -(cas % 100) * 2 * math.pi / 100)
+        put("HUD_AIRDATA_VALID", 1)
+    end
     if not source_current or flight("EFM_HUD_KINEMATICS_VALID") ~= 1 then
-        previous_cas = nil
         return
     end
     local n, e, u = flight("EFM_HUD_VN"), flight("EFM_HUD_VE"), flight("EFM_HUD_VU")
     if not (mathhud.finite(n) and mathhud.finite(e) and mathhud.finite(u)) then
-        previous_cas = nil
         return
     end
     local gs = math.sqrt(n * n + e * e)
     put("HUD_GS_MPS", gs)
-    put("HUD_GS_KTS", gs * 1.943844492)
+    put("HUD_GS_KTS", gs * KT_PER_MPS)
     put("HUD_GS_VALID", 1)
     local az, el = mathhud.project(n, e, u, heading, pitch, roll)
-    frame_count = frame_count + 1
     if attitude_valid and heading_valid then
         fpm(az, el)
-    end
-    local cas, tas = sensed_speed()
-    if cas then
-        cas = cas * 1.943844492
-        put("HUD_CAS", cas)
-        put("HUD_TAS", tas * 1.943844492)
-        -- Negative mathematical rotation gives a clockwise dial needle.
-        put("HUD_IAS_POINTER", -(cas % 100) * 2 * math.pi / 100)
-
-        put("HUD_AIRDATA_VALID", 1)
-        approach_pressure_context(cas)
-        pressure_confirmation()
-        if previous_cas then
-            local raw = (cas - previous_cas) / dt
-            if math.abs(raw) < 50 then
-                acceleration = acceleration + (raw - acceleration) * (1 - math.exp(-dt / 0.5))
-            else
-                acceleration = 0
-            end
-        end
-        previous_cas = cas
-        put("HUD_ACCEL_UP", acceleration > 0.5 and 1 or 0)
-        put("HUD_ACCEL_DOWN", acceleration < -0.5 and 1 or 0)
-    else
-        previous_cas = nil
-        put("HUD_ACCEL_UP", 0)
-        put("HUD_ACCEL_DOWN", 0)
-        approach_pressure = false
-        pressure_confirmation()
     end
     if flight("EFM_HUD_VALID") ~= 1 then
         return
@@ -424,8 +387,8 @@ function update()
     if not (mathhud.finite(wn) and mathhud.finite(we)) then
         return
     end
-    local windspeed = math.sqrt(wn * wn + we * we) * 1.943844492
-    local bearing = mathhud.atan2(-we, -wn)
+    local windspeed = math.sqrt(wn * wn + we * we) * KT_PER_MPS
+    local bearing = math.atan2(-we, -wn)
     put("HUD_WIND_KTS", windspeed)
     put("HUD_WIND_DEG", (bearing * 180 / math.pi + 360) % 360)
     -- Numeric bearing is wind-from; arrow points with the wind's flow.

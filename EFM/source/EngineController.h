@@ -4,6 +4,14 @@
 
 namespace RaptorVehicle {
 struct EngineController {
+    static constexpr double idle_flow_kg_s = 0.126;
+    static constexpr double dry_flow_kg_s = 1.5;
+    static constexpr double augmentation_flow_kg_s = 5.0;
+    // Core spool anchors shared by thrust, fuel flow, start and draw args.
+    static constexpr double idle_core = EngineCore::idle;
+    static constexpr double dry_span = EngineCore::dry_span;
+    static constexpr double military_core = EngineCore::military;
+
     EnginePhase phase = EnginePhase::Off;
     StartRejection rejection = StartRejection::None;
     EngineControl control = EngineControl::Normal;
@@ -18,7 +26,7 @@ struct EngineController {
     bool control_available = false;
     bool reset_ready = false;
 
-    void reset(bool hot, double initial_spool = 0.67) {
+    void reset(bool hot, double initial_spool = idle_core) {
         *this = {};
         if (hot) {
             phase = EnginePhase::Running;
@@ -161,22 +169,31 @@ struct EngineController {
         qualify_starter(input);
         guard_automatic_start(input);
     }
+    static double normal_core_target(double throttle) {
+        return idle_core + unit(throttle) * EngineCore::throttle_span;
+    }
     void advance_running(const EngineInputs& input, double dt) {
-        double target = 0.67 + unit(input.throttle) * 0.43;
+        double target = normal_core_target(input.throttle);
         if (control == EngineControl::Degraded)
             target = std::min(target, EngineStartProfile::degraded_max_core);
         spool = slew(spool, target, target > spool ?
             input.spool_up_per_s : input.spool_down_per_s, dt);
-        const double ramp_s = installed_thrust(1.65, 1.1, input.tas_mps);
-        const bool augment = augmentation_available && spool >= 1.035 && target > 1.035;
+        const double ramp_s = blend_by_airspeed(1.65, 1.1, input.tas_mps);
+        const bool augment = augmentation_available && spool >= EngineCore::augmentation_light &&
+            target > EngineCore::augmentation_light;
         augmentation = slew(augmentation, augment ? 1.0 : 0.0, 1.0 / ramp_s, dt);
         if (!augmentation_available) augmentation = 0.0;
     }
-    void advance_unpowered(const EngineInputs& input, double dt) {
+    // Unlit rotor motion: the starter cranks toward fuel admission, otherwise
+    // the rotor windmills (in flight) or runs down.
+    void motor(const EngineInputs& input, double dt) {
         const double windmill = input.ground ? 0.0 : 0.3 * unit(input.tas_mps / 250.0);
         const double target = start_state.starter_engaged ? EngineStartProfile::fuel_admit_core : windmill;
         const double up = start_state.starter_engaged ? 0.2 / 11.0 : 0.03;
         spool = slew(spool, target, spool > target ? 0.041 : up, dt);
+    }
+    void advance_unpowered(const EngineInputs& input, double dt) {
+        motor(input, dt);
         phase = start_state.starter_engaged ? EnginePhase::Cranking :
             (spool <= 0.0 ? EnginePhase::Off : EnginePhase::Windmilling);
         augmentation = 0.0;
@@ -205,7 +222,7 @@ struct EngineController {
         if (start_state.fuel_valve) start_state.unlit_s = start_state.combustion_start_s = 0.0;
     }
     void advance_lighting(const EngineInputs& input, double dt) {
-        if (!burning) return;
+        if (!burning) { motor(input, dt); return; } // fuel admitted, awaiting light-off
         phase_time_s += dt;
         const double target = input.hung_start ? EngineStartProfile::hung_light_core : 0.4;
         spool = slew(spool, target, 0.2 / 18.0, dt);
@@ -215,9 +232,9 @@ struct EngineController {
         }
     }
     void advance_acceleration(const EngineInputs& input, double dt) {
-        const double target = input.hung_start ? EngineStartProfile::hung_acceleration_core : 0.67;
+        const double target = input.hung_start ? EngineStartProfile::hung_acceleration_core : idle_core;
         spool = slew(spool, target, 0.27 / 15.0, dt);
-        if (spool >= 0.67) {
+        if (spool >= idle_core) {
             phase = EnginePhase::Running;
             phase_time_s = 0.0;
             if (start_state.automatic) start_state.starter_selected = false;
@@ -286,20 +303,21 @@ struct EngineController {
         return control == EngineControl::Degraded ? 0.5 : 1.0;
     }
     double augmentation_fraction() const {
-        const double fraction = unit((spool - 1.03) / 0.07);
+        const double fraction = unit((spool - EngineCore::augmentation_onset) /
+            (EngineCore::maximum - EngineCore::augmentation_onset));
         return burning && augmentation_available ? fraction * fraction * augmentation : 0.0;
     }
     double fuel_flow_kg_s(double density_ratio, double mach) const {
         if (!start_state.fuel_valve) return 0.0;
-        const double main = spool < 0.67 ? 0.126 * unit(spool / 0.67) :
-            0.126 + (1.5 - 0.126) * unit((spool - 0.67) / 0.355);
-        return (main + 5.0 * augmentation_fraction()) *
+        const double main = spool < idle_core ? idle_flow_kg_s * unit(spool / idle_core) :
+            idle_flow_kg_s + (dry_flow_kg_s - idle_flow_kg_s) * unit((spool - idle_core) / dry_span);
+        return (main + augmentation_flow_kg_s * augmentation_fraction()) *
             std::max(0.0, finite(density_ratio)) * (1.0 + 0.5 * std::max(0.0, finite(mach)));
     }
     double thrust_n(double idle_n, double dry_n, double augmented_n) const {
         if (!burning) return 0.0;
-        if (spool < 0.67) return idle_n * unit(spool / 0.67);
-        const double fraction = unit((spool - 0.67) / 0.355);
+        if (spool < idle_core) return idle_n * unit(spool / idle_core);
+        const double fraction = unit((spool - idle_core) / dry_span);
         return idle_n + (dry_n - idle_n) * fraction * fraction +
             std::max(0.0, augmented_n - dry_n) * augmentation_fraction();
     }

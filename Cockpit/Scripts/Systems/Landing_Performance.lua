@@ -1,6 +1,7 @@
 -- GPL-3.0-or-later. Planning estimate for this mod's EFM; not real F-22 TOLD tables.
 local E=dofile(LockOn_Options.script_path..'Systems/Physical_Snapshot.lua')
 local M={}
+local KT_PER_MPS=3600/1852
 function M.calculate(s)
     for _,k in ipairs({'mass','elevation','temperature','wind','direction','course','length','condition','brakes','slope'})do
         if not E.finite(s[k]) then return nil,'DATA UNAVAILABLE' end
@@ -15,6 +16,9 @@ function M.calculate(s)
     local sound=math.sqrt(1.4*287.05287*temperature)
     -- Low-Mach lift schedule from RAPTOR.h, 12-degree approach AoA, full flap.
     -- This is a planning estimate for this mod's flight model.
+    -- Hand copy of EFM/source/RAPTOR.h (commit f91965c): Cya[0..2] .015/.055/.07
+    -- at Mach 0/.2/.4 (:52), Cy0 .008 (:42), cy_flap .048 (:49), S 78.06 m2 (:94).
+    -- Update these together with any retune of those RAPTOR.h tables.
     local speed=90
     for _=1,15 do
         local mach=speed/sound
@@ -33,12 +37,12 @@ function M.calculate(s)
     -- 50-ft screen, three seconds for flare/settling, then constant mean braking.
     -- No credit for aerodynamic braking or reverse thrust; 30% planning margin.
     local distance=(15.24/math.tan(math.rad(s.slope))+3*ground+ground*ground/(2*decel))*1.3
-    return {eas=speed*math.sqrt(density/1.225)*1.943844492,ground=ground*1.943844492,
+    return {eas=speed*math.sqrt(density/1.225)*KT_PER_MPS,ground=ground*KT_PER_MPS,
         distance=distance,margin=s.length-distance,head=head,cross=cross}
 end
 function M.new(get,put)
     local self={temperature=15,wind=0,direction=0,condition=0}
-    local frame=E.new(get,{'EFM_MASS_VALID','EFM_MASS_KG','EFM_L_BRAKE_EFFECTIVENESS','EFM_R_BRAKE_EFFECTIVENESS'})
+    local frame=E.new(get,{'EFM_MASS_VALID','EFM_MASS_KG','EFM_BRAKE_AUTHORITY'})
     function self:configure(key,value)
         local bounds={temperature={-50,60},wind={0,100},direction={0,359},condition={0,2}}
         local b=bounds[key]
@@ -52,7 +56,7 @@ function M.new(get,put)
         if frame.valid and s.EFM_MASS_VALID==1 and runway and runway.elevation then
             result,reason=M.calculate({mass=s.EFM_MASS_KG,elevation=runway.elevation,temperature=self.temperature,
                 wind=self.wind,direction=self.direction,course=math.deg(runway.course),length=runway.length,
-                condition=self.condition,brakes=math.min(s.EFM_L_BRAKE_EFFECTIVENESS,s.EFM_R_BRAKE_EFFECTIVENESS),
+                condition=self.condition,brakes=s.EFM_BRAKE_AUTHORITY,
                 slope=get('F22_APPROACH_SLOPE_DEG')})
         end
         put('F22_LDG_PERF_VALID',result and 1 or 0)
@@ -60,7 +64,6 @@ function M.new(get,put)
         put('F22_LDG_MARGIN_TEXT',result and string.format('%s %.0f FT',
             result.margin>=0 and 'SPARE' or 'SHORT',math.abs(result.margin)/.3048) or 'MARGIN --')
         put('F22_LDG_SPEED_TEXT',result and string.format('REF %.0f KEAS',result.eas) or 'APP SPEED --')
-        put('F22_LDG_WIND_TEXT',result and string.format('%s %.0f / XW %.0f KT',result.head>=0 and 'HEAD' or 'TAIL',math.abs(result.head),math.abs(result.cross)) or 'WIND --')
         for _,key in ipairs({'temperature','wind','direction','condition'})do put('F22_LDG_'..key:upper(),self[key]) end
     end
     return self

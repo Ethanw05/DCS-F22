@@ -39,8 +39,8 @@ void update(EDPARAM& p) {
     double driver_value{},sensor{},reason{};
     const bool coherent = sensor_state(p,driver_value,sensor,reason);
     const bool driver = coherent && driver_value == 1;
-    const bool ready = driver && coherent && sensor == 1;
+    const bool ready = driver && sensor == 1;
     p.setParamNumber(p.getParamHandle("F22_AG_RADAR_NATIVE_READY"), ready ? 1 : 0);
-    p.setParamNumber(p.getParamHandle("F22_AG_RADAR_NATIVE_REASON"), ready ? 0 : driver && coherent ? reason : 4);
+    p.setParamNumber(p.getParamHandle("F22_AG_RADAR_NATIVE_REASON"), ready ? 0 : driver ? reason : 4);
 }
 }

@@ -20,28 +20,12 @@ dofile(LockOn_Options.script_path .. "devices.lua")
 dofile(LockOn_Options.script_path .. "command_defs.lua")
 local dev = GetSelf()
 local scs_input = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
-local routing = dofile(LockOn_Options.script_path .. "Systems/Display_Routing.lua")
-local pages = routing.pages
 local sensor_data = get_base_data()
-local update_time_step = 0.006
+local update_time_step = 0.02 -- 50 Hz; update() has no per-tick timing
 make_default_activity(update_time_step)
 local parameters = {
-    PMFD_MENU_PAGE = get_param_handle("PMFD_MENU_PAGE"),
-    PMFD_RDR_PAGE = get_param_handle("PMFD_RDR_PAGE"),
-    PMFD_MAP_PAGE = get_param_handle("PMFD_MAP_PAGE"),
-    PMFD_SYS_PAGE = get_param_handle("PMFD_SYS_PAGE"),
-    PMFD_SFM_PAGE = get_param_handle("PMFD_SFM_PAGE"),
-    PMFD_CONFIG_PAGE = get_param_handle("PMFD_CONFIG_PAGE"),
-    PMFD_MASK = get_param_handle("PMFD_MASK"),
-
-    APU_POWER = get_param_handle("APU_POWER"),
-    APU_RPM_STATE = get_param_handle("APU_RPM_STATE"),
-    BATTERY_POWER = get_param_handle("BATTERY_POWER"),
     MAIN_POWER = get_param_handle("MAIN_POWER"),
     WoW = get_param_handle("WoW"),
-    RADAR_MODE = get_param_handle("PMFD_RADAR_SELECTION"),
-    RADAR_PWR = get_param_handle("RADAR_PWR"),
-    DOGFIGHT = get_param_handle("DOGFIGHT"),
     GARFIELD = get_param_handle("GARFIELD"),
     TINT = get_param_handle("TINT"),
     FLOOD_COLOR = get_param_handle("FLOOD_COLOR"),
@@ -78,48 +62,20 @@ local clickable = {
     P_OSB_20 = device_commands.Button_20,
 }
 
-local PlaneZoomIn = 103 --range
-local PlaneZoomOut = 104 --range
-local SelecterUp = 141 --scan zone
-local SelecterDown = 142 --scan zone
-local SelecterStop = 230 --scan zone
-local PlaneRadarOnOff = 86 --Radar Power
-local PlaneChangeRadarPRF = 394 --radar pluse freq
-local Radar_Mode = 10011
-local Radar_Power = 10010
-local PlaneRadarChangeMode = 285 --RWS/TWS
 local weight_on_wheels = 1 -- 0 = air 1 = ground
-local radar_mode_state = 0 -- 0-RWS 1-TWS
-local radar_state = 0 -- 0-Off 1-On
 local garfield = 0
 local tint = 0 -- 0 gold 0.5 black 1 clear
-local pmfd_current_page = 0 -- 0 = menu 1 = radar 2 = map 3 = sys 4 = config 5 = sfm
-local pmfd_return_page = 1
-local function select_page(page)
-    local previous = pmfd_current_page
-    if page == pages.menu and previous ~= pages.menu then
-        pmfd_return_page = previous
-    end
-    pmfd_current_page = page
-    if page == pages.stores and previous ~= pages.stores then
-        dispatch_action(devices.MFD_SYSTEM, routing.primary_stores_activate, 1)
-    end
-end
 local flood_sel = 0
 local family = 0
 local board_L = 0
 local board_R = 0
 local visor_color = 0
 
-dev:listen_command(PlaneRadarOnOff)
-dev:listen_command(Radar_Power)
-dev:listen_command(Radar_Mode)
-dev:listen_command(10825)
-dev:listen_command(routing.primary_menu)
-dev:listen_command(10005)
 dev:listen_command(10054)
 dev:listen_command(10055)
-for c = 11301, 11305 do
+-- Cockpit prefs (UFC OTHR > COCKPIT PREFS); 11301-11305 belong to the IRST.
+local prefs_first = 11321
+for c = prefs_first, prefs_first + 4 do
     dev:listen_command(c)
 end
 
@@ -145,32 +101,25 @@ dev:listen_command(10149) --PMFD_OSB_19
 dev:listen_command(10150) --PMFD_OSB_20
 
 function post_initialize()
-    --print_message_to_user("PMFD POST INIT")
-    local birth_place = LockOn_Options.init_conditions.birth_place
-
-    if birth_place == "GROUND_COLD" then
-        pmfd_current_page = 0
-    elseif birth_place == "GROUND_HOT" or birth_place == "AIR_HOT" then
-        pmfd_current_page = 1
-    end
 end
 
 function SetCommand(command, value)
-    if command >= 11301 and command <= 11305 then
+    if command >= prefs_first and command <= prefs_first + 4 then
         if
             scs_input(value, devices.PMFD_SYSTEM) > 0
             and parameters.MAIN_POWER:get() > 0.5
             and parameters.WoW:get() > 0.5
         then
-            if command == 11301 then
+            local pref = command - prefs_first + 1
+            if pref == 1 then
                 tint = (tint + 0.5) % 1.5
                 set_aircraft_draw_argument_value(619, tint)
-            elseif command == 11302 then
+            elseif pref == 2 then
                 flood_sel = (flood_sel + 0.2) % 1
-            elseif command == 11303 then
+            elseif pref == 3 then
                 visor_color = (visor_color + 0.1) % 0.5
                 set_aircraft_draw_argument_value(621, visor_color)
-            elseif command == 11304 then
+            elseif pref == 4 then
                 family = 1 - family
             else
                 garfield = 1 - garfield
@@ -189,13 +138,6 @@ function SetCommand(command, value)
             return
         end
     end
-    if command == 10825 or command == routing.primary_menu then
-        dispatch_action(devices.MFD_SYSTEM, command, value)
-        return
-    end
-    if command == 10005 then
-        return
-    end
     if scs_input(value, devices.PMFD_SYSTEM) <= 0 then
         return
     end
@@ -208,163 +150,6 @@ function SetCommand(command, value)
         board_R = 1
     elseif command == 10055 and board_R == 1 then
         board_R = 0
-    end
-    ------------------------------------------CONFIG-PAGE-LOGIC--------------------------------------------------------------------------------------------------
-    --Garfield / Canopy Swap
-    if
-        (command == clickable.P_OSB_16 or command == 10146)
-        and garfield == 0
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        garfield = 1
-        set_aircraft_draw_argument_value(620, garfield)
-        --print_message_to_user("Garfield ON")
-    elseif
-        (command == clickable.P_OSB_16 or command == 10146)
-        and garfield == 1
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        garfield = 0
-        set_aircraft_draw_argument_value(620, garfield)
-        --print_message_to_user("Garfield OFF")
-    elseif
-        (command == clickable.P_OSB_20 or command == 10150)
-        and tint == 0
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        tint = 0.5
-        set_aircraft_draw_argument_value(619, tint)
-        --print_message_to_user("TINT BLACK")
-    elseif
-        (command == clickable.P_OSB_20 or command == 10150)
-        and tint == 0.5
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        tint = 1
-        set_aircraft_draw_argument_value(619, tint)
-        --print_message_to_user("TINT CLEAR")
-    elseif
-        (command == clickable.P_OSB_20 or command == 10150)
-        and tint == 1
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        tint = 0
-        set_aircraft_draw_argument_value(619, tint)
-        --print_message_to_user("TINT GOLD")
-    elseif
-        (command == clickable.P_OSB_18 or command == 10148)
-        and flood_sel == 0
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        flood_sel = 0.2
-        --print_message_to_user("FLOOD COLOR BLUE")
-    elseif
-        (command == clickable.P_OSB_18 or command == 10148)
-        and flood_sel == 0.2
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        flood_sel = 0.4
-        --print_message_to_user("FLOOD COLOR RED")
-    elseif
-        (command == clickable.P_OSB_18 or command == 10148)
-        and flood_sel == 0.4
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        flood_sel = 0.6
-        --print_message_to_user("FLOOD COLOR WHITE")
-    elseif
-        (command == clickable.P_OSB_18 or command == 10148)
-        and flood_sel == 0.6
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        flood_sel = 0
-        --print_message_to_user("FLOOD COLOR GREEN")
-    elseif
-        (command == clickable.P_OSB_17 or command == 10147)
-        and family == 0
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        family = 1
-        --print_message_to_user("FAMILY PHOTO ON")
-    elseif
-        (command == clickable.P_OSB_17 or command == 10147)
-        and family == 1
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        family = 0
-        --print_message_to_user("FAMILY PHOTO OFF")
-    elseif
-        (command == clickable.P_OSB_19 or command == 10149)
-        and visor_color == 0
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        visor_color = 0.1
-        set_aircraft_draw_argument_value(621, visor_color)
-        --print_message_to_user("VISOR GOLD")
-    elseif
-        (command == clickable.P_OSB_19 or command == 10149)
-        and visor_color == 0.1
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        visor_color = 0.2
-        set_aircraft_draw_argument_value(621, visor_color)
-        --print_message_to_user("VISOR TINTED")
-    elseif
-        (command == clickable.P_OSB_19 or command == 10149)
-        and visor_color == 0.2
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        visor_color = 0.3
-        set_aircraft_draw_argument_value(621, visor_color)
-        --print_message_to_user("VISOR CLEAR")
-    elseif
-        (command == clickable.P_OSB_19 or command == 10149)
-        and visor_color == 0.3
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        visor_color = 0.4
-        set_aircraft_draw_argument_value(621, visor_color)
-        --print_message_to_user("AVIATORS")
-    elseif
-        (command == clickable.P_OSB_19 or command == 10149)
-        and visor_color == 0.4
-        and pmfd_current_page == 4
-        and parameters.MAIN_POWER:get() == 1
-        and parameters.WoW:get() == 1
-    then
-        visor_color = 0
-        set_aircraft_draw_argument_value(621, visor_color)
-        --print_message_to_user("VISOR MIRROR")
     end
 end
 
@@ -379,24 +164,19 @@ function update()
     parameters.CLIPBOARD_R:set(board_R)
     parameters.VISOR:set(visor_color)
 
-    parameters.TAIL_GFORCE:set(sensor_data.getVerticalAcceleration())
-    parameters.TAIL_ROLLRATE:set(sensor_data.getRateOfRoll() / math.pi * 180 * 0.01) -- Testing
-    parameters.TAIL_PITCHRATE:set(sensor_data.getHorizontalAcceleration() / -1.5) -- Testing
-    --TAIL LOGIC
-    --print_message_to_user(parameters.TAIL_ROLLRATE:get())
+    -- Canopy ornament deflection: roll rate in deg/s * 0.01, pitch rate in rad/s / -1.5.
+    local g_force = sensor_data.getVerticalAcceleration()
+    local roll_rate = sensor_data.getRateOfRoll() / math.pi * 180 * 0.01
+    local pitch_rate = sensor_data.getRateOfPitch() / -1.5
+    parameters.TAIL_GFORCE:set(g_force)
+    parameters.TAIL_ROLLRATE:set(roll_rate)
+    parameters.TAIL_PITCHRATE:set(pitch_rate)
 
-    local garfield_roll = parameters.TAIL_ROLLRATE:get()
-    local garfield_pitch = parameters.TAIL_PITCHRATE:get()
-    --Roll Logic
-    if parameters.TAIL_GFORCE:get() < 0 then
-        garfield_roll = garfield_roll + parameters.TAIL_GFORCE:get()
-        --print_message_to_user("G CONTROL")
-    elseif parameters.TAIL_GFORCE:get() < 0 and parameters.TAIL_ROLLRATE:get() > -1 then
-        garfield_roll = garfield_roll + parameters.TAIL_GFORCE:get()
-        --print_message_to_user("FIX TO FUCKUP???")
-    elseif parameters.TAIL_GFORCE:get() >= 0 then
-        garfield_roll = garfield_roll
-        --print_message_to_user("ROLL CONTROL")
+    local garfield_roll = roll_rate
+    local garfield_pitch = pitch_rate
+    -- Negative g adds to the simulated canopy ornament deflection.
+    if g_force < 0 then
+        garfield_roll = garfield_roll + g_force
     end
     --Pitch Logic
     parameters.GARFIELD_PITCH:set(garfield_pitch)

@@ -8,11 +8,9 @@ local handles = {}
 local function bind(name) handles[name] = get_param_handle(name) end
 local function get(name) return handles[name]:get() end
 local function put(name, value) handles[name]:set(value) end
-local function finite(v) return type(v) == "number" and v == v and math.abs(v) < 1e12 end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e12)
 local function integer(v, lo, hi) return finite(v) and v >= lo and v <= hi and v % 1 == 0 end
-local function frequency(v)
-    return finite(v) and v % 25000 == 0 and ((v >= 118e6 and v <= 151975000) or (v >= 225e6 and v <= 399975000))
-end
+local frequency = Preload.com_hz_valid -- AM channel table owned by RadioRequests.h
 local common = {
     "MAIN_POWER", "F22_COM_REQUEST_SEQUENCE", "F22_COM_REQUEST_GENERATION", "F22_COM_REQUEST_TIME",
     "F22_COM_REQUEST_SELECTED", "F22_COM_MENU_SEQUENCE", "F22_COM_REQUEST_PTT", "F22_COM_PTT_SEQUENCE",
@@ -86,7 +84,7 @@ function SetCommand(command, value)
         held = true
         return
     end
-    if command == 11466 or command == 11468 or command >= 11469 then
+    if command == 11466 or command >= 11468 then
         if not switch(command, value) then return end
         if command == 11466 then menu_sequence = menu_sequence + 1
         else
@@ -140,9 +138,8 @@ function release()
 end
 local function received_channel(index)
     -- Validate both native observations. READBACK_VALID alone cannot turn a
-    -- malformed rawRF sample into a valid pilot channel. Bound matches config.
-    return frequency(result.hz[index]) and finite(result.physical[index])
-        and math.abs(result.physical[index] - result.hz[index]) <= 1000
+    -- malformed rawRF sample into a valid pilot channel. Bound is the native accuracy.
+    return Preload.com_tuned(result.hz[index], result.physical[index])
 end
 function update()
     local ok, now = pcall(get_model_time)
@@ -165,7 +162,7 @@ function update()
     put("F22_COM_REQUEST_GENERATION", generation)
     put("F22_COM_REQUEST_SELECTED", selected)
     put("F22_COM_MENU_SEQUENCE", menu_sequence)
-    put("F22_COM_REQUEST_PTT", ptt_down and 1 or 0)
+    -- F22_COM_REQUEST_PTT is written once, below, after ATC retune adoption.
     put("F22_COM_PTT_SEQUENCE", ptt_sequence)
     for i = 1, 3 do
         local r, key = radios[i], radios[i].keys

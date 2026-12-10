@@ -1,8 +1,6 @@
 -- GPL-3.0-or-later. Bounded preplanned partitions, separate from live observations.
 local M = { schema = 1, route_limit = 256, zone_limit = 32, preset_limit = 40 }
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function text(value, maximum)
     return type(value) == 'string' and #value > 0 and #value <= maximum
 end

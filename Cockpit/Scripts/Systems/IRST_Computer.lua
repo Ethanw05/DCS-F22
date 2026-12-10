@@ -1,4 +1,5 @@
 -- GPL-3.0-or-later. Optional pod workflow; all observations remain bearing-only.
+local Snapshot = dofile(LockOn_Options.script_path .. "Systems/IRST_Snapshot.lua")
 local M = { capacity = 16, rad = math.pi / 180 }
 function M.new()
     local state =
@@ -67,8 +68,21 @@ function M.new()
             self.selected, self.tracking = 0, false
         end
         local target = self:target()
-        if target and packet.time - target.time > 1 then
+        -- A listed file stays trackable for its whole lifetime: one scan row or
+        -- column can take up to 2.1 s to revisit it, and NativeIRST points at
+        -- the last bearing until it is refreshed.
+        if target and packet.time - target.time > Snapshot.track_age then
             self.tracking = false
+        end
+        -- TEMP VERIFY(10-M5): edge-log a TRACK that the old 1 s rule would have dropped.
+        local stale = self.tracking and target and packet.time - target.time > 1 or false
+        if stale ~= (self.verify_stale or false) then
+            self.verify_stale = stale
+            if log and log.write then
+                log.write("F22_VERIFY", log.INFO, stale and string.format("10-M5 track kept id=%d age=%.2f width=%d",
+                    target.id, packet.time - target.time, self.width)
+                    or string.format("10-M5 track %s", self.tracking and "refreshed" or "ended"))
+            end
         end
     end
     return state

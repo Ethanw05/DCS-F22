@@ -25,27 +25,27 @@ local function radar_setup(get)
  c[6]={label='SEARCH',device='RADAR_COMPUTER',command=10661}
  return c
 end
+local function radar(label,command)
+ return {label=label,device='RADAR_COMPUTER',command=command}
+end
 local function ground_submenu(view,get)
  if view~=2 and view~=3 then return end
  local c={[13]=row('MENU','menu'),[12]=row('RTN','view',0)}
- local function radar(b,label,command)
-  c[b]={label=label,device='RADAR_COMPUTER',command=command}
- end
  if view==3 then
   local mode=get('F22_AG_MODE')
   for _,spec in ipairs({{1,'MAP',10601},{2,'GMT',10602},{8,'SEA',10649},{9,'TA',10650},{10,'AGR',10651}})do
-   radar(spec[1],spec[2],spec[3]);c[spec[1]].home=true
+   c[spec[1]]=radar(spec[2],spec[3]);c[spec[1]].home=true
   end
   c[1].selected=mode==1;c[2].selected=mode==2 or mode==3
   c[8].selected=mode==4 or mode==5;c[9].selected=mode==6;c[10].selected=mode==7
  else
-  radar(18,'GAIN+',10641);radar(17,'GAIN-',10642);radar(16,'DCLTR',10652)
+  c[18]=radar('GAIN+',10641);c[17]=radar('GAIN-',10642);c[16]=radar('DCLTR',10652)
   if get('F22_AG_FAST_AVAILABLE')>.5 then
-   radar(19,'FAST',10643);c[19].selected=get('F22_AG_FAST')>.5
+   c[19]=radar('FAST',10643);c[19].selected=get('F22_AG_FAST')>.5
   elseif get('F22_AG_INTL_AVAILABLE')>.5 then
-   radar(19,'INTL',10619);c[19].selected=get('F22_AG_INTERLEAVE')>.5
+   c[19]=radar('INTL',10619);c[19].selected=get('F22_AG_INTERLEAVE')>.5
   end
-  if get('F22_AG_BEAM_AVAILABLE')>.5 then radar(8,get('F22_AG_VIDEO_FAN')>.5 and'FAN'or'PEN',10644)end
+  if get('F22_AG_BEAM_AVAILABLE')>.5 then c[8]=radar(get('F22_AG_VIDEO_FAN')>.5 and'FAN'or'PEN',10644)end
  end
  return c
 end
@@ -82,11 +82,11 @@ function M.for_page(page,view,get)
    c[17]={label='ERASE PP',device='WEAPON_SYSTEM',command=10988}
   elseif view==1 then
    c[12]=row('DONE','stores_edit',0)
-   for _,spec in ipairs({{14,'QTY',10048},{15,'MULT',10049},{16,'INTVL',10050},{17,'UNITS',10051}})do
-    c[spec[1]]={label=spec[2],device='ICP_SYSTEM',command=spec[3]}
+   for option,label in ipairs({'QTY','MULT','INTVL','UNITS'})do
+    c[13+option]={label=label,device='ICP_SYSTEM',command=R.stores_ufc.first_option+option-1}
    end
-   c[18]={label='ENTER',device='ICP_SYSTEM',command=10994}
-   c[19]={label='CLEAR',device='ICP_SYSTEM',command=3026}
+   c[18]={label='ENTER',device='ICP_SYSTEM',command=R.stores_ufc.enter}
+   c[19]={label='CLEAR',device='ICP_SYSTEM',command=R.stores_ufc.clear}
   else
    c[10]=row('DOORS','view',2)
    if aa then
@@ -114,10 +114,9 @@ function M.for_page(page,view,get)
  elseif page==P.tsd then
   local ag=get('HUD_MODE')==7
   if not ag and view==1 then return radar_setup(get)end
-  local function radar(b,label,command)c[b]={label=label,device='RADAR_COMPUTER',command=command}end
-  radar(15,'RNG-',10608);radar(14,'RNG+',10607);radar(6,'EMIT',10600)
-  radar(20,string.format('AZ %.0f',get(ag and 'F22_AG_RADAR_WIDTH_DEG'or'F22_RADAR_SEARCH_WIDTH_DEG')),10616)
-  radar(16,'CNTR',10617)
+  c[15]=radar('RNG-',10608);c[14]=radar('RNG+',10607);c[6]=radar('EMIT',10600)
+  c[20]=radar(string.format('AZ %.0f',get(ag and 'F22_AG_RADAR_WIDTH_DEG'or'F22_RADAR_SEARCH_WIDTH_DEG')),10616)
+  c[16]=radar('CNTR',10617)
   if not ag and view==6 then
    c[6]={label='NEXT',device='RWR_SYSTEM',command=11140}
    c[7]={label='PREV',device='RWR_SYSTEM',command=11141}
@@ -134,41 +133,37 @@ function M.for_page(page,view,get)
    if submenu then return submenu end
    -- Current ground-radar controls, arranged on the common physical bezel.
    if get('F22_AG_RANGE_AVAILABLE')<.5 then c[14]=nil;c[15]=nil;c[20]=nil end
-   radar(7,'SIL',10638);c[7].selected=get('F22_AG_SILENT')>.5
-   if get('F22_AG_ACTIVE_AVAILABLE')>.5 then radar(8,'ACTIVE',10639)end
-   radar(10,'RSET',10645)
+   c[7]=radar('SIL',10638);c[7].selected=get('F22_AG_SILENT')>.5
+   if get('F22_AG_ACTIVE_AVAILABLE')>.5 then c[8]=radar('ACTIVE',10639)end
+   c[10]=radar('RSET',10645)
    local mode,expansion=get('F22_AG_MODE'),get('F22_AG_EXPANSION')
-   radar(1,'MAP',10601);c[1].selected=mode==1
-   radar(2,'GMT',10602);c[2].selected=mode==2 or mode==3
+   c[1]=radar('MAP',10601);c[1].selected=mode==1
+   c[2]=radar('GMT',10602);c[2].selected=mode==2 or mode==3
    c[3]=row('EXP1','none');c[4]=row('EXP2','none');c[5]=row('EXP3','none')
-   if get('F22_AG_EXP1_AVAILABLE')>.5 then radar(3,'EXP1',10646);c[3].selected=expansion==1 end
+   if get('F22_AG_EXP1_AVAILABLE')>.5 then c[3]=radar('EXP1',10646);c[3].selected=expansion==1 end
    if get('F22_AG_OPTIONS_AVAILABLE')>.5 then
-    radar(4,'EXP2',10647);c[4].selected=expansion==2
-    radar(5,'EXP3',10648);c[5].selected=expansion==3
+    c[4]=radar('EXP2',10647);c[4].selected=expansion==2
+    c[5]=radar('EXP3',10648);c[5].selected=expansion==3
    end
-   for b=3,5 do c[b].selected=expansion==b-2 end
    do
     if get('F22_AG_BEAM_AVAILABLE')>.5 and get('F22_AG_ACTIVE_AVAILABLE')<.5 then
-     radar(8,get('F22_AG_VIDEO_FAN')>.5 and'FAN'or'PEN',10644)
+     c[8]=radar(get('F22_AG_VIDEO_FAN')>.5 and'FAN'or'PEN',10644)
     end
     if get('F22_AG_FAST_AVAILABLE')>.5 then
-     radar(19,'FAST',10643);c[19].selected=get('F22_AG_FAST')>.5
-    elseif get('F22_AG_INTL_AVAILABLE')>.5 then radar(19,'INTL',10619)end
+     c[19]=radar('FAST',10643);c[19].selected=get('F22_AG_FAST')>.5
+    elseif get('F22_AG_INTL_AVAILABLE')>.5 then c[19]=radar('INTL',10619)end
     c[11]=row('DATA','view',2);c[12]=row('MODES','view',3)
-    radar(18,'EL UP',10614);radar(17,'EL DN',10615)
+    c[18]=radar('EL UP',10614);c[17]=radar('EL DN',10615)
    end
-  elseif ag then
-   radar(1,'MAP',10601);radar(2,'GMT',10602);radar(3,'EXP1',10646);radar(4,'EXP2',10647);radar(5,'EXP3',10648)
-   radar(18,'GAIN+',10614);radar(17,'GAIN-',10615)
-  else
-   radar(3,'SWAP',10629)
-   radar(4,'',10653);c[4].track_step=-1
-   radar(5,'',10618);c[5].track_step=1
-   radar(7,'RWS/TWS',10603);c[10]=row('SETUP','view',1)
-   radar(8,'EXP',10624);c[8].selected=get('F22_RADAR_EXPANDED')==1
-   radar(11,'VSR',10655);c[11].selected=get('F22_RADAR_VSR_SELECTED')==1
-   radar(19,string.format('HT %.0f',get('F22_RADAR_SEARCH_HEIGHT_DEG')),10623)
-   radar(18,'EL UP',10614);radar(17,'EL DN',10615)
+  elseif not ag then
+   c[3]=radar('SWAP',10629)
+   c[4]=radar('',10653);c[4].track_step=-1
+   c[5]=radar('',10618);c[5].track_step=1
+   c[7]=radar('RWS/TWS',10603);c[10]=row('SETUP','view',1)
+   c[8]=radar('EXP',10624);c[8].selected=get('F22_RADAR_EXPANDED')==1
+   c[11]=radar('VSR',10655);c[11].selected=get('F22_RADAR_VSR_SELECTED')==1
+   c[19]=radar(string.format('HT %.0f',get('F22_RADAR_SEARCH_HEIGHT_DEG')),10623)
+   c[18]=radar('EL UP',10614);c[17]=radar('EL DN',10615)
   end
  elseif page==P.checks then
   for button,label in ipairs({'START','TAXI','T/O','LAND','STOP'})do c[button]=row(label,'view',button-1)end

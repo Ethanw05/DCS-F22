@@ -1,18 +1,11 @@
 -- GPL-3.0-or-later. Own warning policy; not a certified or recovered F-22 TAWS.
 local M = { names = { "pull_up", "roll_left", "roll_right", "altitude", "flight_controls", "caution", "terrain" } }
-local function finite(v)
-	return type(v) == "number" and v == v and math.abs(v) < 1e9
-end
 local Faults = dofile(LockOn_Options.script_path .. 'Systems/Fault_Registry.lua')
+local finite = Faults.finite
 local Altitude = dofile(LockOn_Options.script_path .. "Systems/Altitude_Alerts.lua")
 local Escape = dofile(LockOn_Options.script_path .. "Systems/Terrain_Escape.lua")
-function M.terrain(s, height, visible)
-	local result = Escape.solve(s, height, nil, visible)
-	return result.call, result.impact, result
-end
 function M.new()
 	return setmetatable({
-		clock = nil,
         faults = Faults.new(),
         unavailable_terrain = {valid = false},
 		terrain_pending = nil,
@@ -24,7 +17,6 @@ function M.new()
 		fault_since = nil,
 		caution_since = nil,
 		last = {},
-		was_powered = false,
 	}, { __index = M })
 end
 function M:update(s, height, visible)
@@ -32,37 +24,11 @@ function M:update(s, height, visible)
 	if not finite(now) then
 		return { text = "", priority = 0 }
 	end
-	if self.clock and now < self.clock then
-		local fresh = M.new()
-		for k in pairs(self) do
-			self[k] = nil
-		end
-		for k, v in pairs(fresh) do
-			self[k] = v
-		end
-	end
-	self.clock = now
+	-- The owner (Pilot_Warning_System) rebuilds this receiver on clock regression
+	-- and does not call update while unpowered.
     self.faults:update(now, s.conditions)
-    local fcs=self.faults.records[1]
+    local fcs=self.faults.records[Faults.index.FCS]
     if self.fcs_occurrence ~= fcs.occurrence then self.fault_ack = false;self.fcs_occurrence = fcs.occurrence end
-	if not s.powered then
-		if not self.was_powered then return { text = '', priority = 0 } end
-		self.was_powered = false
-		self.altitude:power_lost()
-		self.fault_since = nil
-		self.caution_since = nil
-		self.terrain_pending = nil
-		self.terrain_call = nil
-		self.terrain_priority = 0
-		self.terrain_until = -1
-		self.terrain_engine = nil
-		self.spoken = nil
-		self.last = {}
-		self.fault_ack = false
-		self.caution_ack = false
-		return { text = "", priority = 0 }
-	end
-	self.was_powered = true
     local flight_valid = s.valid and not s.ground
     local terrain = self.unavailable_terrain
     if flight_valid then
@@ -111,7 +77,9 @@ function M:update(s, height, visible)
 		self.fault_since = self.fault_since or now
 	else
 		self.fault_since = nil
-		self.fault_ack = false
+		-- Keep the acknowledgement across a validity gap; only a valid clear
+		-- (or a new occurrence, above) ends it.
+		if fcs.valid and not fcs.active then self.fault_ack = false end
 	end
     local caution = self.faults.attention > 0
     if self.caution_occurrence ~= self.faults.occurrence then
@@ -130,9 +98,19 @@ function M:update(s, height, visible)
     local ap = s.ap_event
     self.ap_current = ap
     local ap_pending = ap and (ap.epoch~=self.ap_played_epoch or ap.ticket~=self.ap_played_ticket)
+    local function fire_visible(id)
+        local record = self.faults.records[Faults.index[id]]
+        return record.valid and record.active
+    end
+    local left, right = fire_visible('FIRE_L'), fire_visible('FIRE_R')
+    local fire = left and right and 'L R ENGINE FIRE'
+        or left and self.faults.records[Faults.index.FIRE_L].label
+        or right and self.faults.records[Faults.index.FIRE_R].label
 	if self.terrain_call then
 		selected = self.terrain_call
 		priority = self.terrain_priority
+    elseif fire then
+        selected, priority = fire, 1
 	elseif ap_pending or self.fault_since and now - self.fault_since >= 0.5 then
 		selected = "flight_controls"
 		priority = 1
@@ -146,29 +124,34 @@ function M:update(s, height, visible)
 		priority = 1
 	end
 	local text = selected and selected:upper():gsub("_", " ") or ""
-	local event
-	local repeat_time = priority == 3 and 2.5
-		or selected == "terrain" and 5
-		or selected == "altitude" and 2
-		or selected == "flight_controls" and 15
-		or 30
-	local busy = s.missile_warning and priority ~= 3
-	local acknowledged = selected == "flight_controls" and self.fault_ack and not ap_pending
-		or selected == "caution" and self.caution_ack
-		or selected == "altitude" and not altitude_active
-	if
-		selected
-		and not acknowledged
-		and not busy
-		and not s.audio_busy
-		and (ap_pending and selected=='flight_controls' or
-            (priority == 3 and self.spoken ~= selected) or now - (self.last[selected] or -100) > repeat_time)
-	then
-		event = selected
-	end
-	return { text = text, priority = priority or 0, event = event, impact = impact, terrain = terrain,
+    local function due(name, delay)
+        return now - (self.last[name] or -100) > delay
+    end
+    local event, audio_priority
+    if not s.audio_busy then
+        if self.terrain_call and self.terrain_priority == 3 then
+            if self.spoken ~= self.terrain_call or due(self.terrain_call, 2.5) then
+                event, audio_priority = self.terrain_call, 3
+            end
+        elseif not s.missile_warning then
+            if self.terrain_call and due(self.terrain_call, 5) then
+                event = self.terrain_call
+            elseif ap_pending or self.fault_since and now - self.fault_since >= 0.5
+                and not self.fault_ack and due("flight_controls", 15) then
+                event = "flight_controls"
+            elseif altitude_active and due("altitude", 2) then
+                event = "altitude"
+            elseif self.caution_since and now - self.caution_since >= 2
+                and not self.caution_ack and due("caution", 30) then
+                event = "caution"
+            end
+            audio_priority = event and 1 or nil
+        end
+    end
+	return { text = text, priority = priority or 0, event = event, audio_priority = audio_priority,
+        impact = impact, terrain = terrain,
         altitude_ticket = altitude_ticket, altitude_label = self.altitude.label,
-        ap_event = selected=='flight_controls' and ap_pending and ap or nil }
+        ap_event = event=='flight_controls' and ap_pending and ap or nil }
 end
 function M:played(name, now, ticket, ap)
 	if not name or not finite(now) then return end
@@ -183,6 +166,13 @@ function M:played(name, now, ticket, ap)
 	self.last[name] = now
 	self.spoken = name
     if name=='flight_controls' and ap then self.ap_played_epoch,self.ap_played_ticket=ap.epoch,ap.ticket end
+end
+-- An accepted clip whose playback status could not be read: rate-limit the
+-- call like a delivered one, but withhold the altitude/AP delivery acknowledgement.
+function M:inferred(name, now)
+	if not name or not finite(now) then return end
+	self.last[name] = now
+	self.spoken = name
 end
 function M:acknowledge()
     if self.ap_current then

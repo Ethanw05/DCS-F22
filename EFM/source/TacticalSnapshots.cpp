@@ -1,5 +1,6 @@
 // GPL-3.0-or-later. Existing wire schemas and source admission limits, in native code.
 #include "TacticalSnapshots.h"
+#include "IRSTCore.h"
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -44,7 +45,8 @@ int label_code(const char *name) noexcept {
                                 {"SU33", 29},    {"SU30", 30},  {"SU34", 34},  {"F15", 15},      {"F16", 16},
                                 {"FA18", 18},    {"F18", 18},   {"F14", 14},   {"F22", 22},      {"M2000", 102},
                                 {"MIRAGE", 102}, {"E3", 103},   {"A50", 50},   {"PATRIOT", 104}, {"S300", 10},
-                                {"BUK", 11},     {"KUB", 6},    {"TOR", 15},   {"OSA", 8}};
+                                {"BUK", 11},     {"KUB", 6},    {"TOR9", 15},  {"OSA", 8}};
+    // "TOR9" is the Tor 9A331; a bare "TOR" prefix also matched TORNADO (09-M2).
     if (std::strcmp(compact, "J11A") == 0)
         return 29;
     for (const auto &label : labels)
@@ -252,6 +254,7 @@ bool Snapshots::donor(unsigned index, double stamp, std::uint32_t epoch, double 
     o.velocity = {v[I::VN], v[I::VU], v[I::VE]};
     if (!o.position.valid() || !o.velocity.valid() || o.velocity.norm2() > 1500 * 1500)
         return false;
+    o.velocity_valid = true; // Datalink schema requires validated motion.
     o.time = time;
     o.received = received;
     o.observation_known = v[I::OBSERVATION_KNOWN] == 1;
@@ -373,14 +376,15 @@ void Snapshots::infrared(double now) noexcept {
     b.count = 0;
     frame.infrared_ready = false;
     const double seq = ir_header_.get(H::SEQ), stamp = ir_header_.get(H::TIME), epoch = ir_header_.get(H::EPOCH);
-    if (!integer(seq, 2, 16000000) || std::fmod(seq, 2) != 0 || !recent(now, stamp, .01, .35) || !id(epoch) ||
+    if (!integer(seq, 2, 16000000) || std::fmod(seq, 2) != 0 || !recent(now, stamp, .01, IRSTCore::header_age) || !id(epoch) ||
         ir_header_.get(H::READY) != 1 || !std::isfinite(ir_header_.get(H::SCAN_AZ)) ||
         !std::isfinite(ir_header_.get(H::SCAN_EL)))
         return;
     for (const auto &p : ir_) {
         const double source = p.get(I::ID), time = p.get(I::TIME), az = p.get(I::AZ), el = p.get(I::EL);
-        if (p.get(I::VALID) != 1 || !id(source) || !recent(now, time, .01, 2.5) || time > stamp + .01 ||
-            !std::isfinite(az) || std::abs(az) > pi / 2 || !std::isfinite(el) || el < radians(-15) || el > radians(60))
+        if (p.get(I::VALID) != 1 || !id(source) || !recent(now, time, .01, IRSTCore::contact_lifetime) || time > stamp + .01 ||
+            !std::isfinite(az) || std::abs(az) > IRSTCore::az_limit || !std::isfinite(el) || el < IRSTCore::el_min ||
+            el > IRSTCore::el_max)
             continue;
         Observation o;
         o.key = {IRST, id(source), id(epoch)};

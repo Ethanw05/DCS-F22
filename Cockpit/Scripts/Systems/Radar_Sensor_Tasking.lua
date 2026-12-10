@@ -7,11 +7,9 @@ local M = {
 	snapshot_life = 0.25,
 	cue_life = 4,
 	max_cues = 16,
-	limit = math.rad(60),
+	limit = dofile(LockOn_Options.script_path .. "Systems/Radar_Config.lua").array_limit,
 }
-local function finite(v)
-	return type(v) == "number" and v == v and math.abs(v) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function source_token(v)
     return type(v)=="number" and v>=1 and v<=4294967295 and v%1==0
 end
@@ -103,18 +101,6 @@ function M.read(get, now, pose)
 	end
 	return cues
 end
-local function envelope(a, half, b, extra)
-	local lo, hi = math.min(a - half, b - extra), math.max(a + half, b + extra)
-	local width = (hi - lo) / 2
-	if width > M.limit then
-		return
-	end
-	local center = clamp((hi + lo) / 2, -M.limit + width, M.limit - width)
-	if lo < center - width - 1e-8 or hi > center + width + 1e-8 then
-		return
-	end
-	return center, width
-end
 function M.new()
 	local s = { served = {}, manual_until = 0, phase = "background", since = nil }
 	function s:reset()
@@ -140,9 +126,10 @@ function M.new()
 	end
 	function s:publish(put, now, plan)
 		local q = self.status or {}
-        local donor = plan and plan.cue_request and plan.cue_request > 0
-		put("F22_RADAR_SENSOR_TASK", donor and 4 or q.task or 0)
-		put("F22_RADAR_RF_CUE_ACTIVE", not donor and q.task == 2 and 1 or 0)
+        local request = plan and plan.cue_request or 0
+        local explicit = request > 0
+		put("F22_RADAR_SENSOR_TASK", explicit and (request % 2 == 0 and 4 or 5) or q.task or 0)
+		put("F22_RADAR_RF_CUE_ACTIVE", not explicit and q.task == 2 and 1 or 0)
 		put("F22_RADAR_RF_CUE_SOURCE", q.source or 0)
 		put("F22_RADAR_RF_CUE_COUNT", q.count or 0)
 		put("F22_RADAR_RF_CUE_PENDING", q.pending or 0)
@@ -197,24 +184,8 @@ function M.new()
 			self.phase = "background"
 			self.since = now
 			self.status.task = 3
-			-- Never steal an active support dwell. A small enlargement is
-			-- allowed only with spare revisit budget and full hard coverage.
-			if
-				now >= self.manual_until
-				and (base.support_count == 0 or base.revisit_remaining >= 4)
-				and (base.support_overdue or 0) == 0
-			then
-				local plan = copy(base)
-				for _, c in ipairs(eligible) do
-					local az, ha = envelope(plan.az, plan.half_az, c.az, math.rad(4))
-					local el, he = envelope(plan.el, plan.half_el, c.el, math.rad(4))
-					if az and el and ha * he <= base.half_az * base.half_el * 1.25 then
-						plan.az, plan.el, plan.half_az, plan.half_el = az, el, ha, he
-						self.status.pending = math.max(0, self.status.pending - 1)
-					end
-				end
-				return plan
-			end
+			-- Never steal an active support dwell: RF cues wait while missile
+			-- support obligations exist. The pilot volume is sent unchanged.
 			return base
 		end
 		if now < self.manual_until or #eligible == 0 then

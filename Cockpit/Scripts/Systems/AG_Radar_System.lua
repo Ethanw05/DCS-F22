@@ -1,4 +1,5 @@
 -- GPL-3.0-or-later. A/G mode of our one common radar; coordinates require returns.
+local config = dofile(LockOn_Options.script_path .. "Systems/Radar_Config.lua")
 local Model = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Computer.lua")
 local Display = dofile(LockOn_Options.script_path .. "Systems/Radar_Display.lua")
 local Modes = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Modes.lua")
@@ -6,6 +7,19 @@ local Collection = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Collec
 local Protocol = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Protocol.lua")
 local TargetSnapshot = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Snapshot.lua")
 local M = {}
+local command_body -- Unwrapped M.command; assigned where the public wrapper is defined.
+local function next_sequence(value)
+    return value % 16777215 + 1
+end
+
+local function copy(point)
+    local q = {}
+    for k, v in pairs(point or {}) do
+        q[k] = v
+    end
+    return q
+end
+
 local function search_family(mode)
     if mode == 1 then
         return 1
@@ -29,7 +43,7 @@ end
 local native_prefix = "F22_AG_NATIVE_TRACK_"
 local function track_identity(get, now)
     local id, kind, stamp = get(native_prefix .. "ID"), get(native_prefix .. "TYPE"), get(native_prefix .. "TIME")
-    if not Model.finite(id) or id < 0 or id % 1 ~= 0 or not Model.fresh(now, stamp, 5.25) or now < stamp then
+    if not Model.finite(id) or id < 0 or id % 1 ~= 0 or not Model.fresh(now, stamp, TargetSnapshot.live_seconds) or now < stamp then
         return
     end
     if not ((kind == 3 and id == 0) or ((kind == 1 or kind == 2) and id > 0)) then
@@ -58,6 +72,8 @@ local function native_track(get, now)
         return
     end
     local motion, vn, vu, ve = track_motion(get)
+    local associated = kind == 3 or get(native_prefix .. "ASSOCIATION_VALID") == 1
+    motion = motion and associated and kind ~= 3
     local age = math.max(0, now - stamp)
     local display = { north = n, altitude = u, east = e }
     if motion then
@@ -65,11 +81,10 @@ local function native_track(get, now)
         display.altitude = u + vu * age
         display.east = e + ve * age
     end
-    local associated = kind == 3 or get(native_prefix .. "ASSOCIATION_VALID") == 1
-    motion = motion and associated and kind ~= 3
     return {
         id = id,
         kind = kind,
+        domain = get(native_prefix .. "DOMAIN"),
         stamp = stamp,
         measurement = { north = n, altitude = u, east = e },
         display = display,
@@ -100,7 +115,6 @@ function M.new(get, put, native_command)
     put("F22_AG_DESIGNATION_SEQUENCE", 0)
     put("F22_AG_DESIGNATION_LIVE", 0)
     for _, n in ipairs({
-        "VIDEO_FAN",
         "VIDEO_FROZEN",
         "SILENT",
         "ACTIVE",
@@ -130,9 +144,6 @@ function M.new(get, put, native_command)
         "VIDEO_PATCH_E",
         "VIDEO_PATCH_AZ",
         "VIDEO_PATCH_DISTANCE",
-        "AGR_VALID",
-        "AGR_RANGE_FT",
-        "AGR_VELOCITY_KT",
     }) do
         put("F22_AG_" .. n, 0)
     end
@@ -162,8 +173,6 @@ function M.new(get, put, native_command)
         video_gain = 0.5,
         video_erase = 1,
         interleave = false,
-        sweep_phase = 0,
-        sweep_direction = 1,
         track_sequence = 0,
         controls = Modes.new(),
         collection = Collection.new(get),
@@ -180,7 +189,7 @@ function M:cancel_track()
     self.track_requested = false
     self.last_track_point = nil
     self.last_track_designation = nil
-    self.track_sequence = self.track_sequence % 16777215 + 1
+    self.track_sequence = next_sequence(self.track_sequence)
     self.put("F22_AG_TRACK_REQUEST_ACTIVE", 0)
     self.put("F22_AG_TRACK_REQUEST_ID", 0)
     self.put("F22_AG_TRACK_REQUEST_SEQUENCE", self.track_sequence)
@@ -191,7 +200,6 @@ function M:cancel_preview()
     self.preview_view = nil
     self.preview_kind = nil
     self.put("F22_AG_CURSOR_PREVIEW", 0)
-    self.put("F22_AG_VIDEO_HOLD", self.video_frozen and 1 or 0)
 end
 
 function M:cursor_point(now)
@@ -203,20 +211,17 @@ function M:cursor_point(now)
     end
     local m, c = self.model, self.controls
     if
-        self.get("F22_AG_VIDEO_REFERENCE_SCHEMA") >= 2
-        and (
-            self.get("F22_AG_VIDEO_REFERENCE_VALID") < 0.5
-            or self.get("F22_AG_VIDEO_REFERENCE_MODE") ~= m.mode
-            or self.get("F22_AG_VIDEO_REFERENCE_RANGE_NM") ~= m.range_nm
-            or self.get("F22_AG_VIDEO_REFERENCE_EXPANSION") ~= c.expansion
-            or self.get("F22_AG_VIDEO_REFERENCE_EPOCH") ~= (c.epoch or 0)
-        )
+        self.get("F22_AG_VIDEO_REFERENCE_VALID") < 0.5
+        or self.get("F22_AG_VIDEO_REFERENCE_MODE") ~= m.mode
+        or self.get("F22_AG_VIDEO_REFERENCE_RANGE_NM") ~= m.range_nm
+        or self.get("F22_AG_VIDEO_REFERENCE_EXPANSION") ~= c.expansion
+        or self.get("F22_AG_VIDEO_REFERENCE_EPOCH") ~= (c.epoch or 0)
     then
         return
     end
     local qualified = Modes.search(self.model.mode)
         or self.get("F22_AG_VIDEO_SOURCE_PRESENT") < 0.5
-        or (self.get("F22_AG_VIDEO_READY") > 0.5 and self.get("F22_AG_VIDEO_GEOMETRY_QUALIFIED") > 0.5)
+        or self.get("F22_AG_VIDEO_READY") > 0.5
     if
         (not self.model.exp_view or self.model.exp_view.qualified)
         and self.operating
@@ -245,7 +250,7 @@ function M:begin_track(candidate, now)
     -- Keep the expanded patch while the native acquisition completes.
     self:cancel_track()
     if self.get("F22_AG_DESIGNATION_VALID") > 0.5 then
-        self.model.sequence = self.model.sequence + 1
+        self.model.sequence = next_sequence(self.model.sequence)
         self.put("F22_AG_DESIGNATION_VALID", 0)
         self.put("F22_AG_DESIGNATION_SEQUENCE", self.model.sequence)
     end
@@ -285,10 +290,7 @@ function M:command(name, value, powered, now)
     end
     if name == "designate_begin" or name == "acquire_begin" then
         if powered and self:cursor_point(now) then
-            self.preview_pose = {}
-            for k, v in pairs(self.pose) do
-                self.preview_pose[k] = v
-            end
+            self.preview_pose = copy(self.pose)
             self.preview_view = self.model.exp_view
             self.preview_kind = name
             self.put("F22_AG_CURSOR_PREVIEW", 1)
@@ -298,7 +300,7 @@ function M:command(name, value, powered, now)
     end
     if name == "designate_end" then
         if self.preview_kind == "designate_begin" then
-            self:command("designate", 1, powered, now)
+            command_body(self, "designate", 1, powered, now)
         end
         self:cancel_preview()
         return
@@ -309,13 +311,8 @@ function M:command(name, value, powered, now)
     then
         return
     end
-    if name == "rws" or name == "tws" or name == "toggle" then
-        self:cancel_preview()
-        m.mode = name == "rws" and 1 or name == "tws" and 2 or (m.mode == 1 and 2 or 1)
-        self:cancel_track()
-        if m.mode == 2 and m.width == 120 then
-            m.width = 90
-        end
+    -- Ranging modes own a fixed sector (TA 70 deg); the AZ cycle cannot restore it.
+    if name == "azimuth" and Modes.ranging(m.mode) then
         return
     end
     if name == "interrogate" or name == "swap_targets" then
@@ -402,13 +399,8 @@ function M:command(name, value, powered, now)
         self.controls.patch = nil
         m.exp_view = nil
         self:cancel_track()
-        if m.mode == 3 then
-            m.mode = 2
-        elseif m.mode == 5 then
-            m.mode = 4
-        end
         self.put("F22_AG_DESIGNATION_VALID", 0)
-        m.sequence = m.sequence % 16777215 + 1
+        m.sequence = next_sequence(m.sequence)
         self.put("F22_AG_DESIGNATION_SEQUENCE", m.sequence)
         if log and log.write then
             log.write(
@@ -448,11 +440,6 @@ function M:command(name, value, powered, now)
             return
         end
         self:cancel_track()
-        if m.mode == 3 then
-            m.mode = 2
-        elseif m.mode == 5 then
-            m.mode = 4
-        end
         if self.controls.expansion == 0 then
             if self.video_frozen then
                 self.pending_autorange = candidate
@@ -464,6 +451,8 @@ function M:command(name, value, powered, now)
             self.controls.stabilized = true
         end
         self.put("F22_AG_RADAR_CANDIDATE", 1)
+        -- A fixed coordinate is never live; update() owns this flag for tracks.
+        self.put("F22_AG_DESIGNATION_LIVE", 0)
         self:designate_point(candidate, now, 3)
         -- This is a completed coordinate designation. Hornet 49FEE0 begins a
         -- temporary TDC preview; 4A2B80 clears that hold on release/handoff.
@@ -491,9 +480,7 @@ function M:designate_point(point, now, kind)
     if
         not Model.finite(now)
         or now < 0
-        or not Model.finite(point.north)
-        or not Model.finite(point.altitude)
-        or not Model.finite(point.east)
+        or not TargetSnapshot.valid_geometry(point.north, point.altitude, point.east)
         or self.protocol.epoch < 1
     then
         return false
@@ -506,9 +493,8 @@ function M:designate_point(point, now, kind)
     put("F22_AG_DESIGNATION_EPOCH", self.protocol.epoch)
     put("F22_AG_DESIGNATION_REQUEST", self.track_sequence)
     put("F22_AG_DESIGNATION_TYPE", kind or 3)
-    put("F22_AG_DESIGNATION_LIVE", kind and kind ~= 3 and 1 or 0)
     put("F22_AG_DESIGNATION_VALID", 1)
-    m.sequence = m.sequence % 16777215 + 1
+    m.sequence = next_sequence(m.sequence)
     put("F22_AG_DESIGNATION_SEQUENCE", m.sequence)
     self.last_track_designation = now
     self.last_track_point = { north = point.north, altitude = point.altitude, east = point.east }
@@ -545,8 +531,6 @@ function M:update(pose, now, dt, powered, ready)
         self.frozen_pose = nil
         self:cancel_preview()
         self:cancel_track()
-        self.sweep_phase = 0
-        self.sweep_direction = 1
         self.controls = Modes.new()
         m.exp_view = nil
     end
@@ -556,7 +540,6 @@ function M:update(pose, now, dt, powered, ready)
     put("F22_AG_RADAR_PAGE", 1)
     put("F22_AG_RADAR_RANGE_NM", m.range_nm)
     put("F22_AG_RADAR_WIDTH_DEG", m.width)
-    put("F22_AG_MODE", m.mode)
     put("F22_AG_INTERLEAVE", self.interleave and 1 or 0)
     local operating = powered
         and ready
@@ -588,7 +571,6 @@ function M:update(pose, now, dt, powered, ready)
     -- Keep the shared payload observer available; disable airborne responder
     -- selection/support through its real publication protocol, not its API gate.
     put("F22_RADAR_FC_ENABLE", 1)
-    put("F22_TWS_PUBLISH_SEQUENCE", get("F22_TWS_PUBLISH_SEQUENCE") + 1)
     local mode = get("F22N_RADAR_MODE")
     if mode == 3 then
         self.native_command(509)
@@ -596,14 +578,6 @@ function M:update(pose, now, dt, powered, ready)
         self.native_command(510)
     end
     m:slew(dt)
-    local image_selectable = (
-        get("F22_AG_VIDEO_SOURCE_PRESENT") < 0.5
-        or (get("F22_AG_VIDEO_READY") > 0.5 and get("F22_AG_VIDEO_GEOMETRY_QUALIFIED") > 0.5)
-    )
-    put(
-        "F22_AG_RADAR_CANDIDATE",
-        operating and image_selectable and map_pose and m:point(map_pose, self.terrain) and 1 or 0
-    )
     local movers = {}
     local family = search_family(m.mode)
     self.search_family = family
@@ -639,7 +613,7 @@ function M:update(pose, now, dt, powered, ready)
         if r then
             put(prefix .. "X", r.x)
             put(prefix .. "Y", r.y)
-            put(prefix .. "ALPHA", 1 - 0.6 * r.age / 6)
+            put(prefix .. "ALPHA", 1 - 0.6 * r.age / Model.mover_display_seconds)
         end
     end
     local owned = self.track_requested and get("F22_AG_NATIVE_TRACK_REQUEST_SEQUENCE") == self.track_sequence
@@ -650,7 +624,7 @@ function M:update(pose, now, dt, powered, ready)
         selected = native_track(get, now)
     end
     if selected then
-        if self.controls.expansion > 0 then
+        if self.controls.expansion > 0 and not self.preview_pose and not self.video_frozen then
             self.controls.patch =
                 { north = selected.display.north, altitude = selected.display.altitude, east = selected.display.east }
             self.controls.stabilized = true
@@ -658,33 +632,26 @@ function M:update(pose, now, dt, powered, ready)
         end
         selected.x, selected.y = m:project(selected.display, map_pose)
         self.selected_id = selected.id
-        -- Native type3 is a terrain FTT fallback after object acquisition
-        -- fails. Never advertise it as a confirmed moving-object GMTT/SSTT.
-        if selected.kind == 3 then
-            if m.mode == 3 then
-                m.mode = 2
-            elseif m.mode == 5 then
-                m.mode = 4
-            end
-        elseif selected.id > 0 then
-            if Modes.sea(m.mode) then
-                m.mode = 5
-            elseif m.mode == 2 then
-                m.mode = 3
-            end
+        -- Preserve the selected point across format changes. Mode labels
+        -- require a measured object of the corresponding domain.
+        if Modes.sea(m.mode) then
+            m.mode = selected.kind == 2 and selected.domain == 3 and 5 or 4
+        elseif m.mode == 2 or m.mode == 3 then
+            m.mode = selected.kind == 2 and selected.domain == 2 and 3 or 2
         end
     end
     put("F22_AG_TRACK_VALID", selected and 1 or 0)
     put("F22_AG_TRACK_ID", selected and selected.id or 0)
     put("F22_AG_TRACK_TYPE", selected and selected.kind or 0)
     put("F22_AG_TRACK_MOTION_VALID", selected and selected.motion_valid and 1 or 0)
-    put("F22_AG_FIXED_TRACK", selected and (selected.kind == 3 or m.mode == 1) and 1 or 0)
+    put("F22_AG_FIXED_TRACK", selected and (selected.kind == 3 or (selected.kind == 1 and m.mode == 1)) and 1 or 0)
     if selected then
         put("F22_AG_TRACK_X", selected.x)
         put("F22_AG_TRACK_Y", selected.y)
         put("F22_AG_TRACK_SPEED", selected.speed)
         put("F22_AG_TRACK_HEADING", math.deg(selected.heading) % 360)
-        put("F22_AG_TRACK_VECTOR_ROT", -get("F22_AG_NATIVE_TRACK_ASPECT"))
+        local view = m.exp_view or map_pose
+        put("F22_AG_TRACK_VECTOR_ROT", selected.motion_valid and Modes.wrap(view.heading - selected.heading) or 0)
         put("F22_AG_TRACK_COAST", get("F22_AG_NATIVE_TRACK_MEMORY"))
         if
             selected.association_valid
@@ -695,13 +662,8 @@ function M:update(pose, now, dt, powered, ready)
         end
     elseif self.selected_id and not acquiring then
         self:cancel_track()
-        if m.mode == 3 then
-            m.mode = 2
-        elseif m.mode == 5 then
-            m.mode = 4
-        end
         put("F22_AG_DESIGNATION_VALID", 0)
-        m.sequence = m.sequence % 16777215 + 1
+        m.sequence = next_sequence(m.sequence)
         put("F22_AG_DESIGNATION_SEQUENCE", m.sequence)
     elseif self.track_requested and not acquiring then
         self:cancel_track()
@@ -711,30 +673,38 @@ function M:update(pose, now, dt, powered, ready)
         selected and selected.kind ~= 3 and selected.association_valid and get("F22_AG_NATIVE_TRACK_MEMORY") == 0 and 1
             or 0
     )
-    if Modes.search(m.mode) then
-        put("F22_AG_RADAR_CANDIDATE", operating and map_pose and 1 or 0)
-    end
     local cursor = map_pose and m:point(map_pose, self.terrain)
+    -- Search selects by contact; MAP needs a selectable image under the cursor.
+    local search = Modes.search(m.mode)
+    local image_selectable = search
+        or get("F22_AG_VIDEO_SOURCE_PRESENT") < 0.5
+        or get("F22_AG_VIDEO_READY") > 0.5
+    put("F22_AG_RADAR_CANDIDATE", operating and image_selectable and (search and map_pose or cursor) and 1 or 0)
     local scan = m:scan_plan(0)
     -- The video is an earth-level heading-up map. Its sector uses map azimuth;
     -- the separate physical acquisition volume below needs aircraft-body LOS.
     -- TDC movement designates a coordinate; it does not continuously slew
     -- the complete MAP camera. Search remains centered on the aircraft nose.
     local ev = m.exp_view
-    local video_scan = ev and { az = ev.az, half_az = math.rad(ev.fov) / 2 } or m:scan_plan(0)
+    local video_scan = ev and { az = ev.az, half_az = math.rad(ev.fov) / 2 } or scan
     if cursor then
         local x, y = m:project(cursor, map_pose)
         put("F22_AG_CURSOR_X", x)
         put("F22_AG_CURSOR_Y", y)
-        put("F22_AG_CURSOR_AZ_X", math.sin(m.cursor_az) * 1.65)
-        put("F22_AG_CURSOR_AZ_Y", -0.76 + math.cos(m.cursor_az) * 1.52)
+        put("F22_AG_CURSOR_AZ_X", math.sin(m.cursor_az) * Model.plot_x_scale)
+        put("F22_AG_CURSOR_AZ_Y", -Model.plot_half_height + math.cos(m.cursor_az) * Model.plot_y_scale)
         for i = 0, 60 do
             local a = math.rad(-60 + 2 * i)
-            put("F22_AG_CURSOR_ARC_" .. i .. "_X", math.sin(a) * m.cursor_fraction * 1.65)
-            put("F22_AG_CURSOR_ARC_" .. i .. "_Y", -0.76 + math.cos(a) * m.cursor_fraction * 1.52)
+            put("F22_AG_CURSOR_ARC_" .. i .. "_X", math.sin(a) * m.cursor_fraction * Model.plot_x_scale)
+            put(
+                "F22_AG_CURSOR_ARC_" .. i .. "_Y",
+                -Model.plot_half_height + math.cos(a) * m.cursor_fraction * Model.plot_y_scale
+            )
         end
-        local _, az = Display.body_observation(cursor, pose, 0)
-        scan = m:scan_plan(az)
+        if pose then
+            local _, az = Display.body_observation(cursor, pose, 0)
+            if az then scan = m:scan_plan(az) end
+        end
     end
     put("F22_AG_RADAR_SCAN_CENTER_AZ_DEG", math.deg(video_scan.az))
     put("F22_AG_RADAR_SCAN_AZ_DEG", math.deg(scan.half_az * 2))
@@ -764,9 +734,11 @@ function M:update(pose, now, dt, powered, ready)
             self.frozen_pose = nil
         end
     end
+    local elevation
     if pose then
         -- Image hold retains its frame while the independent AESA still senses.
         local credit = self.collection:sample(now)
+        elevation = self.collection.elevation
         if operating then
             local c = self.controls
             if Modes.advance(c, not c.silent or c.active, credit) then
@@ -779,18 +751,13 @@ function M:update(pose, now, dt, powered, ready)
                 self.frozen_family = family
                 hold = true
             end
-            self.sweep_phase = c.sweep
-            self.sweep_direction = c.direction
         end
-        local direction = 1
         local width = ev and ev.fov or m.width
         local angle = math.deg(self.get("F22_AESA_SURFACE_AZ"))
         local progress = math.max(0, math.min(1, (angle - math.deg(video_scan.az)) / width + 0.5))
         -- Partial completed RF work refreshes the image. Flooring here retained
         -- the old texture until an entire multi-axis volume had completed.
         put("F22_AG_VIDEO_COLLECTION", self.controls.units)
-        put("F22_AG_SENSOR_SCAN_AZ_DEG", angle)
-        put("F22_AG_SENSOR_SCAN_DIRECTION", direction)
         local frame = self.video_frame
         if not hold or not frame then
             frame = {
@@ -798,28 +765,25 @@ function M:update(pose, now, dt, powered, ready)
                 altitude = map_pose.altitude,
                 east = map_pose.east,
                 heading = map_pose.heading,
-                direction = direction,
                 fraction = progress,
-                angle = angle,
             }
             self.video_frame = frame
         end
         for _, key in ipairs({ "north", "altitude", "east", "heading" }) do
             put("F22_AG_VIDEO_" .. string.upper(key), frame[key])
         end
-        put("F22_AG_VIDEO_SCAN_DIRECTION", frame.direction)
         put("F22_AG_VIDEO_SCAN_FRACTION", math.max(0, math.min(1, frame.fraction)))
-        put("F22_AG_VIDEO_SCAN_AZ_DEG", frame.angle)
     end
     put("F22_AG_VIDEO_TIME", now)
     -- GMT and MAP share the renderer and the same finite AESA service budget.
     put("F22_AG_VIDEO_ENABLE", operating and m.mode ~= 7 and 1 or 0)
     put("F22_AG_MAP_VIDEO_SHOW", m.mode == 7 and 0 or 1)
     put("F22_AG_VIDEO_FOV_DEG", ev and ev.fov or m.width)
+    put("F22_AG_ANTENNA_VALID", operating and elevation ~= nil and 1 or 0)
+    put("F22_AG_ANTENNA_DEG", operating and elevation and math.deg(elevation) or 0)
     self:publish_controls(operating, ev, hold)
     self.video_gain = self.controls.gain / 10
     put("F22_AG_VIDEO_GAIN", self.video_gain)
-    put("F22_AG_VIDEO_GAIN_PCT", self.video_gain * 100)
     put("F22_AG_VIDEO_FROZEN", self.video_frozen and not self.preview_pose and 1 or 0)
     put("F22_AG_VIDEO_HOLD", hold and 1 or 0)
     put("F22_AG_VIDEO_ERASE_SEQUENCE", self.video_erase)
@@ -829,6 +793,7 @@ function M:update(pose, now, dt, powered, ready)
     if
         log
         and log.write
+        and config.telemetry_enabled and map_pose
         and (not self.next_diagnostic or now >= self.next_diagnostic or now < self.next_diagnostic - 2)
     then
         self.next_diagnostic = now + 1
@@ -872,7 +837,6 @@ function M:update(pose, now, dt, powered, ready)
             "VIDEO_ALTITUDE",
             "VIDEO_EAST",
             "VIDEO_HEADING",
-            "VIDEO_SCAN_DIRECTION",
             "VIDEO_SCAN_FRACTION",
             "VIDEO_PROBE_FORWARD_M",
             "VIDEO_PROBE_RIGHT_M",
@@ -996,14 +960,6 @@ function M:update(pose, now, dt, powered, ready)
     end
 end
 
-local function copy(point)
-    local q = {}
-    for k, v in pairs(point or {}) do
-        q[k] = v
-    end
-    return q
-end
-
 function M:emitting()
     return not self.controls.silent or self.controls.active
 end
@@ -1110,7 +1066,8 @@ function M:switch_mode(mode)
     elseif m.width == 70 then
         m.width = 90
     end
-    m.range_nm = math.min(m.range_nm, Modes.ranges(mode)[#Modes.ranges(mode)])
+    local ranges = Modes.ranges(mode)
+    m.range_nm = math.min(m.range_nm, ranges[#ranges])
     if mode == 2 and m.width == 120 then
         m.width = 90
     end
@@ -1223,8 +1180,8 @@ function M:control_command(name, powered, now)
             local quiet = c.silent
             self.controls = Modes.new()
             self.controls.silent = quiet
-            m.mode = m.mode == 3 and 2 or m.mode == 5 and 4 or m.mode
-            m.range_nm = math.min(40, Modes.ranges(m.mode)[#Modes.ranges(m.mode)])
+            local ranges = Modes.ranges(m.mode)
+            m.range_nm = math.min(40, ranges[#ranges])
             m.width = m.mode == 6 and 70 or 90
             m.cursor_az = 0
             m.cursor_fraction = 0.5
@@ -1288,14 +1245,6 @@ function M:publish_controls(operating, view, hold)
     put("F22_AG_VIDEO_ANTENNA_DEG", c.antenna)
     put("F22_AG_VIDEO_FAN", c.fan and 1 or 0)
     put("F22_AG_GAIN_INDEX", c.gain)
-    put(
-        "F22_AG_ANTENNA_DEG",
-        math.deg(
-            m.mode == 7 and (self.live_pose and self.live_pose.pitch or 0)
-                or view and view.elevation
-                or -math.atan((self.pose and self.pose.altitude or 0) / (m.range_nm * 1852))
-        ) + c.antenna
-    )
     put("F22_AG_OPTIONS_AVAILABLE", operating and not hold and not Modes.ranging(m.mode) and 1 or 0)
     put("F22_AG_RANGE_AVAILABLE", operating and not hold and c.expansion == 0 and m.mode ~= 7 and 1 or 0)
     put("F22_AG_INTL_AVAILABLE", Modes.search(m.mode) and c.expansion == 0 and 1 or 0)
@@ -1312,7 +1261,8 @@ function M:publish_controls(operating, view, hold)
     local v = p and Modes.exp_geometry(self.live_pose or self.pose, p, c.pending)
     put("F22_AG_CORRAL_SHOW", v and 1 or 0)
     if v then
-        for i, corner in ipairs({ { -0.825, -0.76 }, { 0.825, -0.76 }, { 0.825, 0.76 }, { -0.825, 0.76 } }) do
+        local w, h = Model.plot_half_width, Model.plot_half_height
+        for i, corner in ipairs({ { -w, -h }, { w, -h }, { w, h }, { -w, h } }) do
             local q = Modes.point(v, corner[1], corner[2], self.terrain)
             if q then
                 local x, y = m:project(q, self.pose)
@@ -1344,13 +1294,14 @@ function M:source_transition()
     self.collection.generation = nil
     self.put("F22_AG_DESIGNATION_VALID", 0)
     self.put("F22_AG_DESIGNATION_LIVE", 0)
-    self.model.sequence = self.model.sequence % 16777215 + 1
+    self.model.sequence = next_sequence(self.model.sequence)
     self.put("F22_AG_DESIGNATION_SEQUENCE", self.model.sequence)
     self.put("F22_AG_TRACK_VALID", 0)
     self.put("F22_AG_TRACK_ACQUIRING", 0)
 end
 
-local command_body, update_body, preview_body = M.command, M.update, M.cancel_preview
+command_body = M.command
+local update_body, preview_body = M.update, M.cancel_preview
 local function run_packet(self, operation, now, ...)
     self.protocol:read(now)
     self:source_transition()
@@ -1398,7 +1349,10 @@ function M:publish_mark(now, healthy)
     if target and self.pose then
         x, y = self.model:project({ north = target.n, east = target.e }, self.pose)
     end
-    local valid = Model.finite(x) and Model.finite(y) and math.abs(x) <= 0.83 and y >= -0.76 and y <= 0.76
+    local valid = Model.finite(x)
+        and Model.finite(y)
+        and math.abs(x) <= Model.plot_half_width
+        and math.abs(y) <= Model.plot_half_height
     self.put("F22_AG_MAP_TARGET_X", valid and x or 0)
     self.put("F22_AG_MAP_TARGET_Y", valid and y or 0)
     self.put("F22_AG_MAP_TARGET_VALID", valid and 1 or 0)

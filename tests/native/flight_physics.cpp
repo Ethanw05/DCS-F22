@@ -4,6 +4,7 @@
 #include "HighAlpha.h"
 #include "VehicleEnvironment.h"
 #include "VehicleConfiguration.h"
+#include "FlightControl.h"
 #include "VehicleSystems.h"
 #include <array>
 #include <iostream>
@@ -22,7 +23,7 @@ void air_and_saturation() {
             "Invalid pressure authenticated air data");
     for (double pitch : {-1.0, -.6, 0.0, .6, 1.0}) {
         double left = 0, right = 0;
-        RaptorVehicle::Configuration::allocate(pitch, 1, left, right);
+        RaptorFCS::allocate_elevons(pitch, 1, left, right);
         flight_require(flight_close((left + right) * .5, pitch) &&
             std::abs(left) <= 1 && std::abs(right) <= 1, "Roll saturation stole pitch priority");
     }
@@ -63,11 +64,11 @@ void thermal_and_hydraulic_sensitivity() {
     RaptorVehicle::Hydraulics hydraulics;
     hydraulics.reset(true);
     for (unsigned step = 0; step < 100; ++step)
-        hydraulics.update(.7, .7, 1, 1, true, false, 0, 0, .02);
+        hydraulics.update(.7, .7, 1, 1, true, false, 0, .02);
     flight_require(hydraulics.left() == 0 && hydraulics.right() > 0 && hydraulics.shared() > 0,
         "One hydraulic circuit removed independent redundant control supply");
     const double inventory = hydraulics.left_inventory;
-    hydraulics.update(.7, .7, 1, 1, true, false, 0, 0, -1);
+    hydraulics.update(.7, .7, 1, 1, true, false, 0, -1);
     flight_require(hydraulics.left_inventory == inventory, "Negative dt created hydraulic inventory");
 }
 }

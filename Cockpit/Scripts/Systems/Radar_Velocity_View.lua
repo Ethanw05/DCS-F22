@@ -3,7 +3,7 @@
 local Closure = dofile(LockOn_Options.script_path .. "Systems/Radar_Closure.lua")
 local M = { spans = {600, 1200, 2400, 4800}, maximum_age = 1 }
 M.__index = M
-local function finite(v) return type(v) == "number" and v == v and math.abs(v) < 1e9 end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 function M.new()
     return setmetatable({ index = 3, cursor = 0, ready = false }, M)

@@ -67,8 +67,8 @@ struct Power {
         volts = hot ? 28.0 : 0.0;
     }
     static bool generator(bool prior, bool selected, bool fault, double core) {
-        if (!selected || fault || !std::isfinite(core) || core < 0.59) return false;
-        return core >= 0.61 || prior;
+        if (!selected || fault || !std::isfinite(core) || core < EngineCore::generator_hold) return false;
+        return core >= EngineCore::generator_online || prior;
     }
     bool electrical_start_available(const PowerFaults& faults) const {
         return main || (requests.battery && !faults.battery && soc > 0.02);
@@ -78,7 +78,7 @@ struct Power {
     }
     void arm_apu_start(bool electrical_start, bool fuel_available,
                        const PowerFaults& faults, StoredEnergy& ses) {
-        if (requests.apu && apu_armed && !apu_inhibit && apu_spool <= 0.0) {
+        if (requests.apu && apu_armed && !apu_inhibit) {
             apu_armed = false;
             if (!electrical_start || !fuel_available || faults.apu ||
                 !ses.consume(0.12, 0.08)) apu_inhibit = true;
@@ -93,7 +93,7 @@ struct Power {
         apu_spool = slew(apu_spool, can_run ? 1.0 : 0.0, 1.0 / 9.6, dt);
         apu_starting = can_run && apu_spool < 0.95;
         apu_running = can_run && apu_spool >= 0.95;
-        // Limited ground service, not an assumed full-flight generator.
+        // A running APU supplies limited hydraulic pressure; conditioned air requires ground contact.
         apu_hydraulics = apu_running;
         conditioned_air = apu_running && ground;
     }
@@ -125,16 +125,16 @@ struct Power {
     }
     void advance_battery(double dt, const PowerFaults& faults) {
         double amps = 0.0;
-        if (!faults.battery) {
+        if (requests.battery && !faults.battery) {
             if (main) amps = -8.0;
-            else if (requests.battery) amps = 18.0 + (apu_starting ? 80.0 : 0.0);
+            else amps = 18.0 + (apu_starting ? 80.0 : 0.0);
         }
         soc = unit(soc - amps * dt / (3600.0 * 12.0));
         update_terminals(faults);
     }
     void advance_autooff(double dt, double left_core, double right_core) {
         const bool qualified = requests.apu && apu_running &&
-            left_generator && right_generator && left_core >= 0.67 && right_core >= 0.67;
+            left_generator && right_generator && left_core >= EngineCore::idle && right_core >= EngineCore::idle;
         apu_autooff_s = qualified ? apu_autooff_s + dt : 0.0;
         if (apu_autooff_s >= 60.0) {
             apu_inhibit = true;
@@ -144,9 +144,9 @@ struct Power {
     }
     void recharge_ses(double dt, double left_core, double right_core,
                       bool fuel_available, StoredEnergy& ses) const {
-        const bool compressor = (left_core >= 0.67 || right_core >= 0.67) && essential;
+        const bool compressor = (left_core >= EngineCore::idle || right_core >= EngineCore::idle) && essential;
         ses.recharge(dt, compressor, fuel_available && essential &&
-            (left_core >= 0.4 || right_core >= 0.4 || apu_running));
+            (left_core >= EngineCore::ses_fuel || right_core >= EngineCore::ses_fuel || apu_running));
     }
     void update(double dt, double left_core, double right_core, bool ground,
                 bool fuel_available, const PowerFaults& faults, StoredEnergy& ses) {

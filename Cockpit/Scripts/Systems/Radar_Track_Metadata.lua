@@ -19,15 +19,9 @@ function M.read(get, prefix, observation)
     observation.covariance = observation.covariance or {}
     for i = 1, 21 do observation.covariance[i] = get(prefix..covariance_fields[i]) end
 end
-function M.copy(target, observation)
-    target.filter_valid = observation.filter_valid
-    for i = 1, #fields do target[fields[i][2]] = observation[fields[i][2]] end
-    target.covariance = target.covariance or {}
-    for i = 1, 21 do target.covariance[i] = observation.covariance and observation.covariance[i] or 0 end
-end
 function M.publish(put, prefix, track)
     put(prefix.."FILTER_VALID",track and track.filter_valid and 1 or 0)
-    put(prefix.."VELOCITY_VALID",track and track.velocity_valid and 1 or 0)
+    -- VELOCITY_VALID is owned by Radar_Tactical.publish_motion (also gated on association).
     for i = 1, #fields do put(prefix..fields[i][1],track and track[fields[i][2]] or 0) end
     for i = 1, 21 do put(prefix..covariance_fields[i],track and track.covariance and track.covariance[i] or 0) end
 end

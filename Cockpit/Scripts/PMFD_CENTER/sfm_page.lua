@@ -126,7 +126,7 @@ BGROUND.collimated 			= false
 BGROUND.isvisible 			= true
 BGROUND.init_pos 			= {0, 0, 0} --L-R,U-D,F-B
 BGROUND.init_rot 			= {0, 0, 0}
-BGROUND.element_params 		= {"MFD_OPACITY","PMFD_SFM_PAGE"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+BGROUND.element_params 		= {"MFD_OPACITY","PMFD_SFM_PAGE"}
 BGROUND.controllers			= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 BGROUND.level 				= 2
 BGROUND.h_clip_relation     = h_clip_relations.COMPARE
@@ -141,7 +141,7 @@ BLOG.collimated 			= false
 BLOG.isvisible 			= true
 BLOG.init_pos 			= {0, 0, 0} --L-R,U-D,F-B
 BLOG.init_rot 			= {0, 0, 0}
-BLOG.element_params 		= {"MFD_OPACITY","PMFD_SFM_PAGE"}--this may not be bneeded check when more pages done for backlight on page 7 SMS fc3 bs
+BLOG.element_params 		= {"MFD_OPACITY","PMFD_SFM_PAGE"}
 BLOG.controllers			= {{"opacity_using_parameter",0},{"parameter_in_range",1,0.9,1.1}}--MENU PAGE = 1
 BLOG.level 				= 2
 BLOG.h_clip_relation     = h_clip_relations.COMPARE

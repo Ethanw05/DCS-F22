@@ -2,9 +2,7 @@
 -- The native bomb_jdam scheme flies the weapon. This module only gates the
 -- pilot's AUTO release cue; it never steers a weapon or supplies a target.
 local M = {}
-local function finite(value)
-    return type(value) == "number" and value == value and math.abs(value) < 1e8
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e8)
 
 function M.guided(own, target, vn, vu, ve)
     if type(own) ~= "table" or type(target) ~= "table" then

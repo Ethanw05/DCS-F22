@@ -23,9 +23,7 @@ local function put(name, value)
     parameter_handle(name):set(value)
 end
 local clock = 0
-local function finite(v)
-    return type(v) == "number" and v == v and math.abs(v) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 
 local function clear()
     for _, name in ipairs({

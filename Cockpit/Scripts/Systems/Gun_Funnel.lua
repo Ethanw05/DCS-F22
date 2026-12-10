@@ -2,31 +2,16 @@
 local M = {}
 local Frames = dofile(LockOn_Options.script_path .. "Systems/Gun_Frames.lua")
 local Presentation = dofile(LockOn_Options.script_path .. "Systems/Gun_Funnel_Presentation.lua")
-local function finite(v)
-	return type(v) == "number" and v == v and math.abs(v) < math.huge
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(math.huge)
 local function clear_history(history)
     for index = #history, 1, -1 do history[index] = nil end
 end
+-- Same pose interpolation as the director (Gun_Frames.at / position_at).
 local function pose_at(history, time)
 	local frame = Frames.at(history, time)
-	if not frame then
-		return
-	end
-	for i = 1, #history - 1 do
-		local a, b = history[i], history[i + 1]
-		if time >= a.time and time <= b.time then
-			local f = (time - a.time) / (b.time - a.time)
-			local pos = {}
-			for k = 1, 3 do
-				pos[k] = a.position[k] + (b.position[k] - a.position[k]) * f
-			end
-			return frame, pos
-		end
-	end
-	local last = history[#history]
-	if last and time >= last.time and time - last.time <= 0.01 then
-		return frame, last.position
+	local position = frame and Frames.position_at(history, time)
+	if position then
+		return frame, position
 	end
 end
 function M.new(sensors, get, put, dispatch, device_id)
@@ -50,9 +35,8 @@ function M.new(sensors, get, put, dispatch, device_id)
 			get(p .. suffix)
 		end
 		p = string.format("HUD_FUNNEL_%02d_", i)
-		for _, suffix in ipairs({ "VALID", "L_X", "L_Y", "R_X", "R_Y", "L_X_SLOPE", "L_Y_SLOPE", "R_X_SLOPE", "R_Y_SLOPE" }) do
-			get(p .. suffix)
-            if suffix=="VALID" or suffix:find("_SLOPE",1,true) then put(p..suffix,0) end
+		for _, suffix in ipairs({ "VALID", "L_X_SLOPE", "L_Y_SLOPE", "R_X_SLOPE", "R_Y_SLOPE" }) do
+			put(p .. suffix, 0)
 		end
 	end
     put("HUD_GUN_FUNNEL_VALID",0)
@@ -164,8 +148,6 @@ function M.new(sensors, get, put, dispatch, device_id)
 				for _, side in ipairs({ "L", "R" }) do
 					local sign = side == "L" and -1 or 1
 					local prefix = string.format("HUD_FUNNEL_%02d_%s_", i, side)
-					put(prefix .. "X", p[1] + sign * p[3])
-					put(prefix .. "Y", p[2])
                     put(prefix .. "X_SLOPE", math.tan(p[1] + sign*p[3]))
                     put(prefix .. "Y_SLOPE", math.tan(p[2]))
 				end

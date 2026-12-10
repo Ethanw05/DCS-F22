@@ -4,9 +4,7 @@
 local M = { maximum_measurement_age = .5 }
 local Stabilizer = dofile(LockOn_Options.script_path .. "Systems/Gun_Cue_Stabilizer.lua")
 local Frames = dofile(LockOn_Options.script_path .. "Systems/Gun_Frames.lua")
-local function finite(v)
-    return type(v) == "number" and v == v and math.abs(v) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function norm(v)
     return math.sqrt(v[1] ^ 2 + v[2] ^ 2 + v[3] ^ 2)
 end
@@ -14,18 +12,10 @@ local function finite_vector(vector)
     for axis = 1, 3 do if not finite(vector[axis]) then return false end end
     return true
 end
-local function dot(a, b)
-    return a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
-end
-local function cross(a, b)
-    return { a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1] }
-end
+local dot, cross = Frames.dot, Frames.cross
 local function unit(v)
-    local n = norm(v)
-    if not finite(n) or n < 1e-8 then
-        return
-    end
-    return { v[1] / n, v[2] / n, v[3] / n }
+    -- Shared Gun_Frames helper; also reject non-finite (infinite) lengths.
+    return finite(norm(v)) and Frames.unit(v) or nil
 end
 -- Rotate required gun direction onto actual bore. At a solved firing attitude,
 -- the pipper coincides with the visible target, not its future position.
@@ -72,7 +62,7 @@ function M.new(sensors, get, put, dispatch, display, device_id)
         local prefix="F22_GUN_MNV_"..name
         for _,suffix in ipairs({"_X_SLOPE","_Y_SLOPE","_PLANE_LEN","_PLANE_ROT"}) do put(prefix..suffix,0) end
     end
-    for _,name in ipairs({"F22_GUN_MNV_PLANE_AXIS_ROT","F22_GUN_MNV_SHOW","F22_GUN_DIRECTOR_VALID"}) do put(name,0) end
+    for _,name in ipairs({"F22_GUN_MNV_PLANE_AXIS_ROT","F22_GUN_MNV_SHOW"}) do put(name,0) end
     local function vector(prefix)
         return { get(prefix .. "N"), get(prefix .. "U"), get(prefix .. "E") }
     end
@@ -89,11 +79,8 @@ function M.new(sensors, get, put, dispatch, display, device_id)
         for index = #self.history, 1, -1 do self.history[index] = nil end
         self.senttime = nil
         self.sight:reset()
-        self.display_aim = nil
         put("F22_GUN_REQUEST_VALID", 0)
-        put("F22_GUN_DIRECTOR_VALID", 0)
         put("F22_GUN_MNV_SHOW", 0)
-        put("F22_GUN_MOTION_SOURCE", 0)
         put("F22_GUN_PENDING", 0)
     end
     -- The command queue can deliver results after this Lua update has returned.
@@ -150,10 +137,8 @@ function M.new(sensors, get, put, dispatch, display, device_id)
     put("F22_GUN_RESPONSE_SEQUENCE", 0)
     put("F22_GUN_SOLUTION_VALID", 0)
     function self:update(enabled)
-        put("F22_GUN_DIRECTOR_VALID", 0)
         put("F22_GUN_MNV_SHOW", 0)
         put("F22_GUN_REQUEST_VALID", 0)
-        put("F22_GUN_MOTION_SOURCE", 0)
         put("F22_GUN_DISPLAY_REASON", 1)
         if
             not enabled
@@ -187,7 +172,7 @@ function M.new(sensors, get, put, dispatch, display, device_id)
             north = n,
             altitude = u,
             east = e,
-            heading = (2 * math.pi - heading) % (2 * math.pi),
+            heading = -heading, -- Same yaw convention as Gun_Funnel and IR_Seeker.
             pitch = sensors.getPitch(),
             roll = sensors.getRoll(),
         }
@@ -317,7 +302,6 @@ function M.new(sensors, get, put, dispatch, display, device_id)
         -- Clean native weapon motion needs no velocity fit or lag on primary
         -- lead. Ownship attitude still uses the current render frame.
         local aim = solution.aim
-        self.display_aim = aim
         local p = M.pipper(aim, bore, los)
         if not p then
             return
@@ -328,30 +312,21 @@ function M.new(sensors, get, put, dispatch, display, device_id)
         if math.abs(pa) > math.rad(20) or math.abs(projected) > math.rad(20) then
             return
         end
-        put("F22_GUN_DIRECTOR_VALID", 1)
-        put("F22_GUN_MOTION_SOURCE", 2)
         put("F22_GUN_DISPLAY_REASON", 0)
         put("F22_GUN_RESPONSE_AGE", now - solution.time)
         put("F22_GUN_DISPLAY_SEQUENCE", solution.sequence)
         put("F22_GUN_DISPLAY_SAMPLE_TIME", solution.time)
-        put("F22_GUN_DIRECTOR_AZ", pa)
-        put("F22_GUN_DIRECTOR_EL", projected)
         if solution.cues and now-solution.cues.time<=.2 then
-            local cues = self.sight:maneuver(now, solution.cues, true)
+            local cues = self.sight:maneuver(now, solution.cues)
             local points=cues and M.project_maneuver(cues,aim,bore,los,frame)
             if points then
                 for name,point in pairs(points) do
-                    put("F22_GUN_MNV_"..name.."_AZ",point[1]);put("F22_GUN_MNV_"..name.."_EL",point[2])
                     put("F22_GUN_MNV_"..name.."_X_SLOPE",math.tan(point[1]));put("F22_GUN_MNV_"..name.."_Y_SLOPE",math.tan(point[2]))
                 end
                 local low,high=points.LOW,points.HIGH
-                local dx,dy=high[1]-low[1],high[2]-low[2]
-                put("F22_GUN_MNV_AXIS_ROT",math.atan2(dy,dx)+math.pi/2)
+                local dx,dy
                 put("F22_GUN_MNV_PLANE_AXIS_ROT",math.atan2(math.tan(high[2])-math.tan(low[2]),math.tan(high[1])-math.tan(low[1]))+math.pi/2)
                 for _,name in ipairs({"LEFT","RIGHT"}) do
-                    dx,dy=points[name][1]-low[1],points[name][2]-low[2]
-                    put("F22_GUN_MNV_"..name.."_LEN",math.sqrt(dx*dx+dy*dy))
-                    put("F22_GUN_MNV_"..name.."_ROT",math.atan2(dy,dx))
                     local px,py=math.tan(points[name][1])-math.tan(low[1]),math.tan(points[name][2])-math.tan(low[2])
                     put("F22_GUN_MNV_"..name.."_PLANE_LEN",math.sqrt(px*px+py*py))
                     put("F22_GUN_MNV_"..name.."_PLANE_ROT",math.atan2(py,px))

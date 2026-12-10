@@ -5,20 +5,12 @@ local dev = GetSelf()
 local decode = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
 local routing = dofile(LockOn_Options.script_path .. "Systems/Display_Routing.lua")
 local sensor_data = get_base_data()
-local update_time_step = 0.006
+local update_time_step = 0.02 -- 50 Hz; update() has no per-tick timing
 make_default_activity(update_time_step)
+local weight_on_wheels = get_param_handle("WoW")
 local parameters = {
-    APU_RPM_STATE = get_param_handle("APU_RPM_STATE"),
-    MAIN_POWER = get_param_handle("MAIN_POWER"),
-    MFD_OPACITY = get_param_handle("MFD_OPACITY"),
     GROUND_ORIDE = get_param_handle("GROUND_ORIDE"),
     BAY_OPTION = get_param_handle("BAY_OPTION"),
-    COORD = get_param_handle("COORD"),
-    ADI_PITCH = get_param_handle("ADI_PITCH"),
-    FPM = get_param_handle("FPM"),
-    FUELT = get_param_handle("FUELT"),
-    FUEL = get_param_handle("FUEL"),
-    TANK_OPACITY = get_param_handle("TANK_OPACITY"),
     FCS_RA = get_param_handle("FCS_RA"),
     FCS_LA = get_param_handle("FCS_LA"),
     FCS_RR = get_param_handle("FCS_RR"),
@@ -29,48 +21,13 @@ local parameters = {
     FCS_RF = get_param_handle("FCS_RF"),
     FCS_SB = get_param_handle("FCS_SB"),
     FCS_LEF = get_param_handle("FCS_LEF"),
-    LMFD_ENG_PAGE = get_param_handle("LMFD_ENG_PAGE"),
-    LMFD_MENU_PAGE = get_param_handle("LMFD_MENU_PAGE"),
-    LMFD_FCS_PAGE = get_param_handle("LMFD_FCS_PAGE"),
-    LMFD_FUEL_PAGE = get_param_handle("LMFD_FUEL_PAGE"),
-    LMFD_ADI_PAGE = get_param_handle("LMFD_ADI_PAGE"),
-    LMFD_BAY_PAGE = get_param_handle("LMFD_BAY_PAGE"),
-    LMFD_CHECKLIST_PAGE = get_param_handle("LMFD_CHECKLIST_PAGE"),
-    LMFD_SMS_PAGE = get_param_handle("LMFD_SMS_PAGE"),
-    LMFD_HSI_PAGE = get_param_handle("LMFD_HSI_PAGE"),
-    LMFD_PAGE = get_param_handle("LMFD_PAGE"),
-    RMFD_ENG_PAGE = get_param_handle("RMFD_ENG_PAGE"),
-    RMFD_MENU_PAGE = get_param_handle("RMFD_MENU_PAGE"),
-    RMFD_FCS_PAGE = get_param_handle("RMFD_FCS_PAGE"),
-    RMFD_FUEL_PAGE = get_param_handle("RMFD_FUEL_PAGE"),
-    RMFD_ADI_PAGE = get_param_handle("RMFD_ADI_PAGE"),
-    RMFD_BAY_PAGE = get_param_handle("RMFD_BAY_PAGE"),
-    RMFD_CHECKLIST_PAGE = get_param_handle("RMFD_CHECKLIST_PAGE"),
-    RMFD_RWR_PAGE = get_param_handle("RMFD_RWR_PAGE"),
-    RMFD_HSI_PAGE = get_param_handle("RMFD_HSI_PAGE"),
-    RMFD_PAGE = get_param_handle("RMFD_PAGE"),
-    CMFD_PAGE = get_param_handle("CMFD_PAGE"),
-    LMFD_MASK = get_param_handle("LMFD_MASK"),
-    RMFD_MASK = get_param_handle("RMFD_MASK"),
-    CMFD_MASK = get_param_handle("CMFD_MASK"),
     BAY_STATION = get_param_handle("BAY_STATION"),
-    CMFD_ENG_PAGE = get_param_handle("CMFD_ENG_PAGE"),
-    CMFD_MENU_PAGE = get_param_handle("CMFD_MENU_PAGE"),
-    CMFD_FCS_PAGE = get_param_handle("CMFD_FCS_PAGE"),
-    CMFD_FUEL_PAGE = get_param_handle("CMFD_FUEL_PAGE"),
-    CMFD_ADI_PAGE = get_param_handle("CMFD_ADI_PAGE"),
-    CMFD_BAY_PAGE = get_param_handle("CMFD_BAY_PAGE"),
-    CMFD_CHECKLIST_PAGE = get_param_handle("CMFD_CHECKLIST_PAGE"),
-    CMFD_HSI_PAGE = get_param_handle("CMFD_HSI_PAGE"),
-    DOGFIGHT = get_param_handle("DOGFIGHT"),
     CABINPRESS = get_param_handle("CABINPRESS"),
-    HUD_MODE = get_param_handle("HUD_MODE"),
-    FCS_AUTO = get_param_handle("FCS_AUTO"),
-    FCS_MODE = get_param_handle("FCS_MODE"),
-    FCS_STATE = get_param_handle("FCS_STATE"),
-    DAY_NIGHT = get_param_handle("DAY_NIGHT"),
 }
 
+local def_overlay_time = get_param_handle("F22_DEF_OV_TIME")
+local def_overlay_valid = get_param_handle("F22_DEF_OV_VALID")
+local def_overlay_current = get_param_handle("F22_DEF_OV_CURRENT")
 local ground_oride_state = 1
 local bay_select = 2
 local ui = dofile(LockOn_Options.script_path .. "Systems/MFD_Controller.lua").new(
@@ -79,7 +36,7 @@ local ui = dofile(LockOn_Options.script_path .. "Systems/MFD_Controller.lua").ne
         dispatch_action(devices[owner], command, value)
     end,
     function()
-        if sensor_data.getWOW_NoseLandingGear() == 1 then
+        if weight_on_wheels:get() > 0.5 then
             ground_oride_state = 1 - ground_oride_state
         end
     end
@@ -95,16 +52,10 @@ local Supply = dofile(LockOn_Options.script_path .. "Systems/Physical_Snapshot.l
 local display_supply = Supply.new(supply_value, { "MAIN_POWER", "BATTERY_POWER", "APU_RPM_STATE" })
 local function update_display_supply()
     display_supply:update()
-    local v = display_supply.values
-    local main = display_supply.valid and v.MAIN_POWER == 1
-    local limited = display_supply.valid
-        and v.MAIN_POWER == 0
-        and v.BATTERY_POWER == 1
-        and Supply.finite(v.APU_RPM_STATE)
-        and v.APU_RPM_STATE >= 2
+    local main, limited = routing.supply(display_supply.valid, display_supply.values)
     ui:update(main, limited)
 end
-for c = 10000, 10005 do
+for c = 10000, 10004 do
     dev:listen_command(c)
 end
 for _, base in ipairs({ 10060, 10090, 10110 }) do
@@ -112,37 +63,30 @@ for _, base in ipairs({ 10060, 10090, 10110 }) do
         dev:listen_command(base + b)
     end
 end
-for c = 10820, 10825 do
-    dev:listen_command(c)
-end
-for c = 11201, 11222 do
+for c = 11201, 11221 do
     dev:listen_command(c)
 end
 
+-- Mission-editor checkbox "Close WeaponBay on Cold Start" (F-22A.lua AddPropAircraft).
+local function close_bay_on_cold_start()
+    if type(get_aircraft_property) ~= "function" then return false end
+    local ok, value = pcall(get_aircraft_property, "BAY_DOOR_OPTION")
+    return ok and (value == 1 or value == true)
+end
+
+-- Single owner of the initial weapon-bay state: draw args 600-602,
+-- BAY_OPTION and GROUND_ORIDE. Weapon_System only moves the doors afterwards.
+-- Cold start: doors open with ground override on, unless the mission option
+-- closes them. Hot/air start: doors closed, ground override off.
 function post_initialize()
-    -- print_message_to_user("MFD SYSTEM POST INIT")
-    local bay_option_state = get_aircraft_property("BAY_DOOR_OPTION") --ME Option Box
-    local birth_place = LockOn_Options.init_conditions.birth_place
-
-    if birth_place == "GROUND_COLD" then
-        parameters.BAY_OPTION:set(bay_option_state) -- Unchecked = 0 Checked = 1
-        --lmfd_current_page = 1
-        --dev:performClickableAction(right_UFD_swap, 1, false)
-    elseif birth_place == "GROUND_HOT" or birth_place == "AIR_HOT" then
-        ground_oride_state = 0
-        set_aircraft_draw_argument_value(600, 0)
-        set_aircraft_draw_argument_value(601, 0)
-        set_aircraft_draw_argument_value(602, 0)
-        --UFD_KNOB:set(0.5)
-        --dispatch_action(nil,Battery)
-        --lmfd_current_page = 1
-        --print_message_to_user("HOT START")
-    end
-    --Option Checkbox
-    if bay_option_state == 1 then
-        ground_oride_state = 0
-        --print_message_to_user("OPTIONSET")
-    end
+    local cold = LockOn_Options.init_conditions.birth_place == "GROUND_COLD"
+    local closed = not cold or close_bay_on_cold_start()
+    parameters.BAY_OPTION:set(closed and 1 or 0) -- 1 = bay starts closed
+    ground_oride_state = closed and 0 or 1
+    local door = closed and 0 or 1
+    set_aircraft_draw_argument_value(600, door)
+    set_aircraft_draw_argument_value(601, door)
+    set_aircraft_draw_argument_value(602, door)
 end
 
 function SetCommand(command, value)
@@ -158,9 +102,6 @@ function SetCommand(command, value)
         end
         return
     end
-    if command == 11222 then
-        return
-    end
     for panel, base in ipairs({ 10060, 10090, 10110 }) do
         for b = 1, 20 do
             if command == base + b or command == device_commands["Button_" .. ((panel - 1) * 20 + b)] then
@@ -173,22 +114,6 @@ function SetCommand(command, value)
         end
     end
     if not down then
-        return
-    end
-    if command == 10820 or command == 10821 then
-        ui:cycle(command == 10820 and 1 or 2)
-        return
-    elseif command == 10822 then
-        ui:select(3, routing.pages.stores)
-        return
-    elseif command == 10823 then
-        ui:select(3, routing.pages.nav)
-        return
-    elseif command == 10824 then
-        ui:select(1, routing.pages.menu)
-        return
-    elseif command == 10825 then
-        ui:select(4, routing.pages.tsd)
         return
     end
     -- Bay selection does not change the weapon or radar acquisition mode.
@@ -215,14 +140,14 @@ function update()
             now = value
         end
     end
-    local stamp = get_param_handle("F22_DEF_OV_TIME"):get()
+    local stamp = def_overlay_time:get()
     local fresh = ui.powered
         and Supply.finite(now)
         and Supply.finite(stamp)
-        and get_param_handle("F22_DEF_OV_VALID"):get() == 1
+        and def_overlay_valid:get() == 1
         and now >= stamp
         and now - stamp <= 0.25
-    get_param_handle("F22_DEF_OV_CURRENT"):set(fresh and 1 or 0)
+    def_overlay_current:set(fresh and 1 or 0)
     local cabin_pressure = get_cockpit_draw_argument_value(114)
     parameters.GROUND_ORIDE:set(ground_oride_state)
     parameters.BAY_STATION:set(bay_select)
@@ -230,12 +155,12 @@ function update()
     ------------------------------------------------------------------FCS PAGE UPDATE---------------------------------------------------------------------------------------------------
     local right_flap = get_aircraft_draw_argument_value(9)
     local left_flap = get_aircraft_draw_argument_value(10)
-    local right_aileron = get_aircraft_draw_argument_value(11)
-    local left_aileron = get_aircraft_draw_argument_value(12)
+    local right_aileron = get_aircraft_draw_argument_value(12)
+    local left_aileron = get_aircraft_draw_argument_value(11)
     local right_elevator = get_aircraft_draw_argument_value(15)
     local left_elevator = get_aircraft_draw_argument_value(16)
-    local right_rudder = get_aircraft_draw_argument_value(17)
-    local left_rudder = get_aircraft_draw_argument_value(18)
+    local right_rudder = get_aircraft_draw_argument_value(18)
+    local left_rudder = get_aircraft_draw_argument_value(17)
     local speed_brake = get_aircraft_draw_argument_value(182)
     local lef = get_aircraft_draw_argument_value(603)
 
@@ -254,11 +179,6 @@ function update()
     -- Route navigation is owned by Navigation_System; no inherited HSI arguments.
     ------------------------------------------------------------------FCS PAGE LOGIC---------------------------------------------------------------------------------------------------------
 
-    if parameters.FUEL:get() >= 13456 then
-        parameters.TANK_OPACITY:set(1)
-    else
-        parameters.TANK_OPACITY:set(0)
-    end
     ------------------------------------------------------------------FUEL PAGE LOGIC--------------------------------------------------------------------------------------------------------
     ------------------------------------------------------------------ADI PAGE LOGIC---------------------------------------------------------------------------------------------------------
     ------------------------------------------------------------------HSI PAGE LOGIC---------------------------------------------------------------------------------------------------------

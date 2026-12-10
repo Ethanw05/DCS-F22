@@ -18,14 +18,15 @@ return function(api, parent, gate)
     api.label(readouts.right, readouts.radar_mode, "HUD_SDB_MIN_NM", "MIN %.1f NM", 0.021, envelope, "RightCenter")
 
     local no_target = gate("HUD_SDB_NO_TARGET", "HUD_SDB_TARGET_VALID", -0.1, 0.1, root)
-    local waiting = gate("HUD_SDB_WAIT_DATA", "HUD_SDB_ENVELOPE_VALID", -0.1, 0.1, target)
+    local waiting = gate("HUD_SDB_WAIT_DATA", "F22_AG_SOLUTION_VALID", -0.1, 0.1, target)
     api.static(0, -0.61, "NO TARGET", 0.021, no_target)
     api.static(0, -0.61, "WAIT DATA", 0.021, waiting)
     -- Numeric MIN/MAX are range limits only. Show the actual delivery gate,
     -- including constraints that cannot be inferred from range alone.
-    local ready = gate("HUD_SDB_READY", "F22_AG_AUTO_RELEASE", .9, 1.1, envelope)
+    local checked = gate("HUD_SDB_CHECKED_SOLUTION", "F22_AG_SOLUTION_VALID", .9, 1.1, envelope)
+    local ready = gate("HUD_SDB_READY", "F22_AG_AUTO_RELEASE", .9, 1.1, checked)
     api.static(0, -.61, "LAR READY", .021, ready)
-    local blocked = gate("HUD_SDB_BLOCKED", "F22_AG_AUTO_RELEASE", -.1, .1, envelope)
+    local blocked = gate("HUD_SDB_BLOCKED", "F22_AG_AUTO_RELEASE", -.1, .1, checked)
     local limits = {
         [0] = "LEVEL WINGS", [2] = "CHECK ALT", [3] = "CHECK SPEED / DIVE",
         [4] = "TURN TO TARGET", [5] = "OUT OF RANGE",

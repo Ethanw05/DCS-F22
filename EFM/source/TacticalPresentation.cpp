@@ -34,12 +34,6 @@ Point map(double n, double e, double heading, double factor, double px, double p
     return {(-n * std::sin(heading) + e * std::cos(heading)) * factor + px,
             origin + (n * std::cos(heading) + e * std::sin(heading)) * factor + py};
 }
-double fix_radius(const Fix &f, double now) noexcept {
-    return f.radius + f.growth * std::max(0.0, now - f.radius_time);
-}
-bool fix_current(const Fix &f, double now) noexcept {
-    return f.valid && now - f.time >= -.01 && now <= f.expiry && fix_radius(f, now) <= 10000;
-}
 const Observation *direction(const Result &r, const Track &t, double now, Sensor &sensor, bool awareness) noexcept {
     const auto *m = observation(r, t, MWS);
     const auto *rf = observation(r, t, RF);

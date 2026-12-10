@@ -1,5 +1,5 @@
 -- GPL-3.0-or-later. Stored mission coordinates, independent of sensor tracks.
-local M = { slots = 6, maximum_bytes = 65536 }
+local M = { slots = 6, stations = 11, maximum_bytes = 65536 }
 local function finite(v, lo, hi)
     return type(v) == "number" and v == v and v >= lo and v <= hi
 end
@@ -29,7 +29,9 @@ function M.route_point(index, route, terrain)
 end
 -- Deliberately non-executable cartridge format. Reject the entire file on error.
 function M.parse(text, terrain)
-    if type(text) ~= "string" or #text > M.maximum_bytes then return nil, "FILE SIZE" end
+    -- file:read(n) returns nil for an empty file.
+    if type(text) ~= "string" or text == "" then return nil, "FILE EMPTY" end
+    if #text > M.maximum_bytes then return nil, "FILE SIZE" end
     text = text:gsub("^\239\187\191", "")
     local lines = {}
     for line in (text .. "\n"):gmatch("([^\n]*)\n") do
@@ -37,12 +39,12 @@ function M.parse(text, terrain)
         if line ~= "" then lines[#lines + 1] = line end
     end
     if lines[1] ~= "F22_PP,1" or lines[2] ~= "station,slot,latitude,longitude,elevation_m,datum"
-        or #lines < 3 or #lines > 68 then return nil, "FILE FORMAT" end
+        or #lines < 3 or #lines > 2 + M.stations * M.slots then return nil, "FILE FORMAT" end
     local records, used = {}, {}
     for i = 3, #lines do
         local station, slot, lat, lon, elev, datum = lines[i]:match("^(%d+),(%d+),([^,]+),([^,]+),([^,]+),([A-Z]+)$")
         station, slot = tonumber(station), tonumber(slot)
-        if not station or station < 1 or station > 11 or not slot or slot < 1 or slot > M.slots
+        if not station or station < 1 or station > M.stations or not slot or slot < 1 or slot > M.slots
             or datum ~= "MSL" then return nil, "ROW " .. i end
         local point = M.point(tonumber(lat), tonumber(lon), tonumber(elev), terrain)
         local key = station .. ":" .. slot

@@ -9,6 +9,9 @@ enum class FlightConfiguration { Cruise = 0, PowerApproach = 1, Refuel = 2 };
 enum class GearRejection { None = 0, WeightOnWheels, Overspeed, NoSupply, AlternateLatched, InvalidAirData };
 
 struct Configuration {
+    // Gear-extension airspeed limit (EAS), shared by the normal handle and the
+    // alternate (emergency) extension.
+    static constexpr double gear_limit_eas_knots = 275.0;
     LandingGear gear;
     FlightConfiguration mode = FlightConfiguration::Cruise;
     GearRejection gear_rejection = GearRejection::None;
@@ -29,14 +32,20 @@ struct Configuration {
         if (!down && wow) gear_rejection = GearRejection::WeightOnWheels;
         else if (!down && alternate_gear) gear_rejection = GearRejection::AlternateLatched;
         else if (down && !std::isfinite(eas_knots)) gear_rejection = GearRejection::InvalidAirData;
-        else if (down && eas_knots > 275.0)
+        else if (down && eas_knots > gear_limit_eas_knots)
             gear_rejection = GearRejection::Overspeed;
         if (gear_rejection != GearRejection::None) return false;
         selected = down;
         return true;
     }
-    bool extend_alternate(StoredEnergy& ses, bool& selected) {
+    // Refused above the same EAS limit as the normal handle. With no valid speed
+    // at all (non-finite EAS) the emergency path stays available.
+    bool extend_alternate(StoredEnergy& ses, double eas_knots, bool& selected) {
         if (alternate_gear) return true;
+        if (std::isfinite(eas_knots) && eas_knots > gear_limit_eas_knots) {
+            gear_rejection = GearRejection::Overspeed;
+            return false;
+        }
         if (!ses.consume(0.25, 0.0)) {
             gear_rejection = GearRejection::NoSupply;
             return false;
@@ -49,35 +58,31 @@ struct Configuration {
         if (down == hook_request) return;
         if (ses.consume(0.05, 0.0)) hook_request = down;
     }
-    void update(double dt, double gear_position, bool left_running, bool right_running,
+    // landing_configuration comes from the FCS mode machine
+    // (RaptorFCS::Controller::landing_configuration), so there is one
+    // gear-threshold/hysteresis owner for approach configuration.
+    void update(double dt, bool landing_configuration, bool left_running, bool right_running,
                 double authority, double stamp_s) {
         if (!within(dt, 0.0, 1.0) || dt == 0.0 ||
-            !within(gear_position, 0.0, 1.0) || !within(authority, 0.0, 1.0) ||
+            !within(authority, 0.0, 1.0) ||
             !within(stamp_s, 0.0, 1e9)) return;
         refuel_door = slew(refuel_door, refuel_request ? 1.0 : 0.0, 0.5 * authority, dt);
         hook_position = slew(hook_position, hook_request ? 1.0 : 0.0, 0.4, dt);
         // Declared simulation policy uses achieved door, never request alone.
         mode = refuel_door > 0.99 ? FlightConfiguration::Refuel :
-            (gear_position > 0.5 ? FlightConfiguration::PowerApproach : FlightConfiguration::Cruise);
+            (landing_configuration ? FlightConfiguration::PowerApproach : FlightConfiguration::Cruise);
         single_engine_approach = mode == FlightConfiguration::PowerApproach &&
             (left_running != right_running);
         const double transfer_age_s = stamp_s - last_transfer_s;
-        refuel_transfer = within(transfer_age_s, 0.0, 0.5) && transfer_age_s < 0.5;
+        refuel_transfer = transfer_age_s >= 0.0 && transfer_age_s < 0.5;
     }
     double steering_authority(double speed_mps, double hydraulic) const {
         if (!steering_selected) return 0.0;
         // Continuous estimate preserves low-speed authority, fades at 100 kt.
         return unit(hydraulic) * (1.0 - unit(speed_mps / 51.4444));
     }
-    double cruise_brake_mix(double achieved_brake) const {
+    double speedbrake_mix(double achieved_brake) const {
         return mode == FlightConfiguration::Cruise ? unit(achieved_brake) : 0.0;
-    }
-    static void allocate(double pitch, double roll, double& left, double& right) {
-        pitch = std::clamp(finite(pitch), -1.0, 1.0);
-        const double residual = 1.0 - std::abs(pitch);
-        roll = std::clamp(finite(roll), -residual, residual);
-        left = pitch - roll;
-        right = pitch + roll;
     }
 };
 } // namespace RaptorVehicle

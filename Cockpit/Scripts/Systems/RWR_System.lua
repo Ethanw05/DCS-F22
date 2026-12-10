@@ -34,6 +34,7 @@ local function put(name, value)
 end
 local supply = dofile(LockOn_Options.script_path .. "Systems/EW_Power.lua").new(get)
 local tactical = dofile(LockOn_Options.script_path .. "Systems/Tactical_Picture.lua").new(get, put, sensors)
+local diagnostics_enabled = false -- F22_EW state-change log; development only.
 local enabled, muted, critical = true, false, false
 local hud_enabled = true
 local volume = 0.8
@@ -43,13 +44,13 @@ local identity_count = 0
 local function retain_identity(source, evidence)
     if not identity_memory[source] then
         if identity_count >= 128 then
-            return false
+            return
         end
         identity_count = identity_count + 1
     end
     identity_memory[source] = evidence
-    return true
 end
+local verify_l2 = { count = -1, next = 0 } -- TEMP VERIFY(09-L2)
 local native_power = nil
 local inspection_held = {}
 for _, id in ipairs({ 10900, 10901, 10902, 10903, 10904, 10905, 10906, 10907, 10908, 10915, 10916, 10917 }) do
@@ -130,7 +131,7 @@ function post_initialize()
 end
 
 function update()
-    local step = 0.05
+    local step = 0.05 -- Fallback clock advance when model time is unavailable.
     if type(get_model_time) == "function" then
         local ok, now = pcall(get_model_time)
         if ok and type(now) == "number" and now == now and now >= 0 and now < 1e12 then
@@ -141,9 +142,6 @@ function update()
                 identity_count = 0
                 native_power = nil
                 last_diagnostic = nil
-                step = 0
-            else
-                step = now - clock
             end
             clock = now
         else
@@ -215,10 +213,7 @@ function update()
             -- A fresh launch/illumination warning is itself hostile-act evidence.
             -- Subtract observation age so cached emissions cannot renew the ID.
             id = { class = 0, time = clock - c.age, expires = clock + 30 - c.age }
-            local retained = retain_identity(c.source, id)
-            if not retained then
-                put("F22_IFF_MEMORY_OVERFLOW", 1)
-            end
+            retain_identity(c.source, id)
         end
         c.affiliation = id and id.class or -1
         c.identity_time = id and id.time
@@ -229,6 +224,17 @@ function update()
         local measured = bearings.tracks[c.source]
         c.bearing_world = c.bearing_compensated and measured and measured.world or nil
     end
+    do -- TEMP VERIFY(09-L2): how long RF bearings stay uncompensated after a history reset.
+        local raw = 0
+        for _, c in ipairs(receiver.contacts) do
+            if not c.bearing_compensated then raw = raw + 1 end
+        end
+        if raw ~= verify_l2.count and clock >= verify_l2.next and log and log.write then
+            log.write("F22_VERIFY", log.INFO, string.format("09-L2 uncompensated=%d of %d t=%.2f",
+                raw, #receiver.contacts, clock))
+            verify_l2.count, verify_l2.next = raw, clock + 1
+        end
+    end
     geolocation:update(
         clock,
         geolocation_library.position(sensors),
@@ -236,31 +242,32 @@ function update()
         bearings.tracks,
         ready and powered
     )
-    put("F22_RWR_TERRAIN_GEO_STATUS", geolocation.terrain.status)
     tactical:update(clock, receiver.contacts, supply.electrical, critical)
     put("F22_RWR_READY", ready and 1 or 0)
     put("F22_RWR_POWER", powered and 1 or 0)
     put("F22_RWR_MUTE", (muted or volume < 0.01) and 1 or 0)
     put("F22_RWR_FILTER", critical and 1 or 0)
     put("F22_RWR_HUD_ENABLED", hud_enabled and 1 or 0)
-    put("F22_RWR_AUDIO_VOLUME", volume)
     put("F22_RWR_COUNT", #receiver.contacts)
     put("F22_RWR_ALERT", receiver.alert)
-    local summary = {
-        string.format(
-            "power=%d ready=%d count=%d alert=%d",
-            powered and 1 or 0,
-            ready and 1 or 0,
-            #receiver.contacts,
-            receiver.alert
-        ),
-    }
-    for _, c in ipairs(receiver.contacts) do
-        summary[#summary + 1] =
-            string.format("id=%d signal=%d label=%s class=%d", c.source, c.signal, c.label, c.affiliation)
+    local signature = nil
+    if diagnostics_enabled then
+        local summary = {
+            string.format(
+                "power=%d ready=%d count=%d alert=%d",
+                powered and 1 or 0,
+                ready and 1 or 0,
+                #receiver.contacts,
+                receiver.alert
+            ),
+        }
+        for _, c in ipairs(receiver.contacts) do
+            summary[#summary + 1] =
+                string.format("id=%d signal=%d label=%s class=%d", c.source, c.signal, c.label, c.affiliation)
+        end
+        signature = table.concat(summary, "; ")
     end
-    local signature = table.concat(summary, "; ")
-    if signature ~= last_diagnostic and log and log.write then
+    if signature and signature ~= last_diagnostic and log and log.write then
         local angles = {}
         for _, c in ipairs(receiver.contacts) do
             angles[#angles + 1] = string.format("%d:%.1fdeg age=%.2f", c.source, math.deg(c.az), c.age)
@@ -272,22 +279,15 @@ function update()
         local p = string.format("F22_EW_%02d_", i)
         local c = receiver.contacts[i]
         put(p .. "VALID", c and (not critical or c.signal > 1) and 1 or 0)
-        put(p .. "SOURCE", c and c.source or 0)
         put(p .. "SIGNAL", c and c.signal or 0)
         put(p .. "AFFILIATION", c and c.affiliation or -1)
-        put(p .. "AGE", c and c.age or 999)
         put(p .. "COAST", c and library.coasting(c) and 1 or 0)
-        put(p .. "PULSE", library.pulse(clock, c and not library.coasting(c) and c.signal or 0))
-        put(p .. "LABEL", c and c.label or "")
+        put(p .. "PULSE", proximity.pulse(clock, c and not library.coasting(c) and c.signal or 0))
         put(p .. "LABEL_CODE", library.label_code(c and c.label or "U"))
         put(p .. "AZ", c and c.az or 0)
-        put(p .. "GENERAL", c and c.general or 0)
         -- Native POWER supplies relative proximity; warnings retain their own
         -- signal/color/launch markings instead of replacing proximity with severity.
-        local radius = c and (proximity.radius(c.power, 0.84) or ({ [1] = 0.78, [2] = 0.53, [3] = 0.28 })[c.signal])
-            or 0
-        put(p .. "PROXIMITY_VALID", c and proximity.valid(c.power) and 1 or 0)
-        put(p .. "POWER", c and c.power or 0)
+        local radius = c and (proximity.radius(c.power) or proximity.signal_radius(c.signal)) or 0
         put(p .. "X", c and -math.sin(c.az) * radius or 0)
         put(p .. "Y", c and math.cos(c.az) * radius or 0)
     end
@@ -297,9 +297,8 @@ function update()
         local c = receiver.contacts[i]
         local p = string.format("HUD_EW_%02d_", i)
         local valid = c and hud_enabled and (not critical or c.signal > 1)
-        valid = valid and library.pulse(clock, library.coasting(c) and 0 or c.signal) == 1
+        valid = valid and proximity.pulse(clock, library.coasting(c) and 0 or c.signal) == 1
         put(p .. "VALID", valid and 1 or 0)
-        put(p .. "LABEL", c and c.label or "")
         put(p .. "LABEL_CODE", library.label_code(c and c.label or "U"))
         put(p .. "X", c and -math.sin(c.az) * 0.32 or 0)
         put(p .. "Y", c and math.cos(c.az) * 0.32 - 0.06 or 0)
@@ -308,7 +307,6 @@ function update()
         put(p .. "COAST", c and library.coasting(c) and 1 or 0)
     end
     local cue = audio:update(
-        step,
         receiver.contacts,
         powered and ready,
         muted or volume < 0.01 or audio_gate.mws(get, clock) or audio_gate.priority(get, clock) > 0.5,
@@ -333,7 +331,7 @@ function update()
     end
     local loop_code = cue.loop == "launch" and 3 or 0
     put("F22_RWR_AUDIO_LOOP", loop_code)
-    put("F22_RWR_AUDIO_EVENT", ({ ping = 1, new_contact = 2, contact_lost = 3, lock = 4 })[cue.event] or 0)
+    put("F22_RWR_AUDIO_EVENT", ({ new_contact = 2, lock = 4 })[cue.event] or 0)
     if cue.event and log and log.write then
         log.write("F22_EW_AUDIO", log.INFO, "event=" .. cue.event)
     end

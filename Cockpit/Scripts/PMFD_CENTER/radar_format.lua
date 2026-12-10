@@ -350,14 +350,14 @@ text("SHOOT", -0.05, -0.50, nil, "green", "F22_RDR_SHOOT", 0.0063)
 group("F22_RDR_TIMER", { "F22_FC_TIMER_VALID" }, { { "parameter_in_range", 0, 0.9, 1.1 } })
 group(
 	"F22_RDR_PREACTIVE",
-	{ "F22_FC_TIMER_ACTIVE", "F22_FC_TTA_VALID" },
+	{ "F22_FC_TIMER_TERMINAL", "F22_FC_TTA_VALID" },
 	{ { "parameter_in_range", 0, -0.1, 0.1 }, { "parameter_in_range", 1, 0.9, 1.1 } },
 	"F22_RDR_TIMER"
 )
 text("ACT E%.0f", 0.63, -0.775, "F22_FC_TTA", "white", "F22_RDR_PREACTIVE", 0.0042)
 group(
 	"F22_RDR_ACTIVE",
-	{ "F22_FC_TIMER_ACTIVE", "F22_FC_TTG_VALID" },
+	{ "F22_FC_TIMER_TERMINAL", "F22_FC_TTG_VALID" },
 	{ { "parameter_in_range", 0, 0.9, 1.1 }, { "parameter_in_range", 1, 0.9, 1.1 } },
 	"F22_RDR_TIMER"
 )

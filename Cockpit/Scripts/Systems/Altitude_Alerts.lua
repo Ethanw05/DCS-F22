@@ -3,9 +3,7 @@
 -- and one gear-down crossing. 100 ft rearm / 5 s pending expiry are mod policies.
 local M = {}
 M.__index = M
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Physical_Snapshot.lua').finite
 local function available(value, limit, valid)
     return valid and finite(value) and finite(limit) and limit > 0
 end
@@ -35,8 +33,13 @@ end
 function M:radar_low(s, flight, up)
     local low = self.low
     local valid = available(s.radar, s.radar_floor, flight and up and s.radar_valid)
-    if valid and s.radar >= s.radar_floor then low.disabled = false end
-    local active = valid and s.radar < s.radar_floor and not low.disabled
+    if not valid then low.active = false; return end
+    if low.limit ~= s.radar_floor then
+        low.limit, low.active, low.disabled = s.radar_floor, false, false
+    end
+    local clear_height = low.limit + 100
+    if s.radar >= clear_height then low.disabled = false end
+    local active = s.radar < (low.active and clear_height or low.limit) and not low.disabled
     if active and not low.active then self:raise(low, s.now) end
     low.active = active
 end
@@ -49,6 +52,9 @@ function M:update(s, flight)
     local radar = s.minima_source ~= 1
     local height, valid = s.baro, s.baro_valid
     if radar then height, valid = s.radar, s.radar_valid end
+    if self.minima.radar ~= radar then
+        self.minima.radar, self.minima.armed, self.minima.pending = radar, false, false
+    end
     self:crossing(self.minima, height, s.minima_floor, flight and down and valid, s.now)
     self.selected, self.label = 0, ''
     if self.low.active then self.selected, self.label = self.low.ticket, 'RADAR LOW'

@@ -1,8 +1,6 @@
 -- GPL-3.0-or-later. Native plane interpolation for estimated guided LAR only.
 local M = { radius = 50 }
-local function finite(value)
-    return type(value) == "number" and value == value and math.abs(value) < 1e8
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e8)
 local function valid(point)
     return finite(point.n) and finite(point.u) and finite(point.e)
         and finite(point.t) and point.t > 0 and point.t <= 120

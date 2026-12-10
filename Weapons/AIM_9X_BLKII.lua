@@ -18,6 +18,8 @@
 
 
 --v1.0
+-- One missile mass (kg) for the weapon and every loadout that carries it.
+local AIM9X_MASS_KG = 85.5
 local AIM9X_BLKII =
 {
 	category		= CAT_AIR_TO_AIR,
@@ -28,7 +30,7 @@ local AIM9X_BLKII =
     Escort = 0,
     Head_Type = 1,   
 	sigma = {1, 1, 1},
-    M = 84.46,
+    M = AIM9X_MASS_KG,
     H_max = 18000.0,
     H_min = -1,
     Diam = 127.0,
@@ -66,7 +68,6 @@ local AIM9X_BLKII =
 	SeekerCooled = true,
 	x_wing_anim = -1,
 	PN_gain = 6,
-	SeekerGen = 4,
 
 	shape_table_data =
 	{
@@ -92,7 +93,7 @@ local AIM9X_BLKII =
 		0.02,
 		0.05, 
 		1.2,  
-		1.0, --Additional g’s due to thrust vectoring/rocket motors 
+		1.0, 
 		
 		-- Lift (Cy) 
 		1.2, 
@@ -100,7 +101,7 @@ local AIM9X_BLKII =
 		1.0,  
 		
 		0.5, 
-		2.0, 
+		2.0, --Additional g’s due to thrust vectoring/rocket motors 
 		
 		--ENGINE DATA, VALUES FOR TIME, FUEL FLOW AND THRUST
 		--t_statr		t_b		t_accel		t_march		t_inertial		t_break		t_end	 -- Stage
@@ -137,6 +138,8 @@ local AIM9X_BLKII =
 	},	
 }
 
+-- TEMP VERIFY(13-L10): is the host global AIM_9_CX_PIL defined when this file loads?
+if log and log.write then log.write("F22_VERIFY", log.INFO, "13-L10 AIM_9_CX_PIL=" .. tostring(AIM_9_CX_PIL)) end
 declare_weapon(AIM9X_BLKII)
 
 declare_loadout(
@@ -148,7 +151,7 @@ declare_loadout(
 		Count			= 1,
 		Picture			= "AIM-9XX.png",
 		displayName		= _("AIM9X-BLKII Sidewinder IR AAM"),
-		Weight			= 85.5,
+		Weight			= AIM9X_MASS_KG,
 		Elements		={
 			[1] =
 			{
@@ -171,7 +174,7 @@ declare_loadout({
     Count           = 2,
     Picture         = "AIM-9XX.png",
     displayName     = _("2x AIM9X-BLKII Sidewinder IR AAM"),
-    Weight          = 85.5 * 2 + 50,
+    Weight          = AIM9X_MASS_KG * 2 + 50,
 	Elements = {
 	
 		{

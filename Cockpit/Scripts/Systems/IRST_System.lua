@@ -74,7 +74,6 @@ local function update_supply(now)
         and v.F22_ELECTRICAL_VALID == 1
         and physical.boolean(v.MAIN_POWER)
         and physical.boolean(v.EFM_MISSION_POWER_AVAILABLE)
-    supply.mission_valid = supply.valid
     supply.mission = supply.valid and v.MAIN_POWER == 1 and v.EFM_MISSION_POWER_AVAILABLE == 1
 end
 local control_fields =
@@ -99,11 +98,8 @@ local output_fields = {
     "HUD_VALID",
     "HUD_X",
     "HUD_Y",
-    "SELECTED_AZ",
-    "SELECTED_EL",
     "SELECTED_AGE",
     "CUE_AVAILABLE",
-    "SUPPLY_VALID",
 }
 for _, suffix in ipairs(control_fields) do
     parameter_handle("F22_IRST_CONTROL_" .. suffix)
@@ -175,11 +171,9 @@ end
 
 local function selected_cues(now, ready)
     local target = ready and computer:target()
-    local fresh = target and now - target.time >= 0 and now - target.time <= 0.5
+    local fresh = target and now - target.time >= 0 and now - target.time <= Snapshot.cue_age
     local hud = fresh and math.abs(target.az) < math.rad(13) and math.abs(target.el) < math.rad(10)
     put("F22_IRST_SELECTED", target and target.id or 0)
-    put("F22_IRST_SELECTED_AZ", target and target.az or 0)
-    put("F22_IRST_SELECTED_EL", target and target.el or 0)
     put("F22_IRST_SELECTED_AGE", target and now - target.time or 999)
     put("F22_IRST_HUD_VALID", hud and 1 or 0)
     put("F22_IRST_HUD_X", hud and math.tan(target.az) or 0)
@@ -234,7 +228,7 @@ function update()
         present = pod_loaded()
         pod_check = now
     end
-    local physical_valid = clock_valid and supply.snapshot.valid and supply.mission_valid
+    local physical_valid = clock_valid and supply.valid
     local powered = selected_profile and physical_valid and supply.mission and computer.enabled and present
     command_packet(now, powered, physical_valid)
     local packet = reader:read(now)
@@ -247,7 +241,6 @@ function update()
     put("F22_IRST_READY", ready and 1 or 0)
     put("F22_IRST_POWER", powered and 1 or 0)
     put("F22_IRST_PRESENT", present and 1 or 0)
-    put("F22_IRST_SUPPLY_VALID", physical_valid and 1 or 0)
     local status = not present and 2
         or not selected_profile and 1
         or not computer.enabled and 1
@@ -257,11 +250,11 @@ function update()
         or computer.tracking and 7
         or 6
     put("F22_IRST_STATUS", status)
-    put("F22_IRST_REASON", get("F22_IRST_NATIVE_REASON"))
+    put("F22_IRST_REASON", packet.reason)
     put("F22_IRST_SCAN_AZ", packet.az or 0)
     put("F22_IRST_SCAN_EL", packet.el or 0)
     put("F22_IRST_OVERFLOW", ready and packet.overflow and 1 or 0)
-    put("F22_IRST_AVAILABLE", get("F22_IRST_NATIVE_AVAILABLE"))
+    put("F22_IRST_AVAILABLE", packet.available and 1 or 0)
     put("F22_IRST_WIDTH", computer.width)
     put("F22_IRST_TRACKING", computer.tracking and 1 or 0)
     put("F22_IRST_COUNT", #computer.contacts)

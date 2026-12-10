@@ -6,9 +6,9 @@ using GunIntercept::V;
 #define CHECK(x) do{if(!(x))throw std::runtime_error(#x);}while(0)
 int main(){
  auto refs=GunManeuver::references(V{250,0,0},V{});CHECK(refs.valid);
- CHECK(refs.acceleration[0].norm()<1e-9);CHECK(std::abs(refs.acceleration[1].y-8*9.8)<1e-9);
- V gravity{0,-9.8,0};CHECK(std::abs((refs.acceleration[2]-gravity).norm()-9*9.8)<1e-8);
- CHECK(std::abs((refs.acceleration[3]-gravity).norm()-9*9.8)<1e-8);
+ CHECK(refs.acceleration[0].norm()<1e-9);const double g=RaptorAirData::gravity_mps2;CHECK(std::abs(refs.acceleration[1].y-8*g)<1e-9);
+ V gravity{0,-g,0};CHECK(std::abs((refs.acceleration[2]-gravity).norm()-9*g)<1e-8);
+ CHECK(std::abs((refs.acceleration[3]-gravity).norm()-9*g)<1e-8);
  CHECK(refs.acceleration[2].z==-refs.acceleration[3].z);
  CHECK(!GunManeuver::references(V{0,250,0},gravity).valid);
  V p{600,0,0},v{250,0,0},own{220,0,0};

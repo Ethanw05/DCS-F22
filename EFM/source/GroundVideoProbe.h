@@ -28,14 +28,6 @@ inline std::string resources;
 // Values are green/first-channel radiance in 1/128 steps, row-major 64x64.
 struct Frame {double time{},north{},east{},heading{},range{};};
 inline std::string grid;
-inline bool version(HMODULE module, DWORD stamp, DWORD size) {
-  if (!module) return false;
-  auto b=reinterpret_cast<const unsigned char *>(module);
-  auto dos=reinterpret_cast<const IMAGE_DOS_HEADER *>(b);
-  if (dos->e_magic!=IMAGE_DOS_SIGNATURE || dos->e_lfanew<0) return false;
-  auto pe=reinterpret_cast<const IMAGE_NT_HEADERS64 *>(b+dos->e_lfanew);
-  return pe->Signature==IMAGE_NT_SIGNATURE && pe->FileHeader.TimeDateStamp==stamp && pe->OptionalHeader.SizeOfImage==size;
-}
 inline bool read(std::uintptr_t p, void *out, std::size_t size) {
   MEMORY_BASIC_INFORMATION m{};
   if (!p || !VirtualQuery(reinterpret_cast<void *>(p),&m,sizeof(m)) || m.State!=MEM_COMMIT || m.Protect&(PAGE_GUARD|PAGE_NOACCESS)) return false;
@@ -44,6 +36,14 @@ inline bool read(std::uintptr_t p, void *out, std::size_t size) {
   std::memcpy(out,reinterpret_cast<void *>(p),size);return true;
 }
 template<class T> inline bool read(std::uintptr_t p,T &out) {return read(p,&out,sizeof(out));}
+// Same checked PE header read as NativeGroundVideo::module_image.
+inline bool version(HMODULE module, DWORD stamp, DWORD size) {
+  IMAGE_DOS_HEADER dos{}; IMAGE_NT_HEADERS64 pe{};
+  const auto b=reinterpret_cast<std::uintptr_t>(module);
+  if (!module || !read(b,dos) || dos.e_magic!=IMAGE_DOS_SIGNATURE || dos.e_lfanew<0
+      || dos.e_lfanew>1048576 || !read(b+dos.e_lfanew,pe)) return false;
+  return pe.Signature==IMAGE_NT_SIGNATURE && pe.FileHeader.TimeDateStamp==stamp && pe.OptionalHeader.SizeOfImage==size;
+}
 inline double half(std::uint16_t h) {
   const int sign=h&0x8000?-1:1, exponent=(h>>10)&31, fraction=h&1023;
   if (exponent==31) return 0;
@@ -73,7 +73,9 @@ inline void sample(Frame frame) {
   if (now<state.last)state.last=-1;
   if (now-state.last<1) return;state.last=now;
   auto backend=GetModuleHandleW(L"dx11backend.dll"),renderer=GetModuleHandleW(L"Renderer.dll");
-  if (!version(backend,0x6aae1d9d,0x199000) || !version(renderer,0x6aae1d95,0x1f000)) {status=2;return;}
+  const bool legacy = version(backend,0x6aae1d9d,0x199000) && version(renderer,0x6aae1d95,0x1f000);
+  const bool november = version(backend,0x6ae720bd,0x199000) && version(renderer,0x6ae7204d,0x1f000);
+  if (!legacy && !november) {status=2;return;}
   auto global=GetProcAddress(renderer,"?pRenderApi@RenderAPI@@3PEAUIRenderAPI@1@EA");
   std::uintptr_t object{},table{};
   if (!read(reinterpret_cast<std::uintptr_t>(global),object) || !read(object,table)) {status=3;return;}

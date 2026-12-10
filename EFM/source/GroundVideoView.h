@@ -9,6 +9,26 @@ namespace GroundVideoView {
 constexpr double pi = 3.14159265358979323846;
 // Reference-derived mod antenna setting, not an APG-77 specification.
 constexpr double map_depression = 13*pi/180;
+// Owner of the ground-map mode/EXP geometry table. NativeGroundVideo
+// publishes it once per parameter context (F22_AG_GEOMETRY_*), and
+// Cockpit/Scripts/Systems/AG_Radar_Modes.lua reads it from there.
+namespace Geometry {
+// Range ladder is 5,10,20,... NM up to the per-mode maximum (index = F22_AG_MODE).
+constexpr double minimum_range_nm = 5;
+constexpr std::array<double,8> maximum_range_nm{0,160,40,40,80,80,10,5};
+// EXP1/EXP2 fixed FOVs; EXP3 FOV is atan(exp3_aperture_m/distance).
+constexpr std::array<double,3> exp_fov_deg{0,45,12.6};
+constexpr double exp3_aperture_m = 2315;
+constexpr std::array<double,4> exp_maximum_nm{0,40,40,30};
+constexpr double exp_minimum_m = 100;
+constexpr double exp_azimuth_limit_deg = 60;
+inline double exp_fov(int level, double distance) {
+  return level==1||level==2 ? exp_fov_deg[static_cast<std::size_t>(level)]*pi/180 : std::atan(exp3_aperture_m/distance);
+}
+inline double exp_maximum_m(int level) {
+  return exp_maximum_nm[level==2||level==3 ? static_cast<std::size_t>(level) : 1]*1852.;
+}
+}
 // Binding is rechecked even when the same indicator already has our table.
 struct Binding {
   std::uintptr_t context{}, controller{};
@@ -118,7 +138,7 @@ inline View antenna(View v, const Aircraft &a, double now) {
     const double pn=v.stabilized?v.patch_n:v.north+v.patch_distance*std::cos(v.heading+v.patch_az);
     const double pe=v.stabilized?v.patch_e:v.east+v.patch_distance*std::sin(v.heading+v.patch_az);
     double n=pn-v.north,e=pe-v.east,d=std::hypot(n,e);
-    if(d<100){v.enabled=false;return v;}
+    if(d<Geometry::exp_minimum_m){v.enabled=false;return v;}
     {
       // The magnified patch view is earth-stabilized. In a climb its look
       // direction can differ by more than 90deg from the aircraft's nose,
@@ -132,15 +152,15 @@ inline View antenna(View v, const Aircraft &a, double now) {
       v.east=a.east+a.ve*age+horizontal*std::sin(bearing)+a.fe*v.probe_forward+a.fn*v.probe_right;
       // Re-register the geographic patch from the displaced renderer origin.
       n=pn-v.north;e=pe-v.east;d=std::hypot(n,e);
-      if(d<100){v.enabled=false;return v;}
+      if(d<Geometry::exp_minimum_m){v.enabled=false;return v;}
     }
     v.scan_center=std::remainder(std::atan2(e,n)-v.heading,2*pi);
-    const double fov=v.expansion==1?pi/4:v.expansion==2?12.6*pi/180:std::atan(2315/d);
-    const double maximum=(v.expansion==3?30:40)*1852.;
+    const double fov=Geometry::exp_fov(v.expansion,d);
+    const double maximum=Geometry::exp_maximum_m(v.expansion);
     v.center_m=std::fmin(d,maximum/(1+std::tan(fov/2)));
     v.span_m=2*v.center_m*std::tan(fov/2);v.width_deg=fov*180/pi;
     v.antenna_elevation=std::atan2(v.patch_u-v.altitude,d)+v.antenna_offset;
-    v.qualified=d<=maximum&&std::abs(v.scan_center)<=pi/3;
+    v.qualified=d<=maximum&&std::abs(v.scan_center)<=Geometry::exp_azimuth_limit_deg*pi/180;
     v.enabled=v.enabled&&v.qualified;
   }
   v.stamp=now;
@@ -162,8 +182,8 @@ inline bool position_valid(const View& v) {
 }
 inline bool mode_geometry_valid(const View& v) {
   if (v.mode<1 || v.mode>7 || v.expansion<0 || v.expansion>3) return false;
-  constexpr std::array<double,8> maximum_nm{0,160,40,40,80,80,10,5};
-  return v.range_nm>=5 && v.range_nm<=maximum_nm[static_cast<std::size_t>(v.mode)]
+  return v.range_nm>=Geometry::minimum_range_nm
+      && v.range_nm<=Geometry::maximum_range_nm[static_cast<std::size_t>(v.mode)]
       && v.width_deg>=(v.expansion>0?.01:20) && v.width_deg<=120;
 }
 inline bool expansion_valid(const View& v) {

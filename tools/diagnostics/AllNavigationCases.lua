@@ -472,7 +472,7 @@ end, 30, function(ctx)
     ctx.command(8, 11813, ctx.data.initial.F22_NAV_CLOCK_INPUT)
     ctx.command(8, 11816, ctx.data.initial.F22_NAV_ARRIVAL_DAY); ctx.press(8, 11817)
 end)
-rejected("time.invalid_hhmmss", time_page, 1, "126099", "F22_NAV_CLOCK_INPUT", "OWNER REJECTED")
+rejected("time.invalid_hhmmss", time_page, 1, "126099", "F22_NAV_CLOCK_INPUT", "HHMMSS")
 local function alt_page(ctx) nav_page(ctx); ctx.press(7, 3005) end
 local function alt_display(ctx) alt_page(ctx); ctx.press(7, 3013) end
 for _, key in ipairs({"F22_ALTIMETER_NATIVE_READY", "F22_ALTIMETER_NATIVE_VALID", "F22_ALTIMETER_RESULT_TIME",

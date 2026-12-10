@@ -12,13 +12,22 @@ inline bool integer(double v, double lo, double hi) noexcept {
   return std::isfinite(v) && v >= lo && v <= hi && std::floor(v) == v;
 }
 inline bool flag(double v) noexcept { return v == 0 || v == 1; }
+// Owner of the AM channel table. NativeRadios publishes it once per parameter
+// context as F22_COM_LIMIT_*; CNI_Preload.lua reads it for COM_Controller and
+// COM_UFC. COM_Radio_Config.lua runs before any publication, so it declares the
+// same ranges from CNI_Preload's fallback copy.
+struct Band { double minimum_hz, maximum_hz; };
+inline constexpr std::array<Band, 2> am_bands{{{118000000, 151975000},
+                                               {225000000, 399975000}}};
+inline constexpr double channel_spacing_hz = 25000.;
 inline bool frequency(double hz) noexcept {
-  return std::isfinite(hz) && std::fmod(hz, 25000.) == 0 &&
-         ((hz >= 118000000 && hz <= 151975000) ||
-          (hz >= 225000000 && hz <= 399975000));
+  if (!std::isfinite(hz) || std::fmod(hz, channel_spacing_hz) != 0) return false;
+  for (const auto &band : am_bands)
+    if (hz >= band.minimum_hz && hz <= band.maximum_hz) return true;
+  return false;
 }
-// DCS receiver accuracy policy, matched by COM_Radio_Config.lua. This is
-// simulator RF tolerance, not an authenticated F-22 oscillator specification.
+// DCS receiver accuracy policy (COM_Radio_Config.lua frequency_accuracy). This
+// is simulator RF tolerance, not an authenticated F-22 oscillator specification.
 inline constexpr double receiver_accuracy_hz = 1000.;
 inline bool tuned_channel(double nominal, double physical) noexcept {
   return frequency(nominal) && std::isfinite(physical) &&
