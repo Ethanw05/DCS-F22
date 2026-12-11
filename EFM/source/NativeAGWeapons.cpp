@@ -50,7 +50,6 @@ struct Request {
  }
 };
 bool failed=false;
-constexpr DWORD current_cockpit = NativeHostAccess::weapon_builds[2].cockpit_stamp;
 const IMAGE_NT_HEADERS64* image_headers(HMODULE module) {
  if(!module)return nullptr;
  const auto base=reinterpret_cast<const std::byte*>(module);
@@ -64,10 +63,11 @@ const IMAGE_NT_HEADERS64* image_headers(HMODULE module) {
 bool supported_bomb_sight(const IMAGE_NT_HEADERS64& cockpit,const IMAGE_NT_HEADERS64* solver) {
  const auto stamp=cockpit.FileHeader.TimeDateStamp;
  const auto size=cockpit.OptionalHeader.SizeOfImage;
- for(const auto& build:NativeHostAccess::weapon_builds){
+ for(std::size_t index=0;index<std::size(NativeHostAccess::weapon_builds);++index){
+  const auto& build=NativeHostAccess::weapon_builds[index];
   if(stamp!=build.cockpit_stamp || size!=build.cockpit_size)continue;
-  if(stamp!=current_cockpit)return true;
-  // The current cockpit delegates the solve to the matched WeaponsBase service.
+  if(index<NativeHostAccess::paired_weapon_build)return true;
+  // Newer cockpits delegate the solve to the matched WeaponsBase service.
   return solver && solver->FileHeader.TimeDateStamp==build.weapons_base_stamp
    && solver->OptionalHeader.SizeOfImage==build.weapons_base_size;
  }

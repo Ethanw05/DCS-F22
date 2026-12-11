@@ -22,7 +22,7 @@ end
 
 local function send(owner, c, v)
     dispatch_action(owner and devices[owner] or nil, c, v or 1)
-    if owner == "PILOT_WARNING_SYSTEM" then
+    if owner == "PILOT_WARNING_SYSTEM" and c ~= 10999 then
         dispatch_action(devices[owner], c, 0)
     end
 end
@@ -62,7 +62,7 @@ local pages = {
     [3001] = "COM1",
     [3002] = "COM2",
     [3003] = "NAV",
-    [3004] = "STPT",
+    [3004] = "WPT",
     [3005] = "ALT",
     [3006] = "HUD",
     [3007] = "OTHR",
@@ -70,7 +70,7 @@ local pages = {
     [10041] = "COM1",
     [10042] = "COM2",
     [10043] = "NAV",
-    [10044] = "STPT",
+    [10044] = "WPT",
     [10045] = "ALT",
     [10046] = "HUD",
     [10047] = "AP",
@@ -139,7 +139,7 @@ function SetCommand(c, v)
     elseif c>=11405 and c<=11409 then
         ui:open(({'NAV AUDIO','ALT DISPLAY','PROCEDURE CONTROL','APPROACH TOOLS','TCN SETUP'})[c-11404],true)
     elseif c == 11124 then
-        if UFC.sms_program_available(get) then
+        if UFC.sms_program_available(get) and get("F22_SMS_PP_AVAILABLE")==1 then
             ui:open("PP")
         end
     elseif c == 10989 then
@@ -161,7 +161,7 @@ function SetCommand(c, v)
             ui:option(c - stores.first_option + 1)
         end
     elseif c >= 11030 and c <= 11034 then
-        ui:open(c == 11030 and 'STPT' or c==11031 and 'NAV'
+        ui:open(c == 11030 and 'WPT' or c==11031 and 'NAV'
             or c == 11033 and 'HEADING' or 'MARK/TIME', true)
     elseif pages[c] then
         ui:open(pages[c])

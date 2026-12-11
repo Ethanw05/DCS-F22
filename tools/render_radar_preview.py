@@ -41,7 +41,10 @@ lua.execute('''
         return old_dofile(path)
     end
     if preview_rwr then dofile(SCRIPT_ROOT..'MFD_RIGHT/defensive_overview.lua')('RMFD_RWR_PAGE','F22_COMPAT_DEF_OV_')
-    else dofile(SCRIPT_ROOT..'PMFD_CENTER/radar_page.lua') end
+    else
+        dofile(SCRIPT_ROOT..'PMFD_CENTER/radar_format.lua')('PMFD_RDR_PAGE','F22_COMPAT_AA_')
+        dofile(SCRIPT_ROOT..'PMFD_CENTER/ag_radar_format.lua')('PMFD_RDR_PAGE','F22_COMPAT_AG_')
+    end
     dofile(SCRIPT_ROOT..(preview_attack and 'MFD_LEFT/sensor_control.lua' or preview_rwr and 'MFD_RIGHT/sensor_control.lua' or 'PMFD_CENTER/sensor_control.lua'))
 ''')
 def convert(v):

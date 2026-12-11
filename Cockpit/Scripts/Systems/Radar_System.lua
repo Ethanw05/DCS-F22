@@ -2,6 +2,8 @@
 dofile(LockOn_Options.script_path .. "devices.lua")
 dofile(LockOn_Options.script_path .. "command_defs.lua")
 local input_value = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
+local nav_focus=dofile(LockOn_Options.script_path .. "Systems/Sensor_Control.lua").nav_focus
+local nav_commands=dofile(LockOn_Options.script_path .. "Systems/Nav_Commands.lua")
 local radar_focus_policy = dofile(LockOn_Options.script_path .. "Systems/Radar_Focus.lua")
 local resource_policy = dofile(LockOn_Options.script_path .. "Systems/Radar_Resource.lua")
 local commands = dofile(LockOn_Options.script_path .. "Systems/Radar_Commands.lua")
@@ -370,10 +372,19 @@ function SetCommand(command, value)
 	if command >= 10600 and command <= last_command then
 		value = input_value(value, devices.RADAR_COMPUTER)
 	end
+    if (command==10620 or command==10621) and nav_focus(get) then
+        dispatch_action(devices.NAV_SYSTEM,command==10620 and nav_commands.cursor_x or nav_commands.cursor_y,value)
+        return
+    end
 	if command == commands.ground_undesignate then
 		if value > 0 and ag then
 			ag:command("undesignate", value, get("MAIN_POWER") > .5, command_time)
 		end
+		return
+	end
+	if command == commands.diag_capture or command == commands.diag_capture_sweep then
+		-- Opt-in graphics diagnostic; never a radar mode or state change.
+		if value > 0 and ag then ag:diagnostic_capture(command == commands.diag_capture_sweep) end
 		return
 	end
 	if iff_input(by_id[command], value, command_time) then return end
@@ -662,8 +673,7 @@ function update()
 	end
 	put("F22_AG_RADAR_OPERATING", 0)
 	put("F22_AG_RADAR_EMITTING",0)
-	ag.controls.active=false;ag.controls.active_end=nil;ag.controls.pending=0
-	ag:cancel_preview()
+	ag:leave()
 	put("F22_RADAR_FC_ENABLE", 1)
 	if pending_unlock then
 		-- The acquisition request may be newer than the last mode publication.

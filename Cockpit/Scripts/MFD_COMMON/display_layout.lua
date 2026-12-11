@@ -120,11 +120,11 @@ function M.for_display(identifier,aspect,native_scale)
   end
   result.keys[button]={x=x,y=y,alignment=alignment,side=not(top or bottom),right=button<=10}
  end
- -- Six-character ACTIVE is the widest ground-radar side label. Leave only
- -- its measured text/box width and a small gap; use the rest for the image.
- local half_width=math.min(.90,edge-(M.label_span('ACTIVE')-.2)*font_height-.02)
- result.ground_plot={half_width=half_width,half_height=.82*aspect,
-  x_scale=half_width/.825,y_scale=.82*aspect/.76,readout_y=.89*aspect,status_y=-.91*aspect}
+ -- The ground picture is full bleed: it fills this display's whole aperture,
+ -- whatever its aspect. Key labels and the readout rows are drawn over it
+ -- (the bezel is added after every format). Row text stays inside the edge.
+ result.ground_plot={half_width=1,half_height=aspect,text_half_width=edge-.02,
+  x_scale=1/.825,y_scale=aspect/.76,readout_y=.89*aspect,status_y=-.91*aspect}
  return result
 end
 return M

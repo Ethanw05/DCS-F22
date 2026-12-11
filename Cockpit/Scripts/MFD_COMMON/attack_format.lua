@@ -198,7 +198,7 @@ for i = 1, A.targets do
 	group(name .. "_BUG_SOFT", { p .. "STT" }, { { "parameter_in_range", 0, -0.1, 0.1 } }, name .. "_BUG")
 	segments(lock_circle, "white", name .. "_BUG_SOFT", 2.0)
 	group(name .. "_BUG_STT", { p .. "STT" }, { { "parameter_in_range", 0, 0.9, 1.1 } }, name .. "_BUG")
-	segments(lock_circle, "white", name .. "_BUG_STT", 6.0)
+	segments(lock_circle, "white", name .. "_BUG_STT", 2.5)
 	text("STT", near(0.085), 0.0, nil, "white", name .. "_BUG_STT", 0.0030, "LeftCenter")
 	group(name .. "_SEC", { p .. "SECONDARY" }, { { "parameter_in_range", 0, 0.9, 1.1 } }, name)
 	segments(secondary_diamond, "white", name .. "_SEC", 2.5)

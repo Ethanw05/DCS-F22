@@ -111,6 +111,10 @@ public:
   const View& image() const noexcept { return image_; }
   int direction() const noexcept { return direction_; }
   void submitted() noexcept { if (submitted_ < 2*pipeline_submissions) ++submitted_; }
+  // Read-only: the retained image has traversed every renderer stage.
+  bool complete() const noexcept {
+    return captured_ && submitted_ >= (image_.expansion>0 && !image_.fast ? 2*pipeline_submissions : pipeline_submissions);
+  }
 };
 // Physics supplies this value snapshot. Render callbacks never read scene
 // objects or use the slower cockpit/INS coordinates as an antenna position.

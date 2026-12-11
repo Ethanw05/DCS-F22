@@ -44,7 +44,8 @@ struct DatalinkImages {DWORD radio_stamp,radio_size,core_stamp,core_size;};
 constexpr DatalinkImages legacy_images{0x6aae1f77,0x144000,0x6aae1d76,0xaad000};
 constexpr DatalinkImages build_images[]{
   {RaptorRadioHost::profiles[0].radio_timestamp,RaptorRadioHost::radio_image_size,0x6acb8049,0xaad000},
-  {RaptorRadioHost::profiles[1].radio_timestamp,RaptorRadioHost::radio_image_size,0x6ae72047,0xaad000}};
+  {RaptorRadioHost::profiles[1].radio_timestamp,RaptorRadioHost::radio_image_size,0x6ae72047,0xaad000},
+  {RaptorRadioHost::profiles[2].radio_timestamp,RaptorRadioHost::radio_image_size,0x6b127b0b,0xaad000}};
 static_assert(std::size(build_images)==NativeHostAccess::build_count);
 bool host_images(const NativeHostAccess::Build& build,const DatalinkImages& images,
                  HMODULE c,HMODULE r,HMODULE g,HMODULE e,HMODULE w) {

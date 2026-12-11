@@ -1,12 +1,11 @@
 -- GPL-3.0-or-later. One bounded ground packet, World seconds and source epoch.
 local M = {}
 local fields = {"F22_AG_GMT_READY", "F22_AG_GMT_LAST_TIME", "F22_AG_GMT_COUNT",
-    "F22_AG_NATIVE_MAP", "F22_AG_NATIVE_SEA",
-    "F22_AG_AGR_VALID", "F22_AG_AGR_RANGE_FT", "F22_AG_AGR_VELOCITY_KT"}
+    "F22_AG_NATIVE_MAP"}
 local track_fields = {"VALID", "ID", "TYPE", "TIME", "N", "U", "E", "VN", "VU", "VE",
     "VELOCITY_VALID", "ASSOCIATION_VALID", "ACQUIRING", "MEMORY", "REQUEST_SEQUENCE", "DOMAIN"}
 local mover_fields = {"ID", "TIME", "N", "U", "E", "VN", "VU", "VE", "AZ", "RANGE", "ASSOCIATION_VALID"}
-local bool_fields={"F22_AG_GMT_READY","F22_AG_AGR_VALID","F22_AG_NATIVE_MAP","F22_AG_NATIVE_SEA",
+local bool_fields={"F22_AG_GMT_READY","F22_AG_NATIVE_MAP",
     "F22_AG_NATIVE_TRACK_VALID",
     "F22_AG_NATIVE_TRACK_VELOCITY_VALID","F22_AG_NATIVE_TRACK_ASSOCIATION_VALID",
     "F22_AG_NATIVE_TRACK_ACQUIRING","F22_AG_NATIVE_TRACK_MEMORY"}

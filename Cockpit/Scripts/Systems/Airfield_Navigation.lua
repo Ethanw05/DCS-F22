@@ -73,21 +73,35 @@ function M.new(t)
     end
     function self:nearest(own)
         if not own or not own.position_valid then return false end
-        local best,choice,side=math.huge,nil,nil
-        for i,f in ipairs(self.fields) do for j,r in ipairs(f.runways) do
-            local dn,de=r.n-own.x,r.e-own.y
-            -- Distance dominates; at the same airport prefer an aligned inbound end.
-            local score=math.sqrt(dn*dn+de*de)+2000*(1-math.cos(r.course-(own.track or own.heading)))
-            if score<best then best,choice,side=score,i,j end
-        end end
-        if choice then self.selected,self.runway=choice,side;return true end
-        return false
+        local choices={}
+        for i,field in ipairs(self.fields) do
+            local distance,score,side=math.huge,math.huge,1
+            for j,r in ipairs(field.runways) do
+                local dn,de=r.n-own.x,r.e-own.y
+                local range=math.sqrt(dn*dn+de*de)
+                local aligned=range+2000*(1-math.cos(r.course-(own.track or own.heading)))
+                distance=math.min(distance,range)
+                if aligned<score then score,side=aligned,j end
+            end
+            choices[#choices+1]={field=i,runway=side,distance=distance}
+        end
+        table.sort(choices,function(a,b)
+            if a.distance==b.distance then return a.field<b.field end
+            return a.distance<b.distance
+        end)
+        if not choices[1] then return false end
+        self.choices,self.choice=choices,1
+        self.selected,self.runway=choices[1].field,choices[1].runway
+        return true
     end
     function self:step(field_delta,runway_delta,own)
-        if self.selected==0 then self:nearest(own) end
-        if self.selected==0 then return false end
+        if not self.choices and not self:nearest(own) then return false end
         self.manual=true
-        if field_delta~=0 then self.selected=(self.selected-1+field_delta)%#self.fields+1;self.runway=1 end
+        if field_delta~=0 then
+            self.choice=(self.choice-1+field_delta)%#self.choices+1
+            local choice=self.choices[self.choice]
+            self.selected,self.runway=choice.field,choice.runway
+        end
         local f=self.fields[self.selected]
         self.runway=(self.runway-1+runway_delta)%#f.runways+1
         return true

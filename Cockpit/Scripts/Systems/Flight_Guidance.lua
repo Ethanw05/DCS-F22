@@ -333,11 +333,7 @@ local function apply_command(command, value)
         references:align(0)
     elseif command >= 10943 and command <= 10945 then
         local selected = command - 10943
-        local next_source = get("F22_NAV_SOURCE") == selected and 3 or selected
-        dispatch_action(devices.NAV_SYSTEM,12039,next_source)
-        if next_source == 0 then
-            dispatch_action(devices.NAV_SYSTEM, 11819, 1)
-        end
+        dispatch_action(devices.NAV_SYSTEM,12039,selected)
     elseif command == 10948 then
         set("F22_NAV_OBS", 1 - get("F22_NAV_OBS"))
     end

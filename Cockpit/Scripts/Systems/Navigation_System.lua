@@ -123,7 +123,7 @@ for _, key in ipairs({
     "F22_NAV_DESIGNATE_STATUS",
     "F22_NAV_DESIGNATE_STATUS_TEXT",
     "F22_NAV_DESIGNATION_ACTIVE",
-    "F22_NAV_DESIGNATION_ELEV_TEXT",
+    "F22_NAV_DESIGNATION_ELEV_TEXT", "F22_NAV_DESG_TEXT", "F22_NAV_MARK_SAVE_TEXT",
     "F22_NAV_TARGET_REQUEST_SEQUENCE",
     "F22_NAV_TARGET_REQUEST_VALID",
     "F22_NAV_TARGET_REQUEST_U",
@@ -134,7 +134,7 @@ for _, key in ipairs({
     "F22_NAV_TARGET_ACK_TARGET_SEQUENCE",
     "F22_NAV_TARGET_RESULT",
     "HUD_NAV_TARGET_LABEL",
-    "F22_NAV_DESIGNATED",
+    "F22_NAV_DESIGNATED", "F22_NAV_ILS_OVERLAY", "F22_NAV_ROUTE_WPT_ID",
     "F22_NAV_WPT_OPTION",
     "F22_NAV_LEG_COURSE_DEG",
     "F22_NAV_LEG_COURSE_VALID",
@@ -273,8 +273,23 @@ local Marks = dofile(LockOn_Options.script_path .. "Systems/Nav_Marks_Time.lua")
 local extras = Marks.new()
 local mark_navigation = nav.new({})
 local mark_active = false
+local recovery_navigation, waypoint_designation
+local list_index,home, fuel_sample, burn_rate
+local nav_focus=dofile(LockOn_Options.script_path .. "Systems/Sensor_Control.lua").nav_focus
+local cursor={x=0,y=0,dx=0,dy=0}
+local active_candidate
+local function cursor_focus()
+    local focus,mode=nav_focus(get),get("HUD_MODE")
+    if cursor.focus~=focus or cursor.mode~=mode then
+        cursor.focus,cursor.mode=focus,mode
+        cursor.x,cursor.y,cursor.dx,cursor.dy=0,0,0,0
+        cursor.candidate=nil
+        active_candidate=nil
+    end
+    return focus
+end
 local function active_computer()
-    return mark_active and mark_navigation or computer
+    return recovery_navigation or (mark_active and mark_navigation or computer)
 end
 
 local function active_waypoint()
@@ -320,7 +335,7 @@ local function select_source(source)
     -- the aircraft; a source change must not leave hidden maneuver steering alive.
     if maneuver.kind==1 and source~=0 or maneuver.kind==2 and source~=1 then maneuver:cancel() end
     if source==3 then procedure:cancel();computer.automatic=false end
-    if source~=2 then dispatch_action(devices.FLIGHT_GUIDANCE,11037,0) end
+    if source==get('F22_NAV_SOURCE') then return true,source end
     if source==2 and get('F22_NAV_SOURCE')~=2 then
         set('F22_RECOVERY_GO_AROUND',0)
         dispatch_action(devices.FLIGHT_GUIDANCE,11037,1)
@@ -337,7 +352,7 @@ set("F22_MISSION_DATA_STATUS", "")
 set("F22_NAV_POINT_LABEL", "WYPT --")
 get("F22_MISSION_ROUTE_GENERATION")
 local function cancel_waypoint_request()
-    computer.designation = nil
+    waypoint_designation = nil
     set("F22_NAV_TARGET_REQUEST_VALID", 0)
     designation_status(0, "")
 end
@@ -541,7 +556,7 @@ local function load_route()
     plans,procedure=Plans.new(computer),Procedure.new()
     maneuver=Maneuver.new()
     cancel_waypoint_request()
-    mark_active = false
+    mark_active, recovery_navigation, list_index, active_candidate = false, nil, nil, nil
     extras.destination = 0
     extras.arrival = nil
     set("F22_ENTRY_NAV_ACTIVE", 0)
@@ -615,7 +630,11 @@ function post_initialize()
     set("F22_NAV_DESIGNATION_ELEV_TEXT", "")
     extras = Marks.new()
     mark_navigation = nav.new({})
-    mark_active = false
+    mark_active, recovery_navigation, waypoint_designation = false, nil, nil
+    list_index, home, fuel_sample, burn_rate = nil, nil, nil, nil
+    cursor={x=0,y=0,dx=0,dy=0}
+    active_candidate=nil
+    set("F22_NAV_ILS_OVERLAY", 0)
     request_sequence = 0
     set("F22_NAV_TARGET_REQUEST_SEQUENCE", 0)
     set("F22_NAV_TARGET_REQUEST_VALID", 0)
@@ -656,14 +675,18 @@ local function apply_command(command, value)
         return
     end
     if command == commands.designate then
-        local selected_computer = active_computer()
         local w = active_waypoint()
+        if active_candidate and cursor_focus() then
+            for _,fix in ipairs(computer.route) do
+                if fix.id==active_candidate then w=fix;break end
+            end
+        end
         if w and nav.finite(w.x) and nav.finite(w.y) and math.abs(w.x) < 1e7 and math.abs(w.y) < 1e7 then
             request_sequence = request_sequence + 1
-            selected_computer.designation =
-                { id = w.id, n = w.x, e = w.y, time = get("F22_AP_CLOCK"), waiting = true, request = request_sequence }
-            -- Preserve AUTO preference; the active designation suspends
-            -- sequencing until UNDESG/manual waypoint selection clears it.
+            waypoint_designation = {
+                label = w.mark and w.name or string.format("WPT %03d", w.id),
+                n = w.x, e = w.y, time = get("F22_AP_CLOCK"), waiting = true, request = request_sequence,
+            }
             -- Publish the selected command snapshot before dispatch. The NAV
             -- display coordinates may still belong to the previous waypoint.
             set("F22_NAV_TARGET_REQUEST_VALID", 0)
@@ -681,8 +704,7 @@ local function apply_command(command, value)
         end
         return
     elseif command == commands.undesignate then
-        computer.designation = nil
-        mark_navigation.designation = nil
+        waypoint_designation = nil
         set("F22_NAV_TARGET_REQUEST_VALID", 0)
         designation_status(6, "TARGET CLEARED")
         dispatch_action(devices.AG_MARK_SYSTEM, 10811, 1)
@@ -732,18 +754,19 @@ local function apply_command(command, value)
         set("F22_NAV_EDIT_STATUS", accepted and "STPT STORED" or "EDIT REJECTED")
         return
     end
-    local old_designation = computer.designation
     if command == commands.sequence_display then
         set("F22_NAV_SEQUENCE_VISIBLE", 1 - get("F22_NAV_SEQUENCE_VISIBLE"))
     elseif command == commands.next or command == Keys.PlaneChangeTarget then
+        active_candidate=nil
         procedure:cancel();maneuver:cancel()
-        mark_active = false
+        mark_active, recovery_navigation = false, nil
         computer:step(1)
     elseif command == commands.previous or command == 1315 then
+        active_candidate=nil
         procedure:cancel();maneuver:cancel()
-        mark_active = false
+        mark_active, recovery_navigation = false, nil
         computer:step(-1)
-    elseif command == commands.auto and not mark_active then
+    elseif command == commands.auto and not mark_active and not recovery_navigation then
         computer.automatic = not computer.automatic
         if not computer.automatic then procedure:cancel() end
     elseif command == commands.range_in then
@@ -752,13 +775,12 @@ local function apply_command(command, value)
         active_computer():scale(1)
     elseif command == commands.direct then
         procedure:cancel();maneuver:cancel()
-        active_computer():direct(last_own)
+        if active_computer():direct(last_own) then
+            select_source(0)
+            dispatch_action(devices.FLIGHT_GUIDANCE,10941,1)
+        end
     elseif command == commands.reload then
         load_route()
-    end
-    if old_designation and computer.designation ~= old_designation then
-        set("F22_NAV_TARGET_REQUEST_VALID", 0)
-        designation_status(0, "")
     end
 end
 
@@ -785,12 +807,18 @@ local function capture_mark(target)
         end
         capture_point.n, capture_point.e, capture_point.alt = own.x, own.y, own.alt
     end
-    return extras:capture(capture_point, target and "TARGET" or "OWN", get("F22_AP_CLOCK"))
+    local accepted,slot=extras:capture(capture_point, target and "TARGET" or "OWN", get("F22_AP_CLOCK"))
+    if accepted then
+        extras:select(slot)
+        set("F22_NAV_MARK_SAVE_TEXT","")
+    end
+    return accepted,slot
 end
 
 local function mark_direct()
     local point = extras.marks[extras.selected]
     local own = last_own
+    local range = active_computer().range_index
     if not point.valid or not own or not own.position_valid then
         return false
     end
@@ -812,10 +840,10 @@ local function mark_direct()
     }
     mark_navigation:direct(own)
     mark_navigation.automatic = true
-    computer.designation = nil
-    mark_active = true
-    set("F22_NAV_TARGET_REQUEST_VALID", 0)
-    dispatch_action(devices.FLIGHT_GUIDANCE, 11830, 1)
+    mark_navigation.range_index = range
+    mark_active, recovery_navigation = true, nil
+    select_source(0)
+    dispatch_action(devices.FLIGHT_GUIDANCE, 10941, 1)
     return true, -extras.selected
 end
 
@@ -847,21 +875,53 @@ local function mark_command(command, value)
     elseif command == commands.mark_target then
         return capture_mark(true)
     elseif command == commands.mark_select then
+        set("F22_NAV_MARK_SAVE_TEXT","")
         return extras:select(value), extras.selected
     elseif command == commands.mark_previous or command == commands.mark_next then
         local direction = command == commands.mark_next and 1 or -1
         extras:select((extras.selected - 1 + direction) % Marks.slots + 1)
+        set("F22_NAV_MARK_SAVE_TEXT","")
         return true, extras.selected
     elseif command == commands.mark_direct then
         return mark_direct()
     elseif command == commands.route then
-        mark_active = false
+        mark_active, recovery_navigation = false, nil
         return true
     end
     return false
 end
 
 local preview_until=nil
+local function go_to_runway()
+    local runway, own = airfields:current(), last_own
+    if not runway or not own or not own.position_valid then return false end
+    local field = airfields.fields[airfields.selected]
+    local recovery = nav.new({})
+    recovery.range_index = active_computer().range_index
+    recovery.route[1] = {
+        id = 0, x = runway.n, y = runway.e, elevation = runway.elevation,
+        name = field.name .. " " .. runway.name, recovery = true,
+    }
+    if not recovery:direct(own) or not airfields:activate() then return false end
+    recovery_navigation, mark_active = recovery, false
+    procedure:cancel()
+    maneuver:cancel()
+    select_source(0)
+    dispatch_action(devices.FLIGHT_GUIDANCE,10941,1)
+    set("F22_RECOVERY_GO_AROUND",0)
+    set("F22_NAV_ILS_OVERLAY",runway.ils and 1 or 0)
+    if runway.ils then
+        dispatch_action(devices.FLIGHT_GUIDANCE,10947,runway.ils.frequency)
+        dispatch_action(devices.FLIGHT_GUIDANCE,11854,runway.ils.course)
+        dispatch_action(devices.FLIGHT_GUIDANCE,11037,1)
+    end
+    if runway.tacan then
+        dispatch_action(devices.FLIGHT_GUIDANCE,11041,runway.tacan.channel+1000*runway.tacan.band)
+    end
+    preview_until=nil
+    return true
+end
+
 local function extra_command(command, value)
     if command==12039 then return select_source(value) end
     if command==12042 then
@@ -869,7 +929,75 @@ local function extra_command(command, value)
         set('F22_ILS_SUPPORT_SOURCE',value)
         return select_source(2)
     end
-    if command==12043 then preview_until=nil;return airfields:activate() end
+    if command==commands.destination_activate then return go_to_runway() end
+    if command==commands.cursor_select then
+        if not cursor_focus() or not cursor.candidate then return false end
+        active_candidate=cursor.candidate
+        return true,active_candidate
+    end
+    if command==commands.recover then return airfields:nearest(last_own) end
+    if command==commands.direct_waypoint then
+        if not last_own or not last_own.position_valid or not computer:select_id(value) then return false end
+        mark_active, recovery_navigation, active_candidate = false, nil, nil
+        apply_command(commands.direct,1)
+        return true,value
+    end
+    if command==commands.ils_overlay then
+        local enabled = get("F22_NAV_ILS_OVERLAY") == 0
+        if get("F22_NAV_SOURCE")==2 then
+            local support=get("F22_ILS_SUPPORT_SOURCE")
+            select_source(support==1 and 1 or 0)
+            enabled=false
+        end
+        set("F22_NAV_ILS_OVERLAY",enabled and 1 or 0)
+        if enabled then
+            set("F22_RECOVERY_GO_AROUND",0)
+            dispatch_action(devices.FLIGHT_GUIDANCE,11037,1)
+        end
+        return true
+    end
+    if command==commands.list_open then
+        list_index=computer.selected
+        return true
+    end
+    if command==commands.list_previous or command==commands.list_next then
+        local count=#computer.route
+        if count==0 then return false end
+        local move=command==commands.list_next and 1 or -1
+        list_index=((list_index or computer.selected)-1+move)%count+1
+        return true
+    end
+    if command==commands.list_go then
+        local waypoint=computer.route[list_index or computer.selected]
+        if not waypoint then return false end
+        return extra_command(commands.direct_waypoint,waypoint.id)
+    end
+    if command==commands.home_field then
+        local runway=airfields:current()
+        local field=airfields.fields[airfields.selected]
+        if not runway or not field then return false end
+        home={name=field.name,n=runway.n,e=runway.e}
+        return true
+    end
+    if command==commands.mark_and_select then
+        local accepted,slot=capture_mark(false)
+        set("F22_NAV_MARK_RESULT",accepted and 1 or 2)
+        return accepted,slot
+    end
+    if command==commands.mark_to_waypoint then
+        local mark=extras.marks[extras.selected]
+        if not mark.valid then return false end
+        local elevation=mark.source=="TARGET" and mark.alt or height(mark.n,mark.e)
+        local id=computer:next_id()
+        local selected,origin,arrived=computer.selected,computer.direct_origin,computer.arrived
+        if not computer:edit(id,mark.n,mark.e,elevation) then return false end
+        if #computer.route>1 then
+            computer.selected,computer.direct_origin,computer.arrived=selected,origin,arrived
+        end
+        set("F22_NAV_MARK_SAVE_TEXT",string.format("SAVED AS WPT %03d",id))
+        set("F22_MISSION_ROUTE_GENERATION",get("F22_MISSION_ROUTE_GENERATION")+1)
+        return true,id
+    end
     if command==12041 then
         if value~=0 and value~=1 then return false end
         set('F22_ILS_SUPPORT_SOURCE',value)
@@ -901,7 +1029,7 @@ local function extra_command(command, value)
         local loaded=storage:load()
         if not loaded then return false end
         plans=loaded;computer=plans.banks[1];procedure=stored_procedure(computer)
-        maneuver:cancel();mark_active=false;cancel_waypoint_request()
+        maneuver:cancel();mark_active,recovery_navigation=false,nil;cancel_waypoint_request()
         select_source(0)
         dispatch_action(devices.FLIGHT_GUIDANCE,10941,1)
         extras.destination,extras.arrival=0,nil
@@ -943,7 +1071,7 @@ local function extra_command(command, value)
         elseif command==12003 then
             accepted,committed=plans:activate()
             if accepted then
-                computer=plans.banks[plans.active];mark_active=false;procedure=stored_procedure(computer)
+                computer=plans.banks[plans.active];mark_active,recovery_navigation=false,nil;procedure=stored_procedure(computer)
                 select_source(0)
                 dispatch_action(devices.FLIGHT_GUIDANCE,10941,1)
             end
@@ -954,7 +1082,7 @@ local function extra_command(command, value)
         elseif command==12008 then accepted=edited:undo_edit()
         elseif command==12009 then
             accepted=edited:select_id(value)
-            if edited==computer then mark_active=false end
+            if accepted and edited==computer then mark_active,recovery_navigation=false,nil end
         elseif command==12010 then
             local w=edited.route[edited.selected]
             if w then edited:save_edit();w.fly_over=not w.fly_over;accepted=true end
@@ -973,7 +1101,7 @@ local function extra_command(command, value)
             local draft=stored_procedure(edited)
             if not draft:validate(edited) then return false end
             plans:activate();computer=edited;procedure=draft
-            maneuver:cancel();mark_active=false;cancel_waypoint_request()
+            maneuver:cancel();mark_active,recovery_navigation=false,nil;cancel_waypoint_request()
             procedure:activate(computer);computer.automatic=true
             set('F22_RECOVERY_GO_AROUND',0)
             select_source(0)
@@ -1034,7 +1162,7 @@ local function is_extra(command)
         or command == commands.mark_previous
         or command == commands.mark_next
         or command>=11824 and command<=11827
-        or command>=12001 and command<=12043
+        or command>=12001 and command<=commands.cursor_select
 end
 
 local function timing_distance(own)
@@ -1097,10 +1225,19 @@ local function publish_extras(own)
     if type(get_absolute_model_time)=='function' then ok,local_time=pcall(get_absolute_model_time) end
     set('F22_NAV_LOCAL_TIME_TEXT','LCL '..Marks.clock_text(ok and local_time or nil))
     set("F22_NAV_MARK_SLOT", extras.selected)
+    local first=math.min(math.max(1,(list_index or computer.selected)-2),math.max(1,#computer.route-4))
+    for row=1,5 do
+        local index=first+row-1
+        local waypoint=computer.route[index]
+        set("F22_NAV_LIST_"..row, waypoint and string.format("%s WPT %03d %.15s",
+            index==(list_index or computer.selected) and ">" or " ",waypoint.id,waypoint.name) or "")
+    end
+    set("F22_NAV_LIST_VALID",computer.route[list_index or computer.selected] and 1 or 0)
+    set("F22_NAV_ROUTE_WPT_ID",computer.route[computer.selected] and computer.route[computer.selected].id or 0)
     set("F22_NAV_MARK_COUNT", math.min(extras.sequence, Marks.slots))
     set("F22_NAV_MARK_SEQUENCE", extras.sequence)
     set("F22_NAV_MARK_ACTIVE", mark_active and 1 or 0)
-    set("F22_NAV_ROUTE_SELECTED", mark_active and 0 or 1)
+    set("F22_NAV_ROUTE_SELECTED", (mark_active or recovery_navigation) and 0 or 1)
     if mark_active then
         local active = mark_navigation.route[1]
         local current = extras.marks[-active.id]
@@ -1150,6 +1287,16 @@ local numeric_extra = {
 }
 function SetCommand(command, value)
     if not nav.finite(command) or command % 1 ~= 0 or not nav.finite(value) then return end
+    if command==commands.cursor_x or command==commands.cursor_y then
+        if cursor_focus() and math.abs(value)<=1 then
+            cursor[command==commands.cursor_x and "dx" or "dy"]=math.abs(value)>.08 and value or 0
+        end
+        return
+    end
+    if command==commands.direct and value>0 and active_candidate and cursor_focus() and get("MAIN_POWER")>.5 then
+        extra_command(commands.direct_waypoint,active_candidate)
+        return
+    end
     if command ~= 11800 then
         if is_extra(command) then
             if (numeric_extra[command] or value > 0) and get("MAIN_POWER") > 0.5 then
@@ -1218,6 +1365,60 @@ local function time_text(t)
     return string.format("%02d:%02d:%02d", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60)
 end
 
+local function publish_cursor(own)
+    local focus=cursor_focus()
+    local visible=focus and own and own.position_valid and get("MAIN_POWER")>.5
+    set("F22_NAV_CURSOR_VALID",visible and 1 or 0)
+    set("F22_NAV_CURSOR_SOI",focus or 0)
+    cursor.candidate=nil
+    if not visible then cursor.dx,cursor.dy=0,0;return end
+    cursor.x=math.max(-.53,math.min(.53,cursor.x+.045*cursor.dx))
+    cursor.y=math.max(-.53,math.min(.53,cursor.y+.045*cursor.dy))
+    local scale=nav.radius/(nav.ranges[active_computer().range_index]*1852)
+    local hdg=own.map_heading or own.heading
+    local sin,cos=math.sin(hdg),math.cos(hdg)
+    local best,label=.05^2,""
+    if active_computer()==computer then
+        for _,fix in ipairs(computer.route) do
+            local n,e=fix.x-own.x,fix.y-own.y
+            local x,y=(e*cos-n*sin)*scale,(n*cos+e*sin)*scale
+            local square=(x-cursor.x)^2+(y-cursor.y)^2
+            if square<best and x*x+y*y<=nav.radius^2 then
+                best,cursor.candidate=square,fix.id
+                label=string.format("WPT %03d",fix.id)
+            end
+        end
+    end
+    set("F22_NAV_CURSOR_X",cursor.x)
+    set("F22_NAV_CURSOR_Y",cursor.y)
+    set("F22_NAV_CURSOR_TEXT",active_candidate and string.format("SEL WPT %03d",active_candidate) or label)
+end
+
+local function publish_recovery_fuel(own)
+    local now=get("F22_AP_CLOCK")
+    local fuel=get("F22_FUEL_TOTAL_LB")
+    if not own or not own.position_valid or get("F22_FUEL_TOTAL_VALID")~=1
+        or get("MAIN_POWER")<.5 or get("WoW")>.5 or get("EFM_REFUEL_TRANSFER")==1 then
+        fuel_sample,burn_rate=nil,nil
+    elseif not fuel_sample or now<fuel_sample.time then
+        fuel_sample,burn_rate={time=now,fuel=fuel},nil
+    elseif now-fuel_sample.time>=15 then
+        local rate=(fuel_sample.fuel-fuel)/(now-fuel_sample.time)
+        burn_rate=rate>.02 and (burn_rate and (burn_rate+rate)*.5 or rate) or nil
+        fuel_sample={time=now,fuel=fuel}
+    end
+    local function estimate(n,e)
+        if not burn_rate or not own or not own.gs or own.gs<40 then return "-- LB" end
+        local dn,de=n-own.x,e-own.y
+        local arrival=fuel-burn_rate*math.sqrt(dn*dn+de*de)/own.gs
+        return arrival>=0 and string.format("%.0f LB",arrival) or "FUEL SHORT"
+    end
+    local runway=airfields:current()
+    set("F22_APP_ARRIVAL_FUEL",runway and "EST "..estimate(runway.n,runway.e) or "")
+    set("F22_NAV_HOME_TEXT",home and "HOME "..home.name or "HOME UNSET")
+    set("F22_NAV_HOME_FUEL",home and "HOME EST "..estimate(home.n,home.e) or "")
+end
+
 function update()
     received:update()
     radio.publish_data(get, set, received)
@@ -1227,9 +1428,9 @@ function update()
     set("F22_NAV_ROUTE_COUNT", #computer.route)
     if get("MAIN_POWER") < 0.5 then
         procedure:cancel();timer:reset(get('F22_AP_CLOCK'))
-        computer.designation = nil
-        mark_navigation.designation = nil
-        mark_active = false
+        waypoint_designation = nil
+        mark_active, recovery_navigation, active_candidate = false, nil, nil
+        set("F22_NAV_ILS_OVERLAY",0)
         set("F22_ENTRY_NAV_ACTIVE", 0)
         extras.clock_epoch = nil
         extras.arrival = nil
@@ -1248,16 +1449,45 @@ function update()
     set("F22_NAV_DESIGNATION_ACTIVE", waypoint_point and 1 or 0)
     set("F22_NAV_DESIGNATION_ELEV_TEXT",
         waypoint_point and string.format("DESG TERR %.0f FT MSL", point.u * nav.FT_PER_M) or "")
+    local d = waypoint_designation
+    if d then
+        local acknowledged = point and point.nav_request == d.request
+        local result = point and point.nav_result or 0
+        local same_target = waypoint_point
+            and point.sequence == point.nav_target_sequence
+            and math.abs(point.n - d.n) < 1
+            and math.abs(point.e - d.e) < 1
+        if acknowledged and result == 1 and same_target then
+            d.waiting = false
+            designation_status(2, "TARGET DESIGNATED")
+        elseif acknowledged and result ~= 1 then
+            waypoint_designation = nil
+            set("F22_NAV_TARGET_REQUEST_VALID", 0)
+            designation_status(
+                result == 3 and 4 or result == 4 and 7 or 5,
+                result == 3 and "TERRAIN UNAVAIL" or result == 4 and "POWER OFF" or "DESIGNATE FAILED"
+            )
+        elseif not d.waiting or get("F22_AP_CLOCK") - d.time > 0.5 then
+            waypoint_designation = nil
+            set("F22_NAV_TARGET_REQUEST_VALID", 0)
+            designation_status(5, "DESIGNATE FAILED")
+        end
+    end
+    local designated = waypoint_point and waypoint_designation and not waypoint_designation.waiting
+    set("F22_NAV_DESG_TEXT", designated and "DESG " .. waypoint_designation.label or "")
     local own = ownship()
     last_own = own
     if own then
         own.map_heading=map_orientation==1 and 0 or map_orientation==2 and own.track or own.heading
     end
     airfields:publish(get,set,own)
+    publish_recovery_fuel(own)
+    publish_cursor(own)
     terrain_map:publish(set,own,get('F22_NAV_SCALE_NM'),get('MAIN_POWER')>.5)
     performance:publish(airfields:current())
     if get('MAIN_POWER')<.5 then maneuver:cancel() end
     local source=get('F22_NAV_SOURCE')
+    set("F22_NAV_ILS_DISPLAY",get("MAIN_POWER")>.5 and (source==2 or get("F22_NAV_ILS_OVERLAY")==1) and 1 or 0)
     if maneuver.kind==1 and source~=0 or maneuver.kind==2 and (source~=1
         or arc_channel~=get('F22_TCN_CHANNEL') or arc_band~=get('F22_TCN_BAND'))
         or maneuver.kind~=0 and get('F22_NAV_OBS')>.5 then maneuver:cancel() end
@@ -1268,15 +1498,45 @@ function update()
     local selected_computer = active_computer()
     local sequence=procedure:sequencing(computer)
     local s = own and nav.solution(selected_computer, own,
-        maneuver.kind==0 and (not mark_active and sequence~=nil and sequence
-            or sequence==nil and get("F22_NAV_SOURCE") == 0 and get("F22_NAV_OBS") < .5))
-    if not mark_active then
+        not mark_active and not recovery_navigation and maneuver.kind==0
+            and (sequence~=nil and sequence or sequence==nil and get("F22_NAV_SOURCE") == 0 and get("F22_NAV_OBS") < .5))
+    if not mark_active and not recovery_navigation then
         local previous=computer.selected
         procedure:update(computer,s)
         -- MAP passage may select the first missed leg. Rebuild this same frame
         -- so the phase, active fix and steering never describe different legs.
         if own and computer.selected~=previous then s=nav.solution(computer,own,false) end
         procedure:publish(set,computer)
+    end
+    set("HUD_WP_CUE_VALID", 0)
+    set("HUD_WP_OFFSCREEN", 0)
+    set("F22_NAV_DESG_CUE_VALID",0)
+    if designated and own and own.position_valid and own.hud_attitude_valid then
+        local f, r, u = geom.body(
+            point.n - own.x,
+            point.e - own.y,
+            point.u - own.alt,
+            own.hud_heading,
+            own.hud_pitch,
+            own.hud_roll
+        )
+        local az = nav.atan2(r, f)
+        local el = nav.atan2(u, math.sqrt(f * f + r * r))
+        local cue = project(az, el)
+        if cue then
+            set("HUD_WP_AZ_RAD", az)
+            set("HUD_WP_EL_RAD", el)
+            set("HUD_WP_X", cue.x)
+            set("F22_NAV_DESG_HUD_X", cue.x)
+            set("HUD_WP_Y", cue.y)
+            set("F22_NAV_DESG_HUD_Y", cue.y)
+            set("F22_NAV_DESG_CUE_VALID", cue.visible and 1 or 0)
+            set("HUD_WP_CUE_VALID", cue.visible and 1 or 0)
+            set("HUD_WP_OFFSCREEN", cue.visible and 0 or 1)
+            set("HUD_WP_ARROW_X", cue.arrow_x)
+            set("HUD_WP_ARROW_Y", cue.arrow_y)
+            set("HUD_WP_ARROW_ROT", cue.rotation)
+        end
     end
     if not s then
         clear()
@@ -1287,36 +1547,10 @@ function update()
     end
     local w = s.waypoint
     set("F22_NAV_ARRIVED", s.arrived and 1 or 0)
-    local d = selected_computer.designation
-    if d then
-        local acknowledged = point and point.nav_request == d.request
-        local result = point and point.nav_result or 0
-        local same_target = waypoint_point
-            and point.sequence == point.nav_target_sequence
-            and math.abs(point.n - d.n) < 1
-            and math.abs(point.e - d.e) < 1
-        if acknowledged and result == 1 and same_target then
-            d.waiting = false
-            s.designated = true
-            s.designation_alt = point.u
-            designation_status(2, "TARGET DESIGNATED")
-        elseif acknowledged and result ~= 1 then
-            selected_computer.designation = nil
-            set("F22_NAV_TARGET_REQUEST_VALID", 0)
-            designation_status(
-                result == 3 and 4 or result == 4 and 7 or 5,
-                result == 3 and "TERRAIN UNAVAIL" or result == 4 and "POWER OFF" or "DESIGNATE FAILED"
-            )
-        elseif not d.waiting or get("F22_AP_CLOCK") - d.time > 0.5 then
-            selected_computer.designation = nil
-            set("F22_NAV_TARGET_REQUEST_VALID", 0)
-            designation_status(5, "DESIGNATE FAILED")
-        end
-    end
-    set("F22_NAV_POINT_LABEL", w.mark and w.name or "WYPT " .. w.id)
+    set("F22_NAV_POINT_LABEL", (w.mark or w.recovery) and w.name or "WPT " .. w.id)
     set("HUD_NAV_TARGET_LABEL", "TGT")
-    set("F22_NAV_DESIGNATED", s.designated and 1 or 0)
-    set("F22_NAV_WPT_OPTION", s.designated and "TGT" or w.mark and "MARK" or "WYPT")
+    set("F22_NAV_DESIGNATED", designated and 1 or 0)
+    set("F22_NAV_WPT_OPTION", w.recovery and "RWY" or w.mark and "MARK" or "WPT")
     set("F22_NAV_LEG_COURSE_VALID", s.course and 1 or 0)
     set("F22_NAV_LEG_COURSE_DEG", s.course and math.deg(s.course) or 0)
     set("F22_NAV_FIX_GEO_VALID", 0)
@@ -1341,10 +1575,10 @@ function update()
     -- Nav_Guidance is the single writer of HEADING/BRG text and BRG_ROT.
     set(
         "F22_NAV_STATUS_TEXT",
-        s.designated and "TARGET DESIGNATED" or s.arrived and "ARRIVED" or (s.direct and "DIRECT TO" or "MISSION ROUTE")
+        s.arrived and "ARRIVED" or (s.direct and "DIRECT TO" or "MISSION ROUTE")
     )
-    set("F22_NAV_FIX_TEXT", w.mark and w.name or string.format("WP%02d %s", w.id, w.name))
-    set("F22_NAV_POINT_NAME_TEXT", w.mark and w.name or string.format("WP%02d %s", w.id, w.name))
+    set("F22_NAV_FIX_TEXT", (w.mark or w.recovery) and w.name or string.format("WPT %02d %s", w.id, w.name))
+    set("F22_NAV_POINT_NAME_TEXT", (w.mark or w.recovery) and w.name or string.format("WPT %02d %s", w.id, w.name))
     set("F22_NAV_DIST_TEXT", string.format("DIS %.1fNM", s.distance / 1852))
     set("F22_NAV_ALT_TEXT", w.alt and string.format("ALT %.0f%s", w.alt * nav.FT_PER_M, w.reference) or "ALT --")
     local ttg = time_text(s.ttg)
@@ -1364,37 +1598,11 @@ function update()
     set("HUD_WP_BEARING_DEG", degrees)
     set(
         "HUD_WP_INFO",
-        s.designated and string.format("%.1f TGT", get("HUD_AG_TGT_RANGE_NM"))
+        w.recovery and string.format("%.1f RWY",s.distance/1852)
             or string.format(w.mark and "%.1f M%d" or "%.1f W%d", s.distance / 1852, math.abs(w.id))
     )
     set("HUD_WP_TTG_TEXT", ttg)
     set("HUD_WP_TTG_VALID", ttg ~= "--:--:--" and 1 or 0)
-    set("HUD_WP_CUE_VALID", 0)
-    set("HUD_WP_OFFSCREEN", 0)
-    if s.designated and s.distance > 1 and own.hud_attitude_valid then
-        local f, r, u = geom.body(
-            w.x - own.x,
-            w.y - own.y,
-            s.designation_alt - own.alt,
-            own.hud_heading,
-            own.hud_pitch,
-            own.hud_roll
-        )
-        local az = nav.atan2(r, f)
-        local el = nav.atan2(u, math.sqrt(f * f + r * r))
-        local cue = project(az, el)
-        if cue then
-            set("HUD_WP_AZ_RAD", az)
-            set("HUD_WP_EL_RAD", el)
-            set("HUD_WP_X", cue.x)
-            set("HUD_WP_Y", cue.y)
-            set("HUD_WP_CUE_VALID", cue.visible and 1 or 0)
-            set("HUD_WP_OFFSCREEN", cue.visible and 0 or 1)
-            set("HUD_WP_ARROW_X", cue.arrow_x)
-            set("HUD_WP_ARROW_Y", cue.arrow_y)
-            set("HUD_WP_ARROW_ROT", cue.rotation)
-        end
-    end
     for i = 1, nav.slots do
         local p = s.points[i]
         local root = string.format("F22_NAV_PT_%02d_", i)

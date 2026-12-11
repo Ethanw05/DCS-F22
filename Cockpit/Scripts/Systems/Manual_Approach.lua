@@ -3,12 +3,13 @@ local M={}
 local director=dofile(LockOn_Options.script_path..'Systems/Approach_Director.lua').new()
 local Radio=dofile(LockOn_Options.script_path..'Systems/Radio_Navigation.lua')
 local function enabled(get,received)
-    local selected=get('F22_NAV_SOURCE')==2 and get('HUD_MODE')==1
+    local selected=(get('F22_NAV_SOURCE')==2 or get('F22_NAV_ILS_OVERLAY')==1)
     return received:powered() and selected
 end
 function M.publish(get,set,received,own)
     set('HUD_ILS_LOC_VALID',0);set('HUD_ILS_GS_VALID',0)
-    local show=enabled(get,received)
+    local selected=enabled(get,received)
+    local show=selected and get('HUD_MODE')==1
     local stamp,now=get('F22_ILS_MARKER_STAMP'),received.now
     local marker=get('F22_ILS_MARKER')
     local fresh=type(now)=='number' and type(stamp)=='number' and now>=stamp and now-stamp<=.3
@@ -20,14 +21,19 @@ function M.publish(get,set,received,own)
     -- avILS supplies 0.6 times angular error; positive GS means aircraft high.
     -- Full scale +/-2.5deg LOC and +/-0.7deg GS; not facility/F-22 calibration.
     local loc,gs=Radio.ils_deviation(raw_loc,raw_gs)
+    set('F22_MFD_ILS_LOC_VALID',selected and loc~=nil and 1 or 0)
+    set('F22_MFD_ILS_GS_VALID',selected and gs~=nil and 1 or 0)
+    if loc~=nil then set('F22_MFD_ILS_LOC',loc) end
+    if gs~=nil then set('F22_MFD_ILS_GS',gs) end
+    set('F22_ILS_GS_TEXT',selected and gs and (gs>.1 and 'BELOW GS' or gs<-.1 and 'ABOVE GS' or 'ON GS') or 'NO GS')
     loc=show and loc or nil
     gs=show and gs or nil
-    set('F22_ILS_GS_TEXT',gs and (gs>.1 and 'BELOW GS' or gs<-.1 and 'ABOVE GS' or 'ON GS') or 'NO GS')
     if loc~=nil then set('HUD_ILS_LOC',loc);set('HUD_ILS_LOC_VALID',1)end
     if gs~=nil then set('HUD_ILS_GS',gs);set('HUD_ILS_GS_VALID',1)end
     local inbound=Radio.ils_course(get)
+    local fd=get('F22_APPROACH_FD')==1 and show
     local r=director:update({
-        enabled=get('F22_APPROACH_FD')==1 and get('F22_NAV_SOURCE')==2
+        enabled=fd
             and get('F22_RECOVERY_GO_AROUND')~=1,
         powered=received:powered() and get('EFM_WEIGHT_ON_WHEELS')~=1,
         attitude_valid=own and own.hud_attitude_valid and own.attitude_valid,
@@ -43,9 +49,9 @@ function M.publish(get,set,received,own)
     set('HUD_ILS_FD_VERTICAL',r.vertical and 1 or 0)
     set('HUD_ILS_FD_X',r.x);set('HUD_ILS_FD_Y',r.y)
     set('F22_APPROACH_FD_TEXT',r.status)
-    if get('F22_APPROACH_FD')==1 and get('F22_NAV_SOURCE')==2 and not inbound then
+    if fd and not inbound then
         set('F22_APPROACH_FD_TEXT','FD SET COURSE')
-    elseif get('F22_APPROACH_FD')==1 and get('F22_NAV_SOURCE')==2 and get('EFM_WEIGHT_ON_WHEELS')==1 then
+    elseif fd and get('EFM_WEIGHT_ON_WHEELS')==1 then
         set('F22_APPROACH_FD_TEXT','FD GROUND')
     end
 end

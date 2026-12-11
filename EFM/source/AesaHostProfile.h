@@ -14,7 +14,7 @@ struct Profile {
     Modules modules{};
     std::uint32_t ecm_table{}, ecm_active{}, ecm_strength{};
 };
-inline constexpr std::array<Profile, 3> profiles{{
+inline constexpr std::array<Profile, 4> profiles{{
     {{{0x6ac12468, 0x59a000}, {0x6aae1e0e, 0x46000},
       {0x6aae1d9b, 0x14000}, {0x6ac122f4, 0x125b000}},
      0x1d0778, 0x65bd0, 0x65bc0},
@@ -24,6 +24,10 @@ inline constexpr std::array<Profile, 3> profiles{{
     // DCS 2.9.32.30490, wBaseAircraftECM primary table and slots 1/4.
     {{{0x6afec04f, 0x68e000}, {0x6af4082c, 0x46000},
       {0x6ae72056, 0x14000}, {0x6af75e2c, 0x128d000}},
+     0x1f06c8, 0x80c70, 0x80c60},
+    // DCS 2.9.33.31054: table and both slot targets unchanged from 2.9.32.
+    {{{0x6b127d35, 0x68e000}, {0x6b127b54, 0x46000},
+      {0x6b127b25, 0x14000}, {0x6b187974, 0x1266000}},
      0x1f06c8, 0x80c70, 0x80c60},
 }};
 

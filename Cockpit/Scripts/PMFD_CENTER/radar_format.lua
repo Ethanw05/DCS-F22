@@ -326,14 +326,14 @@ for i = 1, 24 do
             {group=group,text=text},p,near(-.065,.034),0,symbol,symbol..'_TYPE',color,.0032)
 		text("%.0f", 0, near(0.061, 0.02), p .. "ALT_FT", color, symbol .. "_ALT", 0.0038)
 	end
-	-- Lock state, separate from identity: primary = thin circle, STT = thick
-	-- circle with an STT tag, secondary = dashed diamond. Only these two files
+	-- Lock state, separate from identity: primary = thin circle, STT = slightly
+	-- heavier circle with an STT tag, secondary = dashed diamond. Only these two files
 	-- are marked; earlier bugs leave no retained symbol.
 	group(name .. "_BUG", { p .. "SELECTED" }, { { "parameter_in_range", 0, 0.9, 1.1 } }, name)
 	group(name .. "_BUG_SOFT", { p .. "STT" }, { { "parameter_in_range", 0, -0.1, 0.1 } }, name .. "_BUG")
 	segments(lock_circle, "white", name .. "_BUG_SOFT", 2.0)
 	group(name .. "_BUG_STT", { p .. "STT" }, { { "parameter_in_range", 0, 0.9, 1.1 } }, name .. "_BUG")
-	segments(lock_circle, "white", name .. "_BUG_STT", 6.0)
+	segments(lock_circle, "white", name .. "_BUG_STT", 2.5)
 	text("STT", near(0.085), 0.0, nil, "white", name .. "_BUG_STT", 0.0030, "LeftCenter")
 	group(name .. "_SEC", { p .. "SECONDARY" }, { { "parameter_in_range", 0, 0.9, 1.1 } }, name)
 	segments(secondary_diamond, "white", name .. "_SEC", 2.5)

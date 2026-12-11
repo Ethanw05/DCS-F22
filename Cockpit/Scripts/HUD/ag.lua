@@ -93,6 +93,12 @@ return function(api)
     for _, v in ipairs({ { 0, r, r, 0 }, { r, 0, 0, -r }, { 0, -r, -r, 0 }, { -r, 0, 0, r } }) do
         line(v[1], v[2], v[3], v[4], 0.75 * unit, "HUD_AG_MARKER")
     end
+    local pp = gate("HUD_AG_PP_SELECTED", "F22_AG_DELIVERY_TARGET_SOURCE", 1.9, 2.1, auto)
+    local desg = "HUD_AG_WPT_DESG"
+    angular(desg,"F22_NAV_DESG_HUD_X","F22_NAV_DESG_HUD_Y","F22_NAV_DESG_CUE_VALID",pp)
+    line(-r, -r, -r, r, 0.75 * unit, desg)
+    line(r, -r, r, r, 0.75 * unit, desg)
+    label(0, -2 * r, "F22_NAV_DESG_TEXT", "%s", 0.019, desg)
     angular("HUD_AG_DELIVERY_MARKER", "F22_AG_HUD_TARGET_X", "F22_AG_HUD_TARGET_Y",
         "F22_AG_HUD_TARGET_CUE_VALID", auto)
     for _, v in ipairs({ { 0, r, r, 0 }, { r, 0, 0, -r }, { 0, -r, -r, 0 }, { -r, 0, 0, r } }) do

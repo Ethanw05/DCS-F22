@@ -218,8 +218,99 @@ void clustered_coast() {
     std::cout<<"PASS clustered-pair ambiguity cannot spread into three separable neighboring tracks\n";
 }
 
+
+Contact detection(unsigned id, Vec point, double stamp) {
+    Contact value{};
+    value.id = id; value.point = value.measured = point; value.stamp = stamp; value.association_valid = true;
+    return value;
+}
+// Track file: acquire from one detection, mature on further detections, coast
+// on the last velocity for eight seconds without one, then drop.
+void track_lifecycle() {
+    static TargetTracks tracks;
+    tracks.clear();
+    require(!tracks.request(detection(0, {1000,0,0}, 10), 10), "empty identifier became a track");
+    require(!tracks.request(detection(5, {1000,0,0}, 1), 10), "detection older than the coast period became a track");
+    require(tracks.request(detection(5, {1000,0,500}, 10), 10) && tracks.count() == 1, "fresh detection not acquired");
+    require(tracks.request(detection(5, {9000,0,0}, 10), 10) && tracks.count() == 1 && tracks[0].point.n == 1000,
+            "repeated request duplicated or reseeded a track");
+    require(TargetTracks::quality(tracks[0], 10) == .25, "single-detection track is not low quality");
+    require(!tracks.observe(5, {1000,0,0}, 10), "same detection updated the track twice");
+    for (unsigned step = 1; step <= 10; ++step) {
+        const double now = 10+step, wobble = (step%2) ? 6 : -6; // 12 m/s north, +/-6 m measurement error
+        require(tracks.observe(5, {1000+12.0*step+wobble, 3, 500+wobble}, now), "detection rejected by its own track");
+    }
+    const auto& track = tracks[0];
+    require(track.hits == 11 && track.updated == 20, "track did not count its detections");
+    require(std::abs(track.velocity.n-12) < 3 && std::abs(track.velocity.e) < 3, "alpha-beta velocity estimate is off");
+    require(std::abs(track.point.n-1120) < 8 && std::abs(track.point.e-500) < 8, "alpha-beta position estimate is off");
+    require(TargetTracks::quality(track, 20.5) == 1 && TargetTracks::quality(track, 21.5) == 1,
+            "maintained track lost quality inside the revisit interval");
+    require(!tracks.observe(5, {5000,0,500}, 21), "detection far outside the gate moved the track");
+    // No more detections: coast.
+    tracks.advance(24);
+    require(tracks.count() == 1, "track dropped after four seconds without detections");
+    const auto coasted = TargetTracks::predicted(tracks[0], 24);
+    require(std::abs(coasted.n-(1120+48)) < 25 && coasted.u == tracks[0].point.u, "coast did not follow the last velocity");
+    const double middle = TargetTracks::quality(tracks[0], 24), late = TargetTracks::quality(tracks[0], 27.9);
+    require(middle < 1 && middle > late && late > 0 && late < .05, "quality did not fall through the coast period");
+    tracks.advance(28);
+    require(tracks.count() == 1, "track dropped at exactly eight seconds");
+    tracks.advance(28.01);
+    require(tracks.count() == 0 && tracks.find(5) == TargetTracks::none, "track kept beyond eight seconds of memory");
+    require(TargetTracks::quality(tracks[0], 28.01) == 0, "empty slot reports quality");
+    std::cout << "PASS track acquire, alpha-beta update, gate, eight-second coast and drop\n";
+}
+void track_capacity() {
+    static TargetTracks tracks;
+    tracks.clear();
+    for (unsigned id = 1; id <= 8; ++id)
+        require(tracks.request(detection(id, {1000.0*id,0,0}, 5), 5), "eight tracks not accepted");
+    require(!tracks.request(detection(9, {9000,0,0}, 5), 5) && tracks.count() == 8, "ninth track accepted");
+    require(tracks.primary() == 0, "primary is not the longest-held track");
+    require(tracks.drop(1) && tracks.count() == 7 && tracks.primary() == 1, "drop-one or primary succession failed");
+    require(tracks.request(detection(9, {9000,0,0}, 5), 5) && tracks.find(9) == 0 && tracks.primary() == 1,
+            "freed slot not reused or newcomer became primary");
+    require(!tracks.drop(77) && !tracks.drop(9, true), "unknown or wrong-owner drop removed a track");
+    auto old = detection(40, {500,0,0}, 5);
+    require(tracks.drop(2) && tracks.request(old, 5, true), "single-track owner could not take a slot");
+    tracks.drop_requested();
+    require(tracks.count() == 1 && tracks.find(40) != TargetTracks::none, "drop-all removed the single-track owner's entry");
+    require(tracks.drop(40, true) && tracks.count() == 0, "single-track owner could not release its entry");
+    std::cout << "PASS eight-track limit, primary succession, drop-one and drop-all\n";
+}
+// Cross-range error grows with range; reports carry the unfiltered position
+// and the vehicle's own line-of-sight speed with the aircraft's motion removed.
+void measurement_noise() {
+    double spread[2]{};
+    const double ranges[2]{10000, 60000};
+    for (unsigned far = 0; far < 2; ++far) {
+        static Measurements tracks;
+        tracks.reset(50+far);
+        for (unsigned step = 0; step < 40; ++step) {
+            const double now = step*.5;
+            require(tracks.advance(now) == ClockState::current, "noise clock");
+            const Vec point{ranges[far]-10*now, 0, 0};
+            require(tracks.queue(raw(3, point, {-10,0,0}, now), {0,3000,0}, 0, 1, false, {200,0,0}), "noise report");
+            tracks.release(now+.061);
+            const auto* contact = tracks.find(1);
+            require(contact && contact->stamp == now, "single mover lost");
+            if (!contact) return;
+            spread[far] = std::max(spread[far], std::abs(contact->measured.e));
+            require(std::abs(contact->measured.n-point.n) < 40, "measured range error is not small");
+            if (step > 0) require(std::abs(contact->radial_speed-10*point.n/std::hypot(point.n, 3000.0)) < 2,
+                "radial speed still contains the aircraft's own motion");
+        }
+    }
+    require(spread[0] > .1 && spread[0] < 12 && spread[1] > 2*spread[0] && spread[1] < 600,
+            "cross-range error does not grow with range");
+    require(Doppler::azimuth_sigma(60000) > Doppler::azimuth_sigma(10000)
+        && Doppler::azimuth_sigma(1e9) == Doppler::beamwidth_rad/20, "azimuth error model changed");
+    std::cout << "PASS cross-range error " << spread[0] << " m at 10 km, " << spread[1] << " m at 60 km; radial speed is ground-relative\n";
+}
 }
 int main() {
     permutation(); ambiguity(); rollback(); limits(); jump_and_capacity(); dense_convoy(); clustered_coast();
+    track_lifecycle(); track_capacity(); measurement_noise();
     std::cout << "Measured ground owner cases pass; native/DCS qualification remains separate.\n";
 }

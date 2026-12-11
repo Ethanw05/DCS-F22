@@ -23,6 +23,14 @@ dofile(LockOn_Options.script_path.."fonts.lua")
 symbologyPaths = {LockOn_Options.script_path.."HUD",LockOn_Options.script_path.."MFD_COMMON"}
 local hud_style=dofile(LockOn_Options.script_path.."HUD/style.lua")
 materials = {F22_HUD_GREEN = hud_style.color}
+-- Stored ground-map pictures (one per slot). The native side (SarGraphics.cpp)
+-- points these materials at its own 1024x1024 textures "F22_SAR_IMAGE_0..3";
+-- white is only the initialisation texture and the page keeps the quads
+-- hidden until a map is published.
+textures = {}
+for slot = 0, 3 do
+    textures["F22SAR"..slot] = {"Bazar/TempTextures/white.png", {255,255,255,255}}
+end
 fonts = {F22_HUD_OWN_STROKE = {
     dofile(LockOn_Options.script_path.."HUD/font.lua"), 10, hud_style.color}}
 

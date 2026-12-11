@@ -47,7 +47,10 @@ local function send(id, c, v)
 end
 -- Fixed commands forward to their existing owner; dynamic requests below
 -- only translate input gestures. No release or sensor state is owned here.
+local display_nav_focus=dofile(LockOn_Options.script_path .. "Systems/Sensor_Control.lua").nav_focus
+local mfd_routing = dofile(LockOn_Options.script_path .. "Systems/Display_Routing.lua")
 local routes = {
+	display_range = {devices.MFD_SYSTEM, mfd_routing.focused_range_command},
 	weapon_mode = {devices.WEAPON_SYSTEM, 10800},
 	mrm_visual = {devices.WEAPON_SYSTEM, 10814, pulse = true},
 	mrm_target = {devices.WEAPON_SYSTEM, 10815},
@@ -60,6 +63,8 @@ local routes = {
 	ag_waypoint = {devices.AG_MARK_SYSTEM, 10812, pulse = true},
 	nav_zoom = {devices.NAV_SYSTEM, navigation.range_in},
 	nav_range_out = {devices.NAV_SYSTEM, navigation.range_out},
+	nav_next = {devices.NAV_SYSTEM, navigation.next, pulse = true},
+	nav_cursor_select = {devices.NAV_SYSTEM, navigation.cursor_select, pulse = true},
 	nav_undesignate = {devices.NAV_SYSTEM, navigation.undesignate, pulse = true},
 	trigger_first = {devices.WEAPON_SYSTEM, 10801},
 	trigger_second = {devices.WEAPON_SYSTEM, 10802},
@@ -121,6 +126,7 @@ local function context()
 		weapon_type = get("F22_WEAPON_TYPE4"),
 		weapon_group = get("F22_SMS_SELECTED_INDEX"),
 		nav_target = get("F22_NAV_DESIGNATED") > .5,
+        nav_focus = display_nav_focus(get),
 		ground = get("WoW") > 0.5,
 		primary_page = get("F22_PMFD_PAGE"),
 		left_page = get("LMFD_PAGE"),

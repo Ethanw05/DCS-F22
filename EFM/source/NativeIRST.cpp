@@ -44,7 +44,8 @@ struct Api {
     }
     bool profile(HMODULE module, HMODULE general, HMODULE world) noexcept {
         // avIRSensor constructor hash per NativeHostAccess::builds entry.
-        static constexpr std::uint64_t constructor_hashes[]{0xe2450e42520e7477ULL, 0xe8ac4b123662cd1dULL};
+        static constexpr std::uint64_t constructor_hashes[]{0xe2450e42520e7477ULL, 0xe8ac4b123662cd1dULL,
+                                                               0xe8ac4b123662cd1dULL};
         static_assert(std::size(constructor_hashes) == NativeHostAccess::build_count);
         const auto constructor = GetProcAddress(module, "??0avIRSensor@cockpit@@QEAA@XZ");
         std::array<unsigned char, 64> code{};

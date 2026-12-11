@@ -67,6 +67,7 @@ for c = 11201, 11221 do
     dev:listen_command(c)
 end
 dev:listen_command(11222) -- ICAW checklist link (Systems/ICAW_System.lua)
+dev:listen_command(routing.focused_range_command)
 
 -- Mission-editor checkbox "Close WeaponBay on Cold Start" (F-22A.lua AddPropAircraft).
 local function close_bay_on_cold_start()
@@ -91,8 +92,13 @@ function post_initialize()
 end
 
 function SetCommand(command, value)
-    local down = decode(value, devices.MFD_SYSTEM) > 0
+    local input = decode(value, devices.MFD_SYSTEM)
+    local down = input > 0
     update_display_supply()
+    if command == routing.focused_range_command then
+        ui:step_focused_range(input)
+        return
+    end
     if command >= 11201 and command <= 11220 then
         ui:button(4, command - 11200, down)
         return

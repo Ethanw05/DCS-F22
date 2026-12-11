@@ -1,4 +1,4 @@
-// GPL-3.0-or-later. COM bindings inspected on DCS 2.9.31.29434 and 2.9.32.30490.
+// GPL-3.0-or-later. COM bindings inspected on DCS 2.9.31.29434, 2.9.32.30490 and 2.9.33.31054.
 #pragma once
 #include "NativeHostAccess.h"
 #include <cstddef>
@@ -15,6 +15,7 @@ struct Profile {
 inline constexpr Profile profiles[]{
     {0x6ad874c1, 0x6acb804f, 0xe38000, 0x41670},
     {0x6b044d33, 0x6ae7204e, 0xe44000, 0x3f4e0},
+    {0x6b16b16f, 0x6b127b25, 0xe5b000, 0x3f4e0}, // 2.9.33.31054
 };
 static_assert(std::size(profiles) == NativeHostAccess::build_count);
 inline constexpr std::uint32_t radio_image_size = 0x153000;

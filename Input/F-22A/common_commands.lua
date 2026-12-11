@@ -268,7 +268,7 @@ return function(res, env, device)
     -- Radar mode names follow the public APG-77 function list (Malas, NAECON 1997).
     {down=10654,value_down=1,cockpit_device_id=14,name=_('Radar Mode - AUTO (Sensor Manager)'),
         category=_('F-22 Radar')},
-    {down=10601,value_down=1,cockpit_device_id=14,name=_('Radar Mode - Range Search (RS) (A/G: SAR MAP)'),
+    {down=10601,value_down=1,cockpit_device_id=14,name=_('Radar Mode - Range Search (RS) (A/G: MAP)'),
         category=_('F-22 Radar')},
     {down=10602,value_down=1,cockpit_device_id=14,name=_('Radar Mode - Multiple Target Track (MTT) (A/G: GMT)'),
         category=_('F-22 Radar')},
@@ -359,9 +359,9 @@ return function(res, env, device)
     append(rows, {
     {down=10628,value_down=1,cockpit_device_id=14,name=_('Target Designation - Secondary at Cursor'),
         category=_('F-22 Radar')},
-    {down=10629,value_down=1,cockpit_device_id=14,name=_('Target Designation - Swap Primary / Secondary (A/G: Step TGT 1 / TGT 2)'),
+    {down=10629,value_down=1,cockpit_device_id=14,name=_('Target Designation - Swap Primary / Secondary (A/G: Step Marker TGT 1-4)'),
         category=_('F-22 Radar')},
-    {down=10630,value_down=1,cockpit_device_id=14,name=_('Target Designation - Clear Secondary (A/G: Clear Other TGT)'),category=_('F-22 Radar')},
+    {down=10630,value_down=1,cockpit_device_id=14,name=_('Target Designation - Clear Secondary (A/G: Clear Other Markers)'),category=_('F-22 Radar')},
     {down=10900,value_down=1,cockpit_device_id=18,name=_('F-22 RWR power'),category=_('F-22 Sensors')},
     {down=10901,value_down=1,cockpit_device_id=18,name=_('F-22 RWR audio mute'),category=_('F-22 Sensors')},
     {down=10902,value_down=1,cockpit_device_id=18,name=_('F-22 RWR ALL / threat filter'),category=_('F-22 Sensors')},
@@ -427,7 +427,7 @@ return function(res, env, device)
     momentary(10921, 'F-22 Missile warning audio mute', 22, 'F-22 Sensors'),
     {down=10622,value_down=1,cockpit_device_id=14,name=_('ACM - Wide Scan (WIDE)'),category=_('F-22 Radar')},
     {down=10623,value_down=1,cockpit_device_id=14,
-        name=_('Search Height (A/A) - Cycle 10 / 20 / 40 Degrees; A/G: Freeze Map Image (FRZ)'),category=_('F-22 Radar')},
+        name=_('Search Height (A/A) - Cycle 10 / 20 / 40 Degrees; A/G: Freeze Fallback Picture'),category=_('F-22 Radar')},
     {down=10632,value_down=1,cockpit_device_id=14,name=_('Target Designation - Enter STT on Primary Target'),
         category=_('F-22 Radar')},
     }
@@ -546,16 +546,21 @@ return function(res, env, device)
     momentary(10917, 'Link16 - On / Off', 18, 'F-22 Datalink'),
     }
     local ground_radar = {
-        -- 10643/10644/10649-10652 (FAST, PEN/FAN, SEA, TA, AGR, DCLTR) were retired
-        -- with the earlier mode set; the radar accepts and ignores those ids.
         {10638, 'SIL Toggle'}, {10639, 'ACTIVE One Scan'}, {10640, 'DATA Toggle'},
         {10641, 'Gain Increase'}, {10642, 'Gain Decrease'}, {10645, 'Reset'},
-        {10646, 'SAR Patch EXP1'}, {10647, 'SAR Patch EXP2'}, {10648, 'SAR Patch EXP3'},
+        {10646, 'MAP EXP1'}, {10647, 'MAP EXP2'}, {10648, 'MAP EXP3'},
+        {10672, 'Stored Map Step (Overview / MAP 1-4)'},
     }
+    rows[#rows + 1] = momentary(10991, 'A/G Radar - Assign Stores To Markers (ASGN)', 4, 'F-22 Ground Radar')
+    rows[#rows + 1] = momentary(10992, 'A/G Radar - Clear Store Assignment (ASGN CLR)', 4, 'F-22 Ground Radar')
     for index = 1, #ground_radar do
         rows[#rows + 1] = momentary(ground_radar[index][1], 'A/G Radar - ' .. ground_radar[index][2], 14,
             'F-22 Ground Radar')
     end
+    -- Opt-in graphics diagnostics (GroundVideoCapture.h): dump the A/G radar render
+    -- targets to Saved Games/DCS/Logs/F22RadarCapture. Unbound by default.
+    rows[#rows + 1] = momentary(10670, 'DIAG: Capture ground radar textures', 14, 'F-22 Diagnostics')
+    rows[#rows + 1] = momentary(10671, 'DIAG: Ground radar capture sweep', 14, 'F-22 Diagnostics')
     -- Additional controls have no default combos; saved physical assignments remain intact.
     append(rows, {
     momentary(11100, 'CM - Normal Selected Program', 20, 'F-22 Countermeasures'),

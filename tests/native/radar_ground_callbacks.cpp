@@ -1,6 +1,7 @@
 // R-RAD-003/015 and D-R-RAD-003: actual native owner through explicit host ports.
 // These ports qualify software admission, not DCS private ABI or scene lifetime.
 #include <Windows.h>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -23,6 +24,7 @@ unsigned read_count{}, mutation_at{}, volume_queries{}, ray_queries{};
 unsigned resolve_count{};
 bool mutate_packet{}, invalidate_epoch{};
 bool invalidate_context{}, invalidate_output_context{}, output_context_changed{};
+bool terrain_blocked{};
 unsigned writes_after_context_change{};
 EDPARAM* active_parameters{};
 std::string unresolved_parameter;
@@ -70,7 +72,7 @@ bool read_number(const void* handle,double& result,bool) {
     const bool status=parameter.convertible;
     ++read_count;
     if(mutate_packet&&read_count==mutation_at) {
-        seed(10.01,false,8,4);
+        seed(10.01,false,8,3);
         set("F22_AG_TRACK_REQUEST_NORTH",20000);
         set("F22_AG_NATIVE_CONTROL_SEQUENCE",4);
         if(invalidate_epoch)NativeGroundSensor::epoch.fetch_add(1);
@@ -114,6 +116,10 @@ bool __fastcall terrain(void*,const NativeGroundSensor::VecF& from,
                         const NativeGroundSensor::VecF& direction,float maximum,
                         NativeGroundSensor::VecF* hit) {
     ++ray_queries;
+    if(terrain_blocked) { // A ridge 100 m along the ray, far from any target.
+        *hit={from.n+direction.n*100,from.u+direction.u*100,from.e+direction.e*100};
+        return true;
+    }
     if(direction.u>=0)return false;
     const double distance=-static_cast<double>(from.u)/direction.u;
     if(distance<0||distance>maximum)return false;
@@ -144,6 +150,7 @@ void configure(EDPARAM& p) {
     parameters.clear();objects.clear();scene.clear();
     read_count=mutation_at=volume_queries=ray_queries=resolve_count=0;
     mutate_packet=invalidate_epoch=invalidate_context=false;active_parameters=&p;unresolved_parameter.clear();
+    terrain_blocked=false;
     invalidate_output_context=output_context_changed=false;writes_after_context_change=0;
     p.ed_param_api={};
     p.ed_param_api.pfn_ed_cockpit_get_parameter_handle=&resolve;
@@ -326,11 +333,13 @@ void measured_association(EDPARAM& p) {
             "private ID permutation changed the actual callback's measured history");
     configure(p);scene={first_memory.data(),second_memory.data()};bool coasted=false;
     for(unsigned step=0;step<=20;++step) {
+        // Two vehicles driving away along the line of sight (same Doppler,
+        // both detectable) while converging laterally into one resolution cell.
         const double t=1+step*.1,east=40-20*(t-1);
-        objects.at(first_memory.data()).point={10000,0,-east};
-        objects.at(second_memory.data()).point={10000,0,east};
-        objects.at(first_memory.data()).velocity={0,0,20};
-        objects.at(second_memory.data()).velocity={0,0,-20};
+        objects.at(first_memory.data()).point={10000+15*(t-1),0,-east};
+        objects.at(second_memory.data()).point={10000+15*(t-1),0,east};
+        objects.at(first_memory.data()).velocity={15,0,20};
+        objects.at(second_memory.data()).velocity={15,0,-20};
         tick(p,t);tick(p,t+.061,false);
         for(const auto& report:NativeGroundSensor::output.contacts)
             if(!report.association_valid&&report.stamp<t)coasted=true;
@@ -339,23 +348,142 @@ void measured_association(EDPARAM& p) {
     std::cout<<"PASS actual callback host-ID permutation and ambiguous crossing\n";
 }
 void slow_convoy_admission(EDPARAM& p) {
-    // Independent scene speeds observed in the live convoy mission: a moving
-    // leader below the old 8kt cutoff and a parked neighbor in the same beam.
+    // A slow convoy leader driving along the line of sight clears the 2.5 m/s
+    // floor; a parked neighbor in the same beam has no Doppler and is rejected.
     configure(p);scene={first_memory.data(),second_memory.data()};
     auto& slow=objects.at(first_memory.data());
     auto& parked=objects.at(second_memory.data());
-    slow.point={10000,0,-100};slow.velocity={2.05f,0,0};
+    slow.point={10000,0,-100};slow.velocity={4,0,0};
     parked.point={10000,0,100};parked.velocity={0,0,0};
     tick(p,1);tick(p,1.061,false);
     require(value("F22_AG_GMT_COUNT")==1,"slow convoy not detected or parked object admitted");
     require(value("F22_AG_GMT_SPEED_REJECTS")==1&&value("F22_AG_GMT_SLOW_REJECTS")==1,
         "speed rejection telemetry disagrees with search admission");
     require(NativeGroundSensor::output.contacts[0].point.e<0,"parked neighbor became GMT return");
-    require(!GroundMovingTargets::moving({.25,0,0})&&!GroundMovingTargets::moving({30,0,0}),
-        "stationary jitter or out-of-policy speed admitted");
-    require(!GroundMovingTargets::moving({std::numeric_limits<double>::quiet_NaN(),0,0}),
+    using namespace GroundMovingTargets;
+    require(Doppler::probability(.25,Doppler::base_mdv_mps,10000,.1)==0,"stationary jitter admitted");
+    require(!Doppler::plausible_speed({70,0,0})&&Doppler::plausible_speed({30,0,0}),"ground speed ceiling changed");
+    require(!Doppler::plausible_speed({std::numeric_limits<double>::quiet_NaN(),0,0}),
         "nonfinite speed admitted");
-    std::cout<<"PASS live-convoy slow speed admitted; parked, jitter, fast and nonfinite rejected\n";
+    slow.velocity={90,0,0};
+    tick(p,1.2);
+    require(value("F22_AG_GMT_FAST_REJECTS")==1,"implausibly fast ground return admitted");
+    std::cout<<"PASS slow radial convoy admitted; parked, jitter, fast and nonfinite rejected\n";
+}
+void doppler_geometry(EDPARAM& p) {
+    // Same 10 m/s speed: one vehicle drives along the line of sight, its
+    // neighbor crosses it. Only the radial mover has Doppler to detect.
+    configure(p);scene={first_memory.data(),second_memory.data()};
+    auto& radial=objects.at(first_memory.data());
+    auto& crossing=objects.at(second_memory.data());
+    radial.point={10000,0,-100};radial.velocity={10,0,0};
+    crossing.point={10000,0,100};crossing.velocity={0,0,10};
+    tick(p,1);tick(p,1.061,false);
+    require(value("F22_AG_GMT_COUNT")==1&&NativeGroundSensor::output.contacts[0].point.e<0,
+        "crossing mover detected or radial mover lost at the same speed");
+    require(value("F22_AG_GMT_SLOW_REJECTS")==1,"tangential mover was not a Doppler rejection");
+    require(std::abs(value("F22_AG_GMT_1_VR")+9.95)<2,"published radial speed is not the opening line-of-sight speed");
+    require(value("F22_AG_GMT_SCHEMA")==2&&value("F22_AG_GMT_MDV")==2.5,"stationary-platform MDV not published");
+    // MDV against the angle off the ground track: a 6 m/s radial mover is seen
+    // when the aircraft flies toward it and lost when the beam looks abeam.
+    for(bool abeam:{false,true}) {
+        configure(p);scene={first_memory.data()};
+        objects.at(first_memory.data()).velocity={6,0,0};
+        objects.at(own_memory.data()).velocity=abeam?NativeGroundSensor::VecF{0,0,250}:NativeGroundSensor::VecF{250,0,0};
+        tick(p,1);tick(p,1.061,false);
+        require(value("F22_AG_GMT_COUNT")==(abeam?0:1),"MDV did not follow the angle off the ground track");
+        const double expected=abeam?2.5+.5*250*2.2*GroundMovingTargets::pi/180:2.5;
+        require(std::abs(value("F22_AG_GMT_MDV")-expected)<.01,"published MDV disagrees with the look direction");
+    }
+    // Terrain between the radar and a good radial mover masks it.
+    configure(p);scene={first_memory.data()};terrain_blocked=true;
+    tick(p,1);tick(p,1.061,false);
+    require(value("F22_AG_GMT_COUNT")==0&&value("F22_AG_GMT_TERRAIN_REJECTS")>0,"masked mover detected");
+    terrain_blocked=false;
+    tick(p,1.2);tick(p,1.261,false);
+    require(value("F22_AG_GMT_COUNT")==1,"unmasked mover not recovered");
+    std::cout<<"PASS radial/tangential, MDV against look angle and terrain masking through the scene query\n";
+}
+void multiple_tracks(EDPARAM& p) {
+    configure(p);
+    alignas(16) static std::array<std::array<std::byte,256>,10> vehicles{};
+    for(unsigned i=0;i<vehicles.size();++i) {
+        bind_object(vehicles[i],object_table.data());scene.push_back(vehicles[i].data());
+        objects[vehicles[i].data()]={100+i,{10000,0,-450+100.0*i},{10,0,0}};
+    }
+    double now=1,sequence=0;bool driving=true;
+    set("F22_AG_GMT_TRK_REQ_SEQ",0);set("F22_AG_GMT_TRK_REQ_ID",0);set("F22_AG_GMT_TRK_DROP_ID",0);
+    const auto run=[&](unsigned steps) {
+        for(unsigned step=0;step<steps;++step) {
+            now+=.2;
+            if(driving)for(auto& vehicle:vehicles)objects.at(vehicle.data()).point.n+=2;
+            std::rotate(scene.begin(),scene.begin()+3,scene.end()); // Eight returns per dwell: share them.
+            tick(p,now);
+        }
+    };
+    const auto ask=[&](unsigned wanted,unsigned unwanted) {
+        set("F22_AG_GMT_TRK_REQ_ID",wanted);set("F22_AG_GMT_TRK_DROP_ID",unwanted);
+        set("F22_AG_GMT_TRK_REQ_SEQ",++sequence);run(1);
+    };
+    const auto tracked=[&](unsigned id) {
+        for(unsigned slot=1;slot<=8;++slot) {
+            const auto prefix="F22_AG_GMT_TRK_"+std::to_string(slot)+"_";
+            if(value(prefix+"VALID")==1&&value(prefix+"ID")==id)return slot;
+        }
+        return 0u;
+    };
+    run(12);
+    require(value("F22_AG_GMT_COUNT")==10&&value("F22_AG_GMT_TRK_COUNT")==0,"ten movers not detected before tracking");
+    std::array<unsigned,10> ids{};
+    for(unsigned i=0;i<ids.size();++i)ids[i]=NativeGroundSensor::output.contacts[i].id;
+    ask(ids[0],0);
+    require(value("F22_AG_GMT_TRK_COUNT")==1&&tracked(ids[0])==1,"requested detection did not become a track at once");
+    require(value("F22_AG_NATIVE_TRACK_VALID")==1&&value("F22_AG_NATIVE_TRACK_ID")==ids[0]&&
+        value("F22_AG_GMT_TRK_PRIMARY")==1,"old single-track outputs do not follow the primary track");
+    run(1);
+    require(value("F22_AG_GMT_TRK_COUNT")==1,"repeated request sequence was processed twice or dropped the track");
+    for(unsigned i=1;i<8;++i)ask(ids[i],0);
+    require(value("F22_AG_GMT_TRK_COUNT")==8,"eight simultaneous tracks not held");
+    ask(ids[8],0);
+    require(value("F22_AG_GMT_TRK_COUNT")==8&&!tracked(ids[8]),"ninth track admitted beyond the limit");
+    ask(99999,0);
+    require(value("F22_AG_GMT_TRK_COUNT")==8,"unknown identifier created or removed a track");
+    run(10);
+    for(unsigned i=0;i<8;++i) {
+        const unsigned slot=tracked(ids[i]);
+        require(slot>0,"established track lost while detections continue");
+        const auto prefix="F22_AG_GMT_TRK_"+std::to_string(slot)+"_";
+        require(std::abs(value(prefix+"SPEED")-10)<4&&std::cos(value(prefix+"HDG"))>.9,"track velocity not estimated");
+        require(value(prefix+"HDG")>=0&&value(prefix+"HDG")<2*GroundMovingTargets::pi,"track heading outside 0..2pi");
+        require(value(prefix+"QUALITY")==1&&value(prefix+"AGE")<1,"maintained track is not full quality");
+        require(std::abs(value(prefix+"N")-objects.at(vehicles[0].data()).point.n)<40,"track position left the convoy");
+    }
+    ask(ids[8],ids[2]);
+    require(value("F22_AG_GMT_TRK_COUNT")==8&&tracked(ids[8])&&!tracked(ids[2]),"drop-one plus request did not swap a track");
+    ask(0,0);
+    require(value("F22_AG_GMT_TRK_COUNT")==0&&value("F22_AG_NATIVE_TRACK_VALID")==0,"identifier zero did not drop every track");
+    ask(ids[4],0);ask(ids[5],0);
+    require(value("F22_AG_GMT_TRK_COUNT")==2,"tracks not re-established after drop-all");
+    run(5);
+    // The convoy stops: no Doppler, so no detections. Tracks coast, fade and drop.
+    driving=false;
+    for(auto& vehicle:vehicles)objects.at(vehicle.data()).velocity={};
+    const unsigned slot=tracked(ids[4]);
+    const auto prefix="F22_AG_GMT_TRK_"+std::to_string(slot)+"_";
+    run(1);
+    const double stopped_at=now,held_n=value(prefix+"N");
+    run(20); // +4 s
+    require(value("F22_AG_GMT_TRK_COUNT")==2&&value(prefix+"VALID")==1,"track dropped before its coast period");
+    require(value(prefix+"AGE")>3.5&&value(prefix+"AGE")<4.7,"coasting track age is not time since the last detection");
+    require(value(prefix+"QUALITY")<.75&&value(prefix+"QUALITY")>.3,"coasting track quality did not decay");
+    require(value(prefix+"N")>held_n+25,"coasting track did not extrapolate on its velocity");
+    require(value("F22_AG_NATIVE_TRACK_MEMORY")==1,"coasting primary track not flagged as memory");
+    run(15); // +7.0 s
+    require(value("F22_AG_GMT_TRK_COUNT")==2,"track dropped inside the eight-second memory");
+    run(8); // +8.6 s
+    require(now-stopped_at>8.4&&value("F22_AG_GMT_TRK_COUNT")==0&&value(prefix+"VALID")==0,
+        "stopped vehicles were followed past the coast period");
+    std::cout<<"PASS eight-track file: request, limit, swap, drop-all, coast, fade and drop on real detections only\n";
 }
 void interleaved_track_freshness(EDPARAM& p) {
     configure(p);scene={first_memory.data()};
@@ -498,10 +626,12 @@ void advance_convoys(const ConvoyMemory& vehicles,double elapsed) {
     for(unsigned i=0;i<vehicles.size();++i) {
         const unsigned group=i/5,member=i%5;
         const double angle=(-31.5+9*group)*AesaRadar::degree;
-        const double speed=(15.0+3*group)/3.6;
+        // Driving along the aircraft's track so every group keeps a radial
+        // speed above the look-angle-dependent MDV for the whole run.
+        const double speed=(54.0+4*group)/3.6;
         auto& object=objects.at(vehicles[i].data());
-        object.point={20000*std::cos(angle),0,20000*std::sin(angle)+55*member+speed*elapsed};
-        object.velocity={0,0,static_cast<float>(speed)};
+        object.point={20000*std::cos(angle)+speed*elapsed,0,20000*std::sin(angle)+55*member};
+        object.velocity={static_cast<float>(speed),0,0};
     }
 }
 
@@ -544,7 +674,7 @@ void scheduled_convoys(EDPARAM& p) {
             for(unsigned i=0;i<vehicles.size();++i) {
                 const auto& object=objects.at(vehicles[i].data());
                 const double dt=now-contact.stamp;
-                const Vec at_observation{object.point.n,0,object.point.e-object.velocity.e*dt};
+                const Vec at_observation{object.point.n-object.velocity.n*dt,0,object.point.e};
                 if(GroundMovingTargets::length(contact.point-at_observation)<20&&!discovered[i]) {
                     discovered[i]=true;++seen;
                 }
@@ -572,14 +702,14 @@ void require_retired() {
         NativeGroundSensor::acquisition_time==0&&NativeGroundSensor::acquisition_point.n==0,
         "ground selection/acquisition state survived source retirement");
     require(NativeGroundSensor::measurements.statistics().pending==0&&
-        NativeGroundSensor::measurements.statistics().tracks==0&&!NativeGroundSensor::range_report.valid,
-        "pending/filter/range result survived source retirement");
-    for(const auto& report:NativeGroundSensor::range_pending)require(!report.valid,"range queue survived retirement");
+        NativeGroundSensor::measurements.statistics().tracks==0&&NativeGroundSensor::target_tracks.count()==0&&
+        NativeGroundSensor::mirrored_track==0,
+        "pending/filter/track-file state survived source retirement");
 }
 void retirement(EDPARAM& p) {
     for(int phase=0;phase<3;++phase) {
         configure(p);scene={first_memory.data()};
-        tick(p,100,true,phase==1,1,phase==2?7:2);
+        tick(p,100,true,phase==1,1,phase==2?3:2);
         if(phase==1)tick(p,100.061,false,true,1);
         const auto previous=NativeGroundSensor::epoch.load();
         model_time=10;
@@ -606,7 +736,7 @@ void retirement(EDPARAM& p) {
     model_time=1;NativeGroundSensor::sample(own_memory.data(),service(1));
     require(volume_queries==queries&&NativeGroundSensor::measurements.statistics().pending==1,
             "same-clock repeated grant generated new RF credit");
-    std::cout<<"PASS pending/selected/range rewind, original producer lease and repeated-clock no-work\n";
+    std::cout<<"PASS pending/selected/track-file rewind, original producer lease and repeated-clock no-work\n";
 }
 void mode_family(EDPARAM& p) {
     configure(p);scene={first_memory.data()};objects.at(first_memory.data()).velocity={};
@@ -616,11 +746,17 @@ void mode_family(EDPARAM& p) {
     model_time=1.07;seed(1.07,false,0,2);NativeGroundSensor::update(p);
     require(value("F22_AG_NATIVE_MAP")==1&&value("F22_AG_GMT_COUNT")==0,
             "new GMT request relabelled an old MAP publication");
+    // The retired sea/terrain/ranging codes are refused; their outputs are constant zero.
     objects.at(first_memory.data()).type[0]=3;objects.at(first_memory.data()).velocity={10,0,0};
-    tick(p,1.2,true,false,0,4);tick(p,1.261,false,false,0,4);
-    require(value("F22_AG_NATIVE_MAP")==0&&value("F22_AG_NATIVE_SEA")==1&&value("F22_AG_GMT_COUNT")==1,
-            "SEA observation lost its distinct producing family");
-    std::cout<<"PASS protected MAP/GMT/SEA family identity and mode-change search withdrawal\n";
+    for(int retired=4;retired<=7;++retired) {
+        seed(1.07,false,0,retired);
+        require(!NativeGroundSensor::read_controls(p,1.07).active,"retired mode code still commands the sensor");
+    }
+    tick(p,1.2,true,false,0,2);tick(p,1.261,false,false,0,2);
+    require(value("F22_AG_NATIVE_MAP")==0&&value("F22_AG_NATIVE_SEA")==0&&value("F22_AG_GMT_COUNT")==0&&
+        value("F22_AG_AGR_VALID")==0&&value("F22_AG_AGR_RANGE_FT")==0,
+            "maritime object reported or a retired output is not constant zero");
+    std::cout<<"PASS protected MAP/GMT family identity, retired codes refused and mode-change search withdrawal\n";
 }
 void publication_failure(EDPARAM& p) {
     configure(p);scene={first_memory.data()};
@@ -681,6 +817,8 @@ void publication_context_change(EDPARAM& p) {
 int main() {
     EDPARAM actual;
     slow_convoy_admission(actual);
+    doppler_geometry(actual);
+    multiple_tracks(actual);
     bounded_dense_scene(actual);
     query_ownership(actual);packet_admission(actual);camera_admission(actual);measured_association(actual);interleaved_track_freshness(actual);acquisition_and_fixed(actual);convoy_selection(actual);maintenance_fairness(actual);scheduled_convoys(actual);retirement(actual);mode_family(actual);publication_failure(actual);publication_context_change(actual);
     std::cout<<"Actual ground callback software ports pass; DCS ABI/lifetime/effects remain unqualified.\n";

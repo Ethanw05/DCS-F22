@@ -1,5 +1,5 @@
 -- GPL-3.0-or-later. Own native LCD navigation format; original F-22 atlas.
-return function(page_parameter)
+return function(page_parameter,view_parameter)
 dofile(LockOn_Options.script_path..'MFD_COMMON/definitions.lua')
 dofile(LockOn_Options.script_path..'fonts.lua')
 SetScale(FOV)
@@ -54,7 +54,7 @@ local art=dofile(LockOn_Options.script_path..'MFD_COMMON/texture_art.lua')
 local Nav=dofile(LockOn_Options.script_path..'Systems/Nav_Computer.lua')
 local Terrain=dofile(LockOn_Options.script_path..'Systems/Nav_Terrain.lua')
 add(art.quad('background',0,0,2,2*aspect),'BACKGROUND',main)
-local page_key=page_parameter..'_DATA'
+local page_key=view_parameter or page_parameter..'_DATA'
 local format_root=main
 main=group('STEERING',0,0,{page_key},{{'parameter_in_range',0,-.1,.1}},format_root)
 text('RNG %.0f',-.58,.82,'F22_NAV_SCALE_NM','blue',nil,.0034)
@@ -131,14 +131,24 @@ for i=1,Nav.slots do
         text('%.0f',.04,-.04,p..'ID',c,show,.0038)
     end
 end
+local soi=({PMFD=2,LMFD=3,RMFD=4,CMFD=5})[page_parameter:match('^(%w+)_')] or 0
+local cursor=group('NAV_CURSOR',0,0,{'F22_NAV_CURSOR_X','F22_NAV_CURSOR_Y','F22_NAV_CURSOR_VALID','F22_NAV_CURSOR_SOI'},
+ {{'move_left_right_using_parameter',0,1},{'move_up_down_using_parameter',1,1},{'parameter_in_range',2,.9,1.1},
+  {'parameter_in_range',3,soi-.1,soi+.1}},map)
+line(-.038,-.032,-.038,.032,'white',cursor);line(.038,-.032,.038,.032,'white',cursor)
+text('%.18s',0,-.06,'F22_NAV_CURSOR_TEXT','white',cursor,.0035)
 local own_symbol=group('OWNSHIP',0,0,{'F22_NAV_OWN_ROT'},{{'rotate_using_parameter',0,1}},map)
 line(0,.04,-.027,-.025,'white',own_symbol);line(-.027,-.025,0,-.01,'white',own_symbol)
 line(0,-.01,.027,-.025,'white',own_symbol);line(.027,-.025,0,.04,'white',own_symbol)
 local hdg=group('HDG_BUG' ,0,0,{'F22_NAV_HDG_BUG_ROT'},{{'rotate_using_parameter',0,1}},map)
 line(-.025,.62,-.025,.66,'white',hdg);line(-.025,.66,.025,.66,'white',hdg);line(.025,.66,.025,.62,'white',hdg)
-local ils=group('ILS_REFERENCE',0,0,{'F22_NAV_SOURCE'},{{'parameter_in_range',0,1.9,2.1}},map)
+local ils=group('ILS_REFERENCE',0,0,{'F22_NAV_ILS_DISPLAY'},{{'parameter_in_range',0,.9,1.1}},map)
+local loc=group('ILS_LOC',0,-.24,{'F22_MFD_ILS_LOC_VALID','F22_MFD_ILS_LOC','F22_NAV_ILS_OVERLAY'},
+ {{'parameter_in_range',0,.9,1.1},{'move_left_right_using_parameter',1,.20},{'parameter_in_range',2,.9,1.1}},ils)
+line(-.018,0,0,.025,'green',loc);line(0,.025,.018,0,'green',loc)
+line(.018,0,0,-.025,'green',loc);line(0,-.025,-.018,0,'green',loc)
 -- Glideslope diamond lives under the ILS reference so it never shows without its scale.
-local glide=group('ILS_GLIDESLOPE',.48,0,{'HUD_ILS_GS_VALID','HUD_ILS_GS'},
+local glide=group('ILS_GLIDESLOPE',.48,0,{'F22_MFD_ILS_GS_VALID','F22_MFD_ILS_GS'},
  {{'parameter_in_range',0,.9,1.1},{'move_up_down_using_parameter',1,.20}},ils)
 line(-.025,0,0,.018,'green',glide);line(0,.018,.025,0,'green',glide)
 line(.025,0,0,-.018,'green',glide);line(0,-.018,-.025,0,'green',glide)
@@ -170,7 +180,7 @@ text('%s',.65,.68,'F22_NAV_CDI_SCALE_TEXT','blue',nil,.0034)
 local designation=group('DESIGNATION',0,0,{'F22_NAV_DESIGNATION_ACTIVE','F22_NAV_SOURCE','F22_MANEUVER_KIND',
  'F22_PROCEDURE_ACTIVE'},{{'parameter_in_range',0,.9,1.1},{'parameter_in_range',1,-.1,.1},
  {'parameter_in_range',2,-.1,.1},{'parameter_in_range',3,-.1,.1}})
-text('%s',0,-.50,'F22_NAV_DESIGNATION_ELEV_TEXT','green',designation,.0034)
+text('%s',0,-.50,'F22_NAV_DESG_TEXT','green',designation,.0034)
 local unavailable=group('UNAVAILABLE',0,0,{'F22_NAV_DISPLAY_VALID'},{{'parameter_in_range',0,-.1,.1}})
 text('%.22s',0,-.60,'F22_NAV_STATUS_TEXT','yellow',unavailable,.0036)
 local radio_status=group('RADIO_STATUS',0,0,{'F22_NAV_SOURCE','F22_NAV_DISPLAY_VALID'},
@@ -192,21 +202,18 @@ local fix=group('FIX_NAME',0,0,{'F22_NAV_DESIGNATE_STATUS'},{{'parameter_in_rang
 text('%.22s',0,-.60,'F22_NAV_FIX_TEXT','white',fix,.0036)
 text('%s',-.30,-.71,'F22_NAV_BRG_TEXT','white',valid,.0036)
 text('%s',.30,-.71,'F22_NAV_DIST_TEXT','white',valid,.0036)
-text('%s',-.30,-.82,'F22_NAV_ALT_TEXT','white',valid,.0034)
+text('%s',-.30,-.82,'F22_NAV_HOME_FUEL','white',valid,.0034)
 text('%s',.30,-.82,'F22_NAV_TTG_TEXT','white',valid,.0034)
 main=format_root
 for view=1,3 do
  local data=group('DATA_'..view,0,0,{page_key},{{'parameter_in_range',0,view-.1,view+.1}},format_root)
- text(({'WAYPOINT','TACAN','ILS'})[view],0,.72,nil,'blue',data,.0045)
+ text(({'WPT LIST','TACAN','ILS'})[view],0,.72,nil,'blue',data,.0045)
  if view==1 then
-  text('%s',0,.52,'F22_NAV_POINT_LABEL','green',data,.0050)
-  text('LAT',-.49,.26,nil,'blue',data,.0038);text('%s',.14,.26,'F22_NAV_FIX_LAT_TEXT','white',data,.0045)
-  text('LON',-.49,.10,nil,'blue',data,.0038);text('%s',.14,.10,'F22_NAV_FIX_LON_TEXT','white',data,.0045)
-   text('ELEV MSL',-.49,-.06,nil,'blue',data,.0038);text('%s',.14,-.06,'F22_NAV_FIX_ELEV_TEXT','white',data,.0043)
-  text('%s',0,-.22,'F22_NAV_DESIGNATION_ELEV_TEXT','green',data,.0038)
-  text('%s',0,-.38,'F22_NAV_POINT_NAME_TEXT','blue',data,.0038)
-  text('%s',-.30,-.55,'F22_NAV_COURSE_TEXT','blue',data,.0036)
-  text('%s',.30,-.55,'F22_NAV_XTK_TEXT','blue',data,.0036)
+  for row=1,5 do
+   text('%s',0,.50-(row-1)*.16,'F22_NAV_LIST_'..row,'green',data,.0043)
+  end
+  text('SELECT WPT WITH PREV / NEXT',0,-.48,nil,'blue',data,.0035)
+  text('GO FOR DIRECT',0,-.62,nil,'blue',data,.0035)
  else
   text('%s',0,.43,view==2 and 'F22_TCN_TUNE_TEXT'or'F22_ILS_TUNE_TEXT','green',data,.005)
   text('%s',0,.16,view==3 and 'F22_ILS_COURSE_TEXT' or 'F22_TCN_COURSE_TEXT','white',data,.0045)
@@ -238,13 +245,14 @@ for index,key in ipairs({'MARK_TEXT','MARK_LAT_TEXT','MARK_LON_TEXT','MARK_ALT_T
  'CLOCK_TEXT','ARRIVAL_TEXT','TIMING_DEST_TEXT','TIMING_TEXT'})do
  text('%s',0,.51-(index-1)*.145,'F22_NAV_'..key,index<=4 and'white'or'green',mark_data,.0043)
 end
-text('UTC MANUAL REFERENCE',0,-.76,nil,'blue',mark_data,.0036)
+text('%s',0,-.76,'F22_NAV_MARK_SAVE_TEXT','green',mark_data,.0035)
 local destination=group('DESTINATION',0,0,{page_key},{{'parameter_in_range',0,4.9,5.1}},format_root)
 text('AIRFIELD PREVIEW',0,.72,nil,'blue',destination,.0045)
 for i,key in ipairs({'F22_APP_FIELD_TEXT','F22_APP_RUNWAY_TEXT','F22_APP_RUNWAY_DETAILS',
  'F22_APP_ELEV_TEXT','F22_APP_ILS_DATABASE','F22_APP_TCN_DATABASE'})do
  text('%.28s',0,.52-(i-1)*.16,key,'white',destination,.0038)
 end
+text('%s',0,-.39,'F22_APP_ARRIVAL_FUEL','white',destination,.0037)
 text('DEST %.22s',0,-.58,'F22_DEST_FIELD_TEXT','green',destination,.0035)
 text('%s',0,-.70,'F22_DEST_RUNWAY_TEXT','green',destination,.0035)
 

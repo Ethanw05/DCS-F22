@@ -89,7 +89,10 @@ inline constexpr WeaponBuild weapon_builds[]{
     {0x6ac12468, 0x59a000, 0x6ac12438, 0x21f000, 0x6aae1e3b, 0xeb000, 0x6aae1d9b},  // legacy
     {0x6adbad09, 0x68e000, 0x6ad66192, 0x277000, 0x6ad65ebe, 0x10b000, 0x6acb804e}, // current
     {0x6afec04f, 0x68e000, 0x6af40b68, 0x277000, 0x6af408e7, 0x10b000, 0x6ae72056}, // November
+    {0x6b127d35, 0x68e000, 0x6b127be7, 0x277000, 0x6b127bab, 0x10b000, 0x6b127b25}, // 2.9.33.31054
 };
+// weapon_builds from this index on pair the cockpit only with its own Weapons/WeaponsBase.
+inline constexpr std::size_t paired_weapon_build = 2;
 // Cockpit device id of the native weapon system (devices.lua WEAPON_NATIVE).
 inline constexpr unsigned weapon_native_device = 15;
 // CockpitBase.dll / WorldGeneral.dll / World.dll image stamps and sizes.
@@ -106,6 +109,7 @@ inline constexpr Build legacy_build{0x6ac12468, 0x59a000, 0x6ac122f4, 0x125b000,
 inline constexpr Build builds[]{
     {0x6adbad09, 0x68e000, 0x6adbace0, 0x127b000, 0x6acb804e, 0x14000},
     {0x6afec04f, 0x68e000, 0x6af75e2c, 0x128d000, 0x6ae72056, 0x14000},
+    {0x6b127d35, 0x68e000, 0x6b187974, 0x1266000, 0x6b127b25, 0x14000}, // 2.9.33.31054
 };
 inline constexpr std::size_t build_count = sizeof(builds) / sizeof(builds[0]);
 // Index into `builds`, or build_count when the loaded modules are not qualified.

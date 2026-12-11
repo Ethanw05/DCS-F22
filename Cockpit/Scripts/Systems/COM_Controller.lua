@@ -26,6 +26,7 @@ local common = {
     "F22_COM_TUNE_TARGET", "F22_COM_TX_CHAINS", "F22_CNI_BACKUP", "F22_CNI_COM_TX",
     "F22_CNI_COM1_HZ", "F22_CNI_COM2_HZ", "F22_CNI_COM3_HZ", "F22_CNI_COM1_PRESET", "F22_CNI_COM2_PRESET",
     "F22_CNI_COM1_TEXT", "F22_CNI_COM2_TEXT", "F22_CNI_COM3_TEXT",
+    "F22_CNI_COM1_MHZ", "F22_CNI_COM2_MHZ",
 }
 for _, name in ipairs(common) do bind(name) end
 local radios = {}
@@ -210,7 +211,10 @@ function update()
         put("F22_CNI_COM" .. i .. "_HZ", valid and result.on[i] == 1 and result.hz[i] or 0)
         put("F22_CNI_COM" .. i .. "_TEXT", not valid and "---" or result.on[i] ~= 1 and "OFF"
             or string.format("%s %.3f", result.hz[i] >= uhf_floor_hz and "U" or "V", result.hz[i] / 1e6))
-        if i <= transmitters then put("F22_CNI_COM" .. i .. "_PRESET", r.preset) end
+        if i <= transmitters then
+            put("F22_CNI_COM" .. i .. "_PRESET", r.preset)
+            put("F22_CNI_COM" .. i .. "_MHZ", valid and result.on[i] == 1 and result.hz[i] / 1e6 or 0)
+        end
         put(key.UI_VALID, valid and 1 or 0)
         put(key.UI_HZ, valid and result.hz[i] or 0)
         put(key.UI_ON, valid and result.on[i] or 0)

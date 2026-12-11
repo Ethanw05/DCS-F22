@@ -13,7 +13,7 @@ local flags = {
     GPS_FAIL = { 'F22_GPS_FAILURE' },
     EA_FAIL = { 'F22_ECM_FAILED' },
     CM_FAIL = { 'F22_CM_FAILURE' },
-    TAWS_FAIL = { 'F22_TAWS_INOPERATIVE' },
+    TAWS_FAIL = { 'F22_TAWS_FAILED' },
     ABOS_LOW = { 'F22_ABOS_LOW' },
     ECS_FAIL = { 'F22_ECS_FAILURE' },
     AIR_COOLING = { 'F22_ICAW_AIR_COOLING', 'F22_COOLING_FAILURE' },
@@ -67,11 +67,12 @@ end
 -- get/put: parameter access. send(device_name, command, value): cockpit action.
 function M.new(get, put, send)
     local self = { icaw = Model.new(), states = {}, fuel = {}, joker_kg = 0, texts = {}, classes = {},
-        powered = false }
+        powered = false, detail = false }
     for line = 1, Model.lines do
         put('F22_ICAW_LINE_' .. line, ''); put('F22_ICAW_CLASS_' .. line, 0)
     end
     put('F22_ICAW_PAGE_TEXT', ''); put('F22_FUEL_STATE_TEXT', ''); put('F22_ICAW_SELECTED_TEXT', '')
+    put('F22_CNI_DETAIL', 0)
     put('F22_JOKER_KG_REQUEST', 0); put('F22_HUD_CAUT', 0); put('F22_ICAW_CHECKLIST_VIEW', 5)
 
     local function collect(now, input)
@@ -124,8 +125,10 @@ function M.new(get, put, send)
             if self.classes[line] ~= class then self.classes[line] = class; put('F22_ICAW_CLASS_' .. line, class) end
         end
         local count = self.powered and #icaw.order or 0
-        local page_text = count > Model.lines and string.format('PAGE %d/%d', icaw.page, icaw.pages) or ''
+        local pages = icaw.pages + 1 -- The final page carries the extra CNI and flight readouts.
+        local page_text = self.powered and string.format('PAGE %d/%d', self.detail and pages or icaw.page, pages) or ''
         if page_text ~= self.page_text then self.page_text = page_text; put('F22_ICAW_PAGE_TEXT', page_text) end
+        put('F22_CNI_DETAIL', self.detail and 1 or 0)
         put('F22_ICAW_POWERED', self.powered and 1 or 0)
         put('F22_ICAW_COUNT', count)
         put('F22_ICAW_PAGE', icaw.page); put('F22_ICAW_PAGES', icaw.pages)
@@ -142,11 +145,13 @@ function M.new(get, put, send)
         if not finite(now) then return end
         if not input.powered then
             if self.powered then self.icaw:clear() end
-            self.powered = false
+            self.powered, self.detail = false, false
             self.fuel.EMER_FUEL, self.fuel.MIN_FUEL, self.fuel.BINGO, self.fuel.JOKER = false, false, false, false
         else
             self.powered = true
+            local previous_alerts = self.icaw.alerts
             self.icaw:update(now, collect(now, input))
+            if self.icaw.alerts ~= previous_alerts then self.detail = false end
         end
         publish_fuel(input); publish_list(now)
     end
@@ -154,7 +159,15 @@ function M.new(get, put, send)
     -- Count of caution/warning onsets; a change re-arms the "caution" voice cue.
     function self:alerts() return self.icaw.alerts end
     function self:acknowledge() self.icaw:acknowledge() end
-    function self:next_page() if self.powered then self.icaw:next_page() end end
+    function self:next_page()
+        if not self.powered then return end
+        if self.detail then
+            self.detail = false
+        else
+            self.detail = self.icaw.page == self.icaw.pages
+            self.icaw:next_page()
+        end
+    end
     function self:adjust_joker(delta_kg)
         if not finite(delta_kg) then return end
         self.joker_kg = math.max(0, math.min(M.joker_limit_kg, self.joker_kg + delta_kg))

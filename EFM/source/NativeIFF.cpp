@@ -68,12 +68,15 @@ struct Api {
         return clock && aircraft && point && position && own_side && instance && shared;
     }
     bool modules() const noexcept { return common && general && world; }
-    // WorldGeneral.dll singleton/table RVAs per NativeHostAccess::builds entry.
+    // WorldGeneral.dll RVAs per NativeHostAccess::builds entry. 2.9.33.31054 moved
+    // the service code; signatures() still checks the prefix and table slots 0/1.
     struct Layout {
-        unsigned singleton, table;
+        unsigned singleton, table, query, registration;
     };
     const Layout* layout() const noexcept {
-        static constexpr Layout layouts[]{{0x291ae0,0x1fbc20},{0x293ac0,0x1fcc40}};
+        static constexpr Layout layouts[]{{0x291ae0,0x1fbc20,0x11df80,0x11e070},
+                                          {0x293ac0,0x1fcc40,0x11df80,0x11e070},
+                                          {0x293ae0,0x1fcc18,0x11e390,0x11e480}};
         static_assert(std::size(layouts) == NativeHostAccess::build_count);
         const auto build = NativeHostAccess::build_index(common, general, world);
         return build < NativeHostAccess::build_count ? &layouts[build] : nullptr;
@@ -103,10 +106,8 @@ struct Api {
         own_side = exported<Side>(general,"?Coalition@MovingObject@@QEBA?BW4wcCoalitionName@@XZ");
         instance = exported<Instance>(general,"?getInstance@IwWorldIFF@@SAPEAV1@XZ");
         const auto base = reinterpret_cast<std::byte*>(general);
-        // TEMP VERIFY(11-L7): these RVAs are shared by both WorldGeneral builds; only
-        // signatures() checks them. F22_IFF_NATIVE_API_REASON is recorded by F22BlackBox.
-        query = reinterpret_cast<Query>(base + 0x11df80);
-        registration = reinterpret_cast<Register>(base + 0x11e070);
+        query = reinterpret_cast<Query>(base + selected->query);
+        registration = reinterpret_cast<Register>(base + selected->registration);
         shared = reinterpret_cast<void**>(base + selected->singleton);
         expected_table = reinterpret_cast<void**>(base + selected->table);
         available = exports() && signatures();

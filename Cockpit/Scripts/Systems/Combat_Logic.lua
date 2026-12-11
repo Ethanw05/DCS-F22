@@ -236,8 +236,12 @@ function M.new(emit)
 	end
 	function s:act(n, long, c)
 		if self:radar_action(n) or self:master_action(n) or self:display_action(n) then return end
-		local scale_action = display.scale(c, self.soi, n)
-		if scale_action then emit(scale_action); return end
+		if c.nav_focus==self.soi then
+			if n=="tdc" then emit("nav_cursor_select");return end
+			if n=="tms_right" and self.mode==1 then emit("nav_next");return end
+		end
+		local scale_action, direction = display.scale(c, self.soi, n)
+		if scale_action then emit(scale_action, direction); return end
 		if not self:sensor_allowed(n, c) then return end
 		if self.mode == 2 and (n == "tms_up" or n == "tms_right") then emit("mrm_target") end
 		if not self:utility_action(n, long, c) then self:target_action(n, long, c) end

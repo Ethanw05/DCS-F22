@@ -6,6 +6,7 @@ local COM = dofile(LockOn_Options.script_path .. "Systems/COM_UFC.lua")
 local Presentation = dofile(LockOn_Options.script_path .. "Systems/UFC_Presentation.lua")
 local CNI = dofile(LockOn_Options.script_path .. "Systems/CNI_Preload.lua")
 local Functions = dofile(LockOn_Options.script_path .. "Systems/CNI_Functions.lua")
+local Commands = dofile(LockOn_Options.script_path .. "Systems/Nav_Commands.lua")
 local M = {}
 -- The SMS program page owns the STORES and PP keypad pages (open and close gate).
 function M.sms_program_available(get)
@@ -173,9 +174,6 @@ function M.new(get, put, send, latitude)
     end
     function s:open(page, force)
         if page=='STPT' then self.plan_entry=self.page=='PLAN EDIT' end
-        if page == "STPT" and not self.plan_entry and get("F22_NAV_MARK_ACTIVE") > 0.5 then
-            page = "MARK/TIME"
-        end
         local same = self.page == page
         self:cancel()
         self.point_wait = nil
@@ -196,6 +194,8 @@ function M.new(get, put, send, latitude)
         if self.page == "PP" then self:load_mission() end
         if self.page == "STPT" then
             self:load_point()
+        elseif self.page == "WPT" then
+            self:option(1)
         end
         if self.page == "STORES" then
             self.store = get("F22_SMS_SELECTED_INDEX")
@@ -295,7 +295,7 @@ function M.new(get, put, send, latitude)
                 end
                 return request("FLIGHT_GUIDANCE", 10947, v, equal("F22_ILS_FREQ_KHZ", v))
             end, 6)
-            local ils_entry=page=='ILS SETUP'
+            local ils_entry=page~='TCN SETUP'
             local tcn_entry=page=='TCN SETUP'
             rows[3] = number(text(read, ils_entry and 'F22_ILS_COURSE_TEXT' or tcn_entry and 'F22_TCN_COURSE_TEXT' or 'F22_NAV_CRS_TEXT', 'SET COURSE'), 0, function(b)
                 local v, e = integer(b, 0, 359)
@@ -308,12 +308,37 @@ function M.new(get, put, send, latitude)
             rows[4] = action(read("F22_TCN_BAND") > 0.5 and "BAND Y" or "BAND X", function()
                 send("FLIGHT_GUIDANCE", 10935, 1)
             end)
-            rows[5] = action(
-                "TCN " .. (({ "OFF", "REC", "T/R", "A/A REC", "A/A T/R" })[read("F22_TCN_MODE") + 1] or "--"),
-                function()
-                    send("FLIGHT_GUIDANCE", 10936, 1)
-                end
-            )
+            if page=='NAV' then
+                rows[5]=action("MORE",function() self:open("NAV OPTIONS",true) end)
+            else
+                rows[5]=action("TCN " .. (({"OFF","REC","T/R","A/A REC","A/A T/R"})[read("F22_TCN_MODE")+1] or "--"),
+                    function() send("FLIGHT_GUIDANCE",10936,1) end)
+            end
+        elseif page == "NAV OPTIONS" then
+            rows[1]=action("NAV SETUP",function() self:open("NAV SETUP",true) end)
+            rows[2]=action("FUEL",function() self:open("FUEL",true) end)
+            rows[3]=action("TCN MODE / CRS",function() self:open("TCN SETUP",true) end)
+            rows[4]=action("MARK / TIME",function() self:open("MARK/TIME",true) end)
+            rows[5]=action("RTN",function() self:open("NAV",true) end)
+        elseif page == "FUEL" then
+            local pounds_per_kg=2.20462262
+            for i,name in ipairs({"JOKER","BINGO"}) do
+                local key="F22_"..name.."_KG_REQUEST"
+                rows[i]=number(string.format("%s %.0f LB",name,read(key)*pounds_per_kg),0,function(buffer)
+                    local lb,message=integer(buffer,0,26455)
+                    if not lb then return nil,message end
+                    local kg=lb/pounds_per_kg
+                    if name=="JOKER" then
+                        send("PILOT_WARNING_SYSTEM",10999,kg)
+                    else
+                        send(nil,11714,kg-get(key))
+                    end
+                    return {read=equal(key,kg,.5)}
+                end,5)
+            end
+            rows[3]={label=text(read,"F22_NAV_HOME_TEXT","HOME UNSET"),kind="read"}
+            rows[4]={label=text(read,"F22_NAV_HOME_FUEL",""),kind="read"}
+            rows[5]=action("RTN",function() self:open("NAV OPTIONS",true) end)
         elseif page == "NAV SETUP" then
             -- Heading reference for HUD, SFG and nav bearings (F22_NAV_REFERENCE).
             -- TRUE is advised north of 70N / south of 60S (CNI_Functions).
@@ -331,8 +356,8 @@ function M.new(get, put, send, latitude)
             rows[4] = action(text(read, "F22_INS_STATUS_TEXT"), function()
                 self:open("NAV QUALITY", true)
             end)
-            rows[5] = action("MARKPOINT / TIME", function()
-                self:open("MARK/TIME", true)
+            rows[5] = action("RTN", function()
+                self:open("NAV OPTIONS", true)
             end)
         elseif page == "GINS REFERENCES" then
             for index, role in ipairs({ "NAV", "HUD", "SFG" }) do
@@ -610,10 +635,7 @@ function M.new(get, put, send, latitude)
             end, 3)
         elseif page == "PP" then
             local p = self.mission
-            rows[1] = action(string.format("STN %02d PP %d", self.mission_station + 1, p.id), function()
-                send("WEAPON_SYSTEM", 11121, 1); send("WEAPON_SYSTEM", 11121, 0)
-                self:load_mission()
-            end)
+            rows[1] = {label=string.format("STN %02d PP %d",self.mission_station+1,p.id),kind="read"}
             local labels = { [2] = "LAT " .. ((p.valid or p.lat_entered) and Nav.coord(p.lat, true, p.south) or "--"),
                 [3] = "LON " .. ((p.valid or p.lon_entered) and Nav.coord(p.lon, false, p.west) or "--"),
                 [4] = (p.valid or p.elevation_entered) and string.format("MSL %.0f FT", p.alt) or "MSL -- FT" }
@@ -636,11 +658,20 @@ function M.new(get, put, send, latitude)
                     if lat then p.south = not p.south else p.west = not p.west end
                 end)
             end
+        elseif page == "WPT" then
+            local id=read("F22_NAV_ROUTE_WPT_ID")
+            rows[1]=number(id>0 and string.format("DIRECT WPT %03d",id) or "DIRECT WPT",0,function(buffer)
+                local value,message=integer(buffer,1,256)
+                if not value then return nil,message end
+                return request("NAV_SYSTEM",Commands.direct_waypoint,value,equal("F22_NAV_ROUTE_WPT_ID",value))
+            end,3)
+            rows[2]=action("EDIT WPT",function() self:open("STPT",true) end)
+            rows[3]=action("FLIGHT PLAN",function() self:open("FLIGHT PLAN",true) end)
         elseif page == "STPT" then
             local p = self.point
             rows[5]=action('FLIGHT PLAN',function() self:open('PLAN EDIT',true) end)
             local labels = {
-                string.format("WYPT %03d", p.id),
+                string.format("WPT %03d", p.id),
                 "LAT " .. Nav.coord(p.lat, true, p.south),
                 "LON " .. Nav.coord(p.lon, false, p.west),
                 string.format("ELEV %.0f FT", p.alt),
@@ -1035,8 +1066,8 @@ function M.new(get, put, send, latitude)
         if self.page == "PP" then
             self:cancel(); self:load_mission(); self.status = "DRAFT DISCARDED"
         end
-        if self.page == "NAV" or self.page == "NAV SETUP" then
-            self:open(self.page == "NAV" and "NAV SETUP" or "NAV", true)
+        if self.page == "NAV" or self.page == "NAV OPTIONS" then
+            self:open(self.page == "NAV" and "NAV OPTIONS" or "NAV", true)
         end
         if self.page == "ALT" or self.page == "ALT DISPLAY" then
             self:open(self.page == "ALT" and "ALT DISPLAY" or "ALT", true)
@@ -1069,7 +1100,7 @@ function M.new(get, put, send, latitude)
             self.page = ""
         end
         if self.page == "PP" then
-            if not M.sms_program_available(get) or get("F22_SMS_SERVICE_ACTIVE") == 1 then
+            if not M.sms_program_available(get) or get("F22_SMS_PP_AVAILABLE")~=1 or get("F22_SMS_SERVICE_ACTIVE") == 1 then
                 self:cancel(); self.page = ""
             elseif self.mission_station ~= get("F22_SMS_TARGET_STATION")
                 or self.mission_generation ~= get("F22_SMS_MISSION_GENERATION")
@@ -1137,8 +1168,9 @@ function M.new(get, put, send, latitude)
         put("F22_UFC_SELECTED", self.entry and self.entry.option or 0)
         put("F22_UFC_PAGE", self.page)
         local title = self.page == "AP" and "AP"
-            or self.page == "NAV" and "NAV 1/2"
-            or self.page == "NAV SETUP" and "NAV SETUP 2/2"
+            or self.page == "NAV" and "T-ILS"
+            or self.page == "STPT" and "EDIT WPT"
+            or self.page == "PP" and "PP EDIT"
             or self.page == "TIME" and "UTC MANUAL"
             or self.page == "IFF" and "IFF XPDR 1/3"
             or self.page == "IFF MODES" and "IFF MODES 2/3"

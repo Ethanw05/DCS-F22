@@ -179,12 +179,18 @@ struct Api {
         find_object=reinterpret_cast<FindObject>(const_cast<std::byte*>(lookup));
         auto weapons_module=GetModuleHandleW(L"Weapons.dll");
         if (weapons_module) {
-            // Weapons.dll must belong to a qualified build. The November cockpit
-            // accepts only its own Weapons.dll; older cockpits accept either older one.
-            const auto& november=NativeHostAccess::weapon_builds[2];
+            // Weapons.dll must belong to a qualified build. Cockpits from
+            // paired_weapon_build on accept only their own Weapons.dll; older
+            // cockpits accept either older one.
+            const auto& builds=NativeHostAccess::weapon_builds;
+            std::size_t cockpit_index=std::size(builds);
+            for (std::size_t i=0;i<std::size(builds);++i)
+                if (host->timestamp==builds[i].cockpit_stamp) cockpit_index=i;
             bool weapons_qualified=false;
-            for (const auto& build:NativeHostAccess::weapon_builds) {
-                const bool allowed=(host->timestamp==november.cockpit_stamp)==(&build==&november);
+            for (std::size_t i=0;i<std::size(builds);++i) {
+                const auto& build=builds[i];
+                const bool allowed=cockpit_index<NativeHostAccess::paired_weapon_build
+                    ? i<NativeHostAccess::paired_weapon_build : i==cockpit_index;
                 weapons_qualified=weapons_qualified || (allowed &&
                     NativeHostAccess::image_profile(weapons_module,build.weapons_stamp,build.weapons_size));
             }

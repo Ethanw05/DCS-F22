@@ -81,10 +81,11 @@ Add(background)
 -- (L_WAR_OPACITY, a binary selector) and follows the brightness knob.
 -- gates: {parameter, low, high} visibility conditions. parameter: text source.
 local sequence = 0
-local function text(font, x, y, size, alignment, value, gates, parameter)
+local function text(font, x, y, size, alignment, value, gates, parameter, parent)
     sequence = sequence + 1
     local e = CreateElement "ceStringPoly"
     e.name = "ufd_left_" .. sequence
+    if parent then e.parent_element = parent end
     e.material = font
     e.init_pos = {x, y, 0}
     e.init_rot = {0, 0, 0}
@@ -114,58 +115,98 @@ local function text(font, x, y, size, alignment, value, gates, parameter)
     return e
 end
 
--- ICAW list: warnings red, cautions yellow, advisories green; the owner sorts
--- (class, then newest first), pages and flashes unacknowledged alerts.
-local list_x, list_top, list_step, list_size = -62, 35.5, 6.6, 0.0046
+-- The center stays available for the warning list on both CNI pages.
 local class_fonts = {[Icaw.WARNING] = UFD_RED, [Icaw.CAUTION] = UFD_YEL, [Icaw.ADVISORY] = UFD_GRN}
-text(UFD_FONT, list_x, 42.5, 0.0036, "LeftCenter", "ICAW")
-text(UFD_FONT, -8, 42.5, 0.0036, "RightCenter", "%s", nil, "F22_ICAW_PAGE_TEXT")
 for line = 1, Icaw.lines do
-    local y = list_top - (line - 1) * list_step
     for class, font in pairs(class_fonts) do
-        text(font, list_x, y, list_size, "LeftCenter", "%s",
+        text(font, -24, 33 - (line - 1) * 5.8, 0.0038, "LeftCenter", "%s",
             {{"F22_ICAW_CLASS_" .. line, class - 0.1, class + 0.1}}, "F22_ICAW_LINE_" .. line)
     end
 end
+text(UFD_GRN, 26, -45, 0.0041, "CenterCenter", "%s", nil, "F22_ICAW_PAGE_TEXT")
+text(UFD_YEL, 0, 42, 0.0038, "CenterCenter", "BACKUP", {{"F22_CNI_BACKUP", 0.9, 1.1}})
 
--- CNI summary (read-only): confirmed radio channels, transponder modes and
--- Mode 3 code, TACAN, ILS and the navigation GINS source.
-local cni_x, cni_top, cni_step, cni_size = 0, 35.5, 6.2, 0.0040
-text(UFD_FONT, cni_x, 42.5, 0.0036, "LeftCenter", "CNI")
-text(UFD_YEL, 62, 42.5, 0.0036, "RightCenter", "BACKUP", {{"F22_CNI_BACKUP", 0.9, 1.1}})
-local cni_rows = {
-    {"C1 %s", "F22_CNI_COM1_TEXT"}, {"C2 %s", "F22_CNI_COM2_TEXT"}, {"C3 %s", "F22_CNI_COM3_TEXT"},
-    {"IFF %s", "F22_CNI_IFF_TEXT"}, {"M3 %s", "F22_CNI_SQUAWK_TEXT"},
-    {"%s", "F22_CNI_TCN_TEXT"}, {"%s", "F22_CNI_ILS_TEXT"}, {"NAV %s", "F22_CNI_GINS_TEXT"},
-}
-for row = 1, #cni_rows do
-    text(UFD_GRN, cni_x, cni_top - (row - 1) * cni_step, cni_size, "LeftCenter", cni_rows[row][1], nil, cni_rows[row][2])
+local function page_root(name, value)
+    local e = CreateElement "ceSimple"
+    e.name = name
+    e.collimated = false
+    e.level = 2
+    e.h_clip_relation = h_clip_relations.COMPARE
+    e.element_params = {"F22_CNI_DETAIL"}
+    e.controllers = {{"parameter_in_range", 0, value - 0.1, value + 0.1}}
+    Add(e)
+    return name
 end
--- Transmit-selected radio marker.
-for radio = 1, 2 do
-    text(UFD_FONT, 60, cni_top - (radio - 1) * cni_step, cni_size, "RightCenter", "TX",
-        {{"F22_CNI_COM_TX", radio - 0.1, radio + 0.1}})
+local main = page_root("ufd_left_summary", 0)
+local detail = page_root("ufd_left_detail", 1)
+local function field(parent, x, y, align, format, parameter, gates)
+    text(UFD_GRN, x, y, 0.0041, align, format, gates, parameter, parent)
+end
+local function state(key, value)
+    return {key, value - 0.1, value + 0.1}
+end
+local left, right = -66, 66
+for i = 1, 2 do
+    local x = i == 1 and left or right
+    local align = i == 1 and "LeftCenter" or "RightCenter"
+    local ui = "F22_COM" .. i .. "_UI_"
+    local valid, on = state(ui .. "VALID", 1), state(ui .. "ON", 1)
+    field(main, x, 42, align, "UHF  " .. i, nil, {valid, {ui .. "HZ", 224999999.5, 1e9}})
+    field(main, x, 42, align, "VHF  " .. i, nil, {valid, {ui .. "HZ", 0.5, 224999999.5}})
+    field(main, x, 42, align, "COM  " .. i, nil, {state(ui .. "VALID", 0)})
+    field(main, x, 36, align, "%.3f", "F22_CNI_COM" .. i .. "_MHZ", {valid, on})
+    field(main, x, 36, align, "OFF", nil, {valid, state(ui .. "ON", 0)})
+    field(main, x, 36, align, "---", nil, {state(ui .. "VALID", 0)})
+    local tx_x = i == 1 and -36 or 36
+    text(UFD_GRN, tx_x, 42, 0.0031, "CenterCenter", "TX", {valid, on, state("F22_CNI_COM_TX", i)}, nil, main)
 end
 
--- Fuel quantity with the pilot-set Joker (J) and Bingo (B) values, pounds.
--- The fuel state (JOKER / BINGO / MIN FUEL / EMER FUEL) is an ICAW advisory.
-local fuel_top = cni_top - #cni_rows * cni_step - 1.4
-text(UFD_GRN, cni_x, fuel_top, cni_size, "LeftCenter", "FUEL %.0f", {{"F22_FUEL_TOTAL_VALID", 0.9, 1.1}}, "F22_FUEL_TOTAL_LB")
-text(UFD_GRN, cni_x, fuel_top, cni_size, "LeftCenter", "FUEL ---", {{"F22_FUEL_TOTAL_VALID", -0.1, 0.1}})
-text(UFD_GRN, cni_x, fuel_top - cni_step, cni_size, "LeftCenter", "J %.0f", nil, "F22_JOKER_LB")
-text(UFD_GRN, 32, fuel_top - cni_step, cni_size, "LeftCenter", "B %.0f", nil, "F22_BINGO_LB")
+-- The sim exposes Link 16 terminal state for the datalink position in the artwork.
+field(main, 42, 7, "LeftCenter", "LINK 16")
+for i, label in ipairs({"OFF", "N/A", "RX", "ON"}) do
+    field(main, 42, 1, "LeftCenter", label, nil, {state("F22_LINK16_DISPLAY_STATE", i - 1)})
+end
 
--- Qualified G, angle of attack and Mach readouts kept from the former status page.
-local function readout(name, label, x, y, parameter, format, valid)
-    text(UFD_GRN, x, y, 0.0040, "LeftCenter", label)
-    reading.add({name = name, material = UFD_GRN, init_pos = {x + 26, y, 0}, alignment = "RightCenter",
-        stringdefs = {0.0040, 0.0040, 0, 0}, additive_alpha = true, collimated = false, isdraw = true,
+for i, label in ipairs({"IFF STBY", "IFF NORM", "IFF EMERG", "IFF RDO FAIL"}) do
+    field(main, left, -30, "LeftCenter", label, nil, {state("F22_CNI_IFF_STATE", i - 1)})
+end
+field(main, left, -36, "LeftCenter", "%s", "F22_CNI_IFF_TEXT", {{"F22_CNI_IFF_STATE", 0.9, 3.1}})
+field(main, left, -42, "LeftCenter", "%s", "F22_CNI_SQUAWK_TEXT")
+
+local enabled = state("F22_CNI_IFFI_INHIBIT", 0)
+local available = state("F22_CNI_IFFI_AVAILABLE", 1)
+local ready = state("F22_RADAR_IFF_UNAVAILABLE", 0)
+field(main, right, -16, "RightCenter", "AAI N/A", nil, {state("F22_CNI_IFFI_AVAILABLE", 0)})
+field(main, right, -16, "RightCenter", "AAI STBY", nil, {available, state("F22_CNI_IFFI_INHIBIT", 1)})
+field(main, right, -16, "RightCenter", "AAI N/A", nil, {available, enabled, state("F22_RADAR_IFF_UNAVAILABLE", 1)})
+field(main, right, -16, "RightCenter", "AAI NORM", nil, {available, enabled, ready})
+for i, label in ipairs({"M4", "M5", "M4+M5"}) do
+    field(main, right, -22, "RightCenter", label, nil, {available, enabled, ready, state("F22_CNI_IFFI_MODES", i)})
+end
+for i, label in ipairs({"MAN", "AUTO"}) do
+    field(main, right, -28, "RightCenter", label, nil, {available, enabled, ready, state("F22_RADAR_IFF_AUTO", i - 1)})
+end
+
+-- The secondary page keeps the remaining readouts accessible with the page key.
+field(detail, left, 40, "LeftCenter", "COM 3")
+field(detail, left, 34, "LeftCenter", "%s", "F22_CNI_COM3_TEXT")
+field(detail, left, 12, "LeftCenter", "%s", "F22_CNI_TCN_TEXT")
+field(detail, left, 5, "LeftCenter", "%s", "F22_CNI_ILS_TEXT")
+field(detail, left, -2, "LeftCenter", "%s", "F22_CNI_GINS_TEXT")
+field(detail, right, 40, "RightCenter", "FUEL %.0f", "F22_FUEL_TOTAL_LB", {state("F22_FUEL_TOTAL_VALID", 1)})
+field(detail, right, 40, "RightCenter", "FUEL ---", nil, {state("F22_FUEL_TOTAL_VALID", 0)})
+field(detail, right, 33, "RightCenter", "J %.0f", "F22_JOKER_LB")
+field(detail, right, 26, "RightCenter", "B %.0f", "F22_BINGO_LB")
+
+local function readout(name, label, y, parameter, format, valid)
+    field(detail, 30, y, "LeftCenter", label)
+    reading.add({name = name, parent_element = detail, material = UFD_GRN, init_pos = {right, y, 0}, alignment = "RightCenter",
+        stringdefs = {0.0041, 0.0041, 0, 0}, additive_alpha = true, collimated = false, isdraw = true,
         use_mipfilter = true, h_clip_relation = h_clip_relations.COMPARE, level = 2,
         element_params = {"UFD_OPACITY", parameter, "L_WAR_OPACITY"}, formats = {format},
         controllers = {{"opacity_using_parameter", 0}, {"text_using_parameter", 1, 0},
             {"parameter_in_range", 2, 0.9, 1.1}}}, valid, 'ceStringPoly')
 end
-local data_top = fuel_top - 2 * cni_step - 1.4
-readout('F22_SIDE_LEFT_G_NUM', "G:", cni_x, data_top, "GFORCE", "%02.1f", 'F22_SIDE_G_VALID')
-readout('F22_SIDE_LEFT_AOA_NUM', "A:", 32, data_top, "AOA", "%02.2f", 'F22_SIDE_AOA_VALID')
-readout('F22_SIDE_LEFT_MACH_NUM', "M:", cni_x, data_top - cni_step, "MACH", "%02.2f", 'F22_SIDE_MACH_VALID')
+readout('F22_SIDE_LEFT_G_NUM', "G", 4, "GFORCE", "%02.1f", 'F22_SIDE_G_VALID')
+readout('F22_SIDE_LEFT_AOA_NUM', "AOA", -3, "AOA", "%02.2f", 'F22_SIDE_AOA_VALID')
+readout('F22_SIDE_LEFT_MACH_NUM', "MACH", -10, "MACH", "%02.2f", 'F22_SIDE_MACH_VALID')

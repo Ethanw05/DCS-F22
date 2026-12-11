@@ -38,19 +38,13 @@ return {
     acquire_begin = 10637,
     silent = 10638,
     active = 10639,
-    data = 10640,
+    data = 10640, -- A/G: sent by the display manager with the DATA view
     gain_up = 10641,
     gain_down = 10642,
-    fast = 10643,
-    beam = 10644,
     reset = 10645,
-    exp1 = 10646,
-    exp2 = 10647,
-    exp3 = 10648,
-    sea = 10649,
-    ta = 10650,
-    agr = 10651,
-    declutter = 10652,
+    map_exp1 = 10646, -- A/G map expansion
+    map_exp2 = 10647,
+    map_exp3 = 10648,
     previous_track = 10653,
     auto = 10654, -- AUTO sensor manager (formerly SAM)
     vrs = 10655, -- Velocity Range Search
@@ -68,4 +62,7 @@ return {
     bug_boresight = 10667,
     cued = 10668, -- Cued Search
     raid = 10669, -- Raid Assessment
+    diag_capture = 10670, -- DIAG: capture ground radar textures
+    diag_capture_sweep = 10671, -- DIAG: ground radar capture sweep
+    map_step = 10672, -- A/G: overview -> stored map 1..4 -> overview
 }

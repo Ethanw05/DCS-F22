@@ -1,4 +1,4 @@
-// Windows x64 navigation ABI inspected on DCS 2.9.31.29434 and 2.9.32.30490.
+// Windows x64 navigation ABI inspected on DCS 2.9.31.29434, 2.9.32.30490 and 2.9.33.31054.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -17,9 +17,11 @@ struct Profile {
 inline constexpr Profile profiles[]{
     {0x538478, 0x538468},
     {0x5384a0, 0x538490},
+    {0x5384a0, 0x538490},
 };
 static_assert(std::size(profiles) == NativeHostAccess::build_count);
 static_assert(NativeHostAccess::builds[1].cockpit_size == image_size);
+static_assert(NativeHostAccess::builds[2].cockpit_size == image_size);
 // Cockpit device ids; source of truth is Cockpit/Scripts/devices.lua.
 inline constexpr unsigned tacan_device = 23; // TACAN_NATIVE
 inline constexpr unsigned ils_device = 24;   // ILS_NATIVE

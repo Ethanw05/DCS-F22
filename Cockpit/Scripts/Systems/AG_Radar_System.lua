@@ -1,27 +1,32 @@
--- GPL-3.0-or-later. A/G mode of our one common radar; coordinates require returns.
--- Ground modes are SAR MAP and GMT (see AG_Radar_Modes.lua). The map image is
--- the host simulator's ground-radar render: the sector map is its real-beam
--- image and the EXP1-3 patches are its Doppler-sharpened image. It is shown
--- monochrome and labelled SAR; it is not a synthesized-aperture simulation
--- (no aperture time, squint limits or resolution model), which the host
--- renderer does not expose.
-local config = dofile(LockOn_Options.script_path .. "Systems/Radar_Config.lua")
+-- GPL-3.0-or-later. Controller of the ground map page (game display logic).
+-- MAP uses the simulator's live ground picture with optional expanded
+-- pictures in four slots. GMT uses the independent vehicle plot.
 local Model = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Computer.lua")
 local Display = dofile(LockOn_Options.script_path .. "Systems/Radar_Display.lua")
+local ground_format = dofile(LockOn_Options.script_path .. "Systems/Display_Routing.lua").pages.ground
 local Modes = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Modes.lua")
 local Collection = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Collection.lua")
 local Protocol = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Protocol.lua")
 local TargetSnapshot = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Snapshot.lua")
 local Targets = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Targets.lua")
--- Inputs of the retired mode set (sea, terrain avoidance, ranging, fast
--- processing, beam shape, declutter). Their command ids still exist in saved
--- bindings; they are accepted and ignored.
-local retired_commands = { sea = true, ta = true, agr = true, fast = true, beam = true, declutter = true }
--- F22_AG_STATUS: why the page has no live image, most basic cause first.
+local Capture = dofile(LockOn_Options.script_path .. "Systems/AG_Radar_Capture.lua")
+local Sar = dofile(LockOn_Options.script_path .. "Systems/AG_SAR_Collection.lua")
+local Maps = dofile(LockOn_Options.script_path .. "Systems/AG_SAR_Maps.lua")
+local Overview = dofile(LockOn_Options.script_path .. "Systems/AG_SAR_Overview.lua")
+local Gmt = dofile(LockOn_Options.script_path .. "Systems/AG_GMT_Display.lua")
+-- F22_AG_STATUS: why the page is not live, most basic cause first.
 -- The format shows one specific text per code instead of a generic label.
 local status = { live = 0, radar_off = 1, radar_not_ready = 2, no_position = 3, sensor_not_ready = 4,
     image_not_ready = 5, frozen = 6, silent = 7 }
-local M = { status = status }
+local M = { status = status,
+    -- Seconds to wait for the answer to a picture pixel query.
+    query_seconds = 2,
+    -- Seconds an "acquire" press waits for the vehicle track to appear.
+    follow_seconds = 6,
+    -- Gameplay position-error estimates in metres for live-map and GMT markers.
+    ce_track = 10, ce_cursor = 30,
+    -- North arrow anchor / length, plot units.
+    north_x = -.70, north_y = .58, north_length = .08 }
 local command_body -- Unwrapped M.command; assigned where the public wrapper is defined.
 local function next_sequence(value)
     return value % 16777215 + 1
@@ -43,454 +48,114 @@ local function search_family(mode)
 end
 
 local function matches_family(family, get)
-    local map, sea = get("F22_AG_NATIVE_MAP") == 1, get("F22_AG_NATIVE_SEA") == 1
+    local map = get("F22_AG_NATIVE_MAP") == 1
     if family == 1 then
-        return map and not sea
+        return map
     end
-    return family == 2 and not map and not sea
-end
-local native_prefix = "F22_AG_NATIVE_TRACK_"
-local function track_identity(get, now)
-    local id, kind, stamp = get(native_prefix .. "ID"), get(native_prefix .. "TYPE"), get(native_prefix .. "TIME")
-    if not Model.finite(id) or id < 0 or id % 1 ~= 0 or not Model.fresh(now, stamp, TargetSnapshot.live_seconds) or now < stamp then
-        return
-    end
-    if not ((kind == 3 and id == 0) or ((kind == 1 or kind == 2) and id > 0)) then
-        return
-    end
-    return id, kind, stamp
-end
-
-local function track_motion(get)
-    local vn, vu, ve = get(native_prefix .. "VN"), get(native_prefix .. "VU"), get(native_prefix .. "VE")
-    local valid = get(native_prefix .. "VELOCITY_VALID") == 1
-        and Model.finite(vn)
-        and Model.finite(vu)
-        and Model.finite(ve)
-    valid = valid and vn * vn + vu * vu + ve * ve <= 1500 ^ 2
-    return valid, vn, vu, ve
-end
-
-local function native_track(get, now)
-    local id, kind, stamp = track_identity(get, now)
-    if not id then
-        return
-    end
-    local n, u, e = get(native_prefix .. "N"), get(native_prefix .. "U"), get(native_prefix .. "E")
-    if not Model.finite(n) or not Model.finite(u) or not Model.finite(e) then
-        return
-    end
-    local motion, vn, vu, ve = track_motion(get)
-    local associated = kind == 3 or get(native_prefix .. "ASSOCIATION_VALID") == 1
-    motion = motion and associated and kind ~= 3
-    local age = math.max(0, now - stamp)
-    local display = { north = n, altitude = u, east = e }
-    if motion then
-        display.north = n + vn * age
-        display.altitude = u + vu * age
-        display.east = e + ve * age
-    end
-    return {
-        id = id,
-        kind = kind,
-        domain = get(native_prefix .. "DOMAIN"),
-        stamp = stamp,
-        measurement = { north = n, altitude = u, east = e },
-        display = display,
-        association_valid = associated,
-        motion_valid = motion,
-        speed = motion and math.sqrt(vn * vn + ve * ve) * 1.943844492440605 or 0,
-        heading = motion and math.atan2(ve, vn) or 0,
-        age = age,
-    }
+    return family == 2 and not map
 end
 
 function M.new(get, put, native_command)
     local ok, terrain = pcall(require, "terrain")
+    terrain = ok and terrain or nil
     local protocol = Protocol.new(get, put)
     put("F22_AG_MODE", 1)
     put("F22_AG_MAP_VIDEO_SHOW", 0)
-    put("F22_AG_INTERLEAVE", 0)
-    put("F22_AG_CURSOR_PREVIEW", 0)
     put("F22_AG_VIDEO_HOLD", 0)
-    put("F22_AG_FIXED_TRACK", 0)
-    put("F22_AG_TRACK_VALID", 0)
-    put("F22_AG_TRACK_REQUEST_ID", 0)
-    put("F22_AG_TRACK_TYPE", 0)
-    put("F22_AG_TRACK_MOTION_VALID", 0)
-    put("F22_AG_TRACK_REQUEST_ACTIVE", 0)
-    put("F22_AG_TRACK_REQUEST_SEQUENCE", 0)
     put("F22_AG_DESIGNATION_VALID", 0)
     put("F22_AG_DESIGNATION_SEQUENCE", 0)
     put("F22_AG_DESIGNATION_LIVE", 0)
+    -- The native image and vehicle sources still read these; the single-track
+    -- request, patch and option inputs are constants now.
     for _, n in ipairs({
-        "VIDEO_FROZEN",
-        "SILENT",
-        "ACTIVE",
-        "ACTIVE_AVAILABLE",
-        "EXPANSION",
-        "EXP_PENDING",
-        "DATA",
-        "PLOT_SHOW",
-        "EXP1_AVAILABLE",
-        "CURSOR_SHOW",
-        "OPTIONS_AVAILABLE",
-        "RANGE_AVAILABLE",
-        "CORRAL_SHOW",
-        "FAST",
-        "VIDEO_EXPANSION",
-        "VIDEO_CENTER_M",
-        "VIDEO_SPAN_M",
-        "VIDEO_ANTENNA_DEG",
-        "VIDEO_EPOCH",
-        "VIDEO_STABILIZED",
-        "VIDEO_PATCH_N",
-        "VIDEO_PATCH_U",
-        "VIDEO_PATCH_E",
-        "VIDEO_PATCH_AZ",
-        "VIDEO_PATCH_DISTANCE",
+        "TRACK_REQUEST_ACTIVE", "TRACK_REQUEST_ID", "TRACK_REQUEST_SEQUENCE",
+        "INTERLEAVE", "FAST", "VIDEO_FROZEN", "SILENT", "ACTIVE", "ACTIVE_AVAILABLE", "DATA",
+        "RANGE_AVAILABLE", "VIDEO_EXPANSION", "VIDEO_CENTER_M", "VIDEO_SPAN_M", "VIDEO_ANTENNA_DEG",
+        "VIDEO_EPOCH", "VIDEO_STABILIZED", "VIDEO_PATCH_N", "VIDEO_PATCH_U", "VIDEO_PATCH_E",
+        "VIDEO_PATCH_AZ", "VIDEO_PATCH_DISTANCE", "CURSOR_X", "CURSOR_Y", "CURSOR_SHOW", "MAP_TARGET_VALID",
     }) do
         put("F22_AG_" .. n, 0)
     end
-    -- The native image source still reads these three; they are constants now.
     put("F22_AG_VIDEO_FAN", 1)
     put("F22_AG_GAIN_INDEX", 5)
     Targets.initialize(put)
     put("F22_AG_STATUS", status.radar_off)
-    put("F22_AG_VIDEO_QUALIFIED", 1)
-    for i = 0, 60 do
-        put("F22_AG_CURSOR_ARC_" .. i .. "_X", 0)
-        put("F22_AG_CURSOR_ARC_" .. i .. "_Y", 0)
+    for _, n in ipairs({ "QRY_SLOT", "QRY_U", "QRY_V" }) do
+        put("F22_SAR_" .. n, 0)
     end
-    put("F22_AG_CURSOR_AZ_X", 0)
-    put("F22_AG_CURSOR_AZ_Y", 0)
-    for i = 1, 64 do
-        local prefix = "F22_AG_GMT_DISPLAY_" .. i .. "_"
-        for _, key in ipairs({ "VALID", "X", "Y", "ALPHA" }) do
-            put(prefix .. key, 0)
-        end
-    end
-    return setmetatable({
+    put("F22_SAR_RUNWAYS", "")
+    local start = get("F22_SAR_QRY_SEQ")
+    local self = setmetatable({
         get = protocol.get,
         put = put,
         protocol = protocol,
         native_command = native_command,
         model = Model.new(),
-        terrain = ok and terrain or nil,
+        terrain = terrain,
+        capture = Capture.new(get, put, terrain),
         operating = false,
         video_gain = 0.5,
         video_erase = 1,
-        track_sequence = 0,
+        designation_request = 0,
         targets = Targets.new(),
         emitters = {},
+        detections = {},
         controls = Modes.new(),
         collection = Collection.new(get),
+        sar = Sar.new(get, put),
+        maps = Maps.new(),
+        overview = Overview.new(put, terrain),
+        gmt = Gmt.new(get, put),
+        pictures = {},
+        query_sequence = Sar.finite(start) and start >= 0 and math.floor(start) or 0,
     }, { __index = M })
+    self:publish_page(nil, 0)
+    self:publish_expansion(nil, nil, 0)
+    return self
 end
 
-function M:cancel_track()
-    if self.model.mode == 3 then
-        self.model.mode = 2
+-- Own position, heading, ground track and ground speed. The track and speed
+-- come from successive positions (the page has no velocity input).
+function M:observe_motion(pose, now)
+    if not pose then
+        self.own = nil
+        return
     end
-    self.selected_id = nil
-    self.track_requested = false
-    self.last_track_point = nil
-    self.last_track_designation = nil
-    self.track_sequence = next_sequence(self.track_sequence)
-    self.put("F22_AG_TRACK_REQUEST_ACTIVE", 0)
-    self.put("F22_AG_TRACK_REQUEST_ID", 0)
-    self.put("F22_AG_TRACK_REQUEST_SEQUENCE", self.track_sequence)
+    local last = self.motion_sample
+    if not last or now < last.time or now - last.time > 2 then
+        self.motion_sample = { north = pose.north, east = pose.east, time = now }
+        if last then self.motion = nil end
+    elseif now - last.time >= 0.2 then
+        local dt = now - last.time
+        local vn, ve = (pose.north - last.north) / dt, (pose.east - last.east) / dt
+        local speed = math.sqrt(vn * vn + ve * ve)
+        if speed < 1500 then
+            self.motion = { speed = speed, track = speed > 20 and math.atan2(ve, vn) or nil }
+        end
+        self.motion_sample = { north = pose.north, east = pose.east, time = now }
+    end
+    local motion = self.motion
+    self.own = { north = pose.north, east = pose.east, heading = pose.heading,
+        track = motion and motion.track or pose.heading, speed = motion and motion.speed or 0 }
 end
 
-function M:cancel_preview()
-    self.preview_pose = nil
-    self.preview_view = nil
-    self.preview_kind = nil
-    self.put("F22_AG_CURSOR_PREVIEW", 0)
-end
-
+-- Overview cursor ground point (terrain height under the cursor); nil while a
+-- picture is on screen or the sensor is not operating.
 function M:cursor_point(now)
-    if self.controls.expansion > 0 and (not self.model.exp_view or not self.model.exp_view.qualified) then
-        return
-    end
-    local m, c = self.model, self.controls
-    if
-        self.get("F22_AG_VIDEO_REFERENCE_VALID") < 0.5
-        or self.get("F22_AG_VIDEO_REFERENCE_MODE") ~= m.mode
-        or self.get("F22_AG_VIDEO_REFERENCE_RANGE_NM") ~= m.range_nm
-        or self.get("F22_AG_VIDEO_REFERENCE_EXPANSION") ~= c.expansion
-        or self.get("F22_AG_VIDEO_REFERENCE_EPOCH") ~= (c.epoch or 0)
-    then
-        return
-    end
-    local qualified = Modes.search(self.model.mode)
-        or self.get("F22_AG_VIDEO_SOURCE_PRESENT") < 0.5
-        or self.get("F22_AG_VIDEO_READY") > 0.5
-    if
-        (not self.model.exp_view or self.model.exp_view.qualified)
-        and self.operating
-        and self.get("F22_AG_RADAR_NATIVE_READY") > 0.5
-        and self.pose
-        and qualified
-        and Model.fresh(now, self.update_time, Model.snapshot_seconds)
-    then
+    if self.maps.slot == 0 and self.operating and self.pose
+        and Model.fresh(now, self.update_time, Model.snapshot_seconds) then
         return self.model:point(self.pose, self.terrain)
     end
 end
 
-function M:begin_track(candidate, now)
-    local expected = self.preview_kind == "acquire_begin" or self.preview_kind == "designate_begin"
-    if self.controls.silent or self.get("F22_AG_GMT_READY") < 0.5 or (self.preview_kind and not expected) then
-        return
-    end
-    local hit = self.model:mover_under_cursor(self.pose, now)
-    if hit then
-        candidate = hit.display
-    end
-    self:cancel_preview()
-    self:hold_image(false)
-    -- A displayed contact cues its measured token, never a simulator object ID.
-    -- Native sensing must confirm it with a fresh observation for this request.
-    -- Keep the expanded patch while the native acquisition completes.
-    self:cancel_track()
-    -- The track owns the designation now; stored map targets stay selectable.
-    self.targets:release()
+function M:drop_designation()
     if self.get("F22_AG_DESIGNATION_VALID") > 0.5 then
-        self.model.sequence = next_sequence(self.model.sequence)
         self.put("F22_AG_DESIGNATION_VALID", 0)
+        self.put("F22_AG_DESIGNATION_LIVE", 0)
+        self.model.sequence = next_sequence(self.model.sequence)
         self.put("F22_AG_DESIGNATION_SEQUENCE", self.model.sequence)
     end
-    self.track_requested = true
-    self.track_requested_at = now
-    self.put("F22_AG_TRACK_REQUEST_NORTH", candidate.north)
-    self.put("F22_AG_TRACK_REQUEST_ALTITUDE", candidate.altitude)
-    self.put("F22_AG_TRACK_REQUEST_EAST", candidate.east)
-    self.put("F22_AG_TRACK_REQUEST_ID", hit and hit.id or 0)
-    self.put("F22_AG_TRACK_REQUEST_ACTIVE", 1)
-    self.put("F22_AG_TRACK_REQUEST_SEQUENCE", self.track_sequence)
-end
-
-function M:command(name, value, powered, now)
-    local m = self.model
-    if not Model.finite(value) then
-        return
-    end
-    if name == "axis_x" then
-        m.slew_x = value
-        return
-    end
-    if name == "axis_y" then
-        m.slew_y = value
-        return
-    end
-    if value <= 0 then
-        return
-    end
-    if name == "preview_cancel" then
-        self:cancel_preview()
-        self.controls.pending = 0
-        return
-    end
-    if self:control_command(name, powered, now) then
-        return
-    end
-    if name == "designate_begin" or name == "acquire_begin" then
-        if powered and self:cursor_point(now) then
-            self.preview_pose = copy(self.pose)
-            self.preview_view = self.model.exp_view
-            self.preview_kind = name
-            self.put("F22_AG_CURSOR_PREVIEW", 1)
-            self.put("F22_AG_VIDEO_HOLD", 1)
-        end
-        return
-    end
-    if name == "designate_end" then
-        if self.preview_kind == "designate_begin" then
-            command_body(self, "designate", 1, powered, now)
-        end
-        self:cancel_preview()
-        return
-    end
-    if
-        (self.video_frozen or self.preview_pose or self.controls.expansion > 0)
-        and (name == "range_up" or name == "range_down" or name == "range_cycle" or name == "azimuth")
-    then
-        return
-    end
-    if name == "interrogate" then
-        return -- Was the map/GMT interleave toggle; retired with that option.
-    end
-    if name == "swap_targets" then
-        -- Step the weapon designation between TGT 1 and TGT 2.
-        if powered then
-            self:select_target(self.targets:step(), now)
-        end
-        return
-    end
-    if name == "elevation_up" then
-        self.controls.antenna = math.min(45, self.controls.antenna + 1)
-    end
-    if name == "elevation_down" then
-        self.controls.antenna = math.max(-45, self.controls.antenna - 1)
-    end
-    if name == "recenter" then
-        m.cursor_az = 0
-        m.cursor_fraction = 0.5
-        m.exp_x, m.exp_y = 0, 0
-    end
-    if m.exp_view and ({ cursor_left = true, cursor_right = true, cursor_up = true, cursor_down = true })[name] then
-        m.exp_x = math.max(
-            -0.8,
-            math.min(0.8, (m.exp_x or 0) + (name == "cursor_right" and 0.04 or name == "cursor_left" and -0.04 or 0))
-        )
-        m.exp_y = math.max(
-            -0.73,
-            math.min(0.73, (m.exp_y or 0) + (name == "cursor_up" and 0.04 or name == "cursor_down" and -0.04 or 0))
-        )
-        return
-    end
-    if name == "cursor_left" then
-        m.cursor_az = m.cursor_az - math.rad(2)
-    end
-    if name == "cursor_right" then
-        m.cursor_az = m.cursor_az + math.rad(2)
-    end
-    if name == "cursor_up" then
-        m.cursor_fraction = math.min(0.95, m.cursor_fraction + 0.025)
-    end
-    if name == "cursor_down" then
-        m.cursor_fraction = math.max(0.05, m.cursor_fraction - 0.025)
-    end
-    if name == "range_cycle" then
-        m.range_nm = Modes.range_step(m.mode, m.range_nm, 1, true)
-    end
-    if name == "range_up" then
-        m.range_nm = Modes.range_step(m.mode, m.range_nm, 1)
-    end
-    if name == "range_down" then
-        m.range_nm = Modes.range_step(m.mode, m.range_nm, -1)
-    end
-    if name == "azimuth" then
-        local widths = Modes.widths(m.mode)
-        local next_index = 1
-        for i, w in ipairs(widths) do
-            if m.width == w then
-                next_index = i % #widths + 1
-            end
-        end
-        m.width = widths[next_index]
-    end
-    if
-        name == "recenter"
-        or name == "cursor_left"
-        or name == "cursor_right"
-        or name == "cursor_up"
-        or name == "cursor_down"
-        or name == "range_up"
-        or name == "range_down"
-        or name == "range_cycle"
-        or name == "azimuth"
-    then
-        m:slew(0)
-        self.put("F22_AG_RADAR_CANDIDATE", 0)
-    end
-    if not powered then
-        return
-    end
-    if name == "clear_secondary" then
-        -- Drops the stored target that is not the current designation.
-        self.targets:clear_inactive()
-    elseif name == "undesignate" then
-        self.targets:clear()
-        self.pending_autorange = nil
-        self:cancel_preview()
-        self.controls.pending = 0
-        self.controls.expansion = 0
-        self.controls.patch = nil
-        m.exp_view = nil
-        self:cancel_track()
-        self.put("F22_AG_DESIGNATION_VALID", 0)
-        m.sequence = next_sequence(m.sequence)
-        self.put("F22_AG_DESIGNATION_SEQUENCE", m.sequence)
-        if log and log.write then
-            log.write(
-                "F22_AG_UNDESIGNATE",
-                log.INFO,
-                string.format(
-                    "t=%.3f mode=%d frozen=%d designation=0 sequence=%d",
-                    now or m.clock,
-                    m.mode,
-                    self.video_frozen and 1 or 0,
-                    m.sequence
-                )
-            )
-        end
-    elseif name == "designate" or name == "acquire" then
-        -- A command can still arrive when the activity callback has stopped.
-        -- Read an independent clock, never renew age from the cached model clock.
-        if now == nil and type(get_model_time) == "function" then
-            local ok, value = pcall(get_model_time)
-            if ok then
-                now = value
-            end
-        end
-        -- MAP designation is a georeferenced terrain coordinate under the TDC.
-        -- Anonymous air-radar NOISE records are not a prerequisite for it.
-        local candidate = self:cursor_point(now)
-        if not candidate then
-            self.put("F22_AG_RADAR_CANDIDATE", 0)
-            return
-        end
-        if self.controls.pending > 0 then
-            self:select_expansion(candidate)
-            return
-        end
-        if name == "acquire" or Modes.search(m.mode) then
-            self:begin_track(candidate, now)
-            return
-        end
-        self:cancel_track()
-        -- A geolocated emitter marker under the cursor supplies its own fix.
-        local source = Targets.source_map
-        local emitter = self:emitter_under_cursor(candidate)
-        if emitter then
-            candidate, source = emitter, Targets.source_emitter
-        end
-        if self.controls.expansion == 0 then
-            if self.video_frozen then
-                self.pending_autorange = candidate
-            else
-                self:autorange(candidate)
-            end
-        elseif self.controls.expansion == 1 then
-            self.controls.patch = candidate
-            self.controls.stabilized = true
-        end
-        self.put("F22_AG_RADAR_CANDIDATE", 1)
-        -- A fixed coordinate is never live; update() owns this flag for tracks.
-        self.put("F22_AG_DESIGNATION_LIVE", 0)
-        -- The new point becomes TGT 1/TGT 2 and the current weapon designation.
-        if self:designate_point(candidate, now, 3) then
-            self.targets:store(candidate, now, source)
-        end
-        -- This is a completed coordinate designation; the cursor preview hold
-        -- ends on release. It is not the separate image-freeze function.
-        if log and log.write then
-            log.write(
-                "F22_AG_MAP_DESIGNATE",
-                log.INFO,
-                string.format(
-                    "t=%.3f mode=%d frozen=%d designation=1 sequence=%d north=%.2f east=%.2f",
-                    now,
-                    m.mode,
-                    self.video_frozen and 1 or 0,
-                    m.sequence,
-                    candidate.north,
-                    candidate.east
-                )
-            )
-        end
-    end
+    self.designation_kind = nil
 end
 
 function M:designate_point(point, now, kind)
@@ -509,79 +174,467 @@ function M:designate_point(point, now, kind)
     put("F22_AG_DESIGNATION_SCHEMA", 1)
     put("F22_AG_DESIGNATION_TIME", now)
     put("F22_AG_DESIGNATION_EPOCH", self.protocol.epoch)
-    put("F22_AG_DESIGNATION_REQUEST", self.track_sequence)
+    put("F22_AG_DESIGNATION_REQUEST", self.designation_request)
     put("F22_AG_DESIGNATION_TYPE", kind or 3)
+    -- A fixed coordinate is never live; a followed vehicle is.
+    put("F22_AG_DESIGNATION_LIVE", (kind or 3) ~= 3 and 1 or 0)
     put("F22_AG_DESIGNATION_VALID", 1)
     m.sequence = next_sequence(m.sequence)
     put("F22_AG_DESIGNATION_SEQUENCE", m.sequence)
-    self.last_track_designation = now
-    self.last_track_point = { north = point.north, altitude = point.altitude, east = point.east }
+    self.designation_kind = kind or 3
+    self.designation_time = now
     return true
 end
 
--- The plot-unit position of the cursor and the emitter marker under it.
-function M:emitter_under_cursor(cursor)
-    local pose, m = self.pose, self.model
-    if m.mode ~= 1 or not pose or #self.emitters == 0 then
-        return
-    end
-    local x, y = m:project(cursor, pose)
-    return Targets.emitter_under(self.emitters, function(p)
-        return m:project(p, pose)
-    end, x, y)
-end
-
--- Put a stored target on the weapon designation (F22_AG_DESIGNATION_*).
+-- Put a stored marker on the weapon designation (F22_AG_DESIGNATION_*).
 function M:select_target(point, now)
     if not point then
         return false
     end
-    self:cancel_track()
-    self.put("F22_AG_DESIGNATION_LIVE", 0)
+    if point.moving then
+        return self:designate_point(point, point.time, 2)
+    end
     return self:designate_point(point, now, 3)
+end
+
+-- A marker that follows a tracked vehicle.
+function M:mark_track(track, now)
+    -- One marker per vehicle: a second press selects the existing one.
+    for slot = 1, Targets.slots do
+        local point = self.targets.points[slot]
+        if point and point.moving and point.track_id == track.id then
+            if self.targets.active ~= slot then
+                self.targets.active = slot
+                self.targets:changed()
+            end
+            return self:designate_point(point, point.time, 2)
+        end
+    end
+    if self:designate_point(track, track.time, 2) then
+        self.targets:store(track, track.time, Targets.source_track,
+            { ce = M.ce_track, track_id = track.id, vn = track.vn, ve = track.ve })
+        return true
+    end
+    return false
+end
+
+-- Marker, emitter marker or waypoint under the overview cursor.
+function M:snap(candidate)
+    local project = self.project
+    if not project then
+        return candidate, false
+    end
+    local x, y = project(candidate)
+    local emitter = Targets.under(self.emitters, project, x, y)
+    if emitter then
+        return emitter, true
+    end
+    local marker = Targets.under(self.targets.points, project, x, y)
+    if marker then
+        return marker, false
+    end
+    local waypoint = self.waypoint and Targets.under({ self.waypoint }, project, x, y)
+    return waypoint or candidate, false
+end
+
+function M:current_picture()
+    local active = self.sar.active
+    return self.maps:current(self.get, self.sar.hidden, active and active.refresh and active.slot or nil)
+end
+
+-- Recalls can still show a picture from an older runtime without EXP metadata.
+function M:picture_details(meta)
+    local details = meta and self.pictures[meta.slot]
+    return details and details.sequence == meta.sequence and details or nil
+end
+
+-- The game's terrain-only fallback is still a completed image. Keep that
+-- distinction with the slot, since the diagnostic counters reset on request.
+function M:remember_picture(capture)
+    local get = self.get
+    local tiles = get("F22_SAR_DIAG_TILES_OK")
+    capture.terrain_only = get("F22_SAR_DIAG_GRAPHICS") == 3 and tiles == 0
+    local surface = get("F22_SAR_DIAG_SURFACE_TILES")
+    capture.surface_only = type(surface) == "number" and surface > 0
+    local previous = self.pictures[capture.slot]
+    self.pictures[capture.slot] = capture
+    if capture.refresh and previous and previous.terrain_only == capture.terrain_only
+        and previous.surface_only == capture.surface_only then return end
+    if log and log.write then
+        -- Hidden materials can bind lazily. Check the rendered result once
+        -- the first frame has actually spent some time on the display.
+        self.check_display_slot = capture.slot
+        self.check_display_after = nil
+        log.write("F22_SAR", log.INFO, string.format(
+            "EXP%d slot=%d seq=%d tiles=%s frames=%s rejected=%s copy=%s uploads=%s verified=%s bind_error=%s"
+                .. " invalid=%s wrong_view=%s bad_depth=%s empty_color=%s surface_tiles=%s",
+            capture.level, capture.slot + 1, capture.sequence, tostring(tiles),
+            tostring(get("F22_SAR_DIAG_FRAMES_OK")), tostring(get("F22_SAR_DIAG_FRAMES_REJECTED")),
+            tostring(get("F22_SAR_DIAG_COPY_REFUSAL")), tostring(get("F22_SAR_DIAG_UPLOADS")),
+            tostring(get("F22_SAR_DIAG_VERIFIED")), tostring(get("F22_SAR_DIAG_BIND_FAILURE")),
+            tostring(get("F22_SAR_DIAG_INVALID")), tostring(get("F22_SAR_DIAG_WRONG_VIEW")),
+            tostring(get("F22_SAR_DIAG_BAD_DEPTH")), tostring(get("F22_SAR_DIAG_EMPTY_COLOR")), tostring(surface)))
+    end
+end
+
+function M:stop_picture(now)
+    local _, retained = self.sar:cancel(now, nil, true)
+    if retained then self:remember_picture(retained) end
+end
+
+function M:cancel_picture(now)
+    self.armed, self.repeat_picture = nil, nil
+    self.query = nil
+    self:stop_picture(now)
+end
+
+function M:request_map(point, level, now, options)
+    if self.controls.silent then
+        self.sar:set_note("SILENT", now)
+        return false
+    end
+    if not self.operating or self.sar.active or self.sar.cancel_pending then return false end
+    options = options or {}
+    local geometry = Sar.geometry(self.own, point)
+    local ok, note = Sar.check(geometry, Sar.levels[level])
+    if not ok then
+        if not options.corral then self.sar:set_note(note, now) end
+        return false
+    end
+    local spec = options.spec or Sar.spec(level, geometry.range, options.refinement)
+    local slot = options.slot or self.maps:pick_slot(self.get, self.sar.hidden)
+    self.put("F22_SAR_RUNWAYS", self.overview:runway_text(point, spec.size_m))
+    return self.sar:request(now, point, level, slot, self.own, {
+        spec = spec, refinement = options.refinement, refresh = options.refresh,
+        availability = self.maps.slot, cue = options.cue,
+    })
+end
+
+-- Corral uses the same world point for preview and for the actual request.
+function M:corral_point(now, meta)
+    if meta then
+        local n, e = Maps.uv_to_world(meta, self.maps.u, self.maps.v)
+        return { north = n, east = e }
+    end
+    local point = self:cursor_point(now)
+    if point then return self:snap(point) end
+end
+
+function M:select_expansion(level, now)
+    if self.model.mode ~= 1 or not self.sar:native_ready() then return end
+    local active, meta = self.sar.active, self:current_picture()
+    local picture = self:picture_details(meta)
+    local selected = self.armed or (active and active.level) or (picture and picture.level)
+    if selected == level then
+        self:cancel_picture(now)
+        self.maps:show(0)
+        self:hold_image(self.controls.silent and not self.controls.active)
+        return
+    end
+    if self.controls.silent then
+        self.sar:set_note("SILENT", now)
+        return
+    end
+    self:cancel_picture(now)
+    self:hold_image(false)
+    self.armed = level
+    -- A different EXP selected over a picture always gets a movable corral.
+    local marker = not meta and not active and self.targets:current()
+    if marker and self:request_map(marker, level, now) then
+        self.armed = nil
+    end
+end
+
+function M:advance_picture(now)
+    local get = self.get
+    if self.repeat_picture and get("F22_MFD_LAYOUT_READY") == 1
+        and (get("F22_PMFD_PRESENTED_FORMAT") ~= ground_format or get("F22_PMFD_VIEW") ~= 0) then
+        self.repeat_picture = nil
+        self:stop_picture(now)
+    end
+    local emitting = self.operating and self:emitting()
+    local event, capture = self.sar:update(now, self.own, emitting and not self.controls.silent)
+    if event == "failed" then
+        self.repeat_picture = nil
+    elseif event == "revealed" then
+        self:remember_picture(capture)
+        self.repeat_picture = nil
+        if not capture.refresh then
+            if self.maps.slot ~= capture.availability and self.maps.slot ~= 0 then
+                self.sar:set_note(string.format("MAP %d READY", capture.slot + 1), now)
+                return
+            end
+            self.maps:show(capture.slot + 1)
+        end
+        if capture.level < 3 and not capture.terrain_only then
+            -- Leave the finished frame on screen for the update interval.
+            -- A new request reuses this slot, so never reset pan or zoom here.
+            capture.refresh_after = now + capture.seconds
+            self.repeat_picture = capture
+        end
+    elseif not self.sar.active and self.repeat_picture and not self.video_frozen then
+        local pending = self.repeat_picture
+        if self.maps.slot ~= pending.slot + 1 or not emitting or self.controls.silent
+            or not Sar.check(Sar.geometry(self.own, pending.point), Sar.levels[pending.level]) then
+            self.repeat_picture = nil
+        elseif now >= pending.refresh_after and not self.sar.cancel_pending and not self.query then
+            if not self:request_map(pending.point, pending.level, now, {
+                slot = pending.slot, spec = pending.spec, refresh = true,
+            }) then
+                self.repeat_picture = nil
+            end
+        end
+    end
+end
+
+-- Ask native what is under the picture cursor (SAR-CONTRACT.txt pixel query).
+function M:query_pixel(meta, now)
+    if self.query and now >= self.query.time and now - self.query.time <= M.query_seconds then
+        return
+    end
+    local put = self.put
+    self.query_sequence = next_sequence(self.query_sequence)
+    self.query = { sequence = self.query_sequence, time = now, ce = Maps.ce(meta.res),
+        slot = meta.slot, picture_sequence = meta.sequence }
+    put("F22_SAR_QRY_SLOT", meta.slot)
+    put("F22_SAR_QRY_U", self.maps.u)
+    put("F22_SAR_QRY_V", self.maps.v)
+    put("F22_SAR_QRY_SEQ", self.query_sequence)
+end
+
+function M:poll_query(now)
+    local q, get = self.query, self.get
+    if not q then
+        return
+    end
+    if get("F22_SAR_QRY_DONE_SEQ") == q.sequence then
+        self.query = nil
+        local point = { north = get("F22_SAR_QRY_N"), altitude = get("F22_SAR_QRY_ALT"), east = get("F22_SAR_QRY_E") }
+        local meta = Maps.read(get, q.slot)
+        local usable = meta and meta.sequence == q.picture_sequence
+            and get("F22_SAR_QRY_VALID") == 1 and get("F22_SAR_QRY_SHADOW") ~= 1
+            and TargetSnapshot.valid_geometry(point.north, point.altitude, point.east)
+        -- A shadow pixel holds no picture data: no marker.
+        if usable and self:designate_point(point, now, 3) then
+            self.targets:store(point, now, Targets.source_map, { ce = q.ce })
+        else
+            self.sar:set_note("NO RETURN", now)
+        end
+    elseif now < q.time or now - q.time > M.query_seconds then
+        self.query = nil
+        self.sar:set_note("NO RETURN", now)
+    end
+end
+
+-- TDC press / acquire: what it does depends on what is under the cursor.
+function M:press(now, acquire)
+    local m = self.model
+    local meta = self:current_picture()
+    if Modes.search(m.mode) then
+        local cursor = self.cursor_plot
+        local item, tracked
+        if cursor then
+            item, tracked = self.gmt:under(cursor.x, cursor.y)
+        end
+        if item and tracked then
+            self:mark_track(item, now)
+            return
+        elseif item then
+            local followed = {}
+            for _, point in pairs(self.targets.points) do
+                if point.moving then followed[point.track_id] = true end
+            end
+            self.gmt:request(item.id, Gmt.spare(self.tracks or {}, followed))
+            -- "Acquire" also drops a following marker once the track exists.
+            self.follow = acquire and { id = item.id, time = now } or nil
+            return
+        end
+    end
+    if self.armed and m.mode == 1 then
+        local point, cue = self:corral_point(now, meta)
+        if self:request_map(point, self.armed, now, { cue = cue, corral = true }) then self.armed = nil end
+        return
+    end
+    if meta then
+        self:query_pixel(meta, now)
+        return
+    end
+    if Modes.search(m.mode) or self.sar.active or self.maps.slot ~= 0 then
+        return
+    end
+    local candidate = self:cursor_point(now)
+    if not candidate then
+        return
+    end
+    -- An unarmed live-map press stores the terrain point under the cursor.
+    if self:designate_point(candidate, now, 3) then
+        self.targets:store(candidate, now, Targets.source_map, { ce = M.ce_cursor })
+    end
+end
+
+function M:command(name, value, powered, now)
+    local m = self.model
+    if not Model.finite(value) then
+        return
+    end
+    if name == "axis_x" then
+        m.slew_x = value
+        return
+    end
+    if name == "axis_y" then
+        m.slew_y = value
+        return
+    end
+    if value <= 0 or not name then
+        return
+    end
+    if name == "preview_cancel" then
+        self.pressed = nil
+        return
+    end
+    if self:control_command(name, powered, now) then
+        return
+    end
+    if name == "designate_begin" or name == "acquire_begin" then
+        self.pressed = powered and name or nil
+        return
+    end
+    if name == "designate_end" then
+        local armed = self.pressed == "designate_begin"
+        self.pressed = nil
+        if armed and powered then
+            self:press(now, false)
+        end
+        return
+    end
+    local picture = self.maps.slot ~= 0
+    local scale_change = name == "range_up" or name == "range_down" or name == "range_cycle" or name == "azimuth"
+    if scale_change then
+        if picture then return end
+        self:hold_image(self.controls.silent and not self.controls.active)
+    end
+    if name == "swap_targets" then
+        -- Step the weapon designation through the stored markers.
+        if powered then
+            self:select_target(self.targets:step(), now)
+        end
+        return
+    end
+    if name == "elevation_up" then
+        self.controls.antenna = math.min(45, self.controls.antenna + 1)
+    elseif name == "elevation_down" then
+        self.controls.antenna = math.max(-45, self.controls.antenna - 1)
+    elseif name == "recenter" then
+        if picture then
+            self.maps:show(self.maps.slot)
+        else
+            m.cursor_az = 0
+            m.cursor_fraction = 0.5
+        end
+    elseif picture and ({ cursor_left = true, cursor_right = true, cursor_up = true, cursor_down = true })[name] then
+        self.maps:move(name == "cursor_right" and Maps.key_step or name == "cursor_left" and -Maps.key_step or 0,
+            name == "cursor_up" and Maps.key_step or name == "cursor_down" and -Maps.key_step or 0)
+        return
+    elseif name == "cursor_left" then
+        m.cursor_az = m.cursor_az - math.rad(2)
+    elseif name == "cursor_right" then
+        m.cursor_az = m.cursor_az + math.rad(2)
+    elseif name == "cursor_up" then
+        m.cursor_fraction = math.min(0.95, m.cursor_fraction + 0.025)
+    elseif name == "cursor_down" then
+        m.cursor_fraction = math.max(0.05, m.cursor_fraction - 0.025)
+    elseif name == "range_cycle" then
+        m.range_nm = Modes.range_step(m.mode, m.range_nm, 1, true)
+    elseif name == "range_up" then
+        m.range_nm = Modes.range_step(m.mode, m.range_nm, 1)
+    elseif name == "range_down" then
+        m.range_nm = Modes.range_step(m.mode, m.range_nm, -1)
+    elseif name == "azimuth" then
+        local widths = Modes.widths(m.mode)
+        local next_index = 1
+        for i, w in ipairs(widths) do
+            if m.width == w then
+                next_index = i % #widths + 1
+            end
+        end
+        m.width = widths[next_index]
+    end
+    if name == "recenter" or name:find("^cursor_") or name:find("^range_") or name == "azimuth" then
+        m:slew(0)
+    end
+    if not powered then
+        return
+    end
+    if name == "clear_secondary" then
+        -- Drops the stored markers that are not the current designation.
+        self.targets:clear_inactive()
+    elseif name == "undesignate" then
+        -- While a picture is being collected this press only cancels that.
+        if self.sar.active or self.armed then
+            self:cancel_picture(now)
+            return
+        end
+        self.targets:clear()
+        self.follow, self.query = nil, nil
+        self.gmt:drop_all()
+        self:drop_designation()
+    elseif name == "designate" or name == "acquire" then
+        -- A command can still arrive when the activity callback has stopped.
+        -- Read an independent clock, never renew age from the cached model clock.
+        if now == nil and type(get_model_time) == "function" then
+            local ok, value = pcall(get_model_time)
+            if ok then
+                now = value
+            end
+        end
+        self.pressed = nil
+        self:press(now, name == "acquire")
+    end
 end
 
 function M:update(pose, now, dt, powered, ready)
     local get, put, m = self.get, self.put, self.model
-    local map_pose = Model.video_pose(pose)
-    self.live_pose = map_pose
-    self:expanded_view(map_pose)
-    -- Overlay and TDC coordinates use the native sweep's source frame. Reading
-    -- a newer INS pose here used to drag the cursor across retained terrain.
-    if map_pose and m.mode == 1 and get("F22_AG_VIDEO_REFERENCE_VALID") > 0.5 then
-        map_pose = {
-            north = get("F22_AG_VIDEO_REFERENCE_NORTH"),
-            altitude = get("F22_AG_VIDEO_REFERENCE_ALTITUDE"),
-            east = get("F22_AG_VIDEO_REFERENCE_EAST"),
-            heading = get("F22_AG_VIDEO_REFERENCE_HEADING"),
-            pitch = 0,
-            roll = 0,
-        }
-    end
+    local live_pose = Model.video_pose(pose)
+    local map_pose = live_pose
     self.update_time = now
-    map_pose = self.preview_pose or (self.video_frozen and self.frozen_pose) or map_pose
-    m.exp_view = self.preview_view or (self.video_frozen and self.frozen_view) or m.exp_view
-    self.pose = map_pose
     if now < m.clock then
         m.sequence = 0
         put("F22_AG_DESIGNATION_SEQUENCE", 0)
         put("F22_AG_DESIGNATION_VALID", 0)
+        self.designation_kind = nil
         self.video_erase = self.video_erase + 1
-        self.video_frozen, self.video_frame = false, nil
-        self.frozen_pose = nil
-        self:cancel_preview()
-        self:cancel_track()
+        self.video_frozen, self.video_frame, self.frozen_pose = false, nil, nil
         self.targets:clear()
         self.controls = Modes.new()
-        m.exp_view = nil
+        self.sar:reset()
+        self.armed, self.repeat_picture, self.pictures = nil, nil, {}
+        self.check_display_slot, self.check_display_after = nil, nil
+        self.maps:show(0)
+        self.follow, self.query, self.motion, self.motion_sample, self.pressed = nil, nil, nil, nil, nil
+        self.detections = {}
     end
-    -- The retired noise observer used to advance this lifecycle clock. Keep
-    -- rollback cancellation owned by the active ground computer itself.
     m.clock = now
+    local gathering = get("F22_SAR_STATE") == 1
+    if m.mode == 1 and map_pose then
+        -- Use the same reference as the live video. During tile gathering the
+        -- live video is hidden and its reference may point at an unrelated tile.
+        if not gathering and get("F22_AG_VIDEO_REFERENCE_VALID") > 0.5 then
+            map_pose = {
+                north = get("F22_AG_VIDEO_REFERENCE_NORTH"),
+                altitude = get("F22_AG_VIDEO_REFERENCE_ALTITUDE"),
+                east = get("F22_AG_VIDEO_REFERENCE_EAST"),
+                heading = get("F22_AG_VIDEO_REFERENCE_HEADING"),
+                pitch = 0,
+                roll = 0,
+            }
+        end
+        map_pose = (self.video_frozen and self.frozen_pose) or map_pose
+    end
+    self.pose = map_pose
+    self:observe_motion(pose, now)
     put("F22_AG_RADAR_PAGE", 1)
     put("F22_AG_RADAR_RANGE_NM", m.range_nm)
     put("F22_AG_RADAR_WIDTH_DEG", m.width)
-    put("F22_AG_INTERLEAVE", 0)
     local operating = powered
         and ready
         and self.protocol.ready
@@ -591,13 +644,14 @@ function M:update(pose, now, dt, powered, ready)
     if not operating then
         self.controls.active = false
         self.controls.active_end = nil
-        self.controls.pending = 0
-        self:cancel_preview()
-        if self.track_requested or self.selected_id then
-            self:cancel_track()
-        end
+        self.pressed = nil
     end
     put("F22_AG_RADAR_OPERATING", operating and 1 or 0)
+    if not self.sar:native_ready() then
+        -- Nothing can be collected or shown without the map-picture path.
+        self.sar:cancel(now, "MAP N/A")
+        self.armed, self.repeat_picture = nil, nil
+    end
     local reason = status.live
     if not powered then
         reason = status.radar_off
@@ -609,9 +663,10 @@ function M:update(pose, now, dt, powered, ready)
         reason = status.sensor_not_ready
     elseif self.controls.silent and not self.controls.active then
         reason = status.silent
-    elseif self.video_frozen and not self.preview_pose then
+    elseif m.mode == 1 and self.video_frozen then
         reason = status.frozen
-    elseif get("F22_AG_VIDEO_SOURCE_PRESENT") > 0.5 and get("F22_AG_VIDEO_READY") < 0.5 then
+    elseif m.mode == 1 and self.maps.slot == 0 and not gathering
+        and get("F22_AG_VIDEO_SOURCE_PRESENT") > 0.5 and get("F22_AG_VIDEO_READY") < 0.5 then
         reason = status.image_not_ready
     end
     put("F22_AG_STATUS", reason)
@@ -635,152 +690,112 @@ function M:update(pose, now, dt, powered, ready)
     elseif mode == 2 then
         self.native_command(510)
     end
-    m:slew(dt)
-    local movers = {}
+    local emitting = operating and self:emitting()
+    self:advance_picture(now)
+    local meta = self:current_picture()
+    if meta then
+        if Model.finite(dt) and dt >= 0 and dt <= .25 then
+            self.maps:move(m.slew_x * dt * Maps.slew_rate, m.slew_y * dt * Maps.slew_rate)
+        end
+    elseif self.maps.slot == 0 then
+        m:slew(dt)
+    end
+    local project
+    if meta then
+        project = function(p)
+            return self.maps:project(meta, p)
+        end
+    elseif self.maps.slot == 0 and map_pose then
+        project = function(p)
+            local x, y = m:project(p, map_pose)
+            return x, y, Model.in_plot(x, y)
+        end
+    end
+    self.project = project
+    local cursor_world = self.maps.slot == 0 and map_pose and m:point(map_pose, self.terrain) or nil
+    local cursor_plot
+    if meta then
+        local x, y = self.maps:plot(self.maps.u, self.maps.v)
+        cursor_plot = { x = x, y = y }
+    elseif cursor_world then
+        local x, y = m:project(cursor_world, map_pose)
+        cursor_plot = { x = x, y = y }
+    end
+    self.cursor_plot = cursor_plot
+    put("F22_AG_CURSOR_X", cursor_plot and cursor_plot.x or 0)
+    put("F22_AG_CURSOR_Y", cursor_plot and cursor_plot.y or 0)
+    put("F22_AG_CURSOR_SHOW", cursor_plot and (meta or operating) and 1 or 0)
+    -- Moving vehicles: detections through the checked packet, tracks direct.
     local family = search_family(m.mode)
-    self.search_family = family
-    if operating and get("F22_AG_GMT_READY") > 0.5 and matches_family(family, get) then
+    if emitting and get("F22_AG_GMT_READY") > 0.5 and matches_family(family, get) then
+        local raw = {}
         for i = 1, math.min(64, get("F22_AG_GMT_COUNT")) do
             local p = "F22_AG_GMT_" .. i .. "_"
-            movers[#movers + 1] = {
+            raw[#raw + 1] = {
                 id = get(p .. "ID"),
                 north = get(p .. "N"),
                 altitude = get(p .. "U"),
                 east = get(p .. "E"),
                 vn = get(p .. "VN"),
-                vu = get(p .. "VU"),
                 ve = get(p .. "VE"),
                 stamp = get(p .. "TIME"),
-                az = get(p .. "AZ"),
-                range = get(p .. "RANGE"),
                 association_valid = get(p .. "ASSOCIATION_VALID") == 1,
             }
         end
+        self.detections = Gmt.detections_from(raw, now)
+    elseif not operating or family ~= 2 then
+        self.detections = {}
     end
-    local mover
-    if self.controls.silent and not self.controls.active and self.video_frozen and self.frozen_family == family then
-        m.movers = self.frozen_movers or {}
-    else
-        mover = map_pose and m:observe_movers(movers, map_pose, now)
+    local tracks, by_id = {}, {}
+    if operating then
+        tracks, by_id = Gmt.read_tracks(get, now)
     end
-    local selected
-    for i = 1, 64 do
-        local r = m.movers[i]
-        local prefix = "F22_AG_GMT_DISPLAY_" .. i .. "_"
-        put(prefix .. "VALID", r and Modes.search(m.mode) and operating and 1 or 0)
-        if r then
-            put(prefix .. "X", r.x)
-            put(prefix .. "Y", r.y)
-            put(prefix .. "ALPHA", 1 - 0.6 * r.age / Model.mover_display_seconds)
+    self.tracks = tracks
+    if Modes.search(m.mode) and operating and project then
+        self.gmt:publish(self.detections, tracks, by_id, project, cursor_plot)
+        self.gmt_drawn = true
+    elseif self.gmt_drawn then
+        self.gmt:clear()
+        self.gmt_drawn = false
+    end
+    -- Markers that follow a vehicle, and the designation that follows them.
+    if self.follow then
+        local track = by_id[self.follow.id]
+        if track then
+            self:mark_track(track, now)
+            self.follow = nil
+        elseif now < self.follow.time or now - self.follow.time > M.follow_seconds then
+            self.follow = nil
         end
     end
-    local owned = self.track_requested and get("F22_AG_NATIVE_TRACK_REQUEST_SEQUENCE") == self.track_sequence
-    local pending = self.track_requested and not self.selected_id and Model.fresh(now, self.track_requested_at, 1)
-    local acquiring = operating and (pending or (owned and get("F22_AG_NATIVE_TRACK_ACQUIRING") > 0.5))
-    put("F22_AG_TRACK_ACQUIRING", acquiring and 1 or 0)
-    if operating and owned and get("F22_AG_NATIVE_TRACK_VALID") > 0.5 and map_pose then
-        selected = native_track(get, now)
-    end
-    if selected then
-        if self.controls.expansion > 0 and not self.preview_pose and not self.video_frozen then
-            self.controls.patch =
-                { north = selected.display.north, altitude = selected.display.altitude, east = selected.display.east }
-            self.controls.stabilized = true
-            self:expanded_view(self.live_pose)
+    local moved = self.targets:follow(by_id)
+    local designated = get("F22_AG_DESIGNATION_VALID") > 0.5 and self.targets.active > 0
+    if designated and moved then
+        if not self.designation_time or moved.time - self.designation_time >= 0.2 then
+            self:designate_point(moved, moved.time, 2)
         end
-        selected.x, selected.y = m:project(selected.display, map_pose)
-        self.selected_id = selected.id
-        -- Preserve the selected point across format changes. The track label
-        -- requires a measured ground mover.
-        if Modes.search(m.mode) then
-            m.mode = selected.kind == 2 and selected.domain == 2 and 3 or 2
+    elseif designated and self.designation_kind == 2 then
+        -- The vehicle track ended: keep its last position as a fixed point.
+        local current = self.targets:current()
+        if current then
+            self:designate_point(current, now, 3)
         end
     end
-    put("F22_AG_TRACK_VALID", selected and 1 or 0)
-    put("F22_AG_TRACK_ID", selected and selected.id or 0)
-    put("F22_AG_TRACK_TYPE", selected and selected.kind or 0)
-    put("F22_AG_TRACK_MOTION_VALID", selected and selected.motion_valid and 1 or 0)
-    put("F22_AG_FIXED_TRACK", selected and (selected.kind == 3 or (selected.kind == 1 and m.mode == 1)) and 1 or 0)
-    if selected then
-        put("F22_AG_TRACK_X", selected.x)
-        put("F22_AG_TRACK_Y", selected.y)
-        put("F22_AG_TRACK_SPEED", selected.speed)
-        put("F22_AG_TRACK_HEADING", math.deg(selected.heading) % 360)
-        local view = m.exp_view or map_pose
-        put("F22_AG_TRACK_VECTOR_ROT", selected.motion_valid and Modes.wrap(view.heading - selected.heading) or 0)
-        put("F22_AG_TRACK_COAST", get("F22_AG_NATIVE_TRACK_MEMORY"))
-        if
-            selected.association_valid
-            and get("F22_AG_NATIVE_TRACK_MEMORY") < 0.5
-            and (not self.last_track_designation or selected.stamp - self.last_track_designation >= 0.2)
-        then
-            self:designate_point(selected.measurement, selected.stamp, selected.kind)
-        end
-    elseif self.selected_id and not acquiring then
-        self:cancel_track()
-        put("F22_AG_DESIGNATION_VALID", 0)
-        m.sequence = next_sequence(m.sequence)
-        put("F22_AG_DESIGNATION_SEQUENCE", m.sequence)
-    elseif self.track_requested and not acquiring then
-        self:cancel_track()
-    end
-    put(
-        "F22_AG_DESIGNATION_LIVE",
-        selected and selected.kind ~= 3 and selected.association_valid and get("F22_AG_NATIVE_TRACK_MEMORY") == 0 and 1
-            or 0
-    )
-    local cursor = map_pose and m:point(map_pose, self.terrain)
-    -- Search selects by contact; MAP needs a selectable image under the cursor.
-    local search = Modes.search(m.mode)
-    local image_selectable = search
-        or get("F22_AG_VIDEO_SOURCE_PRESENT") < 0.5
-        or get("F22_AG_VIDEO_READY") > 0.5
-    put("F22_AG_RADAR_CANDIDATE", operating and image_selectable and (search and map_pose or cursor) and 1 or 0)
+    self:poll_query(now)
+    -- The native live render also feeds the existing DIAG capture.
     local scan = m:scan_plan(0)
-    -- The video is an earth-level heading-up map. Its sector uses map azimuth;
-    -- the separate physical acquisition volume below needs aircraft-body LOS.
-    -- TDC movement designates a coordinate; it does not continuously slew
-    -- the complete MAP camera. Search remains centered on the aircraft nose.
-    local ev = m.exp_view
-    local video_scan = ev and { az = ev.az, half_az = math.rad(ev.fov) / 2 } or scan
-    if cursor then
-        local x, y = m:project(cursor, map_pose)
-        put("F22_AG_CURSOR_X", x)
-        put("F22_AG_CURSOR_Y", y)
-        put("F22_AG_CURSOR_AZ_X", math.sin(m.cursor_az) * Model.plot_x_scale)
-        put("F22_AG_CURSOR_AZ_Y", -Model.plot_half_height + math.cos(m.cursor_az) * Model.plot_y_scale)
-        for i = 0, 60 do
-            local a = math.rad(-60 + 2 * i)
-            put("F22_AG_CURSOR_ARC_" .. i .. "_X", math.sin(a) * m.cursor_fraction * Model.plot_x_scale)
-            put(
-                "F22_AG_CURSOR_ARC_" .. i .. "_Y",
-                -Model.plot_half_height + math.cos(a) * m.cursor_fraction * Model.plot_y_scale
-            )
-        end
-        if pose then
-            local _, az = Display.body_observation(cursor, pose, 0)
-            if az then scan = m:scan_plan(az) end
-        end
+    local video_scan = scan
+    if cursor_world and pose then
+        local _, az = Display.body_observation(cursor_world, pose, 0)
+        if az then scan = m:scan_plan(az) end
     end
     put("F22_AG_RADAR_SCAN_CENTER_AZ_DEG", math.deg(video_scan.az))
     put("F22_AG_RADAR_SCAN_AZ_DEG", math.deg(scan.half_az * 2))
-    put("F22_AG_RADAR_SCAN_LIMITED", scan.limited and 1 or 0)
-    put("F22_AG_RADAR_CURSOR_AZ_COVERED", cursor and scan.cursor_covered and 1 or 0)
-    -- One shared scene renderer; the AESA job width is independent of the
-    -- fixed 120-degree display field. Narrowing AZ never magnifies the image.
-    -- Steering/narrowing the illuminated sector does not change pixel mapping.
     -- Preserve accumulated video; only a range or operating-state change erases.
-    local hold = self.video_frozen or self.preview_pose ~= nil
-    local video_key = tostring(m.range_nm)
-        .. ":"
-        .. tostring(m.width)
-        .. ":"
-        .. tostring(m.mode)
-        .. ":"
-        .. self.controls.expansion
-        .. ":"
-        .. tostring(self.controls.epoch or 0)
-    if (not hold and self.video_key ~= video_key) or self.video_operating ~= operating then
+    local hold = self.video_frozen and true or false
+    local video_key = tostring(m.range_nm) .. ":" .. tostring(m.width) .. ":" .. tostring(m.mode)
+        .. ":" .. tostring(self.controls.epoch or 0)
+    if self.video_key ~= video_key or self.video_operating ~= operating then
         self.video_operating = operating
         self.video_key = video_key
         self.video_erase = self.video_erase + 1
@@ -802,25 +817,19 @@ function M:update(pose, now, dt, powered, ready)
                 c.active_end = nil
                 self.video_frozen = true
                 self.frozen_pose = map_pose
-                self.frozen_view = m.exp_view
-                self.frozen_movers = m.movers
-                self.frozen_family = family
                 hold = true
             end
         end
-        local width = ev and ev.fov or m.width
         local angle = math.deg(self.get("F22_AESA_SURFACE_AZ"))
-        local progress = math.max(0, math.min(1, (angle - math.deg(video_scan.az)) / width + 0.5))
-        -- Partial completed RF work refreshes the image. Flooring here retained
-        -- the old texture until an entire multi-axis volume had completed.
+        local progress = math.max(0, math.min(1, (angle - math.deg(video_scan.az)) / m.width + 0.5))
         put("F22_AG_VIDEO_COLLECTION", self.controls.units)
         local frame = self.video_frame
         if not hold or not frame then
             frame = {
-                north = map_pose.north,
-                altitude = map_pose.altitude,
-                east = map_pose.east,
-                heading = map_pose.heading,
+                north = live_pose.north,
+                altitude = live_pose.altitude,
+                east = live_pose.east,
+                heading = live_pose.heading,
                 fraction = progress,
             }
             self.video_frame = frame
@@ -831,188 +840,25 @@ function M:update(pose, now, dt, powered, ready)
         put("F22_AG_VIDEO_SCAN_FRACTION", math.max(0, math.min(1, frame.fraction)))
     end
     put("F22_AG_VIDEO_TIME", now)
-    -- GMT and MAP share the renderer and the same finite AESA service budget.
     put("F22_AG_VIDEO_ENABLE", operating and 1 or 0)
-    put("F22_AG_MAP_VIDEO_SHOW", 1)
-    put("F22_AG_VIDEO_FOV_DEG", ev and ev.fov or m.width)
+    put("F22_AG_MAP_VIDEO_SHOW", m.mode == 1 and self.maps.slot == 0 and not gathering and 1 or 0)
+    put("F22_AG_VIDEO_FOV_DEG", m.width)
     put("F22_AG_ANTENNA_VALID", operating and elevation ~= nil and 1 or 0)
     put("F22_AG_ANTENNA_DEG", operating and elevation and math.deg(elevation) or 0)
-    self:publish_controls(operating, ev, hold)
+    self:publish_controls(operating)
     self.video_gain = self.controls.gain / 10
     put("F22_AG_VIDEO_GAIN", self.video_gain)
-    put("F22_AG_VIDEO_FROZEN", self.video_frozen and not self.preview_pose and 1 or 0)
+    -- The picture textures ignore element opacity: the page lays a black layer
+    -- of this opacity over them, so they dim with the MFD brightness (night).
+    local brightness = math.max(0, math.min(1, tonumber(get("MFD_OPACITY")) or 1))
+    put("F22_AG_VIDEO_DIM", 1 - brightness ^ 0.75)
+    put("F22_AG_VIDEO_FROZEN", self.video_frozen and 1 or 0)
     put("F22_AG_VIDEO_HOLD", hold and 1 or 0)
     put("F22_AG_VIDEO_ERASE_SEQUENCE", self.video_erase)
     put("F22_AG_MODE", m.mode)
-    -- Persist production inputs and native/GPU measurements in every A/G flight.
-    -- A parameter callback is deliberately not named a successful scan.
-    if
-        log
-        and log.write
-        and config.telemetry_enabled and map_pose
-        and (not self.next_diagnostic or now >= self.next_diagnostic or now < self.next_diagnostic - 2)
-    then
-        self.next_diagnostic = now + 1
-        local row = {
-            string.format(
-                "t=%.3f operating=%d range=%.0f width=%.0f gain=%.3f erase=%.0f",
-                now,
-                operating and 1 or 0,
-                m.range_nm,
-                m.width,
-                self.video_gain,
-                self.video_erase
-            ),
-        }
-        row[#row + 1] = string.format(
-            "HUD_TARGET=%.0f HUD_CUE=%.0f HUD_EDGE=%.0f",
-            get("HUD_AG_TARGET_VALID"),
-            get("HUD_AG_CUE_VALID"),
-            get("HUD_AG_EDGE_VALID")
-        )
-        for _, name in ipairs({
-            "RADAR_NATIVE_READY",
-            "RADAR_NATIVE_REASON",
-            "VIDEO_READY",
-            "VIDEO_REASON",
-            "VIDEO_ENABLE",
-            "EXPANSION",
-            "VIDEO_FOV_DEG",
-            "VIDEO_CENTER_M",
-            "VIDEO_SPAN_M",
-            "VIDEO_QUALIFIED",
-            "VIDEO_FROZEN",
-            "DESIGNATION_VALID",
-            "DESIGNATION_SEQUENCE",
-            "RADAR_CANDIDATE",
-            "TRACK_REQUEST_ACTIVE",
-            "TRACK_REQUEST_SEQUENCE",
-            "VIDEO_TIME",
-            "VIDEO_NORTH",
-            "VIDEO_ALTITUDE",
-            "VIDEO_EAST",
-            "VIDEO_HEADING",
-            "VIDEO_SCAN_FRACTION",
-            "VIDEO_PROBE_FORWARD_M",
-            "VIDEO_PROBE_RIGHT_M",
-            "VIDEO_PROBE_UP_M",
-            "VIDEO_PROBE_EPOCH",
-            "VIDEO_RENDER_NORTH",
-            "VIDEO_RENDER_ALTITUDE",
-            "VIDEO_RENDER_EAST",
-            "VIDEO_RENDER_HEADING",
-            "VIDEO_MOTION_AGE_MS",
-            "VIDEO_CONDITION_CALLS",
-            "VIDEO_CONDITION_ACCEPTED",
-            "VIDEO_CAMERA_CALLS",
-            "VIDEO_CAMERA_ACCEPTED",
-            "VIDEO_PARAMETER_CALLS",
-            "VIDEO_PARAMETER_REJECTED",
-            "VIDEO_ERASE_CALLS",
-            "VIDEO_PRESET_CALLS",
-            "VIDEO_CLOCK_CHECKS",
-            "VIDEO_FUTURE_REJECTS",
-            "VIDEO_STALE_REJECTS",
-            "VIDEO_CLOCK_DELTA_MS",
-            "VIDEO_IMAGE_CAPTURES",
-            "VIDEO_RBM_RESTARTS",
-            "VIDEO_DBS_REQUESTS",
-            "VIDEO_GPU_STATUS",
-            "VIDEO_GPU_TARGET",
-            "VIDEO_GPU_RENDER_THREAD",
-            "VIDEO_GPU_WIDTH",
-            "VIDEO_GPU_HEIGHT",
-            "VIDEO_GPU_FORMAT",
-            "VIDEO_GPU_OBSERVATIONS",
-            "VIDEO_GPU_CHANGES",
-            "VIDEO_GPU_SAMPLES",
-            "VIDEO_GPU_NONZERO",
-            "VIDEO_GPU_MIN",
-            "VIDEO_GPU_MAX",
-            "VIDEO_GPU_MEAN",
-            "VIDEO_GPU_VARIANCE",
-            "VIDEO_GPU_CAPTURE_TIME",
-            "VIDEO_GPU_R_NONZERO",
-            "VIDEO_GPU_G_NONZERO",
-            "VIDEO_GPU_B_NONZERO",
-            "VIDEO_GPU_R_MEAN",
-            "VIDEO_GPU_G_MEAN",
-            "VIDEO_GPU_B_MEAN",
-            "MODE",
-            "GMT_READY",
-            "GMT_REASON",
-            "GMT_COUNT",
-            "GMT_QUERY_COUNT",
-            "GMT_CANDIDATES",
-            "GMT_GROUND_CANDIDATES",
-            "GMT_TERRAIN_REJECTS",
-            "GMT_OBJECT_REJECTS",
-            "GMT_SPEED_REJECTS",
-            "GMT_RCS_REJECTS",
-            "GMT_TRUNCATED",
-            "GMT_LAST_TIME",
-            "GMT_ACTIVITY_DT",
-            "GMT_MOTION_UNAVAILABLE",
-            "GMT_SLOW_REJECTS",
-            "GMT_MOTION_SAMPLES",
-            "GMT_MIN_SPEED_KT",
-            "GMT_MAX_SPEED_KT",
-            "GMT_ASSOCIATION_REJECTS",
-            "NATIVE_TRACK_ASSOCIATION_VALID",
-            "NATIVE_TRACK_POSITION_SIGMA_M",
-            "NATIVE_TRACK_VELOCITY_SIGMA_MPS",
-            "GMT_FAST_REJECTS",
-            "NATIVE_TRACK_VALID",
-            "NATIVE_TRACK_ID",
-            "NATIVE_TRACK_TYPE",
-            "NATIVE_TRACK_ACQUIRING",
-            "NATIVE_TRACK_MEMORY",
-            "NATIVE_TRACK_TIME",
-            "TRACK_VALID",
-            "TRACK_ID",
-            "NATIVE_TRACK_REQUEST_SEQUENCE",
-            "CURSOR_PREVIEW",
-            "VIDEO_HOLD",
-            "FIXED_TRACK",
-        }) do
-            row[#row + 1] = name .. "=" .. tostring(get("F22_AG_" .. name))
-        end
-        log.write("F22_AG_SCAN", log.INFO, table.concat(row, " "))
-        for first = 1, #m.movers, 12 do
-            local tracks = {
-                string.format(
-                    "t=%.3f mode=%d reference=(%.2f,%.2f,%.6f)",
-                    now,
-                    m.mode,
-                    map_pose.north,
-                    map_pose.east,
-                    map_pose.heading
-                ),
-            }
-            for i = first, math.min(first + 11, #m.movers) do
-                local r = m.movers[i]
-                tracks[#tracks + 1] = string.format(
-                    "id=%.0f p=(%.2f,%.2f,%.2f) v=(%.2f,%.2f,%.2f) age=%.3f screen=(%.4f,%.4f)",
-                    r.id,
-                    r.north,
-                    r.altitude,
-                    r.east,
-                    r.vn,
-                    r.vu,
-                    r.ve,
-                    r.age,
-                    r.x,
-                    r.y
-                )
-            end
-            log.write("F22_AG_CONTACTS", log.INFO, table.concat(tracks, " "))
-        end
-        local resources = get("F22_AG_VIDEO_GPU_RESOURCES")
-        if type(resources) == "string" and resources ~= "" and resources ~= self.logged_resources then
-            self.logged_resources = resources
-            log.write("F22_AG_GPU_RESOURCES", log.INFO, resources)
-        end
-    end
+    self:publish_overview(map_pose, now)
+    self:publish_expansion(meta, map_pose, now)
+    self:publish_page(meta, now)
 end
 
 function M:emitting()
@@ -1021,96 +867,12 @@ end
 
 function M:hold_image(value)
     self.video_frozen = value
-    self.frozen_pose = value and copy(self.pose) or nil
-    self.frozen_movers = value and self.model.movers or nil
-    self.frozen_family = value and self.search_family or nil
-    if not value and self.pending_autorange then
-        self:autorange(self.pending_autorange)
-        self.pending_autorange = nil
-    end
-    self.frozen_view = value and self.model.exp_view or nil
-end
-
-function M:autorange(point)
-    local pose = self.live_pose or self.pose
-    if not pose then
-        return
-    end
-    local dn, de = point.north - pose.north, point.east - pose.east
-    local distance = math.sqrt(dn * dn + de * de)
-    self.model.range_nm = Modes.fit_range(self.model.mode, distance)
-    self.model.cursor_fraction = math.max(0.05, math.min(0.95, distance / (self.model.range_nm * 1852)))
-    self.model.cursor_az = Modes.wrap(math.atan2(de, dn) - pose.heading)
-end
-
-function M:select_expansion(point, retained)
-    local c, m = self.controls, self.model
-    local level = c.pending
-    local view = Modes.exp_geometry(self.live_pose or self.pose, point, level)
-    if not view or not view.qualified then
-        return
-    end
-    c.patch = copy(point)
-    c.expansion = level
-    c.pending = 0
-    c.stabilized = retained or level > 1
-    c.patch_az = view.az
-    c.patch_distance = math.sqrt((point.north - view.north) ^ 2 + (point.east - view.east) ^ 2)
-    c.epoch = (c.epoch or 0) + 1
-    m.exp_x = 0
-    m.exp_y = 0
-    m.exp_view = nil
-    self:cancel_preview()
-    self:hold_image(false)
-end
-
-function M:retained_point(now)
-    if self.track_requested then
-        if self.get("F22_AG_TRACK_VALID") > 0.5 then
-            local track = native_track(self.get, now)
-            if track then
-                return track.display
-            end
-        end
-        return
-    end
-    if self.get("F22_AG_DESIGNATION_VALID") > 0.5 then
-        local p = {
-            north = self.get("F22_AG_DESIGNATION_NORTH"),
-            altitude = self.get("F22_AG_DESIGNATION_ALTITUDE"),
-            east = self.get("F22_AG_DESIGNATION_EAST"),
-        }
-        if Model.finite(p.north) and Model.finite(p.altitude) and Model.finite(p.east) then
-            return p
-        end
-    end
-    return self.controls.patch
-end
-
-function M:switch_expansion(level, now)
-    local c = self.controls
-    if c.expansion == level then
-        c.expansion = 0
-        c.pending = 0
-        c.epoch = (c.epoch or 0) + 1
-        self.model.exp_view = nil
-        return
-    end
-    local point = self:retained_point(now)
-    c.pending = level
-    if point then
-        self:select_expansion(point, true)
-    end
+    self.frozen_pose = value and (self.frozen_pose or self.pose and copy(self.pose)) or nil
 end
 
 function M:switch_mode(mode)
     local c, m = self.controls, self.model
-    self.pending_autorange = nil
-    self:cancel_preview()
     m.mode = mode
-    c.expansion = 0
-    c.pending = 0
-    m.exp_view = nil
     local ranges = Modes.ranges(mode)
     m.range_nm = math.min(m.range_nm, ranges[#ranges])
     if mode == 2 and m.width == 120 then
@@ -1119,54 +881,32 @@ function M:switch_mode(mode)
     c.epoch = (c.epoch or 0) + 1
 end
 
-function M:expanded_view(pose)
-    local c, m = self.controls, self.model
-    if c.expansion == 0 or not pose or not c.patch then
-        m.exp_view = nil
-        return
+-- Zoom-in on EXP3 asks for the next captured detail level at the cursor.
+-- Other pictures retain the ordinary viewer magnification controls.
+function M:step_zoom(direction, now)
+    local meta = self:current_picture()
+    if not meta then return end
+    local detail = self:picture_details(meta)
+    local refinement = detail and (detail.refinement or 0) + 1
+    if direction == 1 and detail and detail.level == 3 and Sar.refinements[refinement] then
+        if self.armed or self.sar.active then return end
+        self:request_map(self:corral_point(now, meta), 3, now, { refinement = refinement })
+    else
+        self.maps:step_zoom(direction)
     end
-    local point = c.patch
-    if c.expansion == 1 and not c.stabilized then
-        local a = pose.heading + c.patch_az
-        point = {
-            north = pose.north + c.patch_distance * math.cos(a),
-            east = pose.east + c.patch_distance * math.sin(a),
-            altitude = c.patch.altitude,
-        }
-    end
-    local v = Modes.exp_geometry(pose, point, c.expansion)
-    -- Use the actual renderer's source frame when its mode/erase identity agrees.
-    -- A late frame from the previous patch cannot move a new cursor selection.
-    if
-        v
-        and self.get("F22_AG_VIDEO_REFERENCE_VALID") > 0.5
-        and self.get("F22_AG_VIDEO_REFERENCE_EXPANSION") == c.expansion
-        and self.get("F22_AG_VIDEO_REFERENCE_EPOCH") == (c.epoch or 0)
-    then
-        v.north = self.get("F22_AG_VIDEO_REFERENCE_NORTH")
-        v.east = self.get("F22_AG_VIDEO_REFERENCE_EAST")
-        v.altitude = self.get("F22_AG_VIDEO_REFERENCE_ALTITUDE")
-        v.heading = self.get("F22_AG_VIDEO_REFERENCE_HEADING")
-        v.center = self.get("F22_AG_VIDEO_REFERENCE_CENTER_M")
-        v.span = self.get("F22_AG_VIDEO_REFERENCE_SPAN_M")
-    end
-    m.exp_view = v
 end
 
 function M:control_command(name, powered, now)
     local c, m = self.controls, self.model
     if name == "return_search" then
         if powered then
-            self:cancel_preview()
-            self:cancel_track()
-            c.pending = 0
+            self.pressed = nil
+            self:cancel_picture(now)
+            self.maps:show(0)
         end
         return true
     end
-    if retired_commands[name] then
-        return true
-    end
-    -- The shared RS/MTT inputs arrive here as "rws"/"tws" (SAR MAP / GMT).
+    -- The shared RS/MTT inputs arrive here as "rws"/"tws" (MAP / GMT).
     local requested
     for _, entry in ipairs(Modes.list) do
         if entry.command == name then
@@ -1174,10 +914,15 @@ function M:control_command(name, powered, now)
         end
     end
     if requested or name == "toggle" or name == "search_toggle" then
-        if not powered or self.video_frozen or self.preview_pose then
-            return true
+        if powered then
+            local mode = requested or Modes.next_mode(m.mode)
+            if mode == 1 or mode ~= m.mode then
+                self:cancel_picture(now)
+                self.maps:show(0)
+            end
+            if mode ~= m.mode then self:switch_mode(mode) end
+            self:hold_image(c.silent and not c.active)
         end
-        self:switch_mode(requested or Modes.next_mode(m.mode))
         return true
     end
     if name == "silent" then
@@ -1185,29 +930,26 @@ function M:control_command(name, powered, now)
             c.silent = not c.silent
             c.active = false
             c.active_end = nil
-            self:cancel_preview()
-            self:cancel_track()
+            self.pressed = nil
+            if c.silent then self:stop_picture(now) end
             self:hold_image(c.silent)
         end
         return true
     elseif name == "vertical_span" then
-        -- FRZ: hold the current image while the radar keeps operating. The map
-        -- otherwise refreshes on its own; there is no capture control. RSET or
-        -- a second press resumes collection.
-        if powered and self.operating and not c.silent and not self.preview_pose then
+        if powered and self.operating and (m.mode == 1 or self.maps.slot ~= 0) and not c.silent then
             self:hold_image(not self.video_frozen)
+            if self.video_frozen then self:stop_picture(now) end
         end
         return true
     elseif name == "active" then
         if powered and c.silent and not c.active then
-            self:cancel_preview()
-            self:cancel_track()
             c.active = true
             c.active_end = c.units + 1
             self:hold_image(false)
         end
         return true
     elseif name == "data" then
+        -- Sent by the display manager when the DATA view opens or closes.
         if powered then
             c.data = not c.data
         end
@@ -1218,53 +960,49 @@ function M:control_command(name, powered, now)
         end
         return true
     elseif name == "reset" then
-        if powered and not (c.silent and not c.active) then
-            self:cancel_preview()
-            self:cancel_track()
-            self.pending_autorange = nil
+        if powered then
+            self:cancel_picture(now)
+            self.pressed, self.follow, self.query = nil, nil, nil
             local quiet = c.silent
             self.controls = Modes.new()
             self.controls.silent = quiet
+            self.controls.data = c.data
             local ranges = Modes.ranges(m.mode)
             m.range_nm = math.min(40, ranges[#ranges])
             m.width = 90
             m.cursor_az = 0
             m.cursor_fraction = 0.5
-            m.exp_view = nil
+            self.maps:show(0)
             self.video_erase = self.video_erase + 1
             self.video_frame = nil
             self:hold_image(quiet)
         end
         return true
-    end
-    local level = ({ exp1 = 1, exp2 = 2, exp3 = 3 })[name]
-    if name == "zoom_in" or name == "zoom_out" or name == "zoom_normal" then
-        if not powered or self.video_frozen then return true end
-        local current = c.pending > 0 and c.pending or c.expansion
-        level = name == "zoom_normal" and 0
-            or math.max(0, math.min(3, current + (name == "zoom_in" and 1 or -1)))
-        if level == 0 then
-            c.expansion, c.pending = 0, 0
-            c.epoch = (c.epoch or 0) + 1
-            m.exp_view = nil
-            return true
+    elseif name == "map_step" then
+        if powered then
+            self.armed, self.repeat_picture, self.query = nil, nil, nil
+            if self.sar.active and self.sar.active.refresh then self:stop_picture(now) end
+            self.maps:step(self.get, self.sar.hidden)
         end
-        if level == current then return true end
+        return true
     end
-    if name == "expand" then
-        level = c.expansion % 3 + 1
-    end
+    local level = ({ map_exp1 = 1, map_exp2 = 2, map_exp3 = 3 })[name]
     if level then
-        if powered and not self.video_frozen then
-            self:switch_expansion(level, now or m.clock)
+        if powered then self:select_expansion(level, now) end
+        return true
+    end
+    local zoom = ({ zoom_in = 1, zoom_out = -1, zoom_normal = 0, expand = "cycle" })[name]
+    if zoom then
+        if powered then
+            self:step_zoom(zoom, now)
         end
         return true
     end
     return false
 end
 
-function M:publish_controls(operating, view, hold)
-    local c, m = self.controls, self.model
+function M:publish_controls(operating)
+    local c = self.controls
     local put = self.put
     local tx = operating and self:emitting()
     put("F22_AG_RADAR_EMITTING", tx and 1 or 0)
@@ -1272,42 +1010,178 @@ function M:publish_controls(operating, view, hold)
     put("F22_AG_ACTIVE", c.active and 1 or 0)
     put("F22_AG_ACTIVE_AVAILABLE", operating and c.silent and not c.active and 1 or 0)
     put("F22_AG_DATA", c.data and 1 or 0)
-    put("F22_AG_FAST", 0)
-    put("F22_AG_EXPANSION", c.expansion)
-    put("F22_AG_EXP_PENDING", c.pending)
-    put("F22_AG_VIDEO_EXPANSION", c.expansion)
     put("F22_AG_VIDEO_EPOCH", c.epoch or 0)
-    put("F22_AG_VIDEO_CENTER_M", view and view.center or 0)
-    put("F22_AG_VIDEO_SPAN_M", view and view.span or 0)
-    put("F22_AG_VIDEO_STABILIZED", c.stabilized and 1 or 0)
-    put("F22_AG_VIDEO_PATCH_N", c.patch and c.patch.north or 0)
-    put("F22_AG_VIDEO_PATCH_U", c.patch and c.patch.altitude or 0)
-    put("F22_AG_VIDEO_PATCH_E", c.patch and c.patch.east or 0)
-    put("F22_AG_VIDEO_PATCH_AZ", c.patch_az or 0)
-    put("F22_AG_VIDEO_PATCH_DISTANCE", c.patch_distance or 0)
     put("F22_AG_VIDEO_ANTENNA_DEG", c.antenna)
     put("F22_AG_VIDEO_FAN", 1)
     put("F22_AG_GAIN_INDEX", c.gain)
-    put("F22_AG_OPTIONS_AVAILABLE", operating and not hold and 1 or 0)
-    put("F22_AG_RANGE_AVAILABLE", operating and not hold and c.expansion == 0 and 1 or 0)
-    put("F22_AG_VIDEO_QUALIFIED", c.expansion > 0 and (not view or not view.qualified) and 0 or 1)
-    put("F22_AG_CURSOR_SHOW", 1)
-    put("F22_AG_PLOT_SHOW", 1)
-    put("F22_AG_EXP1_AVAILABLE", operating and not hold and 1 or 0)
-    local p = c.pending > 0 and self:cursor_point(self.update_time)
-    local v = p and Modes.exp_geometry(self.live_pose or self.pose, p, c.pending)
-    put("F22_AG_CORRAL_SHOW", v and 1 or 0)
-    if v then
-        local w, h = Model.plot_half_width, Model.plot_half_height
-        for i, corner in ipairs({ { -w, -h }, { w, -h }, { w, h }, { -w, h } }) do
-            local q = Modes.point(v, corner[1], corner[2], self.terrain)
-            if q then
-                local x, y = m:project(q, self.pose)
-                put("F22_AG_CORRAL_" .. i .. "_X", x)
-                put("F22_AG_CORRAL_" .. i .. "_Y", y)
-            end
+    -- The overview range scale; meaningless while a picture is on screen.
+    put("F22_AG_RANGE_AVAILABLE", operating and self.maps.slot == 0 and 1 or 0)
+end
+
+-- Runways, stored-picture outlines and the waypoint on the overview.
+function M:publish_overview(map_pose, now)
+    local get, m = self.get, self.model
+    self.waypoint = nil
+    if self.maps.slot ~= 0 or not map_pose then
+        if self.overview_drawn then
+            self.overview:clear()
+            self.overview_drawn = false
+        end
+        return
+    end
+    local n, e = get("F22_NAV_TARGET_N"), get("F22_NAV_TARGET_E")
+    if get("F22_NAV_VALID") > 0.5 and Model.finite(n) and Model.finite(e) and self.terrain then
+        local ok, u = pcall(self.terrain.GetHeight, n, e)
+        if ok and Model.finite(u) then
+            self.waypoint = { north = n, altitude = u, east = e }
         end
     end
+    local footprints, hidden = {}, self.sar.hidden
+    for s = 0, Maps.slots - 1 do
+        local stored = Maps.viewable(get, s, hidden)
+        footprints[s + 1] = stored and Maps.corners(stored) or false
+    end
+    local range_m = m.range_nm * Modes.nm
+    self.overview:publish(function(p)
+        return m:project(p, map_pose)
+    end, map_pose, now, range_m, range_m / Model.plot_y_scale, footprints, self.waypoint)
+    self.overview_drawn = true
+end
+
+-- A plot unit has a different size along each axis. Project both edges
+-- separately so the cut follows the grid on every display.
+local layout = dofile(LockOn_Options.script_path .. "MFD_COMMON/display_layout.lua")
+local mask_panels = {}
+for panel in pairs(layout.profiles) do
+    local plot = layout.for_display(panel).ground_plot
+    local prefix = "F22_SAR_BLIND_" .. panel
+    mask_panels[#mask_panels + 1] = {
+        aspect = plot.half_width / plot.half_height,
+        left = prefix .. "_LEFT", right = prefix .. "_RIGHT",
+    }
+end
+
+function M:publish_mask(track, now)
+    local visible = track and math.abs(track) < Sar.nose_limit + Sar.side_limit
+    self.put("F22_SAR_BLIND_SHOW", visible and 1 or 0)
+    if not visible then
+        self.mask_time = nil
+        return
+    end
+    -- Motion samples arrive less often than the indicator updates. Ease only
+    -- the artwork, using model time so pauses and frame rate do not affect it.
+    local elapsed = self.mask_time and now - self.mask_time
+    if elapsed and elapsed >= 0 and elapsed < .5 then
+        local weight = 1 - math.exp(-elapsed / .10)
+        track = self.mask_angle + (track - self.mask_angle) * weight
+    end
+    self.mask_angle, self.mask_time = track, now
+    local left = math.tan(track - Sar.side_limit)
+    local right = math.tan(track + Sar.side_limit)
+    for _, panel in ipairs(mask_panels) do
+        self.put(panel.left, -math.atan(left * panel.aspect))
+        self.put(panel.right, -math.atan(right * panel.aspect))
+    end
+end
+
+function M:publish_expansion(meta, map_pose, now)
+    local map = self.model.mode == 1 and self.operating
+    local track = map and self.maps.slot == 0 and map_pose and self.own
+        and Sar.wrap(self.own.track - map_pose.heading)
+    self:publish_mask(track, now)
+    local point = map and self.armed and self:corral_point(now, meta)
+    local geometry = Sar.geometry(self.own, point)
+    local spec = geometry and Sar.spec(self.armed, geometry.range)
+    local allowed, note = Sar.check(geometry, self.armed and Sar.levels[self.armed])
+    self.overview:publish_corral(self.project, point, geometry, spec, allowed)
+    self.corral_note = point and not allowed and note or nil
+end
+
+-- Page state the format and the bezel read (all F22_SAR_UI_* / F22_SAR_VIEW_*).
+function M:publish_page(meta, now)
+    local get, put, m = self.get, self.put, self.model
+    local gmt = Modes.search(m.mode)
+    local native = self.sar:native_ready()
+    put("F22_SAR_VIEW_SLOT", meta and self.maps.slot or 0)
+    put("F22_SAR_VIEW_ZOOM", meta and self.maps.zoom or 1)
+    local stored, hidden = 0, self.sar.hidden
+    for s = 0, Maps.slots - 1 do
+        if Maps.viewable(get, s, hidden) then
+            stored = stored + 1
+        end
+    end
+    put("F22_SAR_UI_STORED", stored)
+    local detail = self:picture_details(meta)
+    local active = self.sar.active
+    put("F22_SAR_UI_LEVEL", self.armed or (active and active.level) or (detail and detail.level) or 0)
+    put("F22_SAR_UI_REFINE", detail and detail.level == 3 and (detail.refinement or 0) < #Sar.refinements and 1 or 0)
+    put("F22_SAR_UI_NA", native and 0 or 1)
+    local title
+    if meta then
+        if self.check_display_slot == meta.slot then
+            self.check_display_after = self.check_display_after or now + 2
+            if now >= self.check_display_after then
+                self.check_display_slot = nil
+                log.write("F22_SAR", log.INFO, string.format(
+                    "display slot=%d uploads=%s verified=%s bind_error=%s", meta.slot + 1,
+                    tostring(get("F22_SAR_DIAG_UPLOADS")), tostring(get("F22_SAR_DIAG_VERIFIED")),
+                    tostring(get("F22_SAR_DIAG_BIND_FAILURE"))))
+            end
+        end
+        local x, y = self.maps:image_offset()
+        put("F22_SAR_VIEW_IMG_X", x)
+        put("F22_SAR_VIEW_IMG_Y", y)
+        local nx, ny = Maps.north_vector(meta)
+        put("F22_SAR_VIEW_NORTH_X1", M.north_x - nx * M.north_length / 2)
+        put("F22_SAR_VIEW_NORTH_Y1", M.north_y - ny * M.north_length / 2)
+        put("F22_SAR_VIEW_NORTH_X2", M.north_x + nx * M.north_length / 2)
+        put("F22_SAR_VIEW_NORTH_Y2", M.north_y + ny * M.north_length / 2)
+        put("F22_SAR_VIEW_NORTH_LX", M.north_x + nx * (M.north_length / 2 + .04))
+        put("F22_SAR_VIEW_NORTH_LY", M.north_y + ny * (M.north_length / 2 + .04))
+        put("F22_SAR_VIEW_SCALE", string.format("%.0f M", self.maps:scale_bar(meta)))
+        local name = detail and Sar.levels[detail.level].name or ("MAP " .. self.maps.slot)
+        if detail and detail.refinement then name = string.format("%s %.0f M", name, meta.size) end
+        title = string.format("%s%s  %s  %s", gmt and "GMT  " or "", name, Maps.res_text(meta.res),
+            Maps.age_text(meta.time and now - meta.time or nil))
+    else
+        title = gmt and "GMT" or "MAP"
+    end
+    put("F22_SAR_UI_TITLE", title)
+    local quality = ""
+    if detail and detail.terrain_only then quality = "TERRAIN ONLY"
+    elseif detail and detail.surface_only then quality = "2D SURFACE" end
+    put("F22_SAR_UI_QUALITY", quality)
+    put("F22_SAR_UI_MDV", gmt and Gmt.mdv_text(get) or "")
+    local note = self.sar:status_text(now)
+    if self.corral_note and not self.sar.active and note ~= "SILENT" then
+        note = self.corral_note
+    end
+    put("F22_SAR_UI_NOTE", note or "")
+    put("F22_SAR_UI_NOTE_SHOW", note and 1 or 0)
+    local fraction = self.sar:progress(now)
+    put("F22_SAR_UI_BAR_SHOW", active and not active.refresh and 1 or 0)
+    put("F22_SAR_UI_BAR_X", Maps.bar_left + (Maps.bar_right - Maps.bar_left) * fraction)
+    put("F22_SAR_UI_BAR_Y", Maps.bar_y)
+    local active = self.targets:current()
+    local designated = active and get("F22_AG_DESIGNATION_VALID") > 0.5
+    put("F22_SAR_UI_TGT", designated and string.format("TGT %d%s  CE %.0f M", self.targets.active,
+        active.moving and " MOV" or "", active.ce) or "")
+    -- "CUE": the press would map the emitter marker under the overview cursor.
+    local cue = false
+    if native and self.armed and not meta and not gmt and self.cursor_plot and self.project and #self.emitters > 0 then
+        cue = Targets.under(self.emitters, self.project, self.cursor_plot.x, self.cursor_plot.y) ~= nil
+    end
+    put("F22_SAR_UI_CUE", cue and 1 or 0)
+end
+
+-- The page is no longer shown (master mode left): stop what needs the page.
+function M:leave()
+    local c = self.controls
+    c.active, c.active_end = false, nil
+    self.pressed, self.follow = nil, nil
+    self:cancel_picture(self.update_time)
+    self:hold_image(c.silent)
+    self:publish_page(nil, self.update_time or 0)
 end
 
 function M:source_transition()
@@ -1319,28 +1193,23 @@ function M:source_transition()
     if not changed then
         return
     end
-    self:cancel_track()
-    self:cancel_preview()
-    self.model.movers = {}
-    self.frozen_movers = nil
-    self.frozen_family = nil
-    self.pending_autorange = nil
+    self.detections = {}
+    self.follow, self.query, self.pressed = nil, nil, nil
     self.controls.active = false
     self.controls.active_end = nil
-    self.controls.pending = 0
     self.collection.generation = nil
-    -- Designations are bound to the native source epoch; so are the stored targets.
+    self:cancel_picture(self.update_time)
+    -- Designations are bound to the native source epoch; so are the stored markers.
     self.targets:clear()
     self.put("F22_AG_DESIGNATION_VALID", 0)
     self.put("F22_AG_DESIGNATION_LIVE", 0)
     self.model.sequence = next_sequence(self.model.sequence)
     self.put("F22_AG_DESIGNATION_SEQUENCE", self.model.sequence)
-    self.put("F22_AG_TRACK_VALID", 0)
-    self.put("F22_AG_TRACK_ACQUIRING", 0)
+    self.designation_kind = nil
 end
 
 command_body = M.command
-local update_body, preview_body = M.update, M.cancel_preview
+local update_body = M.update
 local function run_packet(self, operation, now, ...)
     self.protocol:read(now)
     self:source_transition()
@@ -1358,9 +1227,8 @@ local function invoke(self, operation, now, ...)
     end
     if not ok then
         self.model.slew_x, self.model.slew_y = 0, 0
-        self.track_requested = false
-        self.selected_id = nil
-        self.preview_pose, self.preview_view, self.preview_kind = nil, nil, nil
+        self.pressed, self.follow, self.query = nil, nil, nil
+        self.project, self.cursor_plot = nil, nil
         self.controls.active = false
         self.controls.active_end = nil
         if not self.reported_protocol_failure and log and log.write then
@@ -1382,57 +1250,40 @@ function M:command(name, value, powered, now)
     return invoke(self, command_body, now, name, value, powered, now)
 end
 
+-- White cross on the marker that is the current weapon designation.
 function M:publish_mark(now, healthy)
     local target = healthy and TargetSnapshot.read(self.get, now)
-    local x, y
-    if target and self.pose then
-        x, y = self.model:project({ north = target.n, east = target.e }, self.pose)
+    local x, y, inside
+    if target and self.project then
+        x, y, inside = self.project({ north = target.n, east = target.e })
     end
-    local valid = Model.finite(x)
-        and Model.finite(y)
-        and math.abs(x) <= Model.plot_half_width
-        and math.abs(y) <= Model.plot_half_height
+    local valid = inside and Model.finite(x) and Model.finite(y)
     self.put("F22_AG_MAP_TARGET_X", valid and x or 0)
     self.put("F22_AG_MAP_TARGET_Y", valid and y or 0)
     self.put("F22_AG_MAP_TARGET_VALID", valid and 1 or 0)
 end
 
--- TGT 1 / TGT 2 and geolocated-emitter markers on the current map frame.
+-- Numbered markers and emitter markers on whatever is on screen.
 function M:publish_targets(healthy)
-    local pose, m = self.pose, self.model
-    local project
-    if healthy and pose then
-        project = function(p)
-            return m:project(p, pose)
-        end
-    end
     local operating = healthy and self.operating
-    self.emitters = operating and m.mode == 1 and Targets.emitters(self.get, self.terrain) or {}
-    local designated = healthy and not self.track_requested and self.get("F22_AG_DESIGNATION_VALID") > 0.5
-    self.targets:publish(self.put, operating and project or nil, function(x, y)
-        return math.abs(x) <= Model.plot_half_width and math.abs(y) <= Model.plot_half_height
-    end, designated, self.emitters)
+    self.emitters = operating and self.model.mode == 1 and Targets.emitters(self.get, self.terrain) or {}
+    local designated = healthy and self.get("F22_AG_DESIGNATION_VALID") > 0.5
+    self.targets:publish(self.put, healthy and self.project or nil, designated, self.emitters)
 end
 
 function M:update(pose, now, dt, powered, ready)
     local healthy = invoke(self, update_body, now, pose, now, dt, powered, ready)
-    self:publish_mark(now, healthy)
-    self:publish_targets(healthy)
+    -- Protected: nothing drawn here may take the page down.
+    pcall(self.publish_mark, self, now, healthy)
+    pcall(self.publish_targets, self, healthy)
+    self.capture:update()
     return healthy
 end
 
-function M:cancel_preview()
-    if self.protocol.depth > 0 then
-        return preview_body(self)
-    end
-    local now = self.update_time
-    if type(get_model_time) == "function" then
-        local ok, time = pcall(get_model_time)
-        if ok then
-            now = time
-        end
-    end
-    return invoke(self, preview_body, now)
+-- DIAG keybinds: opt-in render-target capture; no radar state is changed here.
+function M:diagnostic_capture(sweep)
+    local ok, cursor = pcall(self.cursor_point, self, self.update_time)
+    self.capture:request(sweep, ok and cursor or nil)
 end
 
 return M

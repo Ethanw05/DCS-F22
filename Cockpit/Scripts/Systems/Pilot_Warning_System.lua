@@ -62,9 +62,10 @@ local function total_fuel_lb()
     local ok, kg = pcall(function() return base.getTotalFuelWeight() end)
     if ok and type(kg) == 'number' and kg == kg and kg >= 0 and kg < 1e6 then return kg * LB_PER_KG end
 end
--- Only the HUD cue and inoperative flag have readers (HUD/pilot_warnings.lua).
+-- The HUD shows prediction availability. ICAW reports persistent failures.
 local terrain_outputs = {
 	"INOPERATIVE",
+	"FAILED",
 	"CUE_VALID",
 	"CUE_ROT_RAD",
 }
@@ -509,7 +510,10 @@ function update()
 	else
 		unavailable_since = nil
 	end
-	put("F22_TAWS_INOPERATIVE", unavailable_since and now - unavailable_since >= 1 and 1 or 0)
+	local unavailable = unavailable_since and now - unavailable_since >= 1
+	put("F22_TAWS_INOPERATIVE", unavailable and 1 or 0)
+	-- Terrain_Escape reason 5 means valid inputs outside the modeled flight envelope.
+	put("F22_TAWS_FAILED", unavailable and not (recovery and recovery.reason == 5) and 1 or 0)
 	if diagnostics_enabled and recovery and log and log.write then
 		local signature = string.format(
 			"ready=%d reason=%d threat=%d safe=%d call=%s plan=%s",

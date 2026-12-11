@@ -214,6 +214,27 @@ local function reset_ir_feedback()
     end
 end
 local ag_stores = dofile(LockOn_Options.script_path .. "Systems/AG_Stores.lua").new()
+-- One-press link of the map markers to the selected guided stores (AG_Marker_Assign.lua).
+local marker_assign = dofile(LockOn_Options.script_path .. "Systems/AG_Marker_Assign.lua").new()
+function release_runtime.map_markers()
+    local markers = {}
+    for index = 1, 4 do
+        local prefix = "F22_AG_TGT_" .. index .. "_"
+        markers[index] = {
+            valid = ground_parameter(prefix .. "VALID") > 0.5,
+            moving = ground_parameter(prefix .. "MOVING") > 0.5,
+            n = ground_parameter(prefix .. "NORTH"),
+            u = ground_parameter(prefix .. "ALTITUDE"),
+            e = ground_parameter(prefix .. "EAST"),
+        }
+    end
+    return markers
+end
+function release_runtime.publish_marker_assign(markers)
+    marker_assign:publish(function(name, value)
+        get_param_handle(name):set(value)
+    end, ag_stores, markers or release_runtime.map_markers(), target_clock())
+end
 local physical_supply = dofile(LockOn_Options.script_path .. "Systems/Weapon_Physical_State.lua").new()
 local vehicle_stores = dofile(LockOn_Options.script_path .. "Systems/Vehicle_Stores_Adapter.lua").new()
 local vehicle_inventory_stamp = -1
@@ -332,6 +353,8 @@ for c = 10970, 10988 do
     dev:listen_command(c)
 end
 dev:listen_command(10990) -- Front keypad MULT field.
+dev:listen_command(10991) -- Map page ASGN: link markers to the selected stores.
+dev:listen_command(10992) -- Map page ASGN CLR.
 for _, command in ipairs({ 11121, 11122, 11123, 11800 }) do
     dev:listen_command(command)
 end
@@ -639,6 +662,8 @@ local function publish_stores()
     put("STATUS_TEXT", text[status])
     put("AVAILABLE", g and g.count or 0)
     local station_info = station_infos[target_station()]
+    local pp_cap = store_caps.describe(station_info)
+    put("PP_AVAILABLE", pp_cap and pp_cap.supported and pp_cap.guided and pp_cap.bomb and 1 or 0)
     put("RACK_CAPACITY", g and g.rack_capacity or 0)
     put("RACK_COUNT", g and g.rack_capacity and #g.stations or 0)
     put("STATION_LOAD", station_info and station_info.count or 0)
@@ -906,6 +931,7 @@ function post_initialize()
     trigger_input:reset()
     equipment_held = {}
     ag_stores = dofile(LockOn_Options.script_path .. "Systems/AG_Stores.lua").new()
+    marker_assign = dofile(LockOn_Options.script_path .. "Systems/AG_Marker_Assign.lua").new()
     release_runtime.cartridge_pending = false
     load_cartridge()
     mode_state, master_arm_state = 1, 0
@@ -1229,6 +1255,24 @@ local function handle_command(command, value)
             ag_stores:commit()
         end
         publish_stores()
+        return
+    end
+    if command == 10991 or command == 10992 then
+        local down = decode_input_value(value, devices.WEAPON_SYSTEM) > 0.5
+        if down and parameters.MAIN_POWER:get() > 0.5 then
+            local markers, now = release_runtime.map_markers(), target_clock()
+            local done
+            if command == 10992 then
+                done = marker_assign:clear(ag_stores, now)
+            else
+                done = marker_assign:assign(ag_stores, markers, now)
+            end
+            if done then
+                get_param_handle("F22_AG_SOLUTION_VALID"):set(0)
+                publish_stores()
+            end
+            release_runtime.publish_marker_assign(markers)
+        end
         return
     end
     if command == 10987 or command == 10988 then
@@ -1573,6 +1617,11 @@ function update()
     end
     if release_runtime.route_mission and native_ready then
         if release_runtime.load_route_mission() then publish_stores() end
+    end
+    do
+        local markers = release_runtime.map_markers()
+        if marker_assign:update(ag_stores, markers) then publish_stores() end
+        release_runtime.publish_marker_assign(markers)
     end
     if release_runtime.cartridge_pending and native_ready then
         for station, slot in pairs(ag_stores.mission_slots) do ag_stores:select_mission(station, slot) end

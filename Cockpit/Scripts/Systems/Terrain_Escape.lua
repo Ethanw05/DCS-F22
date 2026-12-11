@@ -146,7 +146,9 @@ local function valid(s, height)
     for _, k in ipairs({"wn", "wu", "we", "roll_rate"}) do
         if s[k] ~= nil and not finite(s[k]) then return false, 2 end
     end
-    if s.cas < 35 or s.cas > 1000 or s.nz < -4 or s.nz > 12 or math.abs(s.roll) > 2 * math.pi then return false, 2 end
+    if s.cas < 0 or s.cas > 1000 or math.abs(s.roll) > 2 * math.pi then return false, 2 end
+    -- Valid flight data can still be outside the predictor's operating range.
+    if s.cas < 35 or s.nz < -4 or s.nz > 12 then return false, 5 end
     return true
 end
 local function direct(result, director, now, roll)
