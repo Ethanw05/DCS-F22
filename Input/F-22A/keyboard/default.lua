@@ -80,6 +80,10 @@ dofile(folder..'../common_commands.lua')(res, getfenv(1), {
     {iCommandDecreaseRadarScanArea,                 {{key = '-', reformers = {'RCtrl'}}}},
     {iCommandIncreaseRadarScanArea,                 {{key = '=', reformers = {'RCtrl'}}}},
     {iCommandChangeRWRMode,                         {{key = 'R', reformers = {'RShift'}}}},
+    -- Gain keys differ from the stock RShift+RCtrl/RAlt+H: the base profile uses those for HUD brightness.
+    {iCommandViewNightVisionGogglesOn,              {{key = 'H', reformers = {'RShift'}}}},
+    {iCommandPlane_Helmet_Brightess_Up,             {{key = 'N', reformers = {'RCtrl'}}}},
+    {iCommandPlane_Helmet_Brightess_Down,           {{key = 'N', reformers = {'RCtrl', 'RAlt'}}}},
     {iCommandPlaneThreatWarnSoundVolumeDown,        {{key = ',', reformers = {'RAlt'}}}},
     {iCommandPlaneThreatWarnSoundVolumeUp,          {{key = '.', reformers = {'RAlt'}}}},
     {10721,                                         {{key = '1', reformers = {'LCtrl', 'LShift'}}}},

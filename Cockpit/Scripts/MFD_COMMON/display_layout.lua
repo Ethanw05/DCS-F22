@@ -120,11 +120,17 @@ function M.for_display(identifier,aspect,native_scale)
   end
   result.keys[button]={x=x,y=y,alignment=alignment,side=not(top or bottom),right=button<=10}
  end
- -- The ground picture is full bleed: it fills this display's whole aperture,
- -- whatever its aspect. Key labels and the readout rows are drawn over it
- -- (the bezel is added after every format). Row text stays inside the edge.
- result.ground_plot={half_width=1,half_height=aspect,text_half_width=edge-.02,
-  x_scale=1/.825,y_scale=aspect/.76,readout_y=.89*aspect,status_y=-.91*aspect}
+ -- The ground picture takes everything the text leaves free, and nothing
+ -- under any text. Sides: the widest side label of the ground page (six
+ -- characters: ACTIVE, AZ 120), measured as bezel.lua draws its box. Top and
+ -- bottom: the key row with its selection box, then one readout row.
+ local gap=.012
+ local row_height=font_height*.0037/.0048 -- Readout glyphs of ag_radar_format.lua.
+ local half_width=edge-(M.label_span('ACTIVE')-.2)*font_height-gap
+ local row_y=vertical_edge-.7*font_height-gap-.5*row_height
+ local half_height=row_y-.5*row_height-gap
+ result.ground_plot={half_width=half_width,half_height=half_height,text_half_width=half_width,
+  x_scale=half_width/.825,y_scale=half_height/.76,readout_y=row_y,status_y=-row_y}
  return result
 end
 return M

@@ -257,6 +257,10 @@ return function(res, env, device)
     {down = env.iCommandDecreaseRadarScanArea, name = _('Radar Scan Zone Decrease'), category = _('Sensors')},
     {down = env.iCommandIncreaseRadarScanArea, name = _('Radar Scan Zone Increase'), category = _('Sensors')},
 
+    {down = env.iCommandViewNightVisionGogglesOn,       name = _('Night Vision Goggles'),           category = _('Sensors')},
+    {pressed = env.iCommandPlane_Helmet_Brightess_Up,   name = _('Night Vision Goggles Gain Up'),   category = _('Sensors')},
+    {pressed = env.iCommandPlane_Helmet_Brightess_Down, name = _('Night Vision Goggles Gain Down'), category = _('Sensors')},
+
     {down = env.iCommandChangeRWRMode,                  name = _('RWR/SPO Mode Select'),       category = _('Sensors')},
     {down = env.iCommandPlaneThreatWarnSoundVolumeDown,
         name = _('RWR/SPO Sound Signals Volume Down'),  category = _('Sensors')},
