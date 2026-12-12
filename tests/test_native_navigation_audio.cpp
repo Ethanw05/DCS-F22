@@ -35,7 +35,6 @@ void squelch(void* receiver,bool enabled) {
 }
 bool squelch_state(void*) { return !bad_readback; }
 void mute(void* receiver, bool enabled) {
-    CHECK(enabled);
     CHECK(receiver==tacan.data()+2064 || receiver==ils.data()+2048);
     ++mute_calls;
     if (!mute_blocked) {
@@ -113,8 +112,21 @@ void ownership_guards() {
     CHECK(values["F22_NAV_IDENT_MUTED"]==0);
     reset();
 }
+void monitor_selection() {
+    EDPARAM p;fixture(p);
+    values["F22_NAV_IDENT_MONITOR"]=1;update(p);
+    CHECK(!tacan_muted && ils_muted && values["F22_NAV_IDENT_READY"]==1);
+    CHECK(values["F22_TCN_RANGE_VALID"]==1 && values["F22_ILS_GS_VALID"]==1);
+    values["F22_NAV_IDENT_MONITOR"]=2;update(p);
+    CHECK(tacan_muted && !ils_muted && values["F22_NAV_IDENT_READY"]==1);
+    CHECK(values["F22_NAV_IDENT_MUTED"]==0);
+    values["F22_NAV_IDENT_MONITOR"]=99;update(p);
+    CHECK(tacan_muted && ils_muted);
+    values["F22_NAV_IDENT_MONITOR"]=1;mute_blocked=true;update(p);
+    CHECK(values["F22_NAV_IDENT_READY"]==0 && values["F22_TCN_RANGE_VALID"]==1);
+}
 }
 int main() {
-    try { normal_and_failure();ownership_guards();std::cout<<"Native NAV squelch: owned receivers, readback, ABI withdrawal and independent navigation data PASS\n";return 0; }
+    try { normal_and_failure();ownership_guards();monitor_selection();std::cout<<"Native NAV monitor: selection, readback, ABI withdrawal and independent reception PASS\n";return 0; }
     catch (const std::exception& e) { std::cerr<<e.what()<<'\n';return 1; }
 }

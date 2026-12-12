@@ -1,6 +1,7 @@
 -- GPL-3.0-or-later. Sole ground-designation owner: radar, HUD LOS or steerpoint.
 dofile(LockOn_Options.script_path .. "devices.lua")
 local decode = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
+local radar_commands = dofile(LockOn_Options.script_path .. "Systems/Radar_Commands.lua")
 local geom = dofile(LockOn_Options.script_path .. "Systems/NavGeometry.lua")
 local projection = dofile(LockOn_Options.script_path .. "Systems/HUD_Projection.lua")
 local edge_projection = dofile(LockOn_Options.script_path .. "Systems/HUD_Designation_Projection.lua").new(
@@ -38,12 +39,11 @@ for _, name in ipairs({
     put(name, 0)
 end
 
-local function finite(v)
-    return type(v) == "number" and v == v and math.abs(v) < 1e7
-end
 local evidence = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Provenance.lua")
+-- Same bound as the provenance checks; a 1e7 bound rejected valid map coordinates.
+local finite = evidence.finite
 local target_snapshot = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Snapshot.lua")
-local terrain, target, mark_sequence, radar_sequence, request, sequence = nil, nil, 0, nil, nil, 0
+local terrain, target, radar_sequence, request, sequence = nil, nil, nil, nil, 0
 local radar_epoch, packet_sequence, packet_epoch, last_clock = nil, 0, 1, nil
 local empty_target = { n = 0, u = 0, e = 0, source = 0 }
 local function model_clock()
@@ -83,6 +83,8 @@ local waypoint_request
 for _, name in ipairs({
     "F22_NAV_TARGET_REQUEST_SEQUENCE",
     "F22_NAV_TARGET_REQUEST_VALID",
+    "F22_NAV_TARGET_REQUEST_U",
+    "F22_NAV_TARGET_REQUEST_ELEV_VALID",
     "F22_NAV_TARGET_REQUEST_N",
     "F22_NAV_TARGET_REQUEST_E",
     "F22_NAV_TARGET_ACK_SEQUENCE",
@@ -115,10 +117,13 @@ local function height(n, e)
     end
 end
 
+-- finish_packet publishes F22_AG_TARGET_SOURCE/SEQUENCE once per update.
 local function clear()
+    -- Only a held target changes the published target sequence.
+    if target ~= nil then
+        sequence = sequence >= 16777215 and 1 or sequence + 1
+    end
     target = nil
-    sequence = sequence >= 16777215 and 1 or sequence + 1
-    put("F22_AG_TARGET_SEQUENCE", sequence)
     put("HUD_AG_TARGET_VALID", 0)
     put("HUD_AG_CUE_VALID", 0)
     put("HUD_AG_EDGE_VALID", 0)
@@ -126,7 +131,7 @@ local function clear()
 end
 
 local function assign(n, u, e, source, origin)
-    if not finite(n) or not finite(u) or not finite(e) then
+    if not evidence.valid_geometry(n, u, e) then
         return
     end
     target = {
@@ -152,8 +157,7 @@ local function assign(n, u, e, source, origin)
         target.observation_known, target.observation_sequence = true, origin.sequence
     end
     sequence = sequence >= 16777215 and 1 or sequence + 1
-    put("F22_AG_TARGET_SOURCE", source)
-    put("F22_AG_TARGET_SEQUENCE", sequence)
+    return true
 end
 
 local function designate_los()
@@ -213,7 +217,6 @@ function post_initialize()
     put("F22_NAV_TARGET_RESULT", 0)
     put("F22_NAV_TARGET_ACK_TARGET_SEQUENCE", 0)
     clear()
-    mark_sequence = get("HUD_AG_MARK_SEQUENCE")
     local now = model_clock()
     local packet = evidence.read(get, now)
     radar_sequence, radar_epoch = packet and packet.sequence, packet and packet.epoch
@@ -231,7 +234,8 @@ function SetCommand(c, v)
     if down and not old and c == 10843 then
         local id = get("F22_NAV_TARGET_REQUEST_SEQUENCE")
         waypoint_request = id > 0
-                and { sequence = id, n = get("F22_NAV_TARGET_REQUEST_N"), e = get("F22_NAV_TARGET_REQUEST_E") }
+                and { sequence = id, n = get("F22_NAV_TARGET_REQUEST_N"), e = get("F22_NAV_TARGET_REQUEST_E"),
+                    u = get("F22_NAV_TARGET_REQUEST_U"), elevation_valid = get("F22_NAV_TARGET_REQUEST_ELEV_VALID") }
             or nil
         if get("MAIN_POWER") <= 0.5 then
             acknowledge_waypoint(waypoint_request, 4)
@@ -241,8 +245,11 @@ function SetCommand(c, v)
         down
         and not old
         and get("MAIN_POWER") > 0.5
-        and (get("HUD_MODE") == 7 or get("HUD_MODE") == 1 or c == 10812 or c == 10843 or (c == 10811 and target))
+        and (get("HUD_MODE") == 7 or get("HUD_MODE") == 1 or c == 10812 or c == 10843 or c == 10811)
     then
+        if c == 10811 then
+            dispatch_action(devices.RADAR_COMPUTER, radar_commands.ground_undesignate, 1)
+        end
         request = c
     end
 end
@@ -264,14 +271,12 @@ local function receive_radar(radar)
 end
 
 local function update_body(now)
-    local marks = get("HUD_AG_MARK_SEQUENCE")
     local radar = evidence.read(get, now)
     if get("MAIN_POWER") < 0.5 then
         clear()
         acknowledge_waypoint(waypoint_request, 4)
         waypoint_request = nil
         request = nil
-        mark_sequence = marks
         if radar then
             radar_sequence, radar_epoch = radar.sequence, radar.epoch
         end
@@ -280,10 +285,6 @@ local function update_body(now)
     receive_radar(radar)
     if target and target.source == 2 and not evidence.current(target, get, now) then
         clear()
-    end
-    if get("HUD_MODE") == 7 and marks ~= mark_sequence then
-        mark_sequence = marks
-        request = target and 10811 or 10810
     end
     if request == 10810 then
         designate_los()
@@ -297,9 +298,11 @@ local function update_body(now)
             elseif not finite(r.n) or not finite(r.e) then
                 acknowledge_waypoint(r, 2)
             else
-                local u = height(r.n, r.e)
-                if u then
-                    assign(r.n, u, r.e, 3)
+                local u
+                if r.elevation_valid == 1 then
+                    if finite(r.u) and r.u >= -500 and r.u <= 20000 then u = r.u end
+                elseif r.elevation_valid == 0 then u = height(r.n, r.e) end
+                if u and assign(r.n, u, r.e, 3) then
                     acknowledge_waypoint(r, 1)
                 else
                     acknowledge_waypoint(r, 3)
@@ -335,9 +338,6 @@ local function update_body(now)
         put("HUD_AG_EDGE_VALID", 0)
         return
     end
-    put("HUD_AG_MARK_NORTH", target.n)
-    put("HUD_AG_MARK_ALT", target.u)
-    put("HUD_AG_MARK_EAST", target.e)
     put("HUD_AG_TGT_RANGE_NM", r / 1852)
     put("HUD_AG_TGT_AZ_RAD", az or 0)
     put("HUD_AG_TGT_EL_RAD", el or 0)

@@ -5,15 +5,15 @@ local policy = dofile(LockOn_Options.script_path .. "Systems/Pilot_Warnings.lua"
 local recovery_cue = dofile(LockOn_Options.script_path .. "Systems/Terrain_Recovery_Cue.lua")
 local recovery_context = dofile(LockOn_Options.script_path .. 'Systems/Recovery_Context.lua')
 local receiver = policy.new()
-local gcas_terrain = dofile(LockOn_Options.script_path .. 'Systems/GCAS_Terrain.lua').new(get_param_handle)
 local ap_annunciation = dofile(LockOn_Options.script_path..'Systems/AP_Annunciation.lua')
-local fault_definitions = dofile(LockOn_Options.script_path .. 'Systems/Fault_Registry.lua').definitions
+local fault_registry = dofile(LockOn_Options.script_path .. 'Systems/Fault_Registry.lua')
+local fault_definitions, FCS = fault_registry.definitions, fault_registry.index.FCS
+local audio_gate = dofile(LockOn_Options.script_path .. 'Systems/Warning_Audio_Gate.lua')
+-- Detailed F22_TAWS and voice start/complete lines are opt-in diagnostics.
+local diagnostics_enabled = false
 local conditions = {}
-for index, definition in ipairs(fault_definitions) do
+for index in ipairs(fault_definitions) do
     conditions[index] = { valid = false, active = false }
-    for _, field in ipairs({'VALID','ACTIVE','OCCURRENCE','ACK','ONSET','CLEARED'}) do
-        get_param_handle('F22_FAULT_' .. definition.id .. '_' .. field)
-    end
     get_param_handle('F22_FAULT_LINE_' .. index):set('')
 end
 local decode = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
@@ -46,46 +46,34 @@ for _, k in ipairs({
 	"F22_ALT_BARO_FLOOR",
 	"F22_ALT_RADAR_FLOOR",
 	"F22_PILOT_WARNING_VALID",
-	"F22_PILOT_WARNING_PRIORITY",
 	"F22_PILOT_AUDIO_PRIORITY",
 	"F22_PILOT_AUDIO_UNTIL",
 	"F22_PILOT_AUDIO_MUTED",
 	"F22_PILOT_AUDIO_VOLUME",
-	"F22_PILOT_TEST_ACTIVE",
-	"F22_PILOT_AUDIO_READY",
-	"F22_PILOT_AUDIO_PLAYING",
-    "F22_PILOT_AUDIO_STATUS_VALID",
-    "F22_PILOT_AUDIO_INFERRED",
 }) do
 	h(k)
 end
 put("F22_PILOT_WARNING_TEXT", "")
+-- ICAW list for the up-front display, fuel states and the checklist link.
+local icaw = dofile(LockOn_Options.script_path .. 'Systems/ICAW_System.lua').new(get, put,
+    function(device, command, value) dispatch_action(devices[device], command, value) end)
+local LB_PER_KG = 2.20462262
+local function total_fuel_lb()
+    local ok, kg = pcall(function() return base.getTotalFuelWeight() end)
+    if ok and type(kg) == 'number' and kg == kg and kg >= 0 and kg < 1e6 then return kg * LB_PER_KG end
+end
+-- The HUD shows prediction availability. ICAW reports persistent failures.
 local terrain_outputs = {
-	"READY",
-	"REASON",
-	"THREAT",
-	"ESCAPE_VALID",
-	"NO_ESCAPE",
-	"TIME_TO_IMPACT",
 	"INOPERATIVE",
-	"TRACE_ACTIVE",
-	"IAS_MPS",
-	"LOAD_G",
-	"HEADING_RAD",
-	"BEST_BANK_DEG",
-	"MIN_CLEARANCE",
-	"QUERIES",
-	"PRIORITY",
+	"FAILED",
 	"CUE_VALID",
 	"CUE_ROT_RAD",
-	"CUE_MODE",
 }
 for _, name in ipairs(terrain_outputs) do
 	put("F22_TAWS_" .. name, 0)
 end
-for _,key in ipairs({'F22_FAULT_ACTIVE_COUNT','F22_FAULT_UNKNOWN_COUNT','F22_FAULT_UNACK_COUNT',
- 'F22_MASTER_ATTENTION','F22_FAULT_REGISTRY_READY','F22_FAULT_OCCURRENCE',
- 'F22_FAULT_SELECTED','F22_FAULT_HIDDEN_COUNT'})do h(key)end
+for _,key in ipairs({'F22_FAULT_ACTIVE_COUNT','F22_FAULT_UNKNOWN_COUNT',
+ 'F22_MASTER_ATTENTION','F22_FAULT_REGISTRY_READY','F22_FAULT_SELECTED'})do h(key)end
 put('F22_FAULT_SELECTED_TEXT','')
 for index=1,4 do put('F22_FAULT_REFERENCE_'..index,'')end
 local references=dofile(LockOn_Options.script_path..'Systems/Cockpit_References.lua').new(get,put)
@@ -104,7 +92,7 @@ local muted = false
 local volume = 0.8
 local held = {}
 local previous_pose
-local unavailable_since
+local unavailable_since, last_airborne, airborne_generation
 local diagnostic_signature, next_diagnostic = nil, 0
 local terrain
 local host
@@ -129,21 +117,18 @@ local function stop()
 	playing = nil
 	put("F22_PILOT_AUDIO_PRIORITY", 0)
 	put("F22_PILOT_AUDIO_UNTIL", 0)
-	put("F22_PILOT_AUDIO_PLAYING", 0)
-    put("F22_PILOT_AUDIO_STATUS_VALID",0)
-    put("F22_PILOT_AUDIO_INFERRED",0)
 end
 local function reset(preserve)
-    gcas_terrain:invalidate()
 	local faults = preserve and receiver.faults
 	local altitude = preserve and receiver.altitude
 	stop()
 	receiver = policy.new()
 	if faults then
 		receiver.faults = faults
-		local fcs = faults.records[1]
+		local fcs = faults.records[FCS]
 		receiver.fcs_occurrence = fcs.occurrence
-		receiver.fault_ack = fcs.valid and fcs.active and fcs.acknowledged == fcs.occurrence
+		-- The record keeps its acknowledgement across the unpowered (invalid) gap.
+		receiver.fault_ack = fcs.occurrence > 0 and fcs.acknowledged == fcs.occurrence
 	end
 	if altitude then receiver.altitude = altitude; altitude:power_lost() end
 	test = nil
@@ -151,13 +136,9 @@ local function reset(preserve)
 	was_powered = false
 	put("F22_PILOT_WARNING_TEXT", "")
 	put("F22_PILOT_WARNING_VALID", 0)
-	put("F22_PILOT_WARNING_PRIORITY", 0)
-	put("F22_PILOT_TEST_ACTIVE", 0)
-	put('F22_ALT_ALERT_SOURCE','')
 	put('F22_ALT_LOW_DISABLED',receiver.altitude.low.disabled and 1 or 0)
-	put('F22_ENTRY_WARN_ACTIVE',0)
 	previous_pose = nil
-	unavailable_since = nil
+	unavailable_since, last_airborne, airborne_generation = nil, nil, nil
 	diagnostic_signature = nil
 	next_diagnostic = 0
 	next_audio_retry, start_retry, audio_errors = 0, {}, {}
@@ -173,12 +154,12 @@ function post_initialize()
 	local ok, t = pcall(require, "terrain")
 	terrain = ok and t or nil
 end
-for c = 11000, 11007 do
+for c = 11000, 11009 do -- 11007 ICAW page, 11008 ICAW checklist, 11009 Joker +/- kg
 	dev:listen_command(c)
 end
+dev:listen_command(10999) -- Joker fuel, absolute kg (data-entry path)
 local warning_entry=dofile(LockOn_Options.script_path..'Systems/Entry_Transaction.lua').channel('WARN',get,put)
 dev:listen_command(11800)
-dev:listen_command(11760)
 local function disable_low()
     physical:update()
     altitude_frame:update(physical.generation,physical.valid,Altitude.clock())
@@ -197,30 +178,33 @@ function SetCommand(c, v)
         if requested==11035 and wanted==1 then accepted,ticket=disable_low()end
         warning_entry:finish(v,accepted,ticket);return
     end
+    if c == 11009 or c == 10999 then
+        if type(v) == 'number' and v == v and get('MAIN_POWER') == 1 then
+            if c == 11009 then icaw:adjust_joker(v) else icaw:set_joker(v) end
+        end
+        return
+    end
 	local down = decode(v, devices.PILOT_WARNING_SYSTEM) > 0.5
 	local old = held[c]
 	held[c] = down
     physical:update()
-    if c == 11760 then
-        if down and not old then
-            -- Toggle at the native owner; stale display state cannot reverse OFF.
-            -- A distinct native command cannot re-enter this pilot listener
-            -- after DCS delivers a queued dispatch following button release.
-            dispatch_action(nil, 11761, 1)
-        end
-        return
-    end
     altitude_frame:update(physical.generation,physical.valid,Altitude.clock())
 	if not down or old or not physical.valid or physical.values.MAIN_POWER~=1 then
 		return
 	end
 	if c == 11000 then
 		receiver:acknowledge()
+        icaw:acknowledge()
         dispatch_action(devices.FLIGHT_GUIDANCE,11016,1)
 		if playing and playing.priority < 3 then
 			stop()
 		end
+    elseif c == 11007 then
+        icaw:next_page()
+    elseif c == 11008 then
+        icaw:open_checklist()
     elseif c == 11005 or c == 11006 then
+        icaw:clear_selection()
         local selected = get('F22_FAULT_SELECTED')
         put('F22_FAULT_SELECTED', (selected - 1 + (c == 11005 and 1 or -1)) % #fault_definitions + 1)
 	elseif c == 11001 then
@@ -248,13 +232,7 @@ local function audio_error(key, detail, now)
 		log.write("F22_PILOT_AUDIO", log.ERROR or log.WARNING or log.INFO, key .. ": " .. tostring(detail))
 	end
 end
-local function audio_status(sound)
-	local ok, value = pcall(function() return sound:is_playing() end)
-	if ok and (type(value) == "boolean" or value == 0 or value == 1) then
-		return true, value == true or value == 1
-	end
-	return false, false
-end
+local audio_status = audio_gate.status
 local function initialize_audio(now)
 	if now >= next_audio_retry then
 		next_audio_retry = now + 0.5
@@ -302,7 +280,7 @@ local function confirm_playback(now)
 	-- intercom also bounds its voice slot by duration, not an indefinite source
 	-- status. A stale true status must never mute every subsequent warning.
 	playing.until_time = now + (duration[playing.name] or 2) + 0.15
-	if log and log.write then
+	if diagnostics_enabled and log and log.write then
 		log.write('F22_PILOT_AUDIO', log.INFO, string.format('started %s t=%.3f until=%.3f',playing.name,now,playing.until_time))
 	end
 	if playing.test_step then
@@ -314,17 +292,15 @@ local function confirm_playback(now)
 		receiver:played(playing.name, now, playing.altitude_ticket, playing.ap_event)
 	end
 end
+local verify_inferred_log = -100 -- TEMP VERIFY(10-L1)
 local function update_playback(now)
-    put('F22_PILOT_AUDIO_INFERRED',0)
-    put('F22_PILOT_AUDIO_STATUS_VALID',0)
 	if not playing then return end
 	local sound = sounds[playing.name]
 	if sound then sound:update(1, muted and 0 or volume) end
 	local ok, active = audio_status(sound)
-    put('F22_PILOT_AUDIO_STATUS_VALID',ok and 1 or 0)
 	if playing.confirmed and now >= playing.until_time then
 		if active and sound then sound:stop() end
-		if log and log.write then
+		if diagnostics_enabled and log and log.write then
 			log.write('F22_PILOT_AUDIO', log.INFO, 'completed '..playing.name..' status_active='..(active and '1' or '0'))
 		end
 		playing = nil
@@ -341,12 +317,21 @@ local function update_playback(now)
 		end
 	else
         -- Keep the known-duration slot bounded, but an accepted call without
-        -- playback status must not mark the real event delivered.
-        put('F22_PILOT_AUDIO_INFERRED',1)
+        -- playback status must not mark the real event delivered. It still
+        -- counts for the repeat interval, or it would replay after every clip.
         if now < playing.until_time then return end
-        if playing.test_step and test == playing.test_step then
-            test.index = test.index + 1
-            test.at = now + .5
+        if playing.test_step then
+            if test == playing.test_step then
+                test.index = test.index + 1
+                test.at = now + .5
+            end
+        else
+            receiver:inferred(playing.name, playing.started)
+        end
+        -- TEMP VERIFY(10-L1): does DCS ever return an unreadable is_playing status? (<= 1 Hz)
+        if now - verify_inferred_log >= 1 and log and log.write then
+            verify_inferred_log = now
+            log.write("F22_VERIFY", log.INFO, "10-L1 inferred playback " .. playing.name)
         end
         start_retry[playing.name] = now + .5
 	end
@@ -378,17 +363,14 @@ local function qualify_flight(state)
     state.vn,state.ve,state.vu=v.EFM_HUD_VN,v.EFM_HUD_VE,v.EFM_HUD_VU
     state.wn,state.we,state.wu=v.EFM_HUD_WN,v.EFM_HUD_WE,v.EFM_HUD_WU
     -- Recovery capability uses the same qualified condition catalogue as speech.
-    state.fcs_valid,state.fcs_fault=conditions[1].valid,conditions[1].active
+    state.fcs_valid,state.fcs_fault=conditions[FCS].valid,conditions[FCS].active
 end
 local function publish_faults(priority)
     local faults = receiver.faults
     put('F22_FAULT_REGISTRY_READY', 1)
     put('F22_FAULT_ACTIVE_COUNT', faults.active)
     put('F22_FAULT_UNKNOWN_COUNT', faults.unknown)
-    put('F22_FAULT_UNACK_COUNT', faults.attention)
-    put('F22_FAULT_OCCURRENCE', faults.occurrence)
-    put('F22_MASTER_ATTENTION', (faults.attention > 0 or priority == 3) and 1 or 0)
-    put('F22_FAULT_HIDDEN_COUNT', math.max(0, faults.active - 1))
+    put('F22_MASTER_ATTENTION', (faults.attention > 0 or icaw:attention() > 0 or priority == 3) and 1 or 0)
     local selected = get('F22_FAULT_SELECTED')
     if selected < 1 or selected > #fault_definitions then selected = faults.first or 1 end
     put('F22_FAULT_SELECTED', selected)
@@ -397,19 +379,14 @@ local function publish_faults(priority)
         or id=='CANOPY' and 'CANOPY POSITION - CHECK'
         or id:sub(1,3)=='GEN' and 'ELECTRICAL SUPPLY - CHECK'
         or id:sub(1,3)=='HYD' and 'GEAR / BRAKES / CONTROLS - CHECK' or 'ENGINE INDICATIONS - CHECK'
-    put('F22_FAULT_REFERENCE_1',guidance)
+    -- An ICAW message without a registry record shows its own reference.
+    local linked = icaw.selected and not icaw.selected.fault and icaw.selected or nil
+    put('F22_FAULT_REFERENCE_1',linked and linked.ref or guidance)
     put('F22_FAULT_REFERENCE_2','REMAINING CAPABILITY - ASSESS')
     put('F22_FAULT_REFERENCE_3','MANUAL RECOVERY - PLAN')
     put('F22_FAULT_REFERENCE_4','ACK DOES NOT CLEAR THE CAUSE')
     for index = 1, #fault_definitions do
         local record = faults.records[index]
-        local prefix = 'F22_FAULT_' .. record.id .. '_'
-        put(prefix .. 'VALID', record.valid and 1 or 0)
-        put(prefix .. 'ACTIVE', record.active and 1 or 0)
-        put(prefix .. 'OCCURRENCE', record.occurrence)
-        put(prefix .. 'ACK', record.acknowledged)
-        put(prefix .. 'ONSET', record.onset)
-        put(prefix .. 'CLEARED', record.cleared)
         local status = not record.valid and ' UNAVAILABLE' or record.active
             and (record.acknowledged == record.occurrence and ' ACK' or ' NEW')
             or record.occurrence > 0 and ' CLEARED' or ' NORMAL'
@@ -418,13 +395,13 @@ local function publish_faults(priority)
             record.display_text = record.label .. status
             put('F22_FAULT_LINE_' .. index, record.display_text)
         end
-        if index == selected then put('F22_FAULT_SELECTED_TEXT', record.display_text)end
+        if index == selected and not linked then put('F22_FAULT_SELECTED_TEXT', record.display_text)end
     end
+    if linked then put('F22_FAULT_SELECTED_TEXT', linked.text .. (linked.active and ' ACTIVE' or ' CLEARED')) end
 end
 function update()
 	local now = type(get_model_time) == "function" and get_model_time() or clock + 0.05
 	if type(now) ~= "number" or now ~= now then
-		gcas_terrain:invalidate()
 		return
 	end
 	if now < clock then
@@ -436,18 +413,16 @@ function update()
     altitude_frame:update(physical.generation,physical.valid,Altitude.clock())
     local powered=physical.valid and physical.values.MAIN_POWER==1
 	if not powered then
-        gcas_terrain:invalidate()
 		if was_powered then reset(true) end
         equipment_snapshot()
         receiver.faults:update(now, conditions)
+        icaw:update(now, { powered = false, faults = receiver.faults, fuel_lb = total_fuel_lb() })
         publish_faults(0)
 		return
 	end
 	was_powered = true
     equipment_snapshot()
-	local audio_ok, all_ready = pcall(initialize_audio, now)
-	put("F22_PILOT_AUDIO_READY", audio_ok and all_ready and 1 or 0)
-	update_playback(now)
+	local audio_ok = pcall(initialize_audio, now)
 	local ok, n, u, e = pcall(base.getSelfCoordinates)
 	local roll_ok, roll = pcall(base.getRoll)
 	local nz_ok, nz = pcall(function()
@@ -456,8 +431,6 @@ function update()
 	local heading_ok, heading = pcall(function()
 		return -base.getHeading()
 	end)
-	put("F22_TAWS_LOAD_G", nz_ok and type(nz) == "number" and nz == nz and nz or 0)
-	put("F22_TAWS_HEADING_RAD", heading_ok and type(heading) == "number" and heading == heading and heading or 0)
 	local roll_rate = 0
 	if roll_ok and type(roll) == "number" and roll == roll then
 		if previous_pose and now > previous_pose.time and now - previous_pose.time <= 0.25 then
@@ -492,14 +465,14 @@ function update()
     state.generation = physical.generation
     state.ap_event = state.valid and state.airborne
         and ap_annunciation.read(get,now,physical.generation) or nil
-	put('F22_TAWS_IAS_MPS',state.cas or 0)
+    state.icaw_attention, state.icaw_alerts = icaw:attention(), icaw:alerts()
 	state.approach = recovery_context.update(state,get,put)
 	local height = terrain and terrain.GetHeight
 	local visible = terrain and terrain.isVisible
 	local result = receiver:update(state, height, visible)
-    gcas_terrain:update(state, result.terrain, physical)
-    put('F22_ALT_ALERT_SOURCE',result.altitude_label or '')
     put('F22_ALT_LOW_DISABLED',receiver.altitude.low.disabled and 1 or 0)
+    icaw:update(now, { powered = true, faults = receiver.faults, fuel_lb = total_fuel_lb(),
+        ap_event = state.ap_event ~= nil })
     publish_faults(result.priority)
 	-- The display follows the current prediction immediately. Speech completes
 	-- before the latest still-active directive gets the next slot (Hornet intercom
@@ -508,7 +481,7 @@ function update()
 		test = nil
 	end
 	if result.event then
-		speak(result.event, result.priority, now, nil, result.altitude_ticket, result.ap_event)
+		speak(result.event, result.audio_priority, now, nil, result.altitude_ticket, result.ap_event)
 	end
 	if test and not muted and not state.missile_warning and not playing and now >= test.at then
 		local name = policy.names[test.index]
@@ -520,32 +493,28 @@ function update()
 	end
 	put("F22_PILOT_WARNING_TEXT", result.text)
 	put("F22_PILOT_WARNING_VALID", result.priority > 0 and 1 or 0)
-	put("F22_PILOT_WARNING_PRIORITY", result.priority)
 	local recovery = result.terrain
 	-- Recompute the display angle at the owner rate, independently of cached
 	-- trajectory samples and the voice clip's playback/repeat timing.
 	local cue = recovery_cue.evaluate(state, recovery)
 	put("F22_TAWS_CUE_VALID", cue.valid and 1 or 0)
 	put("F22_TAWS_CUE_ROT_RAD", cue.rotation)
-	put("F22_TAWS_CUE_MODE", cue.mode)
-	if state.valid and not state.ground and recovery and not recovery.valid then
+    if airborne_generation ~= state.generation or state.ground then
+        unavailable_since, last_airborne = nil, nil
+        airborne_generation = state.generation
+    end
+    if state.airborne then last_airborne = now end
+    local airborne = state.airborne or unavailable_since or last_airborne and now - last_airborne <= 0.5
+	if airborne and not (recovery and recovery.valid) then
 		unavailable_since = unavailable_since or now
 	else
 		unavailable_since = nil
 	end
-	put("F22_TAWS_INOPERATIVE", unavailable_since and now - unavailable_since >= 1 and 1 or 0)
-	put("F22_TAWS_READY", recovery and recovery.valid and 1 or 0)
-	put("F22_TAWS_REASON", recovery and recovery.reason or 0)
-	put("F22_TAWS_THREAT", recovery and recovery.threat and 1 or 0)
-	put("F22_TAWS_ESCAPE_VALID", recovery and recovery.escape_valid and 1 or 0)
-	put("F22_TAWS_NO_ESCAPE", recovery and recovery.no_escape and 1 or 0)
-	put("F22_TAWS_TIME_TO_IMPACT", result.impact or 999)
-	put("F22_TAWS_BEST_BANK_DEG", recovery and recovery.best and math.deg(recovery.best.bank) or 0)
-	put("F22_TAWS_MIN_CLEARANCE", recovery and recovery.best and recovery.best.minimum or 0)
-	put("F22_TAWS_QUERIES", recovery and recovery.queries or 0)
-	put("F22_TAWS_PRIORITY", recovery and recovery.priority or 0)
-	put("F22_TAWS_TRACE_ACTIVE", recovery and recovery.valid and recovery.trace and 1 or 0)
-	if recovery and log and log.write then
+	local unavailable = unavailable_since and now - unavailable_since >= 1
+	put("F22_TAWS_INOPERATIVE", unavailable and 1 or 0)
+	-- Terrain_Escape reason 5 means valid inputs outside the modeled flight envelope.
+	put("F22_TAWS_FAILED", unavailable and not (recovery and recovery.reason == 5) and 1 or 0)
+	if diagnostics_enabled and recovery and log and log.write then
 		local signature = string.format(
 			"ready=%d reason=%d threat=%d safe=%d call=%s plan=%s",
 			recovery.valid and 1 or 0,
@@ -576,16 +545,14 @@ function update()
 			next_diagnostic = now + 2
 		end
 	end
+	-- One playback pass per frame, after speak(): a clip started above is
+	-- confirmed (and its lease published) in the same frame; a finished slot
+	-- is released here and is free for the next frame's selection.
 	update_playback(now)
 	put("F22_PILOT_AUDIO_PRIORITY", playing and playing.confirmed and playing.priority or 0)
 	put("F22_PILOT_AUDIO_UNTIL", playing and playing.confirmed and playing.until_time or 0)
-	local actual = false
-	if playing then local _, on = audio_status(sounds[playing.name]); actual = on end
-	put("F22_PILOT_AUDIO_PLAYING", actual and 1 or 0)
 	put("F22_PILOT_AUDIO_MUTED", muted and 1 or 0)
 	put("F22_PILOT_AUDIO_VOLUME", volume)
-	put("F22_PILOT_AUDIO_VOLUME", volume)
-	put("F22_PILOT_TEST_ACTIVE", test and 1 or 0)
 end
 make_default_activity(0.05)
 need_to_be_closed = false

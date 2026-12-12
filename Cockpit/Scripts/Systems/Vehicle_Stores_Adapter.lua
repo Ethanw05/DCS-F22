@@ -11,12 +11,9 @@ local names = {'F22_HYD_DEMAND_VALID','F22_HYD_DEMAND_SCHEMA',
 local arguments = {600, 601, 602, 614}
 local rates = {2.5, 2.5, 2.5, 4.5}
 local weights = {0.30, 0.15, 0.15, 0.10}
-local tanks = {['{LDTP_FUEL_Tank}']=true,
-    ['{E1F29B21-F291-4589-9FD8-3272EEC69506}']=true}
+local tanks = {['{LDTP_FUEL_Tank}']=true}
 
-local function finite(value)
-    return type(value)=='number' and value==value and math.abs(value)<math.huge
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(math.huge)
 
 local function tank(info)
     if type(info)~='table' then return nil end

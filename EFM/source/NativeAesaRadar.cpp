@@ -1,6 +1,7 @@
 // GPL-3.0-or-later. Own AESA sensor behind DCS's shared spatial-object interface.
 // No avSimpleRadar detection, observation cache, antenna phase or aircraft DLL calls.
 #include "NativeAesaRadar.h"
+#include "RcsTable.h"
 #include "NativeIFF.h"
 #include "NativeIFFCandidates.h"
 #include "NativeIRST.h"
@@ -18,6 +19,7 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <string_view>
 #include <utility>
 
 namespace NativeAesaRadar { namespace {
@@ -239,18 +241,21 @@ class Provider final : public Environment {
         const auto type=api.type(unit);
         return readable(type,2) && type[0]==1 && (type[1]==1 || type[1]==2);
     }
-    int candidate(Scene& scene,std::span<Truth> out,std::size_t& count) noexcept {
+    int candidate(Scene& scene,std::span<Truth> out,std::size_t& count,QueryStats& stats) noexcept {
         void* unit=moving(scene);
         if (!unit || unit==own_ || api.dead(unit)) return 0;
         if (!airborne(unit)) return 0;
         const auto velocity=api.velocity(unit);
-        if (!readable(velocity,sizeof(*velocity)) || count>=out.size()) return 1;
+        if (!readable(velocity,sizeof(*velocity))) return 0;
         Truth truth{};truth.id=identity(scene);api.point(unit,&truth.position);
         truth.velocity={velocity->n,velocity->u,velocity->e};
+        if (!truth.id || !finite(truth.position) || !finite(truth.velocity)) return 0;
+        if (count>=out.size()) { stats.truncated = true; return 1; }
         // Unknown type text is deliberately empty; it never gates sensing.
         (void)scene_type(unit,truth.type_name);
+        truth.cross_section_m2 = RaptorRcs::lookup(truth.type_name.data());
         truth.coalition_affiliation = coalition_affiliation(own_, unit);
-        if (truth.id && finite(truth.position) && finite(truth.velocity)) out[count++]=truth;
+        out[count++]=truth;
         return 0;
     }
     struct ReceiverQuery {
@@ -333,8 +338,10 @@ public:
         Context context{this, out, &count, &stats};
         // One pointer capture fits the inspected std::function small buffer.
         Query each = [c = &context](Scene& scene) {
-            if (++c->stats->visited > maximum_candidates) { c->stats->truncated = true; return 1; }
-            return c->self->candidate(scene,c->out,*c->count);
+            // Bound scene traversal separately from usable aircraft storage.
+            constexpr auto maximum_scene_visits = 4 * maximum_candidates;
+            if (++c->stats->visited > maximum_scene_visits) { c->stats->truncated = true; return 1; }
+            return c->self->candidate(scene,c->out,*c->count,*c->stats);
         };
         const auto box = bounds(pose, beam);
         (void)search(manager, box, 32, std::move(each));
@@ -421,9 +428,49 @@ struct Parameters {
         "COV_11", "COV_12", "COV_13", "COV_14", "COV_15", "COV_22", "COV_23", "COV_24", "COV_25",
         "COV_33", "COV_34", "COV_35", "COV_44", "COV_45", "COV_55", "ASSOCIATION_VALID",
         "COALITION_KNOWN", "COALITION_AFFILIATION"};
+    // Named indices into output_names. Keep both lists in the same order;
+    // the static_asserts below catch an insertion that shifts later entries.
+    enum Output : std::size_t {
+        out_ready, out_reason, out_time, out_sequence, out_count, out_beam_az, out_beam_el,
+        out_dwells, out_search_dwells, out_track_dwells, out_detections, out_misses, out_pending,
+        out_drops, out_terrain_blocked, out_object_blocked, out_truncated,
+        out_driver_ready, out_guidance_ready, out_weapon_target,
+        out_surface_service, out_surface_az, out_surface_sequence, out_array_known, out_array_health,
+        out_resource, out_processing_s, out_generation,
+        out_fc_target, out_fc_revisit_s, out_fc_last_look, out_deadline_misses,
+        out_cue_request, out_cue_time, out_cue_dwells,
+        out_association_ambiguous, out_association_dropped,
+        out_surface_el, out_surface_half, out_surface_range, out_surface_time,
+        out_surface_search, out_surface_cells,
+        out_interference_valid, out_interference_jnr, out_interference_time, out_interference_sources,
+        out_surface_discovery_sequence, out_surface_discovery_work,
+        out_ecm_valid, out_ecm_active, out_ecm_time, out_ecm_generation,
+        output_count
+    };
+    static_assert(output_names.size() == output_count, "output_names and Output differ");
+    static_assert(std::string_view(output_names[out_truncated]) == "F22_AESA_TRUNCATED"
+        && std::string_view(output_names[out_weapon_target]) == "F22_RADAR_WEAPON_TARGET_ID"
+        && std::string_view(output_names[out_array_health]) == "F22_AESA_ARRAY_HEALTH"
+        && std::string_view(output_names[out_generation]) == "F22_AESA_GENERATION"
+        && std::string_view(output_names[out_association_dropped]) == "F22_AESA_ASSOCIATION_DROPPED"
+        && std::string_view(output_names[out_surface_cells]) == "F22_AESA_SURFACE_CELLS"
+        && std::string_view(output_names[out_interference_sources]) == "F22_AESA_INTERFERENCE_SOURCES"
+        && std::string_view(output_names[out_surface_discovery_work]) == "F22_AESA_SURFACE_DISCOVERY_WORK"
+        && std::string_view(output_names[out_ecm_generation]) == "F22_NATIVE_ECM_GENERATION",
+        "Output index no longer matches output_names");
+    // Named indices into fields used outside the ordered payload.
+    static constexpr std::size_t field_valid = 0, field_velocity_valid = 9;
+    static constexpr std::size_t field_association_valid = fields.size() - 3;
+    static constexpr std::size_t field_coalition_known = fields.size() - 2;
+    static constexpr std::size_t field_coalition_affiliation = fields.size() - 1;
+    static_assert(std::string_view(fields[field_velocity_valid]) == "VELOCITY_VALID"
+        && std::string_view(fields[field_association_valid]) == "ASSOCIATION_VALID"
+        && std::string_view(fields[field_coalition_known]) == "COALITION_KNOWN"
+        && std::string_view(fields[field_coalition_affiliation]) == "COALITION_AFFILIATION",
+        "contact field index no longer matches fields");
     std::array<void*, input_names.size()> inputs{};
     std::array<void*, output_names.size()> outputs{};
-    std::array<void*, 10> priorities{};
+    std::array<void*, AesaRadar::priority_slots> priorities{};
     std::array<std::array<void*, fields.size()>, maximum_tracks> contacts{};
     std::array<void*,maximum_tracks> type_names{};
     std::array<std::array<char,64>,maximum_tracks> published_types{};
@@ -561,20 +608,23 @@ struct Parameters {
         if (!current_context(p))
             return; // Never reuse handles after context loss.
         // Deliberate best effort: no even commit follows any failed publication.
-        (void)p.setParamNumber(outputs[3], publication + 1);
-        (void)p.setParamNumber(outputs[0], 0);
-        (void)p.setParamNumber(outputs[4], 0);
+        (void)p.setParamNumber(outputs[out_sequence], publication + 1);
+        (void)p.setParamNumber(outputs[out_ready], 0);
+        (void)p.setParamNumber(outputs[out_count], 0);
         for (const auto &contact : contacts) {
-            (void)p.setParamNumber(contact[0], 0);
-            (void)p.setParamNumber(contact.back(), 0);
-            (void)p.setParamNumber(contact[9], 0);
+            (void)p.setParamNumber(contact[field_valid], 0);
+            // Withdrawn identity is unknown (-1), never the hostile code 0.
+            (void)p.setParamNumber(contact[field_association_valid], 0);
+            (void)p.setParamNumber(contact[field_coalition_known], 0);
+            (void)p.setParamNumber(contact[field_coalition_affiliation], -1);
+            (void)p.setParamNumber(contact[field_velocity_valid], 0);
         }
     }
     void publish(EDPARAM &p, const Snapshot &s, double now, bool enabled) noexcept {
         numeric_complete = true;
         const auto context_epoch = p.epoch();
         publication = (publication + 2) % 16000000;
-        write_number(p, outputs[3], publication + 1);
+        write_number(p, outputs[out_sequence], publication + 1);
         if (!numeric_complete) {
             invalidate_publication_cache();
             return;
@@ -590,7 +640,7 @@ struct Parameters {
             withdraw_publication(p);
             return;
         }
-        write_number(p, outputs[3], publication + 2);
+        write_number(p, outputs[out_sequence], publication + 2);
         if (!numeric_complete || !publication_current(p, context_epoch, s.epoch))
             withdraw_publication(p);
     }
@@ -598,10 +648,10 @@ struct Parameters {
         const bool associated = valid && m.association_valid;
         const bool identified = associated && (m.coalition_affiliation == 0
             || m.coalition_affiliation == 1 || m.coalition_affiliation == 3);
-        write_number(p, contacts[i][fields.size() - 3], associated ? 1 : 0);
-        write_number(p, contacts[i][fields.size() - 2], identified ? 1 : 0);
-        write_number(p, contacts[i].back(), identified ? m.coalition_affiliation : -1);
-        write_number(p, contacts[i][9], valid && m.association_valid && m.velocity_valid ? 1 : 0);
+        write_number(p, contacts[i][field_association_valid], associated ? 1 : 0);
+        write_number(p, contacts[i][field_coalition_known], identified ? 1 : 0);
+        write_number(p, contacts[i][field_coalition_affiliation], identified ? m.coalition_affiliation : -1);
+        write_number(p, contacts[i][field_velocity_valid], valid && m.association_valid && m.velocity_valid ? 1 : 0);
     }
     static auto contact_values(const Measurement &m) noexcept {
         return std::array{1.0,
@@ -667,7 +717,7 @@ struct Parameters {
             valid = false;
         }
         publish_type(p, i, m, valid);
-        write_number(p, contacts[i][0], valid ? 1 : 0);
+        write_number(p, contacts[i][field_valid], valid ? 1 : 0);
         publish_authority(p, i, m, valid);
         if (!valid) {
             published_id[i] = 0;
@@ -683,7 +733,7 @@ struct Parameters {
         }
         return true;
     }
-    void gated(EDPARAM &p, std::size_t index, double value, bool valid) noexcept {
+    void gated(EDPARAM &p, Output index, double value, bool valid) noexcept {
         write_number(p, outputs[index], valid ? value : 0);
     }
     void publish_unknown_type(EDPARAM &p, std::size_t i) noexcept {
@@ -725,21 +775,21 @@ struct Parameters {
         const double depression =
             std::atan2(beam.direction.u, std::hypot(beam.direction.n, beam.direction.e));
         const bool surface_known = fresh && q.surface_sequence > 0;
-        gated(p, 37, depression, surface_known);
-        gated(p, 38, beam.half_angle, surface_known);
-        gated(p, 39, beam.range_m, surface_known);
-        write_number(p, outputs[40], surface_known ? beam.completes : -100);
-        gated(p, 41, beam.surface_search ? 1 : 0, surface_known);
-        gated(p, 42, beam.surface_cells, surface_known);
-        gated(p, 47, q.surface_discovery_sequence, surface_known);
-        gated(p, 48, q.surface_discovery_work, surface_known);
+        gated(p, out_surface_el, depression, surface_known);
+        gated(p, out_surface_half, beam.half_angle, surface_known);
+        gated(p, out_surface_range, beam.range_m, surface_known);
+        write_number(p, outputs[out_surface_time], surface_known ? beam.completes : -100);
+        gated(p, out_surface_search, beam.surface_search ? 1 : 0, surface_known);
+        gated(p, out_surface_cells, beam.surface_cells, surface_known);
+        gated(p, out_surface_discovery_sequence, q.surface_discovery_sequence, surface_known);
+        gated(p, out_surface_discovery_work, q.surface_discovery_work, surface_known);
     }
     void publish_interference(EDPARAM &p, const Status &q, bool fresh) noexcept {
         const bool known = fresh && q.interference.valid;
-        gated(p, 43, 1, known);
-        gated(p, 44, q.interference.noise_ratio, known);
-        write_number(p, outputs[45], known ? q.interference.time : -100);
-        gated(p, 46, q.interference.sources, known);
+        gated(p, out_interference_valid, 1, known);
+        gated(p, out_interference_jnr, q.interference.noise_ratio, known);
+        write_number(p, outputs[out_interference_time], known ? q.interference.time : -100);
+        gated(p, out_interference_sources, q.interference.sources, known);
     }
     void publish_own_effect(EDPARAM &p, const Snapshot &s, double now) noexcept {
         // The shared native callback samples ECM even with radar OFF. Never
@@ -747,10 +797,10 @@ struct Parameters {
         const auto &effect = s.own_effect;
         const bool known = effect.valid && s.epoch == epoch.load(std::memory_order_acquire) &&
                            std::isfinite(now) && now >= effect.time && now - effect.time <= .25;
-        gated(p, 49, 1, known);
-        gated(p, 50, effect.active ? 1 : 0, known);
-        write_number(p, outputs[51], known ? effect.time : -100);
-        write_number(p, outputs[52], static_cast<double>(s.epoch));
+        gated(p, out_ecm_valid, 1, known);
+        gated(p, out_ecm_active, effect.active ? 1 : 0, known);
+        write_number(p, outputs[out_ecm_time], known ? effect.time : -100);
+        write_number(p, outputs[out_ecm_generation], static_cast<double>(s.epoch));
     }
     void publish_status(EDPARAM &p, const Snapshot &s, bool fresh, unsigned count) noexcept {
         const auto &q = s.status;
@@ -771,26 +821,39 @@ struct Parameters {
                                 static_cast<double>(q.terrain_blocked),
                                 static_cast<double>(q.object_blocked),
                                 q.truncated ? 1.0 : 0.0};
+        // values follows output_names from out_ready through out_truncated.
+        static_assert(std::tuple_size_v<std::remove_const_t<decltype(values)>> == out_truncated + 1);
         for (std::size_t i = 0; i < values.size(); ++i)
-            if (i != 3)
+            if (i != out_sequence)
                 write_number(p, outputs[i], values[i]);
-        gated(p, 20, q.surface_service ? 1 : 0, fresh);
-        write_number(p, outputs[21], q.surface_azimuth);
-        write_number(p, outputs[22], q.surface_sequence);
-        gated(p, 25, q.resource, fresh);
-        gated(p, 26, q.processing_s, fresh);
-        write_number(p, outputs[27], static_cast<double>(s.epoch));
-        gated(p, 28, q.fire_control_id, fresh);
-        gated(p, 29, q.fire_control_revisit_s, fresh);
-        write_number(p, outputs[30], fresh ? q.fire_control_last_look : -100);
-        write_number(p, outputs[31], q.deadline_misses);
-        gated(p, 32, q.cue_request, fresh);
-        write_number(p, outputs[33], fresh ? q.cue_time : -100);
-        write_number(p, outputs[34], q.cue_dwells);
-        write_number(p, outputs[35], q.association_ambiguous);
-        write_number(p, outputs[36], q.association_dropped);
+        gated(p, out_surface_service, q.surface_service ? 1 : 0, fresh);
+        write_number(p, outputs[out_surface_az], q.surface_azimuth);
+        write_number(p, outputs[out_surface_sequence], q.surface_sequence);
+        gated(p, out_resource, q.resource, fresh);
+        gated(p, out_processing_s, q.processing_s, fresh);
+        write_number(p, outputs[out_generation], static_cast<double>(s.epoch));
+        gated(p, out_fc_target, q.fire_control_id, fresh);
+        gated(p, out_fc_revisit_s, q.fire_control_revisit_s, fresh);
+        write_number(p, outputs[out_fc_last_look], fresh ? q.fire_control_last_look : -100);
+        write_number(p, outputs[out_deadline_misses], q.deadline_misses);
+        gated(p, out_cue_request, q.cue_request, fresh);
+        write_number(p, outputs[out_cue_time], fresh ? q.cue_time : -100);
+        write_number(p, outputs[out_cue_dwells], q.cue_dwells);
+        write_number(p, outputs[out_association_ambiguous], q.association_ambiguous);
+        write_number(p, outputs[out_association_dropped], q.association_dropped);
         publish_surface(p, q, fresh);
         publish_interference(p, q, fresh);
+    }
+    // Shared compatibility endpoints, outside the AESA payload sequence bracket.
+    void publish_endpoints(EDPARAM &p, bool driver_ready, bool support_ready, unsigned target,
+                           bool available, double health) noexcept {
+        if (!current_context(p))
+            return; // Never reuse handles after context loss.
+        (void)p.setParamNumber(outputs[out_driver_ready], driver_ready ? 1 : 0);
+        (void)p.setParamNumber(outputs[out_guidance_ready], support_ready ? 1 : 0);
+        (void)p.setParamNumber(outputs[out_weapon_target], support_ready ? target : 0);
+        (void)p.setParamNumber(outputs[out_array_known], available ? 1 : 0);
+        (void)p.setParamNumber(outputs[out_array_health], health);
     }
 } parameters;
 bool fresh(double now, double stamp, double age) noexcept {
@@ -889,7 +952,7 @@ bool read_gun_motion(unsigned host, GunMotion& output) noexcept {
     if (!velocity || !readable(velocity, sizeof(*velocity))) return false;
     const Vector v{velocity->n, velocity->u, velocity->e};
     Vector p{}, a{}; api.point(unit, &p);
-    if (!finite(p) || !finite(v) || length(v) > 1500 || !load_acceleration(unit, a)) return false;
+    if (!finite(p) || !finite(v) || length(v) > AesaTrackFilter::maximum_speed_mps || !load_acceleration(unit, a)) return false;
     output.position = {p.n, p.u, p.e}; output.velocity = {v.n, v.u, v.e};
     output.acceleration = {a.n, a.u, a.e};
     return true;
@@ -1065,6 +1128,12 @@ OwnEffect own_effect(Provider& provider,bool pose_valid,double now) noexcept {
     effect.time=now;
     return effect;
 }
+NativeGroundSensor::ArrayService surface_service(const Status& status, const Controls& controls) noexcept {
+    // Air receiver qualification is separate from availability of the shared array.
+    const bool active = status.emitting && controls.surface;
+    return {active && status.surface_service, status.surface_azimuth,
+        controls.resource, active, status.surface_beam};
+}
 void sample(void* radar) noexcept {
     if (!can_sample(radar)) return;
     const auto generation = epoch.load(std::memory_order_acquire);
@@ -1088,10 +1157,7 @@ void sample(void* radar) noexcept {
     AcquireSRWLockExclusive(&state_lock);
     if (epoch.load(std::memory_order_acquire) == generation) { snapshot = next; responder.origin = pose.position; }
     ReleaseSRWLockExclusive(&state_lock);
-    const NativeGroundSensor::ArrayService service{updated && next.status.surface_service,
-        next.status.surface_azimuth, r.controls.resource, updated && r.controls.surface && r.controls.emit,
-        next.status.surface_beam};
-    NativeGroundSensor::sample(radar, service);
+    NativeGroundSensor::sample(radar, surface_service(next.status, r.controls));
 }
 void update(EDPARAM& p) noexcept {
     if (!parameters.bind(p)) {
@@ -1111,10 +1177,7 @@ void update(EDPARAM& p) noexcept {
     ReleaseSRWLockExclusive(&state_lock);
     parameters.publish(p, publication_scratch, now, available && next.controls.enabled);
     // These are shared compatibility endpoints backed entirely by our provider.
-    p.setParamNumber(parameters.outputs[17], driver_ready ? 1 : 0);
-    p.setParamNumber(parameters.outputs[18], support_ready ? 1 : 0);
-    p.setParamNumber(parameters.outputs[19], support_ready ? selected_track() : 0);
-    p.setParamNumber(parameters.outputs[23], available ? 1 : 0);
-    p.setParamNumber(parameters.outputs[24], array_health.load(std::memory_order_acquire));
+    parameters.publish_endpoints(p, driver_ready, support_ready, support_ready ? selected_track() : 0,
+        available, array_health.load(std::memory_order_acquire));
 }
 }

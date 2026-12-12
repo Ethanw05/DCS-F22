@@ -14,20 +14,8 @@ M.status = {
     invalid = 10,
     revoked = 11,
 }
-M.labels = {
-    [0] = "IDLE",
-    "REQUESTED",
-    "RUNNING",
-    "COMPLETE",
-    "PARTIAL",
-    "EMPTY",
-    "STOPPED",
-    "NO POWER",
-    "CM FAULT",
-    "BUSY",
-    "INVALID",
-    "REVOKED",
-}
+local receipt_timeout = 0.8
+local inventory_quiet_time = 2 * receipt_timeout
 local function quantity(value)
     return type(value) == "number" and value >= 0 and value < 1e6 and value % 1 == 0
 end
@@ -52,6 +40,7 @@ end
 function M:stop(reason)
     if self.pending then
         self.barrier = self.pending
+        self.consent = false
     end
     self.active, self.pending, self.awaiting = nil, nil, nil
     self.automatic_request = false
@@ -75,7 +64,7 @@ function M:set_mode(mode)
 end
 
 function M:authorize(ready)
-    if not ready then
+    if not ready or self.barrier then
         return false
     end
     self.consent = true
@@ -117,7 +106,7 @@ function M:request(bank, ready)
 end
 
 function M:event(ready)
-    if self.mode == 1 or not ready or self.active or self.awaiting then
+    if self.mode == 1 or not ready or self.active or self.awaiting or self.barrier then
         return false
     end
     local bank = self.programs.normal
@@ -193,7 +182,7 @@ function M:confirm(chaff, flare, now)
         else
             self.next_time = now + self.active.interval
         end
-    elseif dc > pending.nc or df > pending.nf or now - pending.time > 0.8 then
+    elseif dc > pending.nc or df > pending.nf or now - pending.time > receipt_timeout then
         self:stop(M.status.fault) -- Unknown native effect must never report COMPLETE.
     end
 end
@@ -201,17 +190,20 @@ end
 function M:update(device, chaff, flare, now, ready, powered)
     if not powered then
         self:revoke(M.status.power)
+        if self.barrier then self.barrier.quiet_since = nil end
         return
     end
     if not ready or not quantity(chaff) or not quantity(flare) then
         if self.active or self.awaiting or self.consent then
             self:revoke(M.status.fault)
         end
+        if self.barrier then self.barrier.quiet_since = nil end
         return
     end
     if self.last_time and now < self.last_time then
         self:revoke(M.status.stopped)
     end
+    local continuous = self.last_time and now >= self.last_time and now - self.last_time <= .25
     self.last_time = now
     local barrier = self.barrier
     if barrier then
@@ -220,6 +212,16 @@ function M:update(device, chaff, flare, now, ready, powered)
         if reconciled or refill then
             self.barrier = nil
         else
+            -- A quiet sequence of qualified counts establishes a new baseline.
+            -- A timed-out burst is never credited or replayed from that baseline.
+            if not continuous or not barrier.quiet_since
+                or chaff ~= barrier.last_chaff or flare ~= barrier.last_flare then
+                barrier.quiet_since, barrier.last_chaff, barrier.last_flare = now, chaff, flare
+            elseif now - barrier.quiet_since >= inventory_quiet_time then
+                self.barrier = nil
+                self.status = M.status.fault
+                self.rejection = 0
+            end
             return
         end
     end
@@ -237,21 +239,14 @@ end
 
 function M:publish(put)
     put("F22_CM_MODE", self.mode)
-    put("F22_CM_CONSENT", self.consent and 1 or 0)
     put("F22_CM_AWAITING_CONSENT", self.awaiting and 1 or 0)
     put("F22_CM_AUTHORIZED", self.mode == 3 and self.consent and 1 or 0)
     put("F22_CM_PROGRAM_RUNNING", self.active and 1 or 0)
     put("F22_CM_EXECUTING", self.active and self.executing and 1 or 0)
     put("F22_CM_RUNNING_BANK", self.active and self.bank or 0)
-    put("F22_CM_LAST_BANK", self.bank)
-    put("F22_CM_BURSTS_REMAINING", self.remaining)
-    put("F22_CM_STATUS", self.status)
-    put("F22_CM_REJECTION", self.rejection)
-    put("F22_CM_UNCONFIRMED", self.barrier and 1 or 0)
+    -- Sequence counters are read by tools/diagnostics/AllFlightEWCases.lua.
     put("F22_CM_REQUEST_SEQUENCE", self.sequence)
     put("F22_CM_STARTED_SEQUENCE", self.started)
     put("F22_CM_COMPLETED_SEQUENCE", self.completed)
-    put("F22_CM_OBSERVED_CHAFF", self.observed_chaff)
-    put("F22_CM_OBSERVED_FLARE", self.observed_flare)
 end
 return M

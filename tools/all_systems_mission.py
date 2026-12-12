@@ -35,7 +35,7 @@ def player_group(mission):
 
 
 def build_all(destination, gmt=False, sdb=False):
-    with ZipFile(ROOT / 'Missions/QuickStart/F-22A_Convoy_Stress_40.miz') as archive:
+    with ZipFile(ROOT / 'tools/missions/F-22A_Convoy_Stress_40.miz') as archive:
         entries = {name: archive.read(name) for name in archive.namelist()}
     mission = read_mission(entries['mission'])
     with ZipFile(ROOT / 'Missions/QuickStart/F-22A_Cold_Start.miz') as archive:

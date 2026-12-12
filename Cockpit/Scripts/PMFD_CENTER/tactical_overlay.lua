@@ -1,16 +1,18 @@
 -- GPL-3.0-or-later. TSD layers over the existing common radar map.
 return function(api, _layout, gain, root)
 	local group, line, text = api.group, api.line, api.text
+	-- Attachments follow the shared contact symbol size (contact_size.lua).
+	local near = api.near
 	local identity=dofile(LockOn_Options.script_path..'Systems/Tactical_Identity.lua')
 	local function offboard_warnings(prefix,parent)
 		group(parent..'_RF_ONLY',{prefix..'MWS_CURRENT'},{{'parameter_in_range',0,-.1,.1}},parent)
 		for signal,label in pairs({[2]='LOCK',[3]='LAUNCH'})do
 			local warning=parent..'_RF_WARNING_'..signal
 			group(warning,{prefix..'RF_SIGNAL'},{{'parameter_in_range',0,signal-.1,signal+.1}},parent..'_RF_ONLY')
-			text(label,0,.08,nil,signal==3 and 'red' or 'yellow',warning,.0028)
+			text(label,0,near(.08,.017),nil,signal==3 and 'red' or 'yellow',warning,.0028)
 		end
 		group(parent..'_MWS',{prefix..'MWS_CURRENT'},{{'parameter_in_range',0,.9,1.1}},parent)
-		text('MISSILE',0,.08,nil,'red',parent..'_MWS',.0028)
+		text('MISSILE',0,near(.08,.017),nil,'red',parent..'_MWS',.0028)
 	end
 	group("F22_TSD_OVERLAY", { "F22_TSD_VALID" }, { { "parameter_in_range", 0, 0.9, 1.1 } }, root)
 	local parent = "F22_TSD_OVERLAY"
@@ -27,25 +29,33 @@ return function(api, _layout, gain, root)
 		for _,style in ipairs(identity.styles)do
 			local colored=name..'_ID_'..style[1]
 			group(colored,{p..'AFFILIATION'},{{'parameter_in_range',0,style[1]-.1,style[1]+.1}},name)
+			if style[1]==identity.flight then
+				-- Numbered own-flight member (Radar_System joins the flight position).
+				group(colored..'_MEMBER',{p..'FLIGHT_NUM'},{{'parameter_in_range',0,.5,99.5}},colored)
+				api.flight_member(colored..'_MEMBER_SYMBOL',colored..'_MEMBER',p)
+				colored=colored..'_PLAIN'
+				group(colored,{p..'FLIGHT_NUM'},{{'parameter_in_range',0,-.1,.1}},name..'_ID_'..style[1])
+			end
             api.aircraft(colored..'_AIRCRAFT',colored,p,style[2])
 		end
 		group(name..'_COAST',{p..'COAST'},{{'parameter_in_range',0,.9,1.1}},name)
-		text('C',.03,-.027,nil,'yellow',name..'_COAST',.0028)
+		text('C',near(.03),near(-.027),nil,'yellow',name..'_COAST',.0028)
 		group(name..'_IRST',{p..'IRST'},{{'parameter_in_range',0,.9,1.1}},name)
-		text('IR',-.04,-.04,nil,'white',name..'_IRST',.0028)
+		text('IR',near(-.04),near(-.04,.017),nil,'white',name..'_IRST',.0028)
 		group(name..'_CONFLICT',{p..'IDENTITY_CONFLICT'},{{'parameter_in_range',0,.9,1.1}},name)
-		text('ID?',.065,-.04,nil,'yellow',name..'_CONFLICT',.0028)
+		text('ID?',near(.065,.025),near(-.04,.017),nil,'yellow',name..'_CONFLICT',.0028)
 		group(name..'_RF',{p..'RF_SIGNAL'},{{'parameter_in_range',0,.9,3.1}},name)
-		text('RF',-.04,.04,nil,'white',name..'_RF',.0028)
+		text('RF',near(-.04),near(.04,.017),nil,'white',name..'_RF',.0028)
 		offboard_warnings(p,name)
         group(name..'_SA',{p..'SA_SELECTED'},{{'parameter_in_range',0,.9,1.1}},name)
         for _,side in ipairs({-1,1})do
-            line(side*.04,-.04,side*.04,.04,'white',name..'_SA')
-            line(side*.04,.04,side*.02,.04,'white',name..'_SA')
-            line(side*.04,-.04,side*.02,-.04,'white',name..'_SA')
+            local outer,inner=near(.04),near(.02)
+            line(side*outer,-outer,side*outer,outer,'white',name..'_SA')
+            line(side*outer,outer,side*inner,outer,'white',name..'_SA')
+            line(side*outer,-outer,side*inner,-outer,'white',name..'_SA')
         end
 		group(name..'_OFFSCALE',{p..'OFFSCALE',p..'ROT'},{{'parameter_in_range',0,.9,1.1},{'rotate_using_parameter',1,1}},name)
-		line(-.025,.035,0,.07,'white',name..'_OFFSCALE');line(0,.07,.025,.035,'white',name..'_OFFSCALE')
+		line(near(-.025),near(.035),0,near(.07),'white',name..'_OFFSCALE');line(0,near(.07),near(.025),near(.035),'white',name..'_OFFSCALE')
 	end
 	for i=1,8 do
 		local p=string.format('F22_TSD_GEO_%02d_',i)

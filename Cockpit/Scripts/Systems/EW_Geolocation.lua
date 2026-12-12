@@ -14,15 +14,14 @@ local M = {
     max_rms = math.rad(0.6),
     max_error = math.rad(1.5),
     assumed_angle_error = math.rad(1),
-    ground_motion_allowance = 30,
+    -- Shared with the terrain fallback and the native fix growth check (TacticalSnapshots.cpp).
+    ground_motion_allowance = Terrain.ground_motion_allowance,
     max_radius = 10000,
     max_relative_radius = 0.5,
     max_range = 300000,
     lifetime = 6,
 }
-local function finite(x)
-    return type(x) == "number" and x == x and math.abs(x) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 
 local function clamp(x, a, b)
     return math.max(a, math.min(b, x))
@@ -85,32 +84,6 @@ function M.current(fix, now)
     return out
 end
 
-function M.relative(fix, now, position)
-    local current_fix = M.current(fix, now)
-    if
-        not current_fix
-        or not position
-        or not finite(position.n)
-        or not finite(position.u)
-        or not finite(position.e)
-    then
-        return
-    end
-    local n, u, e = current_fix.n - position.n, current_fix.u - position.u, current_fix.e - position.e
-    current_fix.range = math.sqrt(n * n + u * u + e * e)
-    current_fix.horizontal = math.sqrt(n * n + e * e)
-    if
-        current_fix.range < 500
-        or current_fix.range > M.max_range
-        or current_fix.radius > current_fix.range * M.max_relative_radius
-    then
-        return
-    end
-    current_fix.bearing = math.atan2(e, n)
-    current_fix.elevation = math.atan2(u, current_fix.horizontal)
-    return current_fix
-end
-
 local function state(reason)
     if reason == "samples" or reason == "span" then
         return 1
@@ -159,14 +132,8 @@ function M.solve(samples)
     -- Upper triangle of the symmetric least-squares matrix in north/up/east axes.
     local matrix_nn, matrix_nu, matrix_ne, matrix_uu, matrix_ue, matrix_ee = 0, 0, 0, 0, 0, 0
     local rhs_north, rhs_up, rhs_east = 0, 0, 0
-    for _, sample in ipairs(samples) do
-        if not valid(sample) or not sample.direction then
-            return nil, "invalid"
-        end
+    for _, sample in ipairs(samples) do -- Samples were validated above.
         local x, y, z = unpack(sample.direction)
-        if not finite(x) or not finite(y) or not finite(z) or math.abs(x * x + y * y + z * z - 1) > 0.001 then
-            return nil, "invalid"
-        end
         local cross_track_offset = math.abs((sample.n - oldest_sample.n) * de - (sample.e - oldest_sample.e) * dn)
             / horizontal
         cross_track_baseline = math.max(cross_track_baseline, cross_track_offset)
@@ -260,29 +227,18 @@ function M.solve(samples)
     return fix
 end
 
-local function position_at(history, time)
-    for i = #history - 1, 1, -1 do
-        local before, after = history[i], history[i + 1]
-        if time >= before.time and time <= after.time then
-            local fraction = (time - before.time) / (after.time - before.time)
-            return {
-                n = before.n + (after.n - before.n) * fraction,
-                u = before.u + (after.u - before.u) * fraction,
-                e = before.e + (after.e - before.e) * fraction,
-                time = time,
-            }
-        end
-    end
-    local last = history[#history]
-    if last and math.abs(time - last.time) <= 0.01 then
-        return { n = last.n, u = last.u, e = last.e, time = time }
+-- Reception position: RWR_Bearings interpolates its own pose history at the reception time.
+local function reception_origin(received)
+    local o = received.origin
+    if valid(o) and math.abs(o.time - received.stamp) <= 0.01 then
+        return { n = o.n, u = o.u, e = o.e, time = received.stamp }
     end
 end
 
 function M.new(height)
-    local s = { history = {}, tracks = {}, terrain = Terrain.new(height) }
+    local s = { tracks = {}, terrain = Terrain.new(height) }
     function s:reset()
-        self.history = {}
+        self.last = nil
         self.tracks = {}
         self.clock = nil
         self.terrain:reset()
@@ -306,19 +262,11 @@ function M.new(height)
         if self.clock and (now < self.clock or now - self.clock > 0.25) then
             self:reset()
         end
-        local last = self.history[#self.history]
-        if last and distance(last, position) > 1200 then
+        if self.last and distance(self.last, position) > 1200 then
             self:reset()
-            last = nil
         end
         self.clock = now
-        if last and now == last.time then
-            table.remove(self.history)
-        end
-        self.history[#self.history + 1] = { n = position.n, u = position.u, e = position.e, time = now }
-        while #self.history > 2 and now - self.history[2].time > M.window + 1 do
-            table.remove(self.history, 1)
-        end
+        self.last = { n = position.n, u = position.u, e = position.e }
         local seen, total = {}, 0
         for _, c in ipairs(contacts) do
             -- Checked common native taxonomy: 2=ground; not aircraft, ship or weapon.
@@ -339,7 +287,7 @@ function M.new(height)
                 self.tracks[c.source] = t
                 local latest = t.samples[#t.samples]
                 if not t.received or received.stamp > t.received + 1e-4 then
-                    local at = position_at(self.history, received.stamp)
+                    local at = reception_origin(received)
                     if at then
                         t.received = received.stamp
                         at.direction = { unpack(received.world) }

@@ -12,14 +12,18 @@ namespace RaptorAero
         return t * t * (3.0 - 2.0 * t);
     }
 
+    inline double VortexGaussian(double alpha_degrees)
+    {
+        const double delta = alpha_degrees - 35.0;
+        return 0.72 * std::exp(-(delta * delta) / 1200.0);
+    }
+
     inline double VortexLiftCorrection(double alpha_degrees)
     {
         if (!std::isfinite(alpha_degrees)) return 0.0;
         const double absolute_alpha = std::fabs(alpha_degrees);
         const double fade_in = SmoothUnit((absolute_alpha - 15.0) / 5.0);
         const double fade_out = SmoothUnit((65.0 - absolute_alpha) / 5.0);
-        const double delta = absolute_alpha - 35.0;
-        const double gaussian = 0.72 * std::exp(-(delta * delta) / 1200.0);
-        return gaussian * fade_in * fade_out;
+        return VortexGaussian(absolute_alpha) * fade_in * fade_out;
     }
 }

@@ -1,8 +1,6 @@
 -- GPL-3.0-or-later. Delivery geometry from the selected native ballistic result.
 local M = {}
-local function finite(value)
-    return type(value) == "number" and value == value and math.abs(value) < 1e8
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e8)
 
 function M.release(impact, target, north_velocity_mps, east_velocity_mps, fall_time_s)
     for _, value in ipairs({
@@ -95,7 +93,7 @@ end
 
 local function terrain_intersection(points, height)
     local previous, previous_clearance
-    for i, point in ipairs(points) do
+    for _, point in ipairs(points) do
         local ok, terrain_altitude_m = pcall(height, point.n, point.e)
         if not ok or not finite(terrain_altitude_m) then
             return
@@ -124,8 +122,7 @@ local function terrain_intersection(points, height)
                 n = previous.n + (point.n - previous.n) * fraction,
                 u = previous.u + (point.u - previous.u) * fraction,
                 e = previous.e + (point.e - previous.e) * fraction,
-                t = (previous.t or (i - 2) * 0.05)
-                    + ((point.t or (i - 1) * 0.05) - (previous.t or (i - 2) * 0.05)) * fraction,
+                t = previous.t + (point.t - previous.t) * fraction,
             }
         end
         previous = point
@@ -138,8 +135,9 @@ function M.ground(points, height)
     -- Limit subdivisions per segment and for the complete trajectory.
     local samples = {}
     local sample_count = 0
+    -- Every trajectory point carries its own time of flight (t).
     for i, point in ipairs(points) do
-        if not finite(point.n) or not finite(point.u) or not finite(point.e) then
+        if not finite(point.n) or not finite(point.u) or not finite(point.e) or not finite(point.t) then
             return
         end
         if i > 1 then
@@ -155,13 +153,12 @@ function M.ground(points, height)
                     n = previous.n + (point.n - previous.n) * fraction,
                     u = previous.u + (point.u - previous.u) * fraction,
                     e = previous.e + (point.e - previous.e) * fraction,
-                    t = (previous.t or (i - 2) * 0.05)
-                        + ((point.t or (i - 1) * 0.05) - (previous.t or (i - 2) * 0.05)) * fraction,
+                    t = previous.t + (point.t - previous.t) * fraction,
                 }
             end
             sample_count = sample_count + segments
         end
-        samples[#samples + 1] = { n = point.n, u = point.u, e = point.e, t = point.t or (i - 1) * 0.05 }
+        samples[#samples + 1] = { n = point.n, u = point.u, e = point.e, t = point.t }
     end
     return terrain_intersection(samples, height)
 end

@@ -9,9 +9,10 @@ struct Cell { double number{}; std::string text; };
 std::map<std::string, Cell> cells;
 std::size_t lookups{}, writes{};
 bool unavailable{};
+std::string withheld;
 void* handle(const char* name) {
     ++lookups;
-    return unavailable ? nullptr : &cells[name];
+    return unavailable || withheld==name ? nullptr : &cells[name];
 }
 bool read(const void* ptr, double& value, bool) {
     value = static_cast<const Cell*>(ptr)->number;
@@ -114,8 +115,50 @@ void live_values(EDPARAM& port) {
     bind(port);
     port.ed_param_api.pfn_ed_cockpit_update_parameter_with_number = nullptr;
     writes = 0; (void)publish_reports(port);
-    require(writes == 1, "missing numeric writer cannot write numbers");
+    require(writes == 0, "missing numeric writer must leave the row unavailable");
     bind(port);
+}
+std::array<void*, 41> aircraft_table{};
+void** cockpit_aircraft = aircraft_table.data();
+std::array<std::byte, 640> moving_aircraft{};
+bool receiver_fault{};
+void* aircraft_port() { return &cockpit_aircraft; }
+void* __fastcall own_port(void*) { return moving_aircraft.data(); }
+double clock_port() { return 22; }
+void __fastcall set_power(void*, bool) {}
+void* __fastcall empty_queue(void*) { return nullptr; }
+void __fastcall radio_update(void*) {
+    if (receiver_fault) RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);
+}
+void frame_admission(EDPARAM& port) {
+    using namespace NativeDatalink;
+    port.invalidate();
+    bind(port);
+    aircraft_table[40] = reinterpret_cast<void*>(&own_port);
+    api.ready = true; api.reason = 0;
+    api.aircraft = aircraft_port; api.clock = clock_port;
+    api.receiver = api.transmitter = set_power;
+    api.radio_update = radio_update; api.queue = empty_queue;
+    owner = moving_aircraft.data(); own_id = 1;
+    radio = owner; constructed = true; published_rx = 1; published_tx = 0;
+    cells["MAIN_POWER"].number = cells["F22_DATALINK_ENABLE"].number = 1;
+    seed(1);
+    withheld = "F22_DL_RX_01_E";
+    update(port);
+    require(cells["F22_DL_RX_SEQUENCE"].number == 0 && cells["F22_DL_RX_SCHEMA"].number == 0,
+        "a missing coordinate committed a datalink frame");
+    withheld.clear();
+    update(port);
+    require(cells["F22_DL_RX_SEQUENCE"].number > 0 && cells["F22_DL_RX_COUNT"].number == 1
+        && cells["F22_DL_RX_01_E"].number == -3001, "full publication did not recover");
+    receiver_fault = true;
+    update(port);
+    require(cells["F22_DL_RX_SEQUENCE"].number == 0 && cells["F22_DATALINK_NATIVE_READY"].number == 0
+        && cells["F22_DATALINK_NATIVE_REASON"].number == 7, "native fault left an available frame");
+    receiver_fault = false;
+    update(port);
+    require(cells["F22_DATALINK_NATIVE_REASON"].number == 7, "faulted receiver was immediately reused");
+    constructed = false; clear_terminal(); api = {}; host_faulted = false;
 }
 void benchmark(EDPARAM& port) {
     for (const unsigned count : {0U, 16U, 64U}) {
@@ -139,6 +182,7 @@ int main(int argc, char**) {
         EDPARAM port; bind(port);
         check_rows(port); lifecycle(port); live_values(port);
         if (argc > 1) benchmark(port);
+        frame_admission(port);
         std::cout << "Datalink publication: field values, counts, text, epochs and recovery pass\n";
         return 0;
     } catch (const std::exception& failure) {

@@ -30,7 +30,7 @@ void input() {
     cells["F22_WEAPON_TYPE4"].value=24;
     cells["F22_FC_TARGET_INPUT_ID"].value=cells["F22_RADAR_WEAPON_TARGET_ID"].value=11;
     cells["HUD_MODE"].value=2;cells["MAIN_POWER"].value=1;
-    cells["F22_MISSILE_DATA_VALID"].value=cells["F22_FC_TARGET_INPUT_VALID"].value=1;
+    cells["F22_MISSILE_DATA_VALID"].value=cells["F22_FC_TARGET_VALID"].value=1;
     cells["F22_MISSILE_LIFETIME"].value=120;
     cells["F22_FC_TARGET_DN"].value=1000;cells["F22_FC_TARGET_VN"].value=100;
     cells["F22_FC_OWN_ALTITUDE"].value=1000;

@@ -29,7 +29,8 @@ def score(rows):
  lookup={k:(sorted(v),v)for k,v in tracks.items()}
  scored=[];seen=set()
  for r in rows:
-  if r.get('F22_GUN_USING_DIRECTOR',0)<.5:continue
+  # HUD_GUN_NATIVE_VALID replaced the duplicate F22_GUN_USING_DIRECTOR flag; accept older logs.
+  if max(r.get('HUD_GUN_NATIVE_VALID',0),r.get('F22_GUN_USING_DIRECTOR',0))<.5:continue
   stamp=r.get('F22_GUN_RESULT_TIME',math.nan);identity=r.get('F22_GUN_RESULT_TRACK_ID',math.nan)
   key=(r['segment'],identity);unique=(key,stamp)
   if unique in seen or key not in lookup:continue

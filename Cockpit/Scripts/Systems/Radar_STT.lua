@@ -1,9 +1,8 @@
 -- GPL-3.0-or-later. Shared timestamped STT contract; never trust cached polar
 -- numbers merely because the native mode still says STT.
-local M={max_age=.5, maximum_range_m=260*1852}
-local function finite(v)
-    return type(v)=='number' and v==v and math.abs(v)<1e9
-end
+local config=dofile(LockOn_Options.script_path..'Systems/Radar_Config.lua')
+local M={max_age=.5, maximum_range_m=config.maximum_range_m}
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 function M.fresh(now,stamp)
     return finite(now) and finite(stamp) and now-stamp>=-.05 and now-stamp<=M.max_age
 end

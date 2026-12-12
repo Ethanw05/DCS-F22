@@ -247,7 +247,8 @@ group('HUD_FPM_GHOST',0,boresight_y,{'HUD_FPM_GHOST_Y','HUD_FPM_GHOST_X','HUD_PO
 line(-.013,0,.013,0,.003,'HUD_FPM_GHOST')
 line(0,-.013,0,.013,.003,'HUD_FPM_GHOST')
 group('HUD_FPM_LIMIT',0,0,{'HUD_FPM_OFFGLASS'},{{'parameter_in_range',0,.9,1.1}})
-static(0,-.76,'FPM LIMIT',.020,'HUD_FPM_LIMIT')
+-- Above the gun 'TRACK  ARC 2KM' legend (tactical_page.lua, y -.78).
+static(0,-.72,'FPM LIMIT',.020,'HUD_FPM_LIMIT')
 
 -- Compact heading presentation measured from the supplied F-22 reference.
 -- Current heading is a separate box above the scale. Moving degree labels
@@ -291,9 +292,8 @@ for _,tick in ipairs(positions) do
 end
 
 -- Navigation bearing caret follows the compass scale, including 359/000 wrap.
-group('HUD_NAV_STEERING_BUG',0,0,{'HUD_NAV_BUG_DEG','HUD_NAV_BUG_VALID','HUD_MODE'},
-    {{'move_left_right_using_parameter',0,heading_step},{'parameter_in_range',1,.9,1.1},
-     {'parameter_in_range',2,.9,1.1}},'HUD_HEADING')
+group('HUD_NAV_STEERING_BUG',0,0,{'HUD_NAV_BUG_DEG','HUD_NAV_BUG_VALID'},
+    {{'move_left_right_using_parameter',0,heading_step},{'parameter_in_range',1,.9,1.1}},'HUD_HEADING')
 group('HUD_NAV_COMMAND_MARK',0,0,{'F22_NAV_DESIGNATED'},{{'parameter_in_range',0,-.1,.1}},'HUD_NAV_STEERING_BUG')
 line(0,.590,0,.555,.0035,'HUD_NAV_COMMAND_MARK')
 line(-.004,.590,-.004,.555,.002,'HUD_NAV_COMMAND_MARK')
@@ -318,10 +318,12 @@ label(-.72,-.45,'F22_AP_STATUS_TEXT','%s',.018,nil,'LeftCenter')
 -- Separate line below the AP status, clear of the left flight-data block.
 group('HUD_NWS_STATUS',-.62,-.51,{'HUD_NWS_ACTIVE'},{{'parameter_in_range',0,.9,1.1}})
 static(0,0,'NWS',.021,'HUD_NWS_STATUS')
+group('HUD_GEAR_REJECT_STATUS',-.72,-.57,{'HUD_GEAR_REJECT_VALID'},{{'parameter_in_range',0,.9,1.1}})
+label(0,0,'HUD_GEAR_REJECT_TEXT','%s',.016,'HUD_GEAR_REJECT_STATUS','LeftCenter')
 
 dofile(LockOn_Options.script_path..'HUD/navigation.lua')({group=group,line=line,layout_scale=layout_scale})
 
-dofile(LockOn_Options.script_path..'HUD/landing.lua')({group=group,line=line,layout_scale=layout_scale})
+dofile(LockOn_Options.script_path..'HUD/landing.lua')({group=group,line=line,label=label,static=static,layout_scale=layout_scale})
 
 -- Historical flight data blocks. Weapon/tactical cues intentionally excluded.
 group("HUD_GROUND_DATA",0,0,{"HUD_GS_VALID"},{{"parameter_in_range",0,0.9,1.1}})
@@ -345,6 +347,8 @@ measured_label(right_edge,readouts.radar_altitude,'RADALT','R %.0f','F22_SIDE_RA
 group("HUD_NAV_INFO",0,0,{"HUD_MODE"},{{"parameter_in_range",0,.9,1.1}})
 label(right_edge,-0.420,"HUD_WP_INFO","%s",0.021,"HUD_NAV_INFO","RightCenter")
 label(right_edge,-0.470,"HUD_WP_TTG_TEXT","TTG %s",0.021,"HUD_NAV_INFO","RightCenter")
+group('HUD_DESTINATION_PREVIEW',0,0,{'F22_APP_PREVIEW_ACTIVE'},{{'parameter_in_range',0,.9,1.1}},'HUD_NAV_INFO')
+label(0,-.535,'F22_APP_PREVIEW_TEXT','%s',.019,'HUD_DESTINATION_PREVIEW','CenterCenter')
 
 -- Signed vertical-speed arc around the altitude instrument.
 for _,sign in ipairs({-1,1}) do

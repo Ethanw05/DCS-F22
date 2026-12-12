@@ -188,6 +188,35 @@ bool publication_lifecycle() {
     return true;
 }
 }
+bool host_profiles_match() {
+    using namespace NativeMWS;
+    struct MockImage {
+        IMAGE_DOS_HEADER dos{};
+        IMAGE_NT_HEADERS64 pe{};
+    } image;
+    image.dos.e_magic = IMAGE_DOS_SIGNATURE;
+    image.dos.e_lfanew = static_cast<LONG>(offsetof(MockImage,pe));
+    image.pe.Signature = IMAGE_NT_SIGNATURE;
+    image.pe.FileHeader.Machine = IMAGE_FILE_MACHINE_AMD64;
+    image.pe.OptionalHeader.Magic = IMAGE_NT_OPTIONAL_HDR64_MAGIC;
+    const auto base = reinterpret_cast<std::uintptr_t>(&image);
+    image.pe.FileHeader.TimeDateStamp = 0x6ac12468;
+    image.pe.OptionalHeader.SizeOfImage = 0x59a000;
+    if (!host_profile(base)) return false;
+    image.pe.FileHeader.TimeDateStamp = 0x6adbad09;
+    image.pe.OptionalHeader.SizeOfImage = 0x68e000;
+    if (!host_profile(base)) return false;
+    image.pe.FileHeader.TimeDateStamp = 0x6afec04f;
+    const auto* current = host_profile(base);
+    if (!current || current->malloc_slot != 0x5384a0 || current->free_slot != 0x538490 ||
+        current->contact_table != 0x556898 || current->contact_destructor != 0x423c20)
+        return false;
+    image.pe.OptionalHeader.SizeOfImage = 0x59a000;
+    if (host_profile(base)) return false;
+    image.pe.OptionalHeader.SizeOfImage = 0x68e000;
+    image.pe.FileHeader.Machine = IMAGE_FILE_MACHINE_I386;
+    return !host_profile(base) && !host_profile(0);
+}
 int main(int argc, char**) {
     if (!approaching(10000,0,0,-1000,0,0)) return 1;
     // A native-confirmed closing missile may still be climbing/turning.
@@ -215,6 +244,7 @@ int main(int argc, char**) {
     if (!publication_commit()) return 15;
     if (!contact_publication()) return 16;
     if (!publication_lifecycle()) return 17;
+    if (!host_profiles_match()) return 18;
     if (argc > 1) publication_benchmark();
     std::cout<<"MAWS owner: approach, maneuver hold/expiry, pass/divergence/turnback, identity/reset/capacity and publication pass\n";
 }

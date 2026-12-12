@@ -11,9 +11,7 @@ local names = {
     'EFM_VEHICLE_VALID', 'EFM_ACTUATOR_AVAILABLE',
 }
 
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < math.huge
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(math.huge)
 
 local function boolean(value)
     return value == 0 or value == 1

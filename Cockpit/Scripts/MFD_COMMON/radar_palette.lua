@@ -6,6 +6,8 @@ local M={srgb={
  blue={0,143,245,255},cyan={0,255,255,255},white={240,247,246,255},
  green={0,255,0,255},yellow={228,216,87,255},red={255,22,12,255},
  magenta={235,80,211,255},orange={255,102,0,255},
+ -- Own-flight member disc: cyan, deep enough to carry a white number.
+ flight={0,168,214,255},
 },linear={}}
 function M.decode_byte(value)
  local v=value/255

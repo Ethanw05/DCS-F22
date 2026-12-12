@@ -25,7 +25,10 @@ declare_loadout({
 	Picture			= "F22_LDTP.png",
     Weight_Empty	= 180,
 	Weight			= 180 + 605 * GALLON_TO_KG,
-	Cx_pil			= 0,
+	-- Small non-zero store drag so the pylon Cx_gain_item has something to scale.
+	-- Placeholder estimate (no stock DCS tank definition in this repo to copy);
+	-- the conformal low-drag tank is assumed below a conventional 600 gal tank.
+	Cx_pil			= 0.00025,
 	displayName		= _("LDTP Fuel tank 605 gal"),
 	
 

@@ -86,8 +86,7 @@ local function publish_program(put, prefix, program)
     put(prefix .. 'CHAFF', program.chaff)
     put(prefix .. 'FLARE', program.flare)
     put(prefix .. 'INTERVAL', program.interval)
-    put(prefix .. 'REPETITIONS', program.repetitions) -- Legacy ABI: total cycles.
-    put(prefix .. 'CYCLES', program.repetitions)
+    put(prefix .. 'CYCLES', program.repetitions) -- Total cycles.
 end
 function M:publish(put)
     for index = 1, M.bank_count do
@@ -99,12 +98,5 @@ function M:publish(put)
     put('F22_CM_DIRECT_BANK', self.direct)
     put('F22_CM_DRAFT_DIRTY', self.dirty and 1 or 0)
     put('F22_CM_DRAFT_ERROR', self.error and 1 or 0)
-end
-function M.read(get, index)
-    if not integer(index, 1, M.bank_count) then return nil end
-    local prefix = 'F22_CM_PROGRAM_' .. index .. '_'
-    local program = { chaff = get(prefix .. 'CHAFF'), flare = get(prefix .. 'FLARE'),
-        interval = get(prefix .. 'INTERVAL'), repetitions = get(prefix .. 'REPETITIONS') }
-    if M.valid(program) then return program end
 end
 return M

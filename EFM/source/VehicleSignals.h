@@ -24,7 +24,7 @@ enum class Signal : std::size_t {
     FuelBingo, LeftFeedLow, RightFeedLow, CabinPressure, CabinOverpressure,
     EnvironmentValid, EquipmentTemperature, CoolantTemperature, FuelTemperature,
     ThermalFault, ConditionedAir, Obogs, OxygenBackup, OxygenReserve,
-    OxygenPressure, CanopyFog, FcsMode, SingleEngineApproach, ApproachAoa,
+    OxygenPressure, CanopyFog, SingleEngineApproach, ApproachAoa,
     GearRejection, GearUnsafe, AlternateGear, HookPosition, SteeringSelected,
     RefuelDoorPosition, RefuelReady, RefuelTransfer, FireBottle,
     LeftFireIsolated, RightFireIsolated, LeftFireFault, RightFireFault,
@@ -59,7 +59,7 @@ enum class Signal : std::size_t {
     EngineIndicationSchema, LeftEngineFlow, RightEngineFlow,
     HydraulicDemandSchema, HydraulicDemandGeneration, HydraulicDemandStamp,
     HydraulicDemandSequence, FuelInventoryValid, LeftTankInstalled, RightTankInstalled,
-    LeftBrakeEffectiveness, RightBrakeEffectiveness, LeftTireTemperature,
+    LeftBrakeEffectiveness, RightBrakeEffectiveness, BrakeAuthority, LeftTireTemperature,
     RightTireTemperature, LeftTireFailed, RightTireFailed, FuelInventoryStamp,
     GroundClearance, SurfaceValid, WheelZeroCompression, WheelOneCompression,
     WheelTwoCompression, WheelZeroReaction, WheelOneReaction, WheelTwoReaction,
@@ -73,6 +73,9 @@ enum class Signal : std::size_t {
     GearRightIntegrity, GearRightUpLocked, GearRightDownLocked, GearNoseLamp,
     GearLeftLamp, GearRightLamp, CabinValid, OxygenEffectQualified,
     CanopyEffectQualified,
+    BleedLeakRequest, AbosSwitchState, AbosLeftPsi, AbosRightPsi, AbosLow,
+    OxygenFlow, BleedIsolated, IcawBleedHot, IcawObogsFail, IcawCabinPressure,
+    IcawAirCooling, AirDataDegraded,
     Count
 };
 
@@ -100,7 +103,7 @@ inline constexpr std::array<const char*, static_cast<std::size_t>(Signal::Count)
     "EFM_EQUIPMENT_TEMP_C", "EFM_COOLANT_TEMP_C", "EFM_FUEL_TEMP_C", "EFM_THERMAL_FAULT",
     "EFM_CONDITIONED_AIR_AVAILABLE", "EFM_OBOGS_AVAILABLE", "EFM_OXYGEN_BACKUP_ACTIVE",
     "EFM_OXYGEN_RESERVE", "EFM_OXYGEN_DELIVERY_PA", "EFM_CANOPY_FOG",
-    "EFM_FCS_CONFIGURATION", "EFM_SINGLE_ENGINE_APPROACH", "EFM_APPROACH_AOA_DEG",
+    "EFM_SINGLE_ENGINE_APPROACH", "EFM_APPROACH_AOA_DEG",
     "EFM_GEAR_REJECTION", "EFM_GEAR_UNSAFE", "EFM_ALTERNATE_GEAR", "EFM_HOOK_POSITION",
     "EFM_NWS_SELECTED", "EFM_REFUEL_DOOR_POSITION", "EFM_REFUEL_READY", "EFM_REFUEL_TRANSFER",
     "EFM_FIRE_BOTTLE_AVAILABLE", "EFM_L_FIRE_ISOLATED", "EFM_R_FIRE_ISOLATED",
@@ -137,7 +140,7 @@ inline constexpr std::array<const char*, static_cast<std::size_t>(Signal::Count)
     "EFM_ENGINE_INDICATION_SCHEMA", "EFM_ENGINE_LEFT_FLOW_KG_S", "EFM_ENGINE_RIGHT_FLOW_KG_S",
     "F22_HYD_DEMAND_SCHEMA", "F22_HYD_DEMAND_GENERATION", "F22_HYD_DEMAND_STAMP",
     "F22_HYD_DEMAND_SEQUENCE", "F22_FUEL_INVENTORY_VALID", "F22_LEFT_TANK_INSTALLED",
-    "F22_RIGHT_TANK_INSTALLED", "EFM_L_BRAKE_EFFECTIVENESS", "EFM_R_BRAKE_EFFECTIVENESS",
+    "F22_RIGHT_TANK_INSTALLED", "EFM_L_BRAKE_EFFECTIVENESS", "EFM_R_BRAKE_EFFECTIVENESS", "EFM_BRAKE_AUTHORITY",
     "EFM_L_TIRE_TEMP_EST_C", "EFM_R_TIRE_TEMP_EST_C", "EFM_L_TIRE_FAILED", "EFM_R_TIRE_FAILED",
     "F22_FUEL_INVENTORY_STAMP", "EFM_GROUND_CLEARANCE_M", "EFM_SURFACE_VALID",
     "EFM_WHEEL_0_COMPRESSION", "EFM_WHEEL_1_COMPRESSION", "EFM_WHEEL_2_COMPRESSION",
@@ -154,7 +157,11 @@ inline constexpr std::array<const char*, static_cast<std::size_t>(Signal::Count)
     "EFM_GEAR_RIGHT_DOOR_VALID", "EFM_GEAR_RIGHT_DOOR_POSITION", "EFM_GEAR_RIGHT_INTEGRITY",
     "EFM_GEAR_RIGHT_UP_LOCKED", "EFM_GEAR_RIGHT_DOWN_LOCKED", "N_GEAR_LIGHT",
     "L_GEAR_LIGHT", "R_GEAR_LIGHT", "EFM_CABIN_VALID",
-    "EFM_OXYGEN_EFFECT_QUALIFIED", "EFM_CANOPY_EFFECT_QUALIFIED"
+    "EFM_OXYGEN_EFFECT_QUALIFIED", "EFM_CANOPY_EFFECT_QUALIFIED",
+    "F22_BLEED_LEAK_REQUEST", "F22_ABOS_SWITCH", "F22_ABOS_L_PSI", "F22_ABOS_R_PSI",
+    "F22_ABOS_LOW", "F22_OXYGEN_FLOW", "EFM_BLEED_ISOLATED", "F22_ICAW_C_BLEED_HOT",
+    "F22_ICAW_OBOGS_FAIL", "F22_ICAW_CABIN_PRESSURE", "F22_ICAW_AIR_COOLING",
+    "F22_AIR_DATA_DEGRADED"
 };
 static_assert([] {
     for (const auto* name : signal_names) if (name == nullptr) return false;

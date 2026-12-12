@@ -4,10 +4,14 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include "AesaTrackFilter.h"
 namespace AesaAssociation {
-inline constexpr double gate = 36; // Game estimate, normalized innovation squared.
+inline constexpr double gate = AesaTrackFilter::innovation_gate; // Normalized innovation squared.
 inline constexpr double separation = 9; // Game policy: coast uncertain assignments.
-inline constexpr std::size_t none = 64;
+// Capacity of one assignment. Owners static_assert their batch/table sizes fit.
+inline constexpr std::size_t maximum_reports = 8;
+inline constexpr std::size_t maximum_tracks = 64;
+inline constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
 struct Choice {
     std::size_t index = none;
     double best = std::numeric_limits<double>::infinity();
@@ -23,8 +27,8 @@ struct Choice {
     bool clear() const noexcept { return index != none && second-best >= separation; }
 };
 struct Assignment {
-    std::array<Choice,8> reports{};
-    std::array<Choice,64> tracks{};
+    std::array<Choice,maximum_reports> reports{};
+    std::array<Choice,maximum_tracks> tracks{};
     void offer(std::size_t report, std::size_t track, double score) noexcept {
         reports[report].offer(track,score);
         tracks[track].offer(report,score);

@@ -83,7 +83,8 @@ return function(api)
     -- Shared combat SAFE/ARM cue (actual cockpit master arm, not launch permission).
     local combat = visible("COMBAT","HUD_MODE",2)
     -- All weapon modes are separate so power and master arm remain independent.
-    for _,n in ipairs({3,4,5,6,7}) do
+    -- HUD_MODE is only ever 1, 2, 3, 5 or 7.
+    for _,n in ipairs({3,5,7}) do
         local armRoot=visible("ARMROOT","HUD_MODE",n)
         local armed=visible("ARM","HUD_ARMED",1,armRoot)
         local safed=visible("SAFE","HUD_ARMED",0,armRoot)
@@ -133,17 +134,17 @@ return function(api)
     local radarOff = visible("RDR_OFF","RADAR_PWR",0,mrm)
 
     -- Actual radar computer status. Mode selection is not weapon consent.
-    for _,m in ipairs({2,3,4,5,6}) do
+    for _,m in ipairs({2,3,5}) do
         local root=visible("RADAR_STATUS","HUD_MODE",m)
-        for code,value in ipairs({'OFF','STBY','RWS','TWS','ACQ','STT',
-            'BORE','VACQ','WIDE','SENSOR N/A','SAM','VSR'}) do
+        for code,value in ipairs({'OFF','STBY','RS','MTT','ACQ','STT',
+            'ACM BORE','ACM VACQ','ACM WIDE','SENSOR N/A','AUTO','VRS','CUED','RAID'}) do
             local status=visible('RADAR_CODE','F22_RADAR_MODE_CODE',code-1,root)
             static(readouts.right,readouts.radar_mode,value,0.021,status,'RightCenter')
         end
     end
 
     -- AIM-9 states come from the typed native seeker; radar lock alone is not IR lock.
-    for _,m in ipairs({3,4,6}) do
+    for _,m in ipairs({3}) do
         local sr=visible("IR","HUD_MODE",m)
         label(readouts.right,readouts.weapon_name,"F22_WEAPON_NAME","%s",0.021,sr,'RightCenter')
         label(readouts.right,readouts.weapon_count,"F22_WEAPON_COUNT","X %.0f",.021,sr,"RightCenter")
@@ -180,7 +181,7 @@ return function(api)
     local noRange=visible("GUN_NO_RNG","HUD_GUN_TARGET_VALID",0,gun)
     local withRange=visible("GUN_RANGE","HUD_GUN_TARGET_VALID",1,gun)
     local gunVC=visible("GUN_CLOSURE","HUD_AA_CLOSURE_VALID",1,withRange)
-    local director=visible("GUN_DIRECTOR","F22_GUN_USING_DIRECTOR",1,withRange)
+    local director=visible("GUN_DIRECTOR","HUD_GUN_NATIVE_VALID",1,withRange)
     static(0,-0.78,"TRACK  ARC 2KM",0.025,director)
     -- Native sight includes the gun transform. Project its body ray onto the
     -- same physical optical plane as the fixed aircraft reference and FPM.
@@ -239,6 +240,9 @@ return function(api)
         line(sx*r,sy*r,sx*r*.4,sy*r,w,segmented)
         line(sx*r,sy*r,sx*r,sy*r*.4,w,segmented)
     end end
+    -- Primary's shoot-list number beside the TD box (no other tracks on the HUD).
+    group('HUD_TD_RANK',0,0,{'F22_RADAR_SELECTED_RANK'},{{'parameter_in_range',0,.5,99.5}},'HUD_RADAR_TD')
+    label(r+.006*unit,r*.6,'F22_RADAR_SELECTED_RANK','%.0f',.021,'HUD_TD_RANK','LeftCenter')
     angular('HUD_TARGET_LOCATOR',0,0,{'HUD_TD_ARROW_X','HUD_TD_ARROW_Y','HUD_POWER','HUD_TD_ARROW_VALID','HUD_MODE'},
         {{'move_left_right_using_parameter',0,1},{'move_up_down_using_parameter',1,1},
          {'opacity_using_parameter',2},{'parameter_in_range',3,.9,1.1},{'parameter_in_range',4,.9,6.1}},nil,optical_y)

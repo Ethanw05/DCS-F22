@@ -1,11 +1,9 @@
 -- GPL-3.0-or-later. Altimetry settings and transactional ICP data entry.
 local M = {}
-local function finite(v)
-    return type(v)=='number' and v==v and math.abs(v)<1e9
-end
+local finite=dofile(LockOn_Options.script_path..'Systems/Physical_Snapshot.lua').finite
 function M.new()
     return setmetatable({qnh=760, saved_qnh=760, standard=false, units=0,
-        baro_floor=0, radar_floor=0, minima=0, minima_source=0, display=0, recovery=0,
+        baro_floor=0, radar_floor=0, minima=0, minima_source=0, display=0,
         field=1, buffer='', status=''}, {__index=M})
 end
 function M:pressure()
@@ -27,22 +25,13 @@ function M:commit()
         end
         self.qnh=mm;self.saved_qnh=mm;self.standard=false
     elseif self.field==2 then
-        if v>25000 then self.status='MSL FLOOR: 0-25000';return false end
+        if v>25000 then self.status='AGCAS FLOOR: 0-25000';return false end
         self.baro_floor=v
     elseif self.field==3 then
         if v>5000 then self.status='AGL FLOOR: 0-5000';return false end
         self.radar_floor=v
     else return false end
     self.buffer='';self.status='ENTERED';return true
-end
-function M:select(field)
-    if self:commit() then self.field=field;self.status='';return true end
-    return false
-end
-function M:digit(v)
-    if finite(v) and v%1==0 and v>=0 and v<=9 and #self.buffer<5 then
-        self.buffer=self.buffer..v;self.status=''
-    end
 end
 function M:adjust(direction)
     if direction~=1 and direction~=-1 then return end

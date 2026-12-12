@@ -18,17 +18,29 @@ def exported_identity(path):
     if data[:2] != b'MZ':
         raise ValueError('Expected a Windows PE image')
     pe, = unpack('<I', 60)
-    if data[pe:pe+4] != b'PE\0\0':
+    if pe < 64 or data[pe:pe+4] != b'PE\0\0':
         raise ValueError('Invalid PE signature')
-    sections, = unpack('<H', pe + 6)
-    optional_size, = unpack('<H', pe + 20)
-    magic, = unpack('<H', pe + 24)
-    if magic != 0x20B or not 1 <= sections <= 96:
-        raise ValueError('Expected the declared x64 PE format')
-    export_rva, export_size = unpack('<II', pe + 24 + 112)
+    machine, sections = unpack('<HH', pe + 4)
+    optional_size, characteristics = unpack('<HH', pe + 20)
+    optional = pe + 24
+    section_start = optional + optional_size
+    if (machine != 0x8664 or characteristics & 0x2002 != 0x2002
+            or not 1 <= sections <= 96 or optional_size < 112
+            or section_start + sections * 40 > len(data)):
+        raise ValueError('Expected a complete x64 PE DLL header')
+    magic, = unpack('<H', optional)
+    if magic != 0x20B:
+        raise ValueError('Expected a PE32+ optional header')
+    directories, = unpack('<I', optional + 108)
+    if directories == 0:
+        return None
+    if optional_size < 120:
+        raise ValueError('Truncated PE export directory entry')
+    export_rva, export_size = unpack('<II', optional + 112)
     if export_rva == 0 and export_size == 0:
         return None
-    section_start = pe + 24 + optional_size
+    if export_rva == 0 or export_size < 40:
+        raise ValueError('Invalid PE export directory')
 
     def raw(rva, length=1):
         for index in range(sections):

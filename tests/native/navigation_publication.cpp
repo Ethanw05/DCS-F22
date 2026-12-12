@@ -15,6 +15,10 @@ bool loc_valid=false, gs_valid=false;
 double loc_value=0, gs_value=0;
 int channel_calls=0, band_calls=0, mode_calls=0, mhz_calls=0, khz_calls=0, power_calls=0;
 void* context() {return bound_context;}
+void* faulting_context() {
+    RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);
+    return nullptr;
+}
 void __fastcall set_channel(void*,int) {++channel_calls;}
 void __fastcall set_band(void*,int) {++band_calls;}
 void __fastcall set_mode(void*,int) {++mode_calls;}
@@ -171,23 +175,24 @@ int check_updated_headers(char* memory) {
     dos->e_lfanew = 0x100;
     return 0;
 }
-int check_updated_allocators(char* memory) {
+int check_updated_allocators(char* memory, std::size_t malloc_slot, std::size_t free_slot) {
     using namespace NativeNavigation;
     const auto crt = GetModuleHandleW(L"ucrtbase.dll");
     if (!crt) return 58;
     const auto expected_allocate = reinterpret_cast<NativeAllocate>(GetProcAddress(crt,"malloc"));
     const auto expected_free = reinterpret_cast<NativeFree>(GetProcAddress(crt,"free"));
-    std::memcpy(memory+0x538478,&expected_allocate,sizeof expected_allocate);
-    std::memcpy(memory+0x538468,&expected_free,sizeof expected_free);
     NativeAllocate allocate = nullptr;NativeFree free = nullptr;
+    if (native_allocators(memory,crt,allocate,free) || allocate || free) return 65;
+    std::memcpy(memory+malloc_slot,&expected_allocate,sizeof expected_allocate);
+    std::memcpy(memory+free_slot,&expected_free,sizeof expected_free);
     if (!native_allocators(memory,crt,allocate,free)) return 59;
     auto* block = allocate(2856);
     if (!block) return 60;
     std::memset(block,0xa5,2856);free(block);
-    std::memcpy(memory+0x538478,&expected_free,sizeof expected_free);
+    std::memcpy(memory+malloc_slot,&expected_free,sizeof expected_free);
     if (native_allocators(memory,crt,allocate,free) || allocate || free) return 61;
     if (native_allocators(memory,nullptr,allocate,free)) return 62;
-    std::memcpy(memory+0x538478,&expected_allocate,sizeof expected_allocate);
+    std::memcpy(memory+malloc_slot,&expected_allocate,sizeof expected_allocate);
     DWORD old_protection = 0;
     if (!VirtualProtect(memory+0x538000,4096,PAGE_NOACCESS,&old_protection)) return 63;
     const bool rejected = !native_allocators(memory,crt,allocate,free);
@@ -203,7 +208,41 @@ int check_updated_host() {
         ~Mapping() { (void)VirtualFree(address,0,MEM_RELEASE); }
     } mapping{memory};
     if (const int result=check_updated_headers(memory)) return result;
-    return check_updated_allocators(memory);
+    if (const int result=check_updated_allocators(memory,0x538478,0x538468)) return result;
+    auto* pe = reinterpret_cast<IMAGE_NT_HEADERS64*>(memory+0x100);
+    pe->FileHeader.TimeDateStamp = 0x6afec04f;
+    return check_updated_allocators(memory,0x5384a0,0x538490);
+}
+std::map<void*,bool> audio_mutes;
+std::map<void*,float> audio_levels;
+void __fastcall audio_level(void* receiver,float value){audio_levels[receiver]=value;}
+float __fastcall audio_level_read(const void* receiver){return audio_levels[const_cast<void*>(receiver)];}
+bool mute_readback_error=false;
+void __fastcall audio_mute(void* receiver,bool muted) {audio_mutes[receiver]=muted;}
+bool __fastcall audio_muted(void* receiver) {return mute_readback_error ? !audio_mutes[receiver] : audio_mutes[receiver];}
+int check_ident_monitor(EDPARAM& p) {
+    prepare(p);
+    std::array<char,4096> t{},i{};
+    NativeNavigation::api.receiver_mute=audio_mute;
+    NativeNavigation::api.receiver_mute_state=audio_muted;
+    NativeNavigation::api.receiver_volume=audio_level;
+    NativeNavigation::api.receiver_volume_state=audio_level_read;
+    fields["F22_NAV_IDENT_VOLUME"].value=.7;
+    for (const double selected:{0.,1.,2.,99.,static_cast<double>(NAN)}) {
+        fields["F22_NAV_IDENT_MONITOR"].value=selected;
+        if (!NativeNavigation::monitor_identification(p,t.data(),i.data(),true))return 80;
+        if(audio_mutes[t.data()+RaptorNavigationHost::tacan_receiver_offset]!=(selected!=1))return 81;
+        if(audio_mutes[i.data()+RaptorNavigationHost::ils_receiver_offset]!=(selected!=2))return 82;
+        if(fields["F22_NAV_IDENT_VOLUME_READY"].value!=1)return 86;
+    }
+    fields["F22_NAV_IDENT_MONITOR"].value=1;
+    if(!NativeNavigation::monitor_identification(p,t.data(),i.data(),false)
+       || fields["F22_NAV_IDENT_MUTED"].value!=1)return 83;
+    mute_readback_error=true;
+    if(NativeNavigation::monitor_identification(p,t.data(),i.data(),true))return 84;
+    mute_readback_error=false;NativeNavigation::api.receiver_mute=nullptr;
+    if(NativeNavigation::monitor_identification(p,t.data(),i.data(),true))return 85;
+    return 0;
 }
 int inspect_host_file(const char* path) {
     const auto file = CreateFileA(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
@@ -249,5 +288,15 @@ int main(int argc, char** argv) {
     if(const int result=check_retune())return result;
     if(const int result=check_context_withdrawal(p))return result;
     if(const int result=check_updated_host())return result;
+    if(const int result=check_ident_monitor(p))return result;
+    prepare(p);
+    NativeNavigation::api.ready=true;
+    NativeNavigation::api.context=faulting_context;
+    NativeNavigation::update(p);
+    if(fields["F22_RADIONAV_AVAILABLE"].value!=0 || fields["F22_RADIONAV_REASON"].value!=9
+        || fields["F22_RADIONAV_SEQUENCE"].value!=0)return 81;
+    NativeNavigation::api.context=context;
+    NativeNavigation::update(p);
+    if(fields["F22_RADIONAV_REASON"].value!=9)return 82;
     std::cout<<"Magnetic and receiver publication: coherent zero, failure, context/epoch, exhaustion, retune and independent axes pass\n";
 }

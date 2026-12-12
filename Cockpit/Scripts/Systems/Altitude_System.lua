@@ -7,8 +7,9 @@ local handles={}
 local function h(k)if not handles[k]then handles[k]=get_param_handle(k)end return handles[k]end
 local function get(k)return h(k):get()end
 local function put(k,v)h(k):set(v)end
-local physical=dofile(LockOn_Options.script_path..'Systems/Physical_Snapshot.lua').new(get,
- {'MAIN_POWER','F22_ESSENTIAL_POWER','EFM_HUD_VALID'})
+local Physical=dofile(LockOn_Options.script_path..'Systems/Physical_Snapshot.lua')
+local physical=Physical.new(get,{'MAIN_POWER','F22_ESSENTIAL_POWER','EFM_HUD_VALID'})
+local FT_PER_M=3.280839895
 local function power(essential)
  local key=essential and 'F22_ESSENTIAL_POWER'or'MAIN_POWER'
  return physical.valid and physical.values[key]==1
@@ -23,40 +24,28 @@ put('F22_ALT_DISPLAY_TEXT','BARO 29.92 INHG')
 local adopted=false
 local sequence=0
 local Altitude=dofile(LockOn_Options.script_path..'Systems/Altitude_Snapshot.lua')
-local previous_pressure_text
-local function finite(v)return type(v)=='number'and v==v and math.abs(v)<1e8 end
+local finite=Physical.finite
 local function publish()
  put('F22_ALT_PRESSURE_MMHG',settings:pressure());put('F22_ALT_STD',settings.standard and 1 or 0)
  local pressure_text=settings:pressure_text()..(settings.standard and ' STD' or '')
- if pressure_text~=previous_pressure_text then
-  previous_pressure_text=pressure_text
-  local now=type(get_model_time)=='function'and get_model_time()or 0
-  put('F22_ALT_CONFIRM_UNTIL',now+5)
- end
  put('F22_ALT_DISPLAY_TEXT',pressure_text)
  put('F22_ALT_UNITS',settings.units);put('F22_ALT_BARO_FLOOR',settings.baro_floor)
  put('F22_ALT_RADAR_FLOOR',settings.radar_floor)
  put('F22_ALT_SELECTION',settings.display);put('F22_ALT_MINIMA_FT',settings.minima)
  put('F22_ALT_MINIMA_SOURCE',settings.minima_source)
- put('F22_RECOVERY_INTENT',settings.recovery)
 end
 function post_initialize()
+ put('F22_ALT_STANDBY_FAILURE',0)
  sequence=0;put('F22_ALT_SNAPSHOT_SEQUENCE',0)
  put('F22_ALT_STANDBY_VALID',0)
  put('F22_ENTRY_ALT_ACTIVE',0)
  settings=dofile(LockOn_Options.script_path..'Systems/Altitude_Settings.lua').new();adopted=false
- previous_pressure_text=nil
  put('F22_ALT_PRESSURE_REQUEST_VALID',0);put('F22_ALT_BARO_VALID',0);put('F22_ALT_RADAR_VALID',0);publish()
 end
 for c=11020,11029 do dev:listen_command(c)end
-dev:listen_command(11036)
 local function apply_command(c,v)
  physical:update()
  if not power(false)or not finite(v)then return end
- if c==11036 then
-  if v>=0 and v<=2 and v%1==0 then settings.recovery=v;publish()end
-  return
- end
  if c>=11024 and c<=11029 then
   if c==11024 and v>=650 and v<=820 then settings.qnh=v;settings.saved_qnh=v;settings.standard=false;adopted=true
   elseif c==11025 and v>=0 and v<=25000 and v%1==0 then settings.baro_floor=v
@@ -80,14 +69,13 @@ function SetCommand(command,value)
  if not requested then return end
  physical:update()
  local key=({[11024]='F22_ALT_PRESSURE_MMHG',[11025]='F22_ALT_BARO_FLOOR',[11026]='F22_ALT_RADAR_FLOOR',
-  [11027]='F22_ALT_SELECTION',[11028]='F22_ALT_MINIMA_FT',[11029]='F22_ALT_MINIMA_SOURCE',
-  [11036]='F22_RECOVERY_INTENT'})[requested]
+  [11027]='F22_ALT_SELECTION',[11028]='F22_ALT_MINIMA_FT',[11029]='F22_ALT_MINIMA_SOURCE'})[requested]
  if not key or not power(false)then transaction:finish(value,false);return end
  apply_command(requested,wanted)
  transaction:finish(value,math.abs(get(key)-wanted)<.02,get(key))
 end
 local function fresh(stamp, now)
- return finite(stamp) and stamp>=0 and now-stamp>=-.01 and now-stamp<=.2
+ return finite(stamp) and stamp>=0 and now-stamp>=-Altitude.future_tolerance and now-stamp<=Altitude.maximum_age
 end
 local function flag(value)return value and 1 or 0 end
 local function stamp_value(value)return finite(value)and value or -1 end
@@ -115,7 +103,7 @@ local function primary(now, powered)
  put('F22_ALT_BARO_VALID',flag(powered and measured))
  put('F22_ALT_BARO_STAMP',stamp_value(stamp))
  put('F22_ALT_BARO_REASON',source_reason(powered,native,measured))
- if measured then put('F22_ALT_BARO_FT',metres*3.280839895)end
+ if measured then put('F22_ALT_BARO_FT',metres*FT_PER_M)end
 end
 local function standby(now)
  local metres=get('F22_ALT_STANDBY_NATIVE_M')
@@ -126,15 +114,25 @@ local function standby(now)
  put('F22_ALT_STANDBY_VALID',flag(powered and valid))
  put('F22_ALT_STANDBY_REASON',source_reason(powered,valid,valid))
  put('F22_ALT_STANDBY_STAMP',stamp_value(stamp))
- if valid then put('F22_ALT_STANDBY_FT',metres*3.280839895)end
+ if valid then put('F22_ALT_STANDBY_FT',metres*FT_PER_M)end
 end
+local verify_radar_gate -- TEMP VERIFY(08-L3)
 local function radar(now, powered)
  local ok,metres=pcall(base.getRadarAltitude)
- local valid=powered and physical.values.EFM_HUD_VALID==1 and ok
+ -- getRadarAltitude does not use the EFM atmosphere/air-data state (EFM_HUD_VALID).
+ local valid=powered and ok
   and finite(metres)and metres>=0 and metres<20000
  put('F22_ALT_RADAR_VALID',flag(valid))
  put('F22_ALT_RADAR_REASON',source_reason(powered,ok,valid))
- if valid then put('F22_ALT_RADAR_FT',metres*3.280839895);put('F22_ALT_RADAR_STAMP',now)end
+ if valid then put('F22_ALT_RADAR_FT',metres*FT_PER_M);put('F22_ALT_RADAR_STAMP',now)end
+ -- TEMP VERIFY(08-L3): edge-log when radar altitude is valid while the old EFM_HUD_VALID gate would have removed it.
+ local old_gate=physical.values.EFM_HUD_VALID==1
+ local state=valid and(old_gate and 'kept' or 'ungated')or 'invalid'
+ if state~=verify_radar_gate then
+  verify_radar_gate=state
+  if log and log.write then log.write('F22_VERIFY',log.INFO,string.format('08-L3 radar %s hud_valid=%s metres=%s',
+   state,tostring(physical.values.EFM_HUD_VALID),tostring(metres)))end
+ end
 end
 function update()
  physical:update()

@@ -1,8 +1,6 @@
 -- GPL-3.0-or-later. Heading-up geometry; no sensor observations.
 local M = {}
-function M.finite(v)
-    return type(v) == 'number' and v == v and math.abs(v) < 1e9
-end
+M.finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 function M.project(n, e, own_n, own_e, heading, nm, radius, cy)
     local gain = radius / (nm * 1852)
     local dn, de = n - own_n, e - own_e

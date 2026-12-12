@@ -1,5 +1,6 @@
 -- GPL-3.0-or-later. Datalink reports can cue radar search, but cannot create local tracks.
 local Snapshot = dofile(LockOn_Options.script_path .. "Systems/Physical_Snapshot.lua")
+local maximum_speed = dofile(LockOn_Options.script_path .. "Systems/Radar_Config.lua").maximum_target_speed_mps
 local M = { lifetime = 4, maximum_age = 13, lease = 0.25 }
 local fields = {
     "VALID",
@@ -70,7 +71,7 @@ function M.eligible(donor, now)
         and donor.source % 1 == 0
         and donor.epoch > 0
         and donor.epoch % 1 == 0
-        and donor.vn ^ 2 + donor.vu ^ 2 + donor.ve ^ 2 <= 1500 ^ 2
+        and donor.vn ^ 2 + donor.vu ^ 2 + donor.ve ^ 2 <= maximum_speed ^ 2
 end
 
 function M.new(get, put)

@@ -1,7 +1,7 @@
 -- GPL-3.0-or-later. Original kinematic display calculations, in SI units.
 -- Timings predict constant velocity; they are not missile trajectory integration.
 local M={}
-function M.finite(v) return type(v)=='number' and v==v and math.abs(v)<1e9 end
+M.finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 function M.norm(v) return math.sqrt(v[1]^2+v[2]^2+v[3]^2) end
 function M.sub(a,b) return {a[1]-b[1],a[2]-b[2],a[3]-b[3]} end
 function M.dot(a,b) return a[1]*b[1]+a[2]*b[2]+a[3]*b[3] end

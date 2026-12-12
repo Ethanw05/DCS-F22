@@ -1,13 +1,18 @@
 -- GPL-3.0-or-later. One visible binding per action; internal command IDs stay owned.
 -- Loaded once by each input profile. DCS supplies folder and its command globals
 -- in Scripts/Input/Data.lua; the cockpit's devices environment is unavailable.
+-- Alias rows stay in common_commands.lua on purpose: the keyboard pass folds their
+-- default combos into the owner row before the alias row is dropped.
 local aliases = {
     [10007]=10724, [10008]=10724, -- old arm bindings toggle on both edges
     [10021]=10716, [10022]=10717, [10026]=10718,
     [10151]=11905, [10152]=11905, [10153]=11906, [10154]=11906,
     [10600]=10725, [10606]=10733, [10607]=10726, [10608]=10727,
     [10609]=10714, [10619]=10703, [10842]=10714,
-    [11100]=10708, [11101]=10711, [11701]=10714,
+    -- 11100/11101 (normal/direct selected CM program) keep their own rows: the
+    -- CMS hat now runs fixed programs 1/2, single flare/chaff and continuous.
+    [11701]=10714,
+    [10005]=10719, -- old "Dogfight MFD Override" had no handler
 }
 local host_aliases = {
     PlaneFire=10717, PlaneChangeWeapon=10720, PlaneModeCannon=10728,
@@ -25,12 +30,10 @@ local host_aliases = {
     PowerOnOff=10010, PlaneAirRefuel=10016,
     AltimeterPressureIncrease=11021, AltimeterPressureDecrease=11022,
     PlaneChangeTarget=10830, PlaneUFC_STEER_DOWN=10831,
-    PlaneResetMasterWarning=11000, PlaneDropSnar=10708, PlaneDropSnarOnce=10708,
+    PlaneResetMasterWarning=11000, PlaneDropSnar=10712, PlaneDropSnarOnce=11100,
     PlaneWheelBrakeLeftOn=10056, PlaneWheelBrakeRightOn=10057,
 }
--- No matching implemented owner, or deliberate development stimuli rather
--- than pilot functions. Ground servicing and real emergency controls remain.
-local removed = { [11110]=true, [11130]=true, [11131]=true, [11132]=true }
+-- Host rows inherited from the base profile that have no implemented owner.
 local unused_host = {
     'PlaneChangeRadarPRF', 'PlaneSalvoOnOff', 'ChangeGunRateOfFire',
     'PlaneIncreaseBase_Distance', 'PlaneDecreaseBase_Distance',
@@ -69,7 +72,6 @@ end
 local function host_rules(host)
     local map, drop = {}, {}
     for old, target in pairs(aliases) do map[old]=target end
-    for command in pairs(removed) do drop[command]=true end
     for name, target in pairs(host_aliases) do
         local command=host['iCommand'..name]
         if command then map[command]=target end
@@ -124,7 +126,7 @@ local function clean_keys(profile, host, keyboard)
     profile.keyCommands=kept
 end
 return function(profile, host, keyboard)
-    assert(#profile.keyCommands<=2048, 'Input command budget exceeded')
+    -- HOTAS_Controls.apply asserts the final 2048-command budget.
     clean_keys(profile,host,keyboard)
     local drop = {}
     for _, name in ipairs(unused_axes) do

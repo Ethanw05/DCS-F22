@@ -1,7 +1,8 @@
 -- GPL-3.0-or-later. One coherent velocity sample for INS, route and HUD guidance.
 -- Bounds are computational guards, not aircraft performance specifications.
 local Physical = dofile(LockOn_Options.script_path .. "Systems/Physical_Snapshot.lua")
-local Currentness = dofile(LockOn_Options.script_path .. "Systems/Cockpit_Currentness.lua")
+local Currentness = dofile(LockOn_Options.script_path .. "Systems/Sensor_Freshness.lua")
+local Nav = dofile(LockOn_Options.script_path .. "Systems/Nav_Computer.lua")
 local M = {}
 M.__index = M
 local fields = {
@@ -29,7 +30,7 @@ function M:update()
     end
     self.vn, self.ve, self.vu = v.EFM_HUD_VN, v.EFM_HUD_VE, v.EFM_HUD_VU
     self.gs = math.sqrt(self.vn * self.vn + self.ve * self.ve)
-    if self.gs > 2.572222 then self.track = math.atan2(self.ve, self.vn) end
+    if self.gs > Nav.MIN_TRACK_GS_MPS then self.track = math.atan2(self.ve, self.vn) end
     self.valid, self.stamp, self.generation = true, physical.stamp, physical.generation
     return self
 end

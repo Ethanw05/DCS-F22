@@ -1,4 +1,5 @@
 #pragma once
+#include "Inputs.h"
 #include <algorithm>
 #include <cmath>
 
@@ -13,17 +14,17 @@ struct Controller {
 
     void command(int code) {
         switch(code) {
-        case 95: pitch_direction=1; break;
-        case 96: pitch_direction=-1; break;
-        case 93: roll_direction=-1; break;
-        case 94: roll_direction=1; break;
-        case 98: yaw_direction=1; break;
-        case 99: yaw_direction=-1; break;
-        case 215:
+        case trimUp: pitch_direction=1; break;
+        case trimDown: pitch_direction=-1; break;
+        case trimLeft: roll_direction=-1; break;
+        case trimRight: roll_direction=1; break;
+        case ruddertrimLeft: yaw_direction=1; break;
+        case ruddertrimRight: yaw_direction=-1; break;
+        case trimStop:
             if(pitch_direction) pitch_settle=release_settle;
             pitch_direction=roll_direction=yaw_direction=0;
             break;
-        case 97: *this={}; break;
+        case resetTrim: *this={}; break;
         }
     }
     void update(double dt, bool powered=true) {

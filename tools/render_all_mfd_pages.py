@@ -37,13 +37,12 @@ def cases():
         F22_AG_RANGE_AVAILABLE=1, F22_AG_OPTIONS_AVAILABLE=1, F22_AG_EXP1_AVAILABLE=1,
         F22_AG_CURSOR_SHOW=1, F22_AG_CURSOR_X=.12, F22_AG_CURSOR_Y=.2,
         F22_AG_VIDEO_READY=0, F22_AG_VIDEO_QUALIFIED=0, F22_AG_PLOT_SHOW=1)
-    for name, mode in [('Ground map', 1), ('Ground moving targets', 2), ('Ground track', 3),
-                       ('Sea search', 4), ('Sea track', 5), ('Terrain avoidance', 6), ('Air to ground ranging', 7)]:
+    for name, mode in [('SAR map', 1), ('Ground moving targets', 2), ('Ground track', 3)]:
         add('Ground radar', name, 1, **dict(ground, F22_AG_MODE=mode))
     for expansion in range(1, 4):
-        add('Ground radar', 'Map expansion ' + str(expansion), 1,
+        add('Ground radar', 'SAR patch EXP' + str(expansion), 1,
             **dict(ground, F22_AG_MODE=1, F22_AG_EXPANSION=expansion))
-    add('Ground radar', 'Radar data', 1, 2, **dict(ground, F22_AG_MODE=1, F22_AG_FAST_AVAILABLE=1))
+    add('Ground radar', 'Radar data', 1, 2, **dict(ground, F22_AG_MODE=1))
     add('Ground radar', 'Ground modes', 1, 3, **dict(ground, F22_AG_MODE=1))
     for view, name in enumerate(['Waypoint data', 'TACAN data', 'ILS data', 'Mark and arrival'], 1):
         add('Navigation', name, 7, view)
@@ -63,8 +62,8 @@ def seed_samples(host):
         RPM_L=94, RPM_R=94, L_RPM_COLOR=.5, R_RPM_COLOR=.5,
         EGT_L=650, EGT_R=650, OIL_L=75, OIL_R=75,
         L_FF_VALUE=4500, R_FF_VALUE=4500, L_HYD_VALUE=3000, R_HYD_VALUE=3000,
-        F22_FCS_DISPLAY_VALID=1, F22_FCS_MODE_VALUE=0, F22_GCAS_DISPLAY_VALID=1,
-        F22_GCAS_STATE_VALUE=1, F22_PRIMARY_ATTITUDE_VALID=1, F22_SIDE_HEADING_VALID=1,
+        F22_FCS_DISPLAY_VALID=1, F22_FCS_MODE_VALUE=0,
+        F22_PRIMARY_ATTITUDE_VALID=1, F22_SIDE_HEADING_VALID=1,
         F22_SIDE_IAS_VALID=1, IAS=350, F22_SIDE_BARO_VALID=1, BAROALT=12000, NAV=8,
         F22_NAV_COMPASS_VALID=1, F22_NAV_DISPLAY_VALID=1, F22_NAV_GUIDANCE_VALID=1,
         F22_NAV_COMPASS_ROT=math.radians(8), F22_NAV_SCALE_NM=40,

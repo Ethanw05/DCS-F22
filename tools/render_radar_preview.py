@@ -10,10 +10,9 @@ from PIL import Image,ImageDraw,ImageFont
 ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
 parser.add_argument('--output',type=Path,default=ROOT.parent/'Radar-Previews'/'TopMach-Style')
-parser.add_argument('--ufd',action='store_true',help='Render upper-left compact EW page')
 parser.add_argument('--aspect',type=float,default=1.0)
-parser.add_argument('--rwr',action='store_true',help='Render the independent right-MFD EW page')
-parser.add_argument('--attack',action='store_true',help='Render the left selected-engagement detail page')
+parser.add_argument('--rwr',action='store_true',help='Render the right-MFD defensive (DEF) format')
+parser.add_argument('--attack',action='store_true',help='Render the scope as the left-MFD Attack (ATK) format')
 parser.add_argument('--tactical',action='store_true',help='Add explicit synthetic NAV and uncorrelated passive observations for TSD QA')
 parser.add_argument('--dense-tactical',action='store_true',help='Exercise close-bearing passive declutter using distinct synthetic source IDs')
 parser.add_argument('--reference',type=Path)
@@ -26,7 +25,6 @@ lua=runtime()
 lua.globals().radar_native_scale=args.native_scale
 lua.globals().preview_rwr=args.rwr
 lua.globals().preview_attack=args.attack
-lua.globals().preview_ufd=args.ufd
 lua.globals().preview_aspect=args.aspect
 lua.execute('''
     function GetScale() return radar_native_scale end
@@ -42,8 +40,12 @@ lua.execute('''
         if path==SCRIPT_ROOT..'fonts.lua' then return assert(loadfile(path))() end
         return old_dofile(path)
     end
-    dofile(SCRIPT_ROOT..(preview_attack and 'MFD_LEFT/attack_page.lua' or preview_ufd and 'UFD_LEFT/ew_page.lua' or preview_rwr and 'MFD_RIGHT/rwr_page.lua' or 'PMFD_CENTER/radar_page.lua'))
-    if not preview_ufd then dofile(SCRIPT_ROOT..(preview_attack and 'MFD_LEFT/sensor_control.lua' or preview_rwr and 'MFD_RIGHT/sensor_control.lua' or 'PMFD_CENTER/sensor_control.lua')) end
+    if preview_rwr then dofile(SCRIPT_ROOT..'MFD_RIGHT/defensive_overview.lua')('RMFD_RWR_PAGE','F22_COMPAT_DEF_OV_')
+    else
+        dofile(SCRIPT_ROOT..'PMFD_CENTER/radar_format.lua')('PMFD_RDR_PAGE','F22_COMPAT_AA_')
+        dofile(SCRIPT_ROOT..'PMFD_CENTER/ag_radar_format.lua')('PMFD_RDR_PAGE','F22_COMPAT_AG_')
+    end
+    dofile(SCRIPT_ROOT..(preview_attack and 'MFD_LEFT/sensor_control.lua' or preview_rwr and 'MFD_RIGHT/sensor_control.lua' or 'PMFD_CENTER/sensor_control.lua'))
 ''')
 def convert(v):
     if hasattr(v,'items'):
@@ -63,14 +65,14 @@ radar_colors={'WHITE':[240,247,246,255],'BLUE':[113,188,240,255],
     'GREEN':[0,255,0,255],'YELLOW':[255,220,64,255],'RED':[255,78,78,255],'MAGENTA':[235,80,211,255]}
 for name,color in radar_colors.items():
     colors['F22_RDR_'+name]=color;colors['F22_RDR_FONT_'+name]=color
-colors.update({'PFD_FONT':[0,255,0,255],'UFD_FONT':[255,255,255,255],'UFD_FONT_YELLOW':[255,255,0,255],'UFD_FONT_RED':[255,0,0,255]})
+colors.update({'UFD_FONT_GREEN':[0,255,0,255],'UFD_FONT':[255,255,255,255],'UFD_FONT_YELLOW':[255,255,0,255],'UFD_FONT_RED':[255,0,0,255]})
 font_def=lua.execute('return dofile(SCRIPT_ROOT.."HUD/font.lua")')
 # Use the same original SVG storage parser as the HUD preview.
 font_parser=(ROOT/'tools/render_hud_preview.py').read_text()
 exec(font_parser[font_parser.index('stroke_ids='):font_parser.index('def project_vector')])
 
 atlas=Image.open(ROOT/'Cockpit/Scripts/IndicationTextures/FONT_PFD.dds').convert('RGBA')
-source=(ROOT/'Cockpit/Scripts/fonts.lua').read_text().split('local F22_PFD =',1)[1].split('F18_xsize',1)[0]
+source=(ROOT/'Cockpit/Scripts/fonts.lua').read_text().split('local F22_PFD =',1)[1].split('UFD_GRN',1)[0]
 glyphs={}
 for index,code in re.findall(r'\[(\d+)\]\s*=\s*\{(\d+),\s*141,\s*256\}',source):
     i=int(index)-1;glyphs[chr(int(code))]=atlas.crop(((i%8)*256,(i//8)*256,(i%8)*256+141,(i//8)*256+256))

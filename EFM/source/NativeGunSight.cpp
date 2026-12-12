@@ -6,6 +6,7 @@
 #include "GunTargetMotion.h"
 #include "GunManeuver.h"
 #include "WeaponFlightFrame.h"
+#include "NativeHostAccess.h"
 #include <chrono>
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
@@ -49,26 +50,12 @@ bool readable(const void *p, std::size_t n) {
            reinterpret_cast<std::uintptr_t>(p) + n <=
                reinterpret_cast<std::uintptr_t>(m.BaseAddress) + m.RegionSize;
 }
-bool profile(HMODULE m, unsigned stamp, unsigned size) {
-    if (!m)
-        return false;
-    auto base = reinterpret_cast<const std::byte *>(m);
-    auto dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(base);
-    if (!readable(base, sizeof(*dos)) || dos->e_magic != IMAGE_DOS_SIGNATURE)
-        return false;
-    auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64 *>(base + dos->e_lfanew);
-    return readable(pe, sizeof(*pe)) && pe->Signature == IMAGE_NT_SIGNATURE &&
-           pe->FileHeader.TimeDateStamp == stamp && pe->OptionalHeader.SizeOfImage == size;
-}
 // Matched complete module sets; API/layout proof is recorded separately.
 bool supported_build(HMODULE common, HMODULE weapons, HMODULE world) {
-    struct Profile { unsigned common_stamp, common_size, weapon_stamp, weapon_size, world_stamp; };
-    constexpr std::array<Profile,2> profiles{{
-        {0x6ac12468,0x59a000,0x6ac12438,0x21f000,0x6aae1d9b},
-        {0x6adbad09,0x68e000,0x6ad66192,0x277000,0x6acb804e}}};
-    for (const auto& p : profiles) {
-        if (profile(common,p.common_stamp,p.common_size) && profile(weapons,p.weapon_stamp,p.weapon_size)
-            && profile(world,p.world_stamp,0x14000)) return true;
+    using NativeHostAccess::image_profile;
+    for (const auto& b : NativeHostAccess::weapon_builds) {
+        if (image_profile(common,b.cockpit_stamp,b.cockpit_size) && image_profile(weapons,b.weapons_stamp,b.weapons_size)
+            && image_profile(world,b.world_stamp,0x14000)) return true;
     }
     return false;
 }
@@ -486,7 +473,7 @@ void calculate_ground(EDPARAM& p) {
     if(!std::isfinite(now)||now<0||!std::isfinite(stamp)||stamp<0
        ||now-stamp<-.01||now-stamp>.2)return;
     auto ctx=api.context();if(!ctx)return;
-    auto device=api.device(ctx,15);
+    auto device=api.device(ctx,NativeHostAccess::weapon_native_device);
     if(!readable(device,32)||*reinterpret_cast<const void**>(device)!=api.vtable)return;
     auto shell=api.shell(device);if(!readable(shell,184))return;
     const double speed=*reinterpret_cast<const double*>(static_cast<const std::byte*>(shell)+176);
@@ -497,9 +484,12 @@ void calculate_ground(EDPARAM& p) {
     if(!std::isfinite(own.norm())||(muzzle-own).norm()>30||!std::isfinite(velocity.norm())||velocity.norm()>1500||!std::isfinite(air.norm())||air.norm()>300)return;
     Wind wind{wind_table,{static_cast<float>(air.x),static_cast<float>(air.y),static_cast<float>(air.z)}};
     alignas(16) std::array<std::byte,80> sight{};api.ctor(sight.data(),shell);
+    // Point i is the shell position at i*ground_sample_step seconds after firing;
+    // the step is published with the points (F22_AG_GUN_SAMPLE_STEP).
+    constexpr double ground_sample_step=.05;
     const V launch=bore*speed+velocity;unsigned count=0;
     for(unsigned i=0;i<=80;++i){
-        double time=i*.05;V displacement{};V point=muzzle;
+        double time=i*ground_sample_step;V displacement{};V point=muzzle;
         if(i && (!api.time(sight.data(),muzzle.y,time,&launch,&wind,&displacement,4.0)||!std::isfinite(displacement.norm())))break;
         if(i){displacement.y-=muzzle.y;point=muzzle+displacement;}
         char key[64];const char* axes[]={"N","U","E"};const double values[]={point.x,point.y,point.z};
@@ -508,7 +498,8 @@ void calculate_ground(EDPARAM& p) {
     }
     api.dtor(sight.data());
     if (!flight.current(p) || !request_current(p,names[0],names[1],stamp)) {retire_flight(p);return;}
-    put(p,"F22_AG_GUN_POINT_COUNT",count);put(p,"F22_AG_GUN_RESULT_TIME",now);
+    put(p,"F22_AG_GUN_POINT_COUNT",count);put(p,"F22_AG_GUN_SAMPLE_STEP",ground_sample_step);
+    put(p,"F22_AG_GUN_RESULT_TIME",now);
     put(p,"F22_AG_GUN_NATIVE_VALID",count>1?1:0);
 }
 } // namespace

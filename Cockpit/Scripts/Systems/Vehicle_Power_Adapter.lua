@@ -10,17 +10,24 @@ local binary_fields = {'APU_POWER', 'L_GEN_POWER', 'R_GEN_POWER',
     'MAIN_POWER', 'EFM_APU_AUTO_SHUTDOWN'}
 
 local function valid_supply(values)
-    local spool = values.APU_RPM_STATE
+    local spool = values.APU_RPM_STATE -- 0..1 achieved APU spool
     if values.F22_ELECTRICAL_VALID ~= 1 or not Envelope.finite(spool)
-        or spool < 0 or spool > 4 then return false end
+        or spool < 0 or spool > 1 then return false end
     for index = 1, #binary_fields do
         if not Envelope.boolean(values[binary_fields[index]]) then return false end
     end
     return true
 end
 
+-- Published only when a request changes, or when the EFM has cleared
+-- F22_POWER_REQUEST_VALID (parameter setup); it re-reads the retained
+-- requests every step while the flag stays 1.
 local function publish_requests(self, battery, left_generator, right_generator, apu)
     local h = self.handles
+    local key = (battery == 1 and 8 or 0) + (left_generator == 1 and 4 or 0)
+        + (right_generator == 1 and 2 or 0) + (apu == 1 and 1 or 0)
+    if key == self.published_key and h.F22_POWER_REQUEST_VALID:get() == 1 then return end
+    self.published_key = key
     h.F22_POWER_REQUEST_VALID:set(0)
     h.F22_BATTERY_REQUEST:set(battery == 1 and 1 or 0)
     h.F22_L_GEN_REQUEST:set(left_generator == 1 and 1 or 0)
@@ -50,6 +57,8 @@ function M.new()
         'F22_POWER_REQUEST_SEQUENCE'}) do get(key) end
     -- Initial cockpit selection only; provider arrival/recovery cannot reset
     -- a bleed or ECS selection made after this device was initialized.
+    -- No cockpit ECS/bleed control device exists yet; move these defaults to it
+    -- when one is added.
     for _, key in ipairs({'F22_L_BLEED_REQUEST', 'F22_R_BLEED_REQUEST', 'F22_ECS_REQUEST'}) do
         get_param_handle(key):set(1)
     end

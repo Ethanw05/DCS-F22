@@ -7,6 +7,7 @@
 #include "WeaponFlightFrame.h"
 #include "GroundTargetPacket.h"
 #include "AmraamLaunch.h"
+#include "NativeHostAccess.h"
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <array>
@@ -144,12 +145,10 @@ struct Api {
     void resolve_tof() {
         if (aam_tof || tof_rejected) return;
         auto module=GetModuleHandleW(L"WeaponsBase.dll");if (!module) return;
-        const auto base=reinterpret_cast<const std::byte*>(module);
-        const auto dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-        const auto pe=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+dos->e_lfanew);
-        const bool legacy=pe->FileHeader.TimeDateStamp==0x6aae1e3b && pe->OptionalHeader.SizeOfImage==0xeb000;
-        const bool current=pe->FileHeader.TimeDateStamp==0x6ad65ebe && pe->OptionalHeader.SizeOfImage==0x10b000;
-        if (!legacy && !current) {tof_rejected=true;return;}
+        bool qualified=false;
+        for (const auto& build:NativeHostAccess::weapon_builds)
+            qualified=qualified || NativeHostAccess::image_profile(module,build.weapons_base_stamp,build.weapons_base_size);
+        if (!qualified) {tof_rejected=true;return;}
         tof_construct=reinterpret_cast<TOFConstruct>(GetProcAddress(module,"??0TOFEstimator@@QEAA@XZ"));
         tof_destroy=reinterpret_cast<Method>(GetProcAddress(module,"??1TOFEstimator@@QEAA@XZ"));
         if (tof_construct && tof_destroy)
@@ -166,10 +165,9 @@ struct Api {
         HMODULE module=GetModuleHandleW(L"CockpitBase.dll");
         if (!module) return;
         const auto base=reinterpret_cast<const std::byte*>(module);
-        const auto dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-        const auto pe=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+dos->e_lfanew);
-        const auto host = NativeSidewinderHost::select(pe->FileHeader.TimeDateStamp,
-            pe->OptionalHeader.SizeOfImage);
+        DWORD cockpit_stamp{},cockpit_size{};
+        if (!NativeHostAccess::image_identity(module,cockpit_stamp,cockpit_size)) { error=2;return; }
+        const auto host = NativeSidewinderHost::select(cockpit_stamp,cockpit_size);
         if (!host) { error=2;return; }
         const auto lookup = base + host->object_lookup_rva;
         const auto code = std::span(lookup, NativeSidewinderHost::object_lookup_size);
@@ -181,12 +179,22 @@ struct Api {
         find_object=reinterpret_cast<FindObject>(const_cast<std::byte*>(lookup));
         auto weapons_module=GetModuleHandleW(L"Weapons.dll");
         if (weapons_module) {
-            auto wb=reinterpret_cast<const std::byte*>(weapons_module);
-            auto wd=reinterpret_cast<const IMAGE_DOS_HEADER*>(wb);
-            auto wp=reinterpret_cast<const IMAGE_NT_HEADERS64*>(wb+wd->e_lfanew);
-            const bool legacy=wp->FileHeader.TimeDateStamp==0x6ac12438 && wp->OptionalHeader.SizeOfImage==0x21f000;
-            const bool current=wp->FileHeader.TimeDateStamp==0x6ad66192 && wp->OptionalHeader.SizeOfImage==0x277000;
-            if (legacy || current) {
+            // Weapons.dll must belong to a qualified build. Cockpits from
+            // paired_weapon_build on accept only their own Weapons.dll; older
+            // cockpits accept either older one.
+            const auto& builds=NativeHostAccess::weapon_builds;
+            std::size_t cockpit_index=std::size(builds);
+            for (std::size_t i=0;i<std::size(builds);++i)
+                if (host->timestamp==builds[i].cockpit_stamp) cockpit_index=i;
+            bool weapons_qualified=false;
+            for (std::size_t i=0;i<std::size(builds);++i) {
+                const auto& build=builds[i];
+                const bool allowed=cockpit_index<NativeHostAccess::paired_weapon_build
+                    ? i<NativeHostAccess::paired_weapon_build : i==cockpit_index;
+                weapons_qualified=weapons_qualified || (allowed &&
+                    NativeHostAccess::image_profile(weapons_module,build.weapons_stamp,build.weapons_size));
+            }
+            if (weapons_qualified) {
                 homing_vtable=GetProcAddress(weapons_module,"??_7wAmmunitionSelfHoming@@6BviObject@@@");
                 guided_vtable=GetProcAddress(weapons_module,"??_7wAmmunitionGuided@@6BviObject@@@");
                 dlz=reinterpret_cast<DLZ>(GetProcAddress(weapons_module,"?DLZ@@YAXPEAURocket_Const@@MMMMAEBVVec3f@osg@@11AEAM22@Z"));
@@ -240,6 +248,19 @@ int current_station=-1;
 double current_store_generation=-1;
 bool was_caged=true, was_release=false;
 bool head_released=false;
+// AIM-9X IRCCM: the host seeker is the generic Hornet head, which drops or
+// transfers its track to flares. The Block II imaging seeker rejects them, so
+// remember the aircraft it was tracking and steer the head back to that line
+// of sight until it reacquires. Not applied to other IR missiles.
+struct IrCcm {
+    unsigned target=0;          // native object id of the last tracked aircraft
+    double last_good=-1;        // model time the head last tracked it
+    std::array<double,3> los{}; // seeker-local line of sight at that time
+    unsigned rejects=0;         // TEMP VERIFY(06-IRCCM): decoy rejections
+    void reset() { target=0;last_good=-1;los={}; }
+};
+constexpr double ir_ccm_memory_s=2.0;
+IrCcm ir_ccm;
 unsigned launch_sequence=0, launch_id=0;
 unsigned tick_sequence=0;
 SRWLOCK feedback_lifetime_lock = SRWLOCK_INIT;
@@ -307,9 +328,9 @@ bool read_fields(EDPARAM& p,const std::array<const char*,N>& names,std::array<do
     return epoch==p.epoch();
 }
 struct IrControls {
-    enum Field : std::size_t { Mode,Power,ExposureTime,ExposureValid,Exposed,Generation,Aim9x,
+    enum Field : std::size_t { Power,ExposureTime,ExposureValid,Exposed,Generation,Aim9x,
         Release,Caged,MasterArm,WoW,Count };
-    static constexpr std::array<const char*,Count> names{{"F22_IR_MODE","MAIN_POWER",
+    static constexpr std::array<const char*,Count> names{{"MAIN_POWER",
         "F22_IR_EXPOSURE_TIME","F22_IR_EXPOSURE_VALID","F22_IR_EXPOSED","F22_IR_STORE_GENERATION",
         "F22_IR_AIM9X_PROFILE","F22_IR_RELEASE_REQUEST","F22_IR_CAGED","MASTER_ARM","WoW"}};
     std::array<double,Count> value{};
@@ -317,17 +338,18 @@ struct IrControls {
         if(!read_fields(p,names,value))return false;
         for(const auto field:{Power,ExposureValid,Exposed,Aim9x,Release,Caged,MasterArm,WoW})
             if(value[field]!=0 && value[field]!=1)return false;
-        return value[Mode]>=0 && value[Mode]<=10 && value[Mode]==std::floor(value[Mode]);
+        return true;
     }
 };
-void write(EDPARAM& p,const char* name,double value) {
+bool write(EDPARAM& p,const char* name,double value) {
     auto& h=handles[name];if (!h) h=p.getParamHandle(name);
-    p.setParamNumber(h,value);
+    return p.setParamNumber(h,value);
 }
 void dispose() {
     if (constructed) { api.power(object.data(),false);api.destroy(object.data()); }
     constructed=false;current_station=-1;current_store_generation=-1;
     was_caged=true;was_release=false;head_released=false;
+    ir_ccm.reset();
 }
 bool readable(std::uintptr_t address,std::size_t size) {
     MEMORY_BASIC_INFORMATION info{};
@@ -367,7 +389,7 @@ struct PayloadAttempt {
 };
 PayloadAttempt payload_attempt{};
 // Reasons: 0 launched, 1 no cache, 2 station, 3 cache age, 4 solution age,
-// 5 changed target/control identity, 6 native launcher returned no weapon.
+// 5 changed target/control identity, 6 no weapon, 7 MRM selection, 8 mode unavailable.
 unsigned record_attempt(unsigned station, unsigned sub, unsigned mode, unsigned type,
                         bool armed, unsigned reason, unsigned id) {
     const double now = api.clock ? api.clock() : -100;
@@ -378,6 +400,13 @@ unsigned record_attempt(unsigned station, unsigned sub, unsigned mode, unsigned 
     return id;
 }
 std::atomic<unsigned> launch_master_mode{0};
+unsigned read_launch_mode(EDPARAM& p) {
+    // HUD_MODE is the single published master-mode value (1, 2, 3, 5 or 7).
+    constexpr std::array<const char*, 1> names{"HUD_MODE"};
+    std::array<double, 1> value{};
+    return read_fields(p, names, value) && GroundTargetPacket::integer(value[0], 1, 10)
+        ? static_cast<unsigned>(value[0]) : 0;
+}
 void** payload_original=nullptr;
 SRWLOCK amraam_selection_lock = SRWLOCK_INIT;
 AmraamLaunch::Selection amraam_selection;
@@ -405,13 +434,13 @@ void update_amraam_selection(EDPARAM& p) {
 std::array<void*,193> payload_table{};
 void** payload_slot=nullptr;
 using PayloadLaunch=unsigned (__fastcall*)(void*,unsigned,unsigned,unsigned,const float*,bool);
-constexpr std::array<const char*,26> ground_live_names={
+constexpr std::array<const char*,25> ground_live_names={
     "F22_AG_RELEASE_CONSENT","MAIN_POWER","MASTER_ARM","WoW","HUD_MODE","HUD_AG_SUBMODE","F22_WEAPON_STATION",
     "F22_AG_SOLUTION_VALID","F22_AG_SOLUTION_STATION","F22_AG_SOLUTION_SEQUENCE","F22_AG_SOLUTION_TIME",
     "F22_AG_DELIVERY_TARGET_VALID","F22_AG_SOLUTION_TARGET_VALID","F22_AG_DELIVERY_TARGET_SOURCE","F22_AG_SOLUTION_TARGET_SOURCE",
     "F22_AG_DELIVERY_TARGET_SEQUENCE","F22_AG_SOLUTION_TARGET_SEQUENCE","F22_AG_DELIVERY_TARGET_N","F22_AG_SOLUTION_TARGET_N",
     "F22_AG_DELIVERY_TARGET_U","F22_AG_SOLUTION_TARGET_U","F22_AG_DELIVERY_TARGET_E","F22_AG_SOLUTION_TARGET_E","F22_AG_SOLUTION_SCHEMA",
-    "F22_IR_MODE","F22_AG_GUIDED_SELECTED"};
+    "F22_AG_GUIDED_SELECTED"};
 struct GroundHandles {
     EDPARAM* owner{};std::uint64_t context{};
     std::array<void*,ground_live_names.size()> values{};
@@ -440,8 +469,8 @@ bool ground_values(const GroundRelease& g,std::array<double,ground_live_names.si
     return sequence==live[9]&&sequence==after&&valid==live[7]&&valid==after_valid&&g.parameters->epoch()==g.parameter_epoch;
 }
 bool ground_control_policy(const GroundRelease& g,const std::array<double,ground_live_names.size()>& v) {
-    return GroundTargetPacket::release_flags(v[0],v[1],v[2],v[3],v[25])&&v[4]==7&&v[5]==g.delivery_mode&&
-        v[6]==g.station&&v[24]==7;
+    return GroundTargetPacket::release_flags(v[0],v[1],v[2],v[3],v[24])&&v[4]==7&&v[5]==g.delivery_mode&&
+        v[6]==g.station;
 }
 bool ground_solution_policy(const GroundRelease& g,const std::array<double,ground_live_names.size()>& v) {
     return v[7]==1&&v[8]==g.station&&v[9]==g.solution_sequence&&v[10]==g.solution_time&&v[11]==1&&v[12]==1&&v[23]==2;
@@ -480,7 +509,7 @@ void update_ground_release(EDPARAM& p) {
             next.station=station_valid?static_cast<unsigned>(station):0;
             next.valid=station_valid&&(next.delivery_mode==2||next.delivery_mode==3)&&GroundTargetPacket::fresh(now,next.solution_time,.2)&&
                 GroundTargetPacket::integer(next.solution_sequence,1,9007199254740991.0)&&
-                std::abs(point[0])<1e7&&std::abs(point[2])<1e7&&point[1]>=-1000&&point[1]<20000&&
+                GroundTargetPacket::position(point)&&point[1]<=20000&&
                 ground_delivery_source(next.delivery_mode,next.target_source)&&ground_identity_current(next,now);
             if(next.valid)next.point={static_cast<float>(point[0]),static_cast<float>(point[1]),static_cast<float>(point[2])};
         }
@@ -498,6 +527,7 @@ unsigned __fastcall record_payload_launch(void* self,unsigned station,unsigned s
     const auto wt=reinterpret_cast<StoreType>(payload_original[20])(self,station);
     if (readable(reinterpret_cast<std::uintptr_t>(wt),sizeof(WeaponType))) type=wt->level4;
     const unsigned mode=launch_master_mode.load();
+    if (armed && mode == 0) return record_attempt(station, sub, mode, type, armed, 8, 0);
     AcquireSRWLockShared(&amraam_selection_lock);
     const auto selection = amraam_selection;
     ReleaseSRWLockShared(&amraam_selection_lock);
@@ -545,8 +575,15 @@ bool executable(std::uintptr_t p) {
 // get_current_pattern (slot27) preserves physical beam direction, while the
 // original update_acquisition (slot23) receives matching scan-reference metrics.
 void publish_launch_events(EDPARAM& p) {
-    write(p,"F22_LAUNCH_EVENTS_READY",0);
-    write(p,"F22_LAUNCH_FRAME_SEQUENCE",2.0*tick_sequence-1.0);
+    const auto context = p.epoch();
+    const double frame = 2.0 * tick_sequence;
+    const bool closed = write(p, "F22_LAUNCH_EVENTS_READY", 0);
+    const bool opened = write(p, "F22_LAUNCH_FRAME_SEQUENCE", frame - 1);
+    if (!closed || !opened || p.epoch() != context) return;
+    bool complete = true;
+    const auto send = [&](const char* name, double value) {
+        if (p.epoch() != context || !write(p, name, value)) complete = false;
+    };
     if (!api.profile_valid || !api.payload) return;
     auto payload=reinterpret_cast<std::uintptr_t>(api.payload());
     if (!readable(payload,8)) return;
@@ -564,25 +601,25 @@ void publish_launch_events(EDPARAM& p) {
     AcquireSRWLockShared(&launch_lock);
     const auto events=launched;const auto sequence=launched_sequence;const auto attempt=payload_attempt;
     ReleaseSRWLockShared(&launch_lock);
-    write(p, "F22_PAYLOAD_ATTEMPT_STATION", attempt.station);
-    write(p, "F22_PAYLOAD_ATTEMPT_SUB", attempt.sub);
-    write(p, "F22_PAYLOAD_ATTEMPT_MODE", attempt.mode);
-    write(p, "F22_PAYLOAD_ATTEMPT_TYPE", attempt.type);
-    write(p, "F22_PAYLOAD_ATTEMPT_ARMED", attempt.armed);
-    write(p, "F22_PAYLOAD_ATTEMPT_REASON", attempt.reason);
-    write(p, "F22_PAYLOAD_ATTEMPT_ID", attempt.id);
-    write(p, "F22_PAYLOAD_ATTEMPT_TIME", attempt.time);
-    write(p, "F22_PAYLOAD_ATTEMPT_SEQUENCE", attempt.sequence);
+    send("F22_PAYLOAD_ATTEMPT_STATION", attempt.station);
+    send("F22_PAYLOAD_ATTEMPT_SUB", attempt.sub);
+    send("F22_PAYLOAD_ATTEMPT_MODE", attempt.mode);
+    send("F22_PAYLOAD_ATTEMPT_TYPE", attempt.type);
+    send("F22_PAYLOAD_ATTEMPT_ARMED", attempt.armed);
+    send("F22_PAYLOAD_ATTEMPT_REASON", attempt.reason);
+    send("F22_PAYLOAD_ATTEMPT_ID", attempt.id);
+    send("F22_PAYLOAD_ATTEMPT_TIME", attempt.time);
+    send("F22_PAYLOAD_ATTEMPT_SEQUENCE", attempt.sequence);
     for (unsigned i=0;i<events.size();++i) {
         char key[80];const auto& e=events[i];
         const char* fields[]={"SEQUENCE","ID","TARGET","STATION","TIME","TYPE","MODE"};
         double values[]={static_cast<double>(e.sequence),static_cast<double>(e.id),static_cast<double>(e.target),static_cast<double>(e.station),e.time,static_cast<double>(e.type),static_cast<double>(e.mode)};
-        for (unsigned j=0;j<7;++j) {std::snprintf(key,sizeof(key),"F22_SHOT_%02u_%s",i+1,fields[j]);write(p,key,values[j]);}
+        for (unsigned j=0;j<7;++j) {std::snprintf(key,sizeof(key),"F22_SHOT_%02u_%s",i+1,fields[j]);send(key,values[j]);}
         std::snprintf(key, sizeof(key), "F22_SHOT_%02u_VISUAL", i + 1);
-        write(p, key, e.visual ? 1 : 0);
+        send(key, e.visual ? 1 : 0);
         const char* predicted[]={"TOF_VALID","TOF","ACT_VALID","ACT","ESTIMATE_TIME","TOF_SOURCE","LIFETIME"};
         const double prediction[]={e.estimate.valid?1.0:0.0,e.estimate.tof,e.estimate.valid && e.estimate.act_valid?1.0:0.0,e.estimate.act,e.estimate.stamp,static_cast<double>(e.estimate.source),e.estimate.life};
-        for (unsigned j=0;j<7;++j) {std::snprintf(key,sizeof(key),"F22_SHOT_%02u_%s",i+1,predicted[j]);write(p,key,prediction[j]);}
+        for (unsigned j=0;j<7;++j) {std::snprintf(key,sizeof(key),"F22_SHOT_%02u_%s",i+1,predicted[j]);send(key,prediction[j]);}
         // Only missiles returned by our payload launch call are eligible. Never
         // enumerate other weapons or query the target's hidden world state.
         bool valid=false;Direction point{};const float* velocity=nullptr;
@@ -610,30 +647,37 @@ void publish_launch_events(EDPARAM& p) {
                     auto tracked=*reinterpret_cast<const std::uintptr_t*>(object+1296);
                     if (readable(tracked,1)) {seeker_track=*reinterpret_cast<const bool*>(tracked);seeker_valid=true;}
                 }
-                valid=readable(reinterpret_cast<std::uintptr_t>(velocity),12) && std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
+                valid=readable(reinterpret_cast<std::uintptr_t>(velocity),12)
+                    && std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z)
+                    && std::isfinite(velocity[0]) && std::isfinite(velocity[1]) && std::isfinite(velocity[2])
+                    && std::isfinite(active_range);
             }
         }
-        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_MODEL",i+1);write(p,key,model);
-        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_SEEKER_TRACK",i+1);write(p,key,seeker_track?1:0);
+        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_MODEL",i+1);send(key,model);
+        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_SEEKER_TRACK",i+1);send(key,seeker_track?1:0);
         // The checked scheme output can latch acquired-ever. It is diagnostic
         // game state and cannot establish continuous current seeker lock.
-        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_SEEKER_ACQUIRED_EVER",i+1);write(p,key,seeker_track?1:0);
-        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_CURRENT_LOCK_VALID",i+1);write(p,key,0);
-        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_STATE_SOURCE",i+1);write(p,key,valid?2:0);
-        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_SEEKER_VALID",i+1);write(p,key,seeker_valid?1:0);
-        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_ACTIVE_VALID",i+1);write(p,key,active_valid?1:0);
-        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_ALIVE",i+1);write(p,key,valid?1:0);
+        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_SEEKER_ACQUIRED_EVER",i+1);send(key,seeker_track?1:0);
+        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_CURRENT_LOCK_VALID",i+1);send(key,0);
+        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_STATE_SOURCE",i+1);send(key,valid?2:0);
+        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_SEEKER_VALID",i+1);send(key,seeker_valid?1:0);
+        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_ACTIVE_VALID",i+1);send(key,active_valid?1:0);
+        std::snprintf(key,sizeof(key),"F22_SHOT_%02u_ALIVE",i+1);send(key,valid?1:0);
         if (valid) {
             const char* names[]={"N","U","E","VN","VU","VE","ACTIVE_RANGE","ACTIVE"};
             const double v[]={point.x,point.y,point.z,velocity[0],velocity[1],velocity[2],active_range,active?1.0:0.0};
-            for (unsigned j=0;j<8;++j) {std::snprintf(key,sizeof(key),"F22_SHOT_%02u_%s",i+1,names[j]);write(p,key,v[j]);}
+            for (unsigned j=0;j<8;++j) {std::snprintf(key,sizeof(key),"F22_SHOT_%02u_%s",i+1,names[j]);send(key,v[j]);}
         }
     }
-    write(p,"F22_LAUNCH_SEQUENCE",sequence);
-    write(p,"F22_LAUNCH_FRAME_SCHEMA",1);
-    write(p,"F22_LAUNCH_FRAME_TIME",api.clock ? api.clock() : -1.0);
-    write(p,"F22_LAUNCH_FRAME_SEQUENCE",2.0*tick_sequence);
-    write(p,"F22_LAUNCH_EVENTS_READY",1);
+    send("F22_LAUNCH_SEQUENCE",sequence);
+    send("F22_LAUNCH_FRAME_SCHEMA",1);
+    const double now = api.clock ? api.clock() : -1.0;
+    if (!std::isfinite(now) || now < 0) return;
+    send("F22_LAUNCH_FRAME_TIME", now);
+    if (complete && p.epoch() == context && write(p, "F22_LAUNCH_FRAME_SEQUENCE", frame)
+        && p.epoch() == context) {
+        write(p, "F22_LAUNCH_EVENTS_READY", 1);
+    }
 }
 std::uintptr_t selected_missile_descriptor=0;
 void publish_missile_data(EDPARAM& p) {
@@ -641,7 +685,7 @@ void publish_missile_data(EDPARAM& p) {
     write(p,"F22_MISSILE_DATA_VALID",0);write(p,"F22_DLZ_NATIVE_VALID",0);
     if (!api.ready || !api.weapon_vtable) return;
     auto context=api.binding_context();if (!context) return;
-    auto weapon=reinterpret_cast<std::uintptr_t>(api.device(context,15));
+    auto weapon=reinterpret_cast<std::uintptr_t>(api.device(context,NativeHostAccess::weapon_native_device));
     if (!readable(weapon,960) || *reinterpret_cast<const void**>(weapon)!=api.weapon_vtable) return;
     const auto descriptor=*reinterpret_cast<const std::uintptr_t*>(weapon+856);
     if (!readable(descriptor,324)) return;
@@ -665,7 +709,7 @@ void publish_missile_data(EDPARAM& p) {
     // relative target position; returns RMAX, turn-away range, aerodynamic max.
     double target_valid=0;
     if (api.dlz && readable(descriptor,632) && *reinterpret_cast<const float*>(descriptor+584)>1
-        && read(p,"F22_FC_TARGET_INPUT_VALID",target_valid) && target_valid==1) {
+        && read(p,"F22_FC_TARGET_VALID",target_valid) && target_valid==1) {
         WeaponFlightFrame::Snapshot<6> flight;
         if(!flight.load(p,WeaponFlightFrame::motion_names))return;
         float own[3],target[3],relative[3];char key[64];bool valid=true;
@@ -712,12 +756,12 @@ struct TofInputs {
     bool load(EDPARAM& p) {
         constexpr std::array<const char*,Count> names{
             "F22_WEAPON_TYPE4","F22_FC_TARGET_INPUT_ID","HUD_MODE","MAIN_POWER",
-            "F22_MISSILE_DATA_VALID","F22_FC_TARGET_INPUT_VALID","F22_RADAR_WEAPON_TARGET_ID",
+            "F22_MISSILE_DATA_VALID","F22_FC_TARGET_VALID","F22_RADAR_WEAPON_TARGET_ID",
             "F22_MISSILE_LIFETIME","F22_FC_TARGET_DN","F22_FC_TARGET_DU","F22_FC_TARGET_DE",
             "F22_FC_TARGET_VN","F22_FC_TARGET_VU","F22_FC_TARGET_VE",
             "F22_FC_OWN_ALTITUDE","F22_FC_OWN_PITCH","F22_FC_OWN_ROLL","F22_FC_OWN_HEADING"};
         for(unsigned i=0;i<Count;++i)
-            if(!p.getParamNumber(p.getParamHandle(names[i]),value[i]))return false;
+            if(!read(p,names[i],value[i]))return false;
         return true;
     }
     bool ids() const {
@@ -900,10 +944,11 @@ void update(EDPARAM& p,double dt) {
     if (!feedback_ready) return; // Release retires late callbacks until explicit spawn initialization.
     write(p,"F22_COMBAT_NATIVE_TICKS",++tick_sequence);
     api.resolve();
+    const unsigned mode=read_launch_mode(p);
+    launch_master_mode=mode;
     IrControls controls;
     const bool controls_valid=controls.load(p);
     const auto& input=controls.value;
-    launch_master_mode=controls_valid ? static_cast<unsigned>(input[IrControls::Mode]) : 0;
     publish_launch_events(p);
     update_amraam_selection(p);
     update_ground_release(p);
@@ -924,7 +969,7 @@ void update(EDPARAM& p,double dt) {
     void* plane=context ? context[2] : nullptr;
     void* aircraft=api.aircraft();
     if (!plane || !aircraft) { dispose();return; }
-    const bool enabled=input[IrControls::Mode]==3 && input[IrControls::Power]==1;
+    const bool enabled=mode==3 && input[IrControls::Power]==1;
     int selected=-1;
     WeaponType type{};
     const bool loaded=read_store_configuration(p,selected,type);
@@ -973,6 +1018,7 @@ void update(EDPARAM& p,double dt) {
     const bool caged=input[IrControls::Caged]==1;
     if (caged && !was_caged) {
         api.to_boresight(object.data());head_released=false;
+        ir_ccm.reset();
     }
     was_caged=caged;
     api.consent(object.data(),!caged);
@@ -1002,6 +1048,33 @@ void update(EDPARAM& p,double dt) {
     Pose local;api.local_pose(api.seeker(object.data()),&local);
     double az=std::atan2(local.m[2],local.m[0]);
     double el=std::atan2(local.m[1],std::hypot(local.m[0],local.m[2]));
+    if (current_aim9x && !caged) {
+        const unsigned native_target=*reinterpret_cast<const unsigned*>(
+            static_cast<const std::byte*>(api.seeker(object.data()))+712);
+        const bool remembered=ir_ccm.target!=0 && std::isfinite(now) && now-ir_ccm.last_good<=ir_ccm_memory_s;
+        const bool decoyed=remembered && (!locked || native_target!=ir_ccm.target);
+        if (locked && !decoyed && native_target!=0) {
+            ir_ccm.target=native_target;ir_ccm.last_good=now;
+            const double n=std::hypot(local.m[0],local.m[1],local.m[2]);
+            if (std::isfinite(n) && n>.5) ir_ccm.los={local.m[0]/n,local.m[1]/n,local.m[2]/n};
+        } else if (decoyed) {
+            // Re-slaving clears a flare track; the head then reacquires the
+            // aircraft along its remembered line of sight. Radar STT cueing
+            // above takes over whenever it is valid.
+            if (radar_valid!=1) {
+                Direction direction{ir_ccm.los[0],ir_ccm.los[1],ir_ccm.los[2]};
+                api.slave(object.data(),&direction);
+            }
+            if (locked) { ++ir_ccm.rejects;locked=false; } // never report a flare track as lock
+        } else if (!remembered) {
+            ir_ccm.reset();
+        }
+        // TEMP VERIFY(06-IRCCM): remove with the F22V_ publishers.
+        write(p,"F22V_06_IRCCM_REJECTS",ir_ccm.rejects);
+        write(p,"F22V_06_IRCCM_TARGET",ir_ccm.target);
+        write(p,"F22V_06_IRCCM_NATIVE_TARGET",native_target);
+        write(p,"F22V_06_IRCCM_MEMORY",remembered ? 1 : 0);
+    }
     write(p,"F22_IR_AVAILABLE",1);write(p,"F22_IR_LOCK",locked ? 1 : 0);
     write(p,"F22_IR_STATE",locked ? 3 : caged ? 1 : 2);
     write(p,"F22_IR_STRENGTH",api.strength(object.data()));

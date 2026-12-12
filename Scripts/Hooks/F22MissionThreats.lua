@@ -6,6 +6,8 @@ local ok, plan = pcall(dofile, base .. 'Systems/Planned_Threat_Data.lua')
 if not ok then log.write('F22_PLAN', log.ERROR, tostring(plan)); return end
 local live_ok, live = pcall(dofile, base .. 'Systems/Live_Threat_Data.lua')
 if not live_ok then log.write('F22_PLAN', log.ERROR, tostring(live)); return end
+local roster_ok, roster = pcall(dofile, base .. 'Systems/Flight_Roster.lua')
+if not roster_ok then log.write('F22_PLAN', log.ERROR, tostring(roster)); return end
 local chunk, reason = loadfile(base .. 'devices.lua')
 if not chunk then log.write('F22_PLAN', log.ERROR, tostring(reason)); return end
 local env = setmetatable({}, {__index=_G})
@@ -18,11 +20,14 @@ local callbacks, records = {}, nil
 local identity, side, last, next_send, logged = nil, nil, -1, 0, false
 local overflow = false
 local last_members, next_members_log = nil, 0
+-- Own flight: mission group of the player's aircraft, position = order in the group.
+local flight, flight_own, flight_logged = nil, nil, nil
 local fields = {'n','e','radius','heading','a','b'}
 local function runtime_id(id) return DCS.getUnitProperty(id, DCS.UNIT_RUNTIME_ID) end
 local function object(id) return Export.LoGetObjectById(id) end
 local function reset()
     last_members, next_members_log = nil, 0
+    flight, flight_own, flight_logged = nil, nil, nil
     records, identity, side, last, next_send, logged = nil, nil, nil, -1, 0, false
 end
 local function send(device, list, limited)
@@ -34,6 +39,28 @@ local function send(device, list, limited)
         device:SetCommand(11288, r.id)
     end
     device:SetCommand(11289, #list)
+end
+local function send_flight(device, own_id, coalition)
+    if not DCS.UNIT_RUNTIME_ID then return end
+    if not flight then
+        local mission = DCS.getCurrentMission()
+        if type(mission) ~= 'table' then return end
+        flight, flight_own = roster.members(mission.mission or mission, coalition, function(unit)
+            return unit.unitId ~= nil and tonumber(runtime_id(unit.unitId)) == own_id
+        end)
+        if not flight then return end
+    end
+    local rows = {}
+    for i = 1, #flight do
+        local id = tonumber(runtime_id(flight[i].unit))
+        if id and id > 0 and id % 1 == 0 then rows[#rows + 1] = {id = id, position = flight[i].position} end
+    end
+    roster.send(device, flight_own, rows)
+    local signature = flight_own .. ':' .. #rows
+    if signature ~= flight_logged then
+        log.write('F22_PLAN', log.INFO, string.format('flight roster own=%d members=%d', flight_own, #rows))
+        flight_logged = signature
+    end
 end
 local function step(now)
     if not Export or not Export.LoGetSelfData or not Export.GetDevice then return end
@@ -52,8 +79,16 @@ local function step(now)
         device:SetCommand(11280, 0)
         records, identity, side, logged = nil, id, coalition, false
         last_members, next_members_log = nil, 0
+        device:SetCommand(roster.first_command, 0)
+        flight, flight_own, flight_logged = nil, nil, nil
     end
     if not coalition then return end
+    -- Independent of the threat list below, which needs the mission editor database.
+    local flight_sent, flight_error = pcall(send_flight, device, tonumber(id), coalition)
+    if not flight_sent and flight_logged ~= flight_error then
+        log.write('F22_PLAN', log.ERROR, 'flight roster: ' .. tostring(flight_error))
+        flight_logged = flight_error
+    end
     if not records then
         local mission = DCS.getCurrentMission()
         if type(mission) ~= 'table' then return end

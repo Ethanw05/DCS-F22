@@ -1,27 +1,11 @@
 -- GPL-3.0-or-later. Checked target tuples; packet liveness is not sample age.
 local Evidence = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Provenance.lua")
-local M = { producer_lease = 0.5, read_failure = false }
-local function finite(v)
-    return type(v) == "number" and v == v and math.abs(v) < 1e9
-end
-
-local function integer(v, lo, hi)
-    return finite(v) and v >= lo and v <= hi and v % 1 == 0
-end
+local M = { producer_lease = 0.5, live_seconds = Evidence.live_seconds }
+M.valid_geometry = Evidence.valid_geometry
+local finite, integer = Evidence.finite, Evidence.integer
 
 local function valid_clock(now)
     return finite(now) and now >= 0
-end
-
-local function geometry(p)
-    return p
-        and finite(p.n)
-        and finite(p.u)
-        and finite(p.e)
-        and math.abs(p.n) <= 3e7
-        and math.abs(p.e) <= 3e7
-        and p.u >= -500
-        and p.u <= 100000
 end
 
 local function unmeasured(p)
@@ -52,42 +36,34 @@ local function measured(p)
 end
 
 local function provenance(p)
-    if not integer(p.source, 1, 3) or type(p.observation_known) ~= "boolean" or type(p.live) ~= "boolean" then
+    if not integer(p.source, 1, 4) or type(p.observation_known) ~= "boolean" or type(p.live) ~= "boolean" then
         return false
     end
+    if p.source == 4 and (p.delivery_source ~= 2 or p.u > 20000) then return false end
     if p.source ~= 2 then
         return unmeasured(p)
     end
     return measured(p)
 end
 
-local function live_evidence(p, get, now)
-    local current = Evidence.read(get, now)
-    return current
-            and current.valid
-            and current.kind == p.kind
-            and current.live
-            and current.epoch == p.epoch
-            and current.request == p.request
-            and current.time >= p.time
-        or false
-end
-
 local function current_evidence(p, get, now)
-    if now < p.time or get("F22_AG_NATIVE_SOURCE_EPOCH") ~= p.epoch then
+    -- Evidence.current checks the clock, epoch, fixed kind, request and live
+    -- window, and returns the packet it read for the remaining live checks.
+    if get("F22_AG_NATIVE_SOURCE_EPOCH") ~= p.epoch then
         return false
     end
-    if not Evidence.current(p, get, now) then
+    local ok, packet = Evidence.current(p, get, now)
+    if not ok then
         return false
     end
     if p.kind == 3 then
         return true
     end -- An explicit fixed coordinate retains its sample time.
-    return live_evidence(p, get, now)
+    return packet.kind == p.kind and packet.live and packet.time >= p.time or false
 end
 
 local function current(p, get, now)
-    if not geometry(p) or not provenance(p) or not valid_clock(now) then
+    if not p or not M.valid_geometry(p.n, p.u, p.e) or not provenance(p) or not valid_clock(now) then
         return false
     end
     if p.source ~= 2 then
@@ -98,7 +74,6 @@ end
 
 function M.current(p, get, now)
     local ok, valid = pcall(current, p, get, now)
-    M.read_failure = not ok
     return ok and valid or false
 end
 local mark = {
@@ -140,7 +115,9 @@ end
 local function header(get, now, schema)
     local packet = schema.packet
     local sequence = get(packet .. "SEQUENCE")
-    if not integer(sequence, 2, 16777214) or sequence % 2 ~= 0 or get(packet .. "SCHEMA") ~= 1 then
+    local version = get(packet .. "SCHEMA")
+    if not Evidence.committed(sequence)
+        or (version ~= 1 and not (schema.routed and version == 2)) then
         return
     end
     local epoch, stamp = get(packet .. "EPOCH"), get(packet .. "TIME")
@@ -151,7 +128,7 @@ local function header(get, now, schema)
     if valid ~= 0 and valid ~= 1 then
         return
     end
-    return { sequence = sequence, epoch = epoch, stamp = stamp, valid = valid == 1 }
+    return { sequence = sequence, epoch = epoch, stamp = stamp, valid = valid == 1, version = version }
 end
 
 local function navigation_ack(get, p)
@@ -181,6 +158,7 @@ local function payload(get, schema, accepted)
             return
         end
     end
+    if p.source == 4 and (not schema.routed or accepted.version ~= 2) then return end
     if schema.navigation_ack and not navigation_ack(get, p) then
         return
     end
@@ -214,7 +192,6 @@ end
 
 local function checked_read(get, now, schema, allow_invalid)
     local ok, point = pcall(read, get, now, schema, allow_invalid)
-    M.read_failure = not ok
     if ok then
         return point
     end
@@ -236,6 +213,7 @@ local copy_fields = {
     "u",
     "e",
     "source",
+    "delivery_source",
     "sequence",
     "time",
     "epoch",

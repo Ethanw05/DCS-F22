@@ -4,10 +4,8 @@ local gates = { "input", "native", "power", "airborne", "armed", "store", "conse
     "program", "target", "bay", "solution", "envelope", "backend", "cache" }
 local labels = { "RELEASE UP", "WEAPON UNAVAILABLE", "NO MISSION POWER",
     "ON GROUND", "MASTER SAFE", "NO READY STORE", "CONSENT LOST", "NO PROGRAM", "NO TARGET",
-    "OPENING BAY", "WAIT SOLUTION", "OUTSIDE LAR", "GUIDANCE UNAVAILABLE", "WAIT GUIDANCE" }
-local function finite(value)
-    return type(value) == "number" and value == value and math.abs(value) < 1e9
-end
+    "OPENING BAY", "WAIT SOLUTION", "OUTSIDE LAR", "GUIDANCE UNAVAILABLE", "WAIT GUIDANCE", "NAV UNAVAILABLE" }
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 function M.new(get, put)
     put("F22_AG_RELEASE_INHIBIT_REASON", 1)
     return setmetatable({ get = get, put = put, next_log = 0, clock = nil, active = false }, { __index = M })
@@ -26,6 +24,7 @@ function M:sample(now, checks)
     for index = 1, #gates do
         if not checks[gates[index]] then reason = index; break end
     end
+    if checks.navigation == false and (reason == 0 or reason >= 11) then reason = 15 end
     self.put("F22_AG_RELEASE_INHIBIT_REASON", reason)
     if not finite(now) then return end
     if self.clock and now < self.clock then self.next_log = 0 end

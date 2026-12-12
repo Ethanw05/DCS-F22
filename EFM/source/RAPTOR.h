@@ -29,6 +29,7 @@
 #include <map>
 #include "VehicleSystems.h"
 #include "NavigationSnapshot.h"
+#include "AirData.h"
 
     // ----- Aerodynamics, etc. -----
 
@@ -85,26 +86,24 @@ namespace FM_DATA
     // ----- EFM Data -----
 
 namespace RAPTOR {
-    Vec3 common_force, common_moment, center_of_mass, wind, velocity_world, airspeed;
-    double const pi = 3.1415926535897932384626433832795;
+    Vec3 common_force, common_moment, center_of_mass, wind, velocity_world;
+    double const pi = RaptorVehicle::pi;
     double const rad_to_deg = 180.0 / pi;
-    inline double rad(double deg) { return deg * pi / 180.0; }
+    inline double rad(double deg) { return RaptorVehicle::radians(deg); }
 
     double const S = 78.06;
     double const wingspan = 13.56, length = 18.92, height = 5.08;
-    double idle_rpm = 0.675;
-    double const empty_mass = 19700;
 
     Vec3 left_wing_pos(-0.8, 0.5, -wingspan / 2);
     Vec3 right_wing_pos(-0.8, 0.5, wingspan / 2);
-    Vec3 tail_pos(-0.9, 0.0, 0);
+    Vec3 tail_pos(-0.7, 0.0, 0);
     Vec3 left_elevon_pos(-length / 2, 0.0, -wingspan * 0.25);
     Vec3 right_elevon_pos(-length / 2, 0.0, wingspan * 0.25);
     Vec3 left_aileron_pos(0.0, 0.0, -wingspan * 0.5);
     Vec3 right_aileron_pos(0.0, 0.0, wingspan * 0.5);
     Vec3 rudder_pos(-length / 2, height / 2, 0);
-    Vec3 left_engine_pos(-4.793, 0, -0.716);
-    Vec3 right_engine_pos(-4.793, 0, 0.716);
+    Vec3 left_engine_pos(-3.793, 0, -0.716);
+    Vec3 right_engine_pos(-3.793, 0, 0.716);
 
     double pitch_input = 0, pitch_discrete = 0, pitch_trim = 0;
     double left_elevon_command = 0, right_elevon_command = 0;
@@ -115,16 +114,13 @@ namespace RAPTOR {
     double right_aileron_angle = 0.0;
     bool roll_analog = true;
     double yaw_input = 0, yaw_discrete = 0, yaw_trim = 0, rudder_command = 0;
-    double rudder_angle = 0;
     double left_rudder_angle = 0.0, right_rudder_angle = 0.0;
     bool yaw_analog = true;
     static double beta_integral = 0.0;
 
-    bool left_engine_switch = false;
-    double left_throttle_input = 0, left_throttle_output = 0, left_engine_power_readout = 0, left_thrust_force = 0;
+    double left_throttle_input = 0, left_throttle_output = 0, left_thrust_force = 0;
     double left_ab_timer = 0;
-    bool right_engine_switch = false;
-    double right_throttle_input = 0, right_throttle_output = 0, right_engine_power_readout = 0, right_thrust_force = 0;
+    double right_throttle_input = 0, right_throttle_output = 0, right_thrust_force = 0;
     double right_ab_timer = 0;
 
     bool airbrake_switch = false;
@@ -136,29 +132,30 @@ namespace RAPTOR {
     double left_brake_request = 0, right_brake_request = 0;
     double left_brake_achieved = 0, right_brake_achieved = 0;
 
-    const double max_internal_fuel = 8200.0;
-    const double max_external_fuel = 2 * RaptorVehicle::external_tank_capacity_kg;
-    const double ground_refuel_rate = 45.36;
-    const double min_usable_fuel = 25.0;
     double internal_fuel = 0, external_fuel = 0, total_fuel = internal_fuel + external_fuel;
-    double fuel_consumption_since_last_time = 0;
-    const double fuel_rate_idle = 0.108;
-    const double fuel_rate_mil = 2.2;
-    const double fuel_rate_ab = 6.5;
-    double left_fuel_rate = 0.0;
-    double right_fuel_rate = 0.0;
     double left_fuel_rate_kg_s;
     double right_fuel_rate_kg_s;
     bool external_tanks_equipped = false;
+    // Host fuel callback station ids and store positions outside this bound are rejected.
+    constexpr int max_external_stations = 16;
+    constexpr double max_store_offset_m = 20.0;
     std::map<int, double> external_fuel_stations;
     std::map<int, Vec3> external_fuel_positions;
     std::map<int, bool> external_tank_refill_allowed;
     std::map<int, double> external_fuel_callback_stamp;
+    // Single owner of the derived external/total figures; callers keep internal_fuel current.
+    inline void refresh_fuel_totals() {
+        external_fuel = 0.0;
+        for (const auto& [station, quantity] : external_fuel_stations) external_fuel += std::max(0.0, quantity);
+        total_fuel = internal_fuel + external_fuel;
+    }
 
-    double atmosphere_density = 1.225, altitude_ASL = 0, altitude_AGL = 0, V_scalar = 0;
-    double speed_of_sound = 320, mach = 0;
-    double hud_static_pressure_pa = 101325;
-    double engine_alt_effect = 1, atmosphere_temperature = 273;
+    double atmosphere_density = RaptorAirData::sea_density_kg_m3, altitude_ASL = 0, altitude_AGL = 0, V_scalar = 0;
+    double speed_of_sound = RaptorAirData::sea_sound_mps, mach = 0;
+    double hud_static_pressure_pa = RaptorAirData::sea_pressure_pa;
+    double atmosphere_temperature = RaptorAirData::sea_temperature_k;
+    // Single sigma definition for thrust, fuel flow and cosmetic scaling.
+    inline double density_ratio() { return atmosphere_density / RaptorAirData::sea_density_kg_m3; }
     double aoa = 0, alpha = 0, aos = 0, beta = 0, g = 0;
     bool on_ground = false;
     double pitch = 0, pitch_rate = 0, roll = 0, roll_rate = 0, heading = 0, yaw_rate = 0;
@@ -166,25 +163,19 @@ namespace RAPTOR {
     double element_integrity[137];
     double left_wing_integrity = 1.0, right_wing_integrity = 1.0, tail_integrity = 1.0, left_elevon_integrity = 1.0, right_elevon_integrity = 1.0;
     double left_engine_integrity = 1.0, right_engine_integrity = 1.0;
-    double total_damage = 1 - (left_wing_integrity + right_wing_integrity + tail_integrity +
-        left_engine_integrity + right_engine_integrity + left_elevon_integrity + right_elevon_integrity) / 7;
     bool is_destroyed = false;
     bool destruction_events_pushed = false;
 
     // Damage is enabled unless the host explicitly requests invulnerability.
-    bool invincible = false, infinite_fuel = false, easy_flight = false;
+    bool invincible = false, infinite_fuel = false;
     double shake_amplitude = 0, fm_clock = 0;
     bool sim_initialised = false;
 
-    double ref_roll = 0, ref_heading = 0;
-    double roll_error_i = 0, yaw_error_i = 0;
-    double last_aileron_cmd = 0, last_elevator_cmd = 0, last_rudder_cmd = 0;
+    double last_aileron_cmd = 0, last_elevator_cmd = 0;
     bool autotrim_active = false;
-    double last_g = 0.0;
     double autotrim_elevator_cmd = 0.0;
     bool manual_trim_applied = false;
     double takeoff_trim_cmd = 0.0;
-    double tv_angle = 0.0; // mean, compatibility/diagnostics only
     double left_tv_angle = 0.0, right_tv_angle = 0.0;
     double current_mass = 19700.0;
     Vec3 current_inertia;
@@ -194,16 +185,11 @@ namespace RAPTOR {
     double max_dry_left_thrust = 0, max_dry_right_thrust = 0;
 
     double g_limit_positive = 9.0; // Official USAF +9 g public limit
-    double g_limit_negative = -4.0;
+    double g_limit_negative = -3.0; // Published F-22 limit -3 g; AI Ny_min matches
 
     double last_yaw_input = 0.0;
-    double last_tv_cmd = 0.0;
-    double last_pitch_input = 0.0;
     double ground_speed_knots = 0.0;
 
-    enum EngineState { OFF, STARTING, RUNNING, SHUTDOWN };
-    EngineState left_engine_state = OFF;
-    EngineState right_engine_state = OFF;
     double left_engine_phase = 0.0;
     double right_engine_phase = 0.0;
 
@@ -214,16 +200,11 @@ namespace RAPTOR {
     bool anti_collision = false;
     double aar_light = 0.0;
     bool nav_lights = false;
-    double anti_collision_timer = 0.0;
     bool anti_collision_blink = false;
-    double nav_white_timer = 0.0;
+    double light_flash_timer = 0.0;
     bool nav_white_blink = false;
-    double nav_lights_timer = 0.0;
-    bool nav_lights_blink = false;
     const double blink_on_time = 0.10;
-    const double blink_off_time = 1.50;
-    const double blink_period = blink_on_time + blink_off_time;
-    static double aileron_animation_command;
+    const double blink_period = 1.50;
 
     static double smoothed_pitch_discrete;
     static double smoothed_roll_discrete;
@@ -408,9 +389,9 @@ private:
     std::unordered_map<std::string, void*, ParameterHash, std::equal_to<>> param_handles_;
     std::unordered_map<int, float> draw_args_;
 
-    void updateTaxiLandingLights(double dt);
-    void updateAARLight(double dt);
-    void updateFormationLights(double dt);
+    void updateTaxiLandingLights();
+    void updateAARLight();
+    void updateFormationLights();
     void updateNavAntiCollisionLights(double dt);
 
     bool getParameter(std::string_view name, double& value);

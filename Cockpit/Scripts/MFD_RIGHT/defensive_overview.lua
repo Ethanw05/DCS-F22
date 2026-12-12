@@ -51,7 +51,7 @@ for i,label in ipairs({'N','E','S','W'})do
 end
 -- Adapt shared overlay names to this LCD's generated parent identifiers.
 local overlay_names = {}
-local overlay_api = {materials=D.materials}
+local overlay_api = {materials=D.materials,move_gain=physical*D.scale}
 overlay_api.group = function(name,params,controllers,parent)
  overlay_names[name] = group(params,controllers,overlay_names[parent] or parent)
 end

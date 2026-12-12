@@ -118,6 +118,69 @@ struct Port {
     }
 };
 
+void cold_engine_start_cases(Port& p) {
+    for (double delay_s : {3.0, 15.0, 60.0}) {
+        for (int first : {311, 312}) {
+            p.spawn("ed_fm_cold_start");
+            p.atmosphere(0, 288.15, 340.294, 1.225, 101325, 0, 0, 0);
+            p.world(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+            p.body(0, 9.80665, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            ed_fm_suspension_info contact{};
+            contact.acting_force[1] = 80000;
+            contact.struct_compression = .3;
+            const auto suspension = p.efm.symbol<void(*)(int, const ed_fm_suspension_info*)>("ed_fm_suspension_feedback");
+            unsigned sequence = 0;
+            auto advance_ground = [&](double seconds) {
+                for (unsigned step = 0; step < static_cast<unsigned>(std::round(seconds / .02)); ++step) {
+                    p.put("F22_POWER_REQUEST_SEQUENCE", ++sequence);
+                    for (int leg = 0; leg < 3; ++leg) suspension(leg, &contact);
+                    p.step();
+                }
+                p.combat();
+            };
+            p.put("F22_POWER_REQUEST_VALID", 1);
+            p.put("F22_BATTERY_REQUEST", 1);
+            advance_ground(.2);
+            p.put("F22_APU_REQUEST", 1);
+            advance_ground(.2);
+            p.put("F22_L_GEN_REQUEST", 1);
+            p.put("F22_R_GEN_REQUEST", 1);
+            advance_ground(delay_s);
+            p.command(first, 1);
+            advance_ground(.2);
+            if (delay_s < 9) {
+                require(p.get("EFM_ENGINE_LEFT_RPM_PCT") == 0 && p.get("EFM_ENGINE_RIGHT_RPM_PCT") == 0,
+                    "Early unqualified start unexpectedly spooled an engine");
+                const char* refusal = first == 311 ? "EFM_L_START_REJECTION" : "EFM_R_START_REJECTION";
+                require(p.get(refusal) != 0, "Early refused start provided no rejection reason");
+                advance_ground(12);
+                require(p.get("APU_POWER") == 1, "Healthy cold APU did not reach ready");
+                require(p.get("EFM_ENGINE_LEFT_RPM_PCT") == 0 && p.get("EFM_ENGINE_RIGHT_RPM_PCT") == 0,
+                    "APU readiness replayed a refused start without a new request");
+                p.command(first, 1);
+            }
+            advance_ground(50);
+            const char* first_phase = first == 311 ? "EFM_L_ENGINE_PHASE" : "EFM_R_ENGINE_PHASE";
+            require(p.get(first_phase) == 4, "First engine failed to reach RUN after qualified start");
+            p.command(first == 311 ? 312 : 311, 1);
+            advance_ground(50);
+            require(p.get("EFM_L_ENGINE_PHASE") == 4 && p.get("EFM_R_ENGINE_PHASE") == 4,
+                "Sequential cold start failed to run both engines");
+            require(p.get("EFM_ENGINE_LEFT_RPM_PCT") >= 66 && p.get("EFM_ENGINE_RIGHT_RPM_PCT") >= 66,
+                "RUN state disagreed with achieved idle RPM");
+            require(p.get("L_GEN_POWER") == 1 && p.get("R_GEN_POWER") == 1,
+                "Preselected generators failed to supply power after engine start");
+            if (first == 311 && delay_s == 3) {
+                advance_ground(65);
+                require(p.get("APU_POWER") == 0 && p.get("EFM_SES_AIR") > .85,
+                    "Engines at idle did not qualify APU auto-off and stored-air recharge");
+            }
+            std::cout << "Cold start: delay=" << delay_s << "s, first=" << first
+                      << ", both engines RUN and generators online\n";
+        }
+    }
+}
+
 void autopilot_trim_handoff(Port& p) {
     p.spawn("ed_fm_hot_start_in_air");
     // Measured nose-down rate establishes the existing stabilizer's trim.
@@ -297,6 +360,40 @@ void healthy_fingerprint(Port& p) {
             << ',' << p.rudder() << ',' << p.get("EFM_AIRDATA_CAS_MPS") << '\n';
     }
 }
+void terrain_alert_has_no_control_authority(Port& p) {
+    const auto moment = p.efm.symbol<void(*)(double&, double&, double&)>("ed_fm_add_local_moment");
+    std::array<std::array<double, 3>, 100> baseline{};
+    for (int alerts = 0; alerts < 2; ++alerts) {
+        p.spawn("ed_fm_hot_start_in_air");
+        for (int i = 0; i < 150; ++i) p.step();
+        p.command(2001, .2f); p.command(2002, .6f);
+        for (unsigned i = 0; i < baseline.size(); ++i) {
+            p.body(0, 9.80665, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.2, 1., .05, 0);
+            if (alerts) {
+                // Old cockpit data or bindings must never recover actuator authority.
+                p.command(11761, 1);
+                p.put("F22_GCAS_TERRAIN_SEQUENCE", 2 + 2 * i);
+                p.put("F22_GCAS_TERRAIN_SCHEMA", 1);
+                p.put("F22_GCAS_TERRAIN_VALID", 1);
+                p.put("F22_GCAS_TERRAIN_GENERATION", p.get("EFM_PHYSICAL_GENERATION"));
+                p.put("F22_GCAS_TERRAIN_STAMP", p.now);
+                p.put("F22_GCAS_TERRAIN_N", 0); p.put("F22_GCAS_TERRAIN_U", 10000);
+                p.put("F22_GCAS_TERRAIN_E", 0); p.put("F22_GCAS_TERRAIN_VN", 200);
+                p.put("F22_GCAS_TERRAIN_VU", 0); p.put("F22_GCAS_TERRAIN_VE", 0);
+                p.put("F22_GCAS_TERRAIN_IMPACT", 1); p.put("F22_GCAS_TERRAIN_IMPACT_SECONDS", 1);
+            }
+            p.step();
+            std::array<double, 3> measured{};
+            moment(measured[0], measured[1], measured[2]);
+            if (!alerts) baseline[i] = measured;
+            else for (unsigned axis = 0; axis < 3; ++axis)
+                require(close_to(measured[axis], baseline[i][axis]),
+                    "Terrain alert changed pilot-commanded aircraft moments");
+        }
+    }
+    require(std::abs(baseline.back()[0]) > 1, "Held-roll fixture produced no roll moment");
+    std::cout << "Held roll and pitch retain identical moments with terrain alerts and retired bindings\n";
+}
 void gear_callback_cases(Port& p) {
     const auto damage = p.efm.symbol<void(*)(int, double)>("ed_fm_on_damage");
     const auto parameter = p.efm.symbol<double(*)(unsigned)>("ed_fm_get_param");
@@ -324,6 +421,56 @@ void gear_callback_cases(Port& p) {
     for (const auto* lamp : lamps) require(p.get(lamp) == 0, "Release retained a gear lamp");
     std::cout << "Gear:6independent damage-cell cases agree across SDK, locks and lamps\n";
 }
+void ground_resource_boundaries(Port& p) {
+    p.spawn("ed_fm_cold_start");
+    p.step();
+    require(p.get("EFM_L_BRAKE_EFFECTIVENESS") == 1 && p.get("EFM_R_BRAKE_EFFECTIVENESS") == 1 &&
+        p.get("EFM_BRAKE_AUTHORITY") == 0, "Intact tires invented braking with no hydraulic pressure");
+    p.spawn("ed_fm_hot_start");
+    p.step();
+    require(p.get("EFM_BRAKE_AUTHORITY") > .9, "Pressurized brake authority was not published");
+
+    p.spawn("ed_fm_hot_start_in_air");
+    p.surface(90, 100, 1, 0, 1, 0);
+    p.atmosphere(104, 288, 340, 1.225, 101325, 0, 0, 0);
+    p.step();
+    require(close_to(p.get("EFM_GROUND_CLEARANCE_M"), 4), "Surface-first callback used stale aircraft altitude");
+    p.atmosphere(111, 288, 340, 1.225, 101325, 0, 0, 0);
+    p.surface(90, 100, 1, 0, 1, 0);
+    p.step();
+    require(close_to(p.get("EFM_GROUND_CLEARANCE_M"), 11), "Atmosphere-first callback clearance was incorrect");
+    p.put("F22_AIRDATA_HEALTH_REQUEST", 1);
+    p.step();
+    p.command(431, 1); // Gear down at about 389 kt host EAS with the indicator in reversion
+    p.step();
+    require(p.get("EFM_GEAR_REJECTION") == 2 && p.get("EFM_GEAR_UP_LOCKED") == 1,
+        "Air-data reversion lost the host-speed overspeed interlock");
+    // 02-M2: the alternate extension shares the 275 kt EAS limit with the normal handle.
+    p.command(11700, 1);
+    p.step();
+    require(p.get("EFM_ALTERNATE_GEAR") == 0 && p.get("EFM_GEAR_REJECTION") == 2 &&
+        p.get("EFM_GEAR_UP_LOCKED") == 1, "Alternate extension accepted above the gear EAS limit");
+    // Below the limit the alternate path still works in reversion and clears the rejection.
+    p.spawn("ed_fm_hot_start_in_air");
+    p.put("F22_AIRDATA_HEALTH_REQUEST", 1);
+    p.motion(100);
+    p.body(0, 9.80665, 0, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    p.step();
+    p.command(11700, 1);
+    for (unsigned step = 0; step < 10; ++step) p.step();
+    require(p.get("EFM_ALTERNATE_GEAR") == 1 && p.get("EFM_GEAR_REJECTION") == 0 &&
+        p.get("EFM_GEAR_UP_LOCKED") == 0, "Slow alternate extension in reversion was refused");
+    // Reversion alone must not strand the normal handle below the gear limit.
+    p.spawn("ed_fm_hot_start_in_air");
+    p.put("F22_AIRDATA_HEALTH_REQUEST", 1);
+    p.motion(100);
+    p.body(0, 9.80665, 0, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    p.step();
+    p.command(431, 1);
+    for (unsigned step = 0; step < 10; ++step) p.step();
+    require(p.get("EFM_GEAR_REJECTION") == 0 && p.get("EFM_ALTERNATE_GEAR") == 0 &&
+        p.get("EFM_GEAR_UP_LOCKED") == 0, "Air-data reversion refused a slow normal extension");
+}
 std::array<double, 6> forces(Port& p) {
     std::array<double, 6> result{};
     double x = 0, y = 0, z = 0;
@@ -332,6 +479,66 @@ std::array<double, 6> forces(Port& p) {
     p.efm.symbol<void(*)(double&, double&, double&)>("ed_fm_add_local_moment")(
         result[3], result[4], result[5]);
     return result;
+}
+void sideslip_force_cases(Port& p) {
+    const auto damage = p.efm.symbol<void(*)(int, double)>("ed_fm_on_damage");
+    constexpr double rad = 3.141592653589793 / 180.0;
+    const auto sample = [&](double beta, bool damaged_wing = false) {
+        p.spawn("ed_fm_hot_start_in_air");
+        if (damaged_wing) damage(23, .65);  // Left outer wing
+        const double x = 200 * std::cos(20 * rad) * std::cos(beta);
+        const double y = -200 * std::sin(20 * rad) * std::cos(beta);
+        const double z = 200 * std::sin(beta);
+        p.body(0, 9.80665, 0, x, y, z, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20 * rad, beta);
+        p.step();
+        return forces(p);
+    };
+    const auto left = sample(-10 * rad);
+    const auto right = sample(10 * rad);
+    require(close_to(left[0], right[0]), "Mirrored slips created different longitudinal forces");
+    require(std::abs(left[2]) > 1, "Sideslip fixture produced no side force");
+    for (bool damaged_wing : {false, true}) {
+        for (double sign : {-1.0, 1.0}) {
+            const auto inside = sample(sign * (.05 - 1e-6), damaged_wing);
+            const auto outside = sample(sign * (.05 + 1e-6), damaged_wing);
+            require(std::abs(inside[3] - outside[3]) < 20, "Wing slip deadband stepped in roll moment");
+        }
+    }
+}
+void air_start_engine_equilibrium(Port& p) {
+    p.spawn("ed_fm_hot_start_in_air");
+    const auto get = p.efm.symbol<double(*)(unsigned)>("ed_fm_get_param");
+    const double initial_core = get(ED_FM_ENGINE_1_CORE_RELATED_RPM);
+    p.step();
+    const double initial_thrust = get(ED_FM_ENGINE_1_THRUST);
+    for (unsigned step = 0; step < 150; ++step) p.step();
+    require(initial_core > .9 && close_to(initial_core, get(ED_FM_ENGINE_1_CORE_RELATED_RPM)),
+        "Air-start core was not at the initial throttle equilibrium");
+    require(initial_thrust > 1000 && close_to(initial_thrust, get(ED_FM_ENGINE_1_THRUST)),
+        "Air-start thrust ramped after an unchanged initial throttle");
+}
+void flight_control_boundary_cases(Port& p) {
+    p.spawn("ed_fm_hot_start_in_air");
+    p.world(0, 0, 0, 0, 0, 0, 0, 10000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+    p.body(0, 9.80665, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .15);
+    p.step();
+    require(close_to(forces(p)[4], 0), "Nonzero sideslip imposed yaw at zero dynamic pressure");
+
+    const auto nozzle = [&](double mach) {
+        p.spawn("ed_fm_hot_start_in_air");
+        const double speed = mach * 300;
+        p.motion(speed);
+        p.body(0, 9.80665, 0, speed, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        p.command(2001, .5f);
+        for (unsigned i = 0; i < 50; ++i) p.step();
+        std::array<float, 2000> args{};
+        p.draw(args.data(), args.size());
+        return args[622];
+    };
+    const double below = nozzle(.66999);
+    const double above = nozzle(.67001);
+    require(std::abs(below) > .01 && close_to(below, above, 1e-3),
+        "Nozzle response stepped across its Mach fade-in boundary");
 }
 void force_and_mass_cases(Port& p) {
     std::array<double, 6> reference{};
@@ -530,18 +737,25 @@ int main(int argc, char** argv) {
             if (mode == "--observe-baseline") baseline_observations(port);
             else if (mode == "--yaw-only") yaw_cases(port);
             else if (mode == "--healthy-fingerprint") healthy_fingerprint(port);
+            else if (mode == "--engines-only") cold_engine_start_cases(port);
             else require(false, "Unknown observation option");
             efm.symbol<Void>("ed_fm_release")();
             return 0;
         }
         atmosphere_cases(port);
+        cold_engine_start_cases(port);
         yaw_cases(port);
         gear_callback_cases(port);
+        ground_resource_boundaries(port);
         force_and_mass_cases(port);
+        sideslip_force_cases(port);
+        air_start_engine_equilibrium(port);
+        flight_control_boundary_cases(port);
         planned_fault_cases(port);
         carriage_and_refill_cases(port);
         trim_telemetry_cases(port);
         autopilot_trim_handoff(port);
+        terrain_alert_has_no_control_authority(port);
         refuel_callback_cases(port);
         efm.symbol<Void>("ed_fm_release")();
         std::cout << "Actual DLL source-admission/lifecycle cases passed; DCS and aircraft calibration unqualified\n";

@@ -8,6 +8,12 @@ namespace IRSTCore {
 constexpr std::size_t capacity = 16;
 constexpr double pi = 3.14159265358979323846;
 constexpr double rad = pi / 180.;
+// Packet admission limits. IRST_Snapshot.lua mirrors these (M.header_age,
+// M.contact_lifetime, M.az_limit, M.el_min, M.el_max); keep both in step.
+constexpr double header_age = .35;       // s, published header/sampler freshness
+constexpr double contact_lifetime = 2.5; // s, a file stays listed (and trackable)
+constexpr double az_limit = 90 * rad;
+constexpr double el_min = -15 * rad, el_max = 60 * rad;
 struct Vector {
     double x{}, y{}, z{};
 };
@@ -39,8 +45,8 @@ struct Track {
     Vector bearing{};
 };
 inline bool valid_observation(unsigned key, double now, double az, double el) noexcept {
-    return key && std::isfinite(now) && std::isfinite(az) && std::isfinite(el) && std::abs(az) <= 90 * rad &&
-           el >= -15 * rad && el <= 60 * rad;
+    return key && std::isfinite(now) && std::isfinite(az) && std::isfinite(el) && std::abs(az) <= az_limit &&
+           el >= el_min && el <= el_max;
 }
 struct Memory {
     std::array<Track, capacity> tracks{};
@@ -55,7 +61,7 @@ struct Memory {
         for (auto &t : tracks) {
             if (!t.id)
                 continue;
-            if (now < t.time || now - t.time > 2.5) {
+            if (now < t.time || now - t.time > contact_lifetime) {
                 t = {};
                 continue;
             }

@@ -6,7 +6,7 @@
 
 namespace RaptorVehicle {
 struct MassTransaction {
-    double kg = 0.0; // positive removes mass, negative adds mass (DCS ABI)
+    double kg = 0.0; // positive removes mass, negative adds mass; ed_fm_change_mass negates it for DCS
     double x_m = 0.0;
     double y_m = 0.0;
     double z_m = 0.0;

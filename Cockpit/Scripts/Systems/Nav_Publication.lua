@@ -19,6 +19,7 @@ function M.new(get, put)
         put(slot[2],get('F22_NAV_STEER_TRACK'))
         put(slot[3],get('F22_NAV_STEER_STAMP'))
         local terminal=get('F22_NAV_SOURCE')==0 and get('F22_NAV_ARRIVED')>.5 and get('F22_NAV_OBS')<.5
+            and get('F22_MANEUVER_KIND')==0
         put(slot[4],terminal and 1 or 0)
         put('F22_NAV_SNAPSHOT_SEQUENCE',sequence) -- Publish only after all fields.
         return true

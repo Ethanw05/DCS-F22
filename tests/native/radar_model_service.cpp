@@ -133,7 +133,8 @@ void capacity_and_cadence() {
         for(const auto& report:full->measurements())if(report.valid)++valid;
         peak=std::max(peak,valid);
     }
-    require(peak==maximum_tracks&&full->status().queue_drops>0,"full 64-track owner did not reject excess births");
+    // A full track table drops the report at association; queue_drops is pending-queue overflow only.
+    require(peak==maximum_tracks&&full->status().association_dropped>0,"full 64-track owner did not reject excess births");
     for(double resource:{1.0,.25})for(double hz:{30.0,60.0,240.0}) {
         auto finite_radar=std::make_unique<Model>(policy());auto empty_storage=std::make_unique<Port>();auto& empty=*empty_storage;
         empty.supply=false;

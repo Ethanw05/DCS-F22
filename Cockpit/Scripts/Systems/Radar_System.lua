@@ -2,14 +2,19 @@
 dofile(LockOn_Options.script_path .. "devices.lua")
 dofile(LockOn_Options.script_path .. "command_defs.lua")
 local input_value = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
+local nav_focus=dofile(LockOn_Options.script_path .. "Systems/Sensor_Control.lua").nav_focus
+local nav_commands=dofile(LockOn_Options.script_path .. "Systems/Nav_Commands.lua")
 local radar_focus_policy = dofile(LockOn_Options.script_path .. "Systems/Radar_Focus.lua")
 local resource_policy = dofile(LockOn_Options.script_path .. "Systems/Radar_Resource.lua")
 local commands = dofile(LockOn_Options.script_path .. "Systems/Radar_Commands.lua")
 local closure_math = dofile(LockOn_Options.script_path .. "Systems/Radar_Closure.lua")
-local computer = dofile(LockOn_Options.script_path .. "Systems/Radar_Computer.lua").new()
+local Radar_Computer = dofile(LockOn_Options.script_path .. "Systems/Radar_Computer.lua")
+local computer = Radar_Computer.new()
 local pilot_control = dofile(LockOn_Options.script_path .. "Systems/Radar_Pilot_Control.lua")
 computer.velocity_view = dofile(LockOn_Options.script_path .. "Systems/Radar_Velocity_View.lua").new()
 local task_library = dofile(LockOn_Options.script_path .. "Systems/Radar_Sensor_Tasking.lua")
+local sensor_manager_library = dofile(LockOn_Options.script_path .. "Systems/Radar_Sensor_Manager.lua")
+local sensor_manager = sensor_manager_library.new()
 local sensor_tasks = task_library.new()
 local display = dofile(LockOn_Options.script_path .. "Systems/Radar_Display.lua")
 local motion = dofile(LockOn_Options.script_path .. "Systems/Contact_Motion.lua")
@@ -39,20 +44,38 @@ local donor_cue=dofile(LockOn_Options.script_path .. "Systems/Radar_Donor_Cue.lu
 local irst_cue=dofile(LockOn_Options.script_path .. "Systems/IRST_Radar_Cue.lua").new(get,put)
 local aesa = dofile(LockOn_Options.script_path .. "Systems/AESA_Control.lua").new(get, put)
 tactical.publish({tracks={},clock=0}, put, false)
-sensor_tasks:publish(put,0)
--- Indicators retain these handles; create them before their Lua states bind.
-for i = 1, 24 do
-	h(string.format("F22_SCOPE_%02d_DESIGNATED", i))
+-- Attack format, own-flight numbers and search-volume presentation, in one
+-- table for the same upvalue limit as `globe` below.
+local shown = { attack_library = dofile(LockOn_Options.script_path .. "Systems/Attack_Display.lua"),
+	coverage = dofile(LockOn_Options.script_path .. "Systems/Radar_Coverage.lua"),
+	roster_library = dofile(LockOn_Options.script_path .. "Systems/Flight_Roster.lua"),
+	roster = {}, contacts = {}, stamp = -100, outline_points = {}, outline_names = {}, offboard_names = {} }
+shown.attack = shown.attack_library.new(get, put)
+for i = 1, shown.coverage.points do
+	shown.outline_names[i] = { string.format("F22_RADAR_SEARCH_%02d_X", i), string.format("F22_RADAR_SEARCH_%02d_Y", i) }
 end
--- Native-video consumers must bind their handles before indicators initialize.
-for _, name in ipairs({
- "F22_AG_VIDEO_SOURCE_PRESENT", "F22_AG_VIDEO_GEOMETRY_QUALIFIED", "F22_AG_VIDEO_READY",
- "F22_AG_VIDEO_REASON", "F22_AG_VIDEO_FRAMES", "F22_AG_VIDEO_ENABLE", "F22_AG_VIDEO_TIME",
- "F22_AG_VIDEO_NORTH", "F22_AG_VIDEO_ALTITUDE", "F22_AG_VIDEO_EAST", "F22_AG_VIDEO_HEADING",
- "F22_AG_VIDEO_FOV_DEG", "F22_AG_VIDEO_SCAN_DIRECTION", "F22_AG_VIDEO_SCAN_FRACTION",
- "F22_AG_VIDEO_SCAN_AZ_DEG", "F22_AG_VIDEO_GAIN", "F22_AG_VIDEO_GAIN_PCT",
- "F22_AG_VIDEO_FROZEN", "F22_AG_VIDEO_ERASE_SEQUENCE",
-}) do h(name) end
+for i = 1, 24 do
+	local p = string.format("F22_TSD_DL_%02d_", i)
+	shown.offboard_names[i] = { valid = p .. "VALID", source = p .. "SOURCE", affiliation = p .. "AFFILIATION",
+		number = p .. "FLIGHT_NUM" }
+	h(string.format("F22_SCOPE_%02d_FLIGHT_NUM", i)); h(shown.offboard_names[i].number)
+end
+shown.attack:clear(); shown.attack:weapons()
+-- Datalink-only files are native-owned; the flight position joins them here.
+function shown.offboard_flight()
+	for i = 1, 24 do
+		local names = shown.offboard_names[i]
+		put(names.number, get(names.valid) == 1 and get(names.affiliation) == 3
+			and shown.roster[get(names.source)] or 0)
+	end
+end
+-- Without radar files the attack format still shows datalinked flight members.
+function shown.without_radar(pose, now)
+	shown.roster_library.read(get, shown.roster)
+	shown.offboard_flight()
+	shown.attack:update(now, pose, shown.contacts, 0, shown.roster, display.scope_observation)
+	put("F22_RADAR_SEARCH_OUTLINE_VALID", 0); put("F22_RADAR_CURSOR_ALT_VALID", 0)
+end
 local telemetry_config = dofile(LockOn_Options.script_path .. "Systems/Radar_Config.lua")
 radar_resource:publish(put)
 local telemetry = nil
@@ -64,8 +87,10 @@ if telemetry_config.telemetry_enabled then
 	end)
 end
 local by_id = {}
+local last_command = 0
 for name, id in pairs(commands) do
 	by_id[id] = name
+	last_command = math.max(last_command, id)
 	dev:listen_command(id)
 end
 -- Legacy mode keys remain usable; private commands avoid broadcast duplication.
@@ -102,12 +127,77 @@ local previous_hud_mode = 0
 local weapon_patterns = { [3] = "BORE", [5] = "WIDE" }
 local last_fusion = nil
 local latest_pose = nil
-local publish_sequence = 0
 local last_acquire_request = -100
 local previous_acquire_mode = -1
 local cursor_clock = nil
 local expansion = dofile(LockOn_Options.script_path .. "Systems/Radar_Expansion.lua")
 local ag = nil
+-- Launched-missile slots (Engagement_System) and the published shoot list.
+local missile_slots = {}
+for i = 1, 8 do
+	local p = string.format("F22_MSL_%02d_", i)
+	missile_slots[i] = { valid = p .. "VALID", target = p .. "TARGET", sequence = p .. "SEQUENCE",
+		visual = p .. "VISUAL", supported = p .. "SUPPORT_REQUIRED", active = p .. "ACTIVE" }
+end
+-- Globe rings: page radius = step * globe.step (radar_format.lua builds the same steps).
+-- One table: update() is at the Lua 5.1 limit of 60 upvalues.
+local globe = { step = sensor_manager_library.ring_step, count = sensor_manager_library.ring_steps,
+	steps = {}, ranges = {} }
+for i = 1, 5 do
+	globe.steps[i] = string.format("F22_RADAR_GLOBE_%d_STEP", i)
+	globe.ranges[i] = string.format("F22_RADAR_GLOBE_%d_NM", i)
+end
+local shoot_sources = {}
+for i = 1, 24 do shoot_sources[i] = string.format("F22_SHOOT_%02d_SOURCE", i) end
+local last_launch_sequence = nil
+-- Rebuild computer.shot (native ID -> newest AMRAAM slot on it). An AMRAAM is
+-- on a file while it is datalink supported or active. Returns true when a new
+-- AMRAAM launch appeared since the previous frame.
+local function missiles_on_tracks()
+	local shot = computer.shot
+	for id in pairs(shot) do shot[id] = nil end
+	local newest, launched = 0, false
+	for i = 1, 8 do
+		local m = missile_slots[i]
+		local sequence, target = get(m.sequence), get(m.target)
+		if display.finite(sequence) and sequence > newest then newest = sequence end
+		if get(m.valid) == 1 and display.finite(target) and target > 0 and get(m.visual) ~= 1
+			and (get(m.supported) == 1 or get(m.active) == 1) then
+			local held = shot[target]
+			if not held or sequence > get(missile_slots[held].sequence) then shot[target] = i end
+			if last_launch_sequence and sequence > last_launch_sequence then launched = true end
+		end
+	end
+	last_launch_sequence = newest
+	return launched
+end
+local threat_pose, threat_correlated = nil, nil
+local function classify_threat(t)
+	local joined = threat_correlated and threat_correlated[t.native_id]
+	local identity = contact_metadata.affiliation(display.affiliation(t.iff, t, computer.clock), joined)
+	local closure = threat_pose and measured_motion.valid
+		and closure_math.relative(t, threat_pose, measured_motion, computer.clock) or nil
+	return identity == 1 or identity == 3, closure, identity
+end
+-- Target aspect from its horizontal velocity and the line of sight back to us.
+-- 1 HOT, 2 FLANK, 3 BEAM, 4 DRAG; 0 when velocity or geometry is unavailable.
+local function aspect_code(t, pose)
+	if not t or not pose or not t.velocity_valid or not display.finite(t.vn) or not display.finite(t.ve)
+		or not display.finite(t.north) or not display.finite(t.east) then return 0 end
+	local dn, de = pose.north - t.north, pose.east - t.east
+	local speed, distance = math.sqrt(t.vn * t.vn + t.ve * t.ve), math.sqrt(dn * dn + de * de)
+	if speed < 10 or distance < 40 then return 0 end
+	local cosine = math.max(-1, math.min(1, (t.vn * dn + t.ve * de) / (speed * distance)))
+	local angle = math.deg(math.acos(cosine))
+	return angle <= 30 and 1 or angle <= 70 and 2 or angle <= 110 and 3 or 4
+end
+-- ISA speed of sound at the target altitude (troposphere lapse, then isothermal).
+local function target_mach(t)
+	if not t or not t.velocity_valid or not display.finite(t.vn) or not display.finite(t.vu)
+		or not display.finite(t.ve) or not display.finite(t.altitude) then return nil end
+	local temperature = math.max(216.65, 288.15 - 0.0065 * t.altitude)
+	return math.sqrt(t.vn * t.vn + t.vu * t.vu + t.ve * t.ve) / (20.0468 * math.sqrt(temperature))
+end
 local function bind_slew(value)
 	-- Releases and neutral jitter cannot adopt another display's held axis.
 	if not display.finite(value) or math.abs(value) <= 0.08 then return end
@@ -140,6 +230,7 @@ local function sync_model_clock()
 		pending_unlock = false
 		previous_acquire_mode = -1
 		last_acquire_request = -100
+		last_launch_sequence = nil
 	end
 	computer.clock = now
 	return now
@@ -162,6 +253,7 @@ local function sync_weapon_mode()
 	previous_hud_mode = mode
 	local pattern = weapon_patterns[mode]
 	local next_mode = pattern and pattern ~= "SEARCH" and pattern or computer.search_mode
+	if next_mode == "RAID" and not computer:primary_track() then next_mode = "MTT" end
 	local native_mode = get("F22N_RADAR_MODE")
 	if mode == 2 and not emission_inhibited then computer.power = true end
 	if next_mode ~= computer.mode or computer.acquire or native_mode == 2 then
@@ -170,8 +262,7 @@ local function sync_weapon_mode()
 			-- new weapon's scan, never resurrect the previous GUN pattern.
 			computer.mode, computer.return_mode = next_mode, next_mode
 		else
-			local command = ({VACQ="vertical",BORE="boresight",WIDE="wide"})[next_mode] or string.lower(next_mode)
-			computer:command(command)
+			computer:enter_mode(next_mode)
 			computer.acquire_id = nil
 			pending_unlock = true
 			acquiring = false
@@ -278,12 +369,29 @@ function SetCommand(command, value)
 		end
 		return
 	end
-	if command >= 10600 and command <= 10665 then
+	if command >= 10600 and command <= last_command then
 		value = input_value(value, devices.RADAR_COMPUTER)
+	end
+    if (command==10620 or command==10621) and nav_focus(get) then
+        dispatch_action(devices.NAV_SYSTEM,command==10620 and nav_commands.cursor_x or nav_commands.cursor_y,value)
+        return
+    end
+	if command == commands.ground_undesignate then
+		if value > 0 and ag then
+			ag:command("undesignate", value, get("MAIN_POWER") > .5, command_time)
+		end
+		return
+	end
+	if command == commands.diag_capture or command == commands.diag_capture_sweep then
+		-- Opt-in graphics diagnostic; never a radar mode or state change.
+		if value > 0 and ag then ag:diagnostic_capture(command == commands.diag_capture_sweep) end
+		return
 	end
 	if iff_input(by_id[command], value, command_time) then return end
 	if get("HUD_MODE") == 7 and ag then
 		local name = command == 10620 and "axis_x" or command == 10621 and "axis_y" or by_id[command] or legacy[command]
+		-- The A/G owner keeps its MAP/GMT command names for the shared 10601/10602 inputs.
+		name = ({ rs = "rws", mtt = "tws" })[name] or name
 		if name == "axis_x" or name == "axis_y" then
 			bind_slew(value)
 			if not display.finite(value) or not radar_focus_policy.allowed(get)
@@ -317,7 +425,9 @@ function SetCommand(command, value)
 		return
 	end
 	local name = by_id[command] or legacy[command]
-	if name == "search_toggle" then name = "toggle" end
+	-- Radar mode control cycles the manual modes; TMS right long ("toggle")
+	-- switches AUTO <-> the last manual mode.
+	if name == "search_toggle" then name = "manual_cycle" end
 	if not name or value <= 0 then
 		return
 	end
@@ -335,8 +445,8 @@ function SetCommand(command, value)
 	end
 	local pattern = ({ vertical = "VACQ", boresight = "BORE", wide = "WIDE" })[name]
 	if pattern then pilot_control.reset_rejections(computer) end
-	if not emission_inhibited and (name == "rws" or name == "tws" or name == "sam" or name == "vsr"
-		or name == "toggle" or name == "designate") then
+	local mode_request = Radar_Computer.mode_commands[name] or name == "toggle" or name == "manual_cycle"
+	if not emission_inhibited and (mode_request or name == "designate") then
 		computer.power = true
 	end
 	if pattern and computer.mode == pattern then
@@ -344,37 +454,24 @@ function SetCommand(command, value)
 	end -- retain confirmation/lock
 	-- Selecting the next search pattern preserves a valid owned priority lock.
 	-- It takes effect on deliberate reject or genuine track loss.
-	if (pattern or name == "rws" or name == "tws" or name == "sam" or name == "vsr" or name == "toggle")
-		and get("F22N_RADAR_MODE") == 3 then
-		local next_mode = pattern
-			or (name == "toggle" and (computer.search_mode == "TWS" and "RWS" or "TWS"))
-			or string.upper(name)
+	if mode_request and get("F22N_RADAR_MODE") == 3 then
+		local next_mode = computer:requested_mode(name)
+		if not next_mode then return end
 		computer.mode = next_mode
 		computer.return_mode = next_mode
-		if next_mode == "SAM" or next_mode == "VSR" then
+		if next_mode == "VRS" then
 			computer.secondary = nil
 			for id, track in pairs(computer.tracks) do track.designated = id == computer.selected end
 		end
-		if next_mode == "RWS" or next_mode == "TWS" or next_mode == "SAM" or next_mode == "VSR" then
-			computer.search_mode = next_mode
-		end
+		if Radar_Computer.search_modes[next_mode] then computer.search_mode = next_mode end
+		if Radar_Computer.manual_modes[next_mode] then computer.manual_mode = next_mode end
 		return
 	end
 	-- The shared backend can guide one STT target. Reject before swapping.
 	if name == "swap_targets" and get("F22N_RADAR_MODE") == 3 then
 		return
 	end
-	if
-		name == "undesignate"
-		or name == "rws"
-		or name == "tws"
-		or name == "sam" or name == "vsr"
-		or name == "toggle"
-		or name == "vertical"
-		or name == "boresight"
-		or name == "wide"
-		or name == "power"
-	then
+	if name == "undesignate" or mode_request or name == "power" then
 		pending_unlock = true
 	end
 	if latest_pose then
@@ -426,7 +523,6 @@ function post_initialize()
 	-- supply and a qualified native backend; deliberate OFF remains respected.
 	computer.power = true
 	put("RADAR_PWR", 0)
-	put("F22_RADAR_SUPPLY", 0)
 	put("F22_RADAR_BACKEND_READY", 0)
 	put("F22_RADAR_FC_ENABLE", 1)
 	put("F22_RADAR_STT_VALID", 0)
@@ -449,6 +545,7 @@ local function withdraw_clock()
     identification:reset(computer.clock)
     identification:publish(put)
     sensor_tasks:reset()
+    sensor_manager:reset()
     sensor_tasks:publish(put,computer.clock)
     radar_resource:reset(true)
     radar_resource:publish(put)
@@ -456,17 +553,21 @@ local function withdraw_clock()
     aesa:publish(computer.clock,computer,0,false,false,nil)
     ag:update(nil,computer.clock,0,false,false)
     tactical.publish(computer,put,false,nil,aesa.generation)
-    for _,name in ipairs({"RADAR_PWR","F22_RADAR_SUPPLY","F22_RADAR_BACKEND_READY","F22_RADAR_STT_VALID",
+    for _,name in ipairs({"RADAR_PWR","F22_RADAR_BACKEND_READY","F22_RADAR_STT_VALID",
         "F22_RADAR_SUPPORT_ENABLED","F22_RADAR_OBSERVATION_BACKEND_READY","F22_RADAR_FC_ENABLE",
         "F22_RADAR_DESIGNATION_VALID","F22_RADAR_SELECTED_VALID","F22_RADAR_SELECTED_ID","F22_RADAR_ACM_CONTEXT",
         "F22_RADAR_SECONDARY_VALID",
         "F22_RADAR_SELECTED_CLOSURE_VALID","F22_RADAR_STT_CLOSURE_VALID","F22_RADAR_COVERAGE_VALID",
-        "F22_RADAR_SEARCH_REQUEST_VALID","F22_RADAR_SECONDARY_SWAP_AVAILABLE",
+        "F22_RADAR_SEARCH_REQUEST_VALID","F22_RADAR_SECONDARY_SWAP_AVAILABLE","F22_SHOOT_COUNT",
+        "F22_RADAR_SELECTED_RANK","F22_RADAR_SELECTED_STT","F22_RADAR_SELECTED_ALT_VALID",
+        "F22_RADAR_SELECTED_MACH_VALID","F22_RADAR_SELECTED_ASPECT",
         "F22_RADAR_TRACK_COUNT","F22_RADAR_DRAWN_COUNT","F22_TWS_ACTIVE","F22_TWS_TARGET_ID",
+        "F22_RADAR_GLOBES_VALID","F22_RADAR_RAID_COUNT",
         "F22N_IFF_INTERROGATOR_STATUS","F22_RADAR_IFF_ON","F22_RADAR_IFF_REQUEST","F22_RADAR_IFF_REMAINING"}) do
         put(name,0)
     end
-    for index=1,24 do put(string.format("F22_SCOPE_%02d_VALID",index),0)end
+    for index=1,24 do put(string.format("F22_SCOPE_%02d_VALID",index),0);put(shoot_sources[index],0)end
+    shown.attack:clear(); put("F22_RADAR_SEARCH_OUTLINE_VALID", 0); put("F22_RADAR_CURSOR_ALT_VALID", 0)
 end
 local function publish_quality(prefix, t)
 	local age = computer:age(t)
@@ -480,7 +581,6 @@ end
 function update()
 	local model_time = sync_model_clock()
 	if not model_time then withdraw_clock();return end
-	local step = 0
 	local cursor_dt = cursor_clock and model_time - cursor_clock or 0
 	cursor_clock = model_time
 	if not display.finite(cursor_dt) or cursor_dt < 0 or cursor_dt > .25 then
@@ -509,7 +609,7 @@ function update()
 			heading = heading,
 			pitch = pitch,
 			roll = roll,
-			time = computer.clock + step,
+			time = computer.clock,
 		}
 	end
 	latest_pose = pose
@@ -527,24 +627,18 @@ function update()
 		computer:move_cursor(x_rate * cursor_dt * 0.4, y_rate * cursor_dt * 0.4, nil, 60)
 	end
 	local powered = computer.power and get("MAIN_POWER") > 0.5
+	-- A lock IFF result survives only while STT continues across frames.
 	local now_stt = get("F22N_RADAR_MODE") == 3
-	if now_stt and not was_stt then
-		lock_iff = nil
-	end
-	if not now_stt then
+	if not (now_stt and was_stt) then
 		lock_iff = nil
 	end
 	was_stt = now_stt
 	identification:update(computer.clock, powered)
-	put("F22_RADAR_EMISSION_INHIBIT", emission_inhibited and 1 or 0)
-	identification:publish(put)
-	put("F22_RADAR_SUPPLY", powered and 1 or 0)
 	put("RADAR_PWR", powered and 1 or 0)
 	local ready = get("F22_AESA_DRIVER_READY") == 1
 	local service_resource = radar_resource:update(computer.clock,powered)
 	ready = ready and service_resource >= resource_policy.minimum_resource and pose~=nil
 	radar_resource:publish(put)
-	put("F22_RADAR_DEVICE_ID", devices.RADAR_NATIVE)
 	-- The A/G computer keeps its frozen picture powered in SIL while the
 	-- owned AESA transmitter is independently inhibited.
 	if hud_mode==7 then
@@ -563,23 +657,23 @@ function update()
 		donor_cue:retire(computer.clock)
 		sensor_tasks:reset()
 		sensor_tasks:publish(put,computer.clock)
-		local background = aesa:read(computer.clock + step, pose, display)
+		local background = aesa:read(computer.clock, pose, display)
 		put("F22_RADAR_OBSERVATION_BACKEND_READY", aesa.ready and 1 or 0)
 		if aesa.generation_changed then computer:reset();aesa.locked,aesa.acquiring=nil,nil end
-		computer:update(step, background, 1, aesa.ready)
+		computer:update(0, background, 1, aesa.ready)
 		identification:apply(computer,aesa.generation,computer.clock)
 		identification:publish(put)
 		aesa:publish(computer.clock, computer, service_resource, powered and ready, true, nil)
 		put("F22_RADAR_SUPPORT_ENABLED", requested_power and aesa.ready and 1 or 0)
 		put("F22_TWS_ACTIVE",0);put("F22_TWS_TARGET_ID",0)
 		tactical.publish(computer, put, powered and ready,nil,aesa.generation)
+		shown.without_radar(pose, computer.clock)
 		if telemetry then telemetry:sample(computer.clock,pose) end
 		return
 	end
 	put("F22_AG_RADAR_OPERATING", 0)
 	put("F22_AG_RADAR_EMITTING",0)
-	ag.controls.active=false;ag.controls.active_end=nil;ag.controls.pending=0
-	ag:cancel_preview()
+	ag:leave()
 	put("F22_RADAR_FC_ENABLE", 1)
 	if pending_unlock then
 		-- The acquisition request may be newer than the last mode publication.
@@ -589,23 +683,19 @@ function update()
 		acquiring = false
 	end
 	measured_motion:update()
-	if computer.velocity_view:refresh(computer, pose, measured_motion, computer.clock) then
-		native_command(510)
-	end
-	local observations = aesa:read(computer.clock + step, pose, display)
+	local observations = aesa:read(computer.clock, pose, display)
 	if aesa.generation_changed then computer:reset();aesa.locked,aesa.acquiring=nil,nil end
 	local observations_ready = aesa.ready == true
 	put("F22_RADAR_OBSERVATION_BACKEND_READY", observations_ready and 1 or 0)
-	local native_mode = aesa:state(computer.clock + step, computer, observations)
+	local native_mode = aesa:state(computer.clock, computer, observations)
 	local stt_observation = nil
 	for i = 1, #observations do
 		if observations[i].native_id == aesa.locked then stt_observation = observations[i]; break end
 	end
 	if powered and ready then
-		computer:update(step, observations, native_mode, observations_ready)
+		computer:update(0, observations, native_mode, observations_ready)
 	else
 		computer:reset()
-		computer.clock = computer.clock + step
 	end
 	if native_mode == 3 and stt_observation then
 		for id, t in pairs(computer.tracks) do
@@ -626,11 +716,37 @@ function update()
 	end
 	identification:apply(computer,aesa.generation,computer.clock)
 	identification:publish(put)
+	-- Shoot list and missile-on-file state, then the post-launch TWS auto-advance.
+	local launched = missiles_on_tracks()
+	local correlated = contact_metadata.read(get, computer.clock, aesa.generation)
+	threat_pose, threat_correlated = pose, correlated
+	computer:rank_threats(classify_threat)
+	threat_pose, threat_correlated = nil, nil
+	-- AUTO sensor manager: globe classification, native globe priority slots
+	-- and a directed IFF interrogation for files entering globes 2-3.
+	local iff_candidate = sensor_manager:update(computer, get)
+	if iff_candidate and powered and ready and pose and identification.automatic
+		and identification.mode == 0 and native_mode ~= 3 then
+		local _, iff_az, iff_el = display.body_observation(iff_candidate, pose, computer:age(iff_candidate))
+		if display.finite(iff_az) and display.finite(iff_el) then
+			local accepted = identification:request("interrogate", computer.clock, iff_az, iff_el)
+			sensor_manager:interrogated(iff_candidate, computer.clock, accepted)
+			identification:publish(put)
+		end
+	end
+	if launched and powered and ready and native_mode ~= 3 then
+		pilot_control.advance_after_launch(computer)
+	end
+	for i = 1, 24 do
+		local t = computer.shoot_list[i]
+		put(shoot_sources[i], t and t.native_id or 0)
+	end
+	put("F22_SHOOT_COUNT", #computer.shoot_list)
+	local support = aesa:support_targets()
 	local required = {}
 	for i = 1, 8 do
-		local p = string.format("F22_MSL_%02d_", i)
-		local id = get(p .. "TARGET")
-		if get(p .. "SUPPORT_REQUIRED") > 0.5 and display.finite(id) and id > 0 then
+		local id = support[i]
+		if display.finite(id) and id > 0 then
 			required[#required + 1] = id
 		end
 	end
@@ -645,12 +761,12 @@ function update()
 	scan=sensor_tasks:update(computer.clock,computer,scan,rf_cues,
 		telemetry_config.rf_tasking_enabled~=false and powered and ready and pose~=nil and get("HUD_MODE")~=7)
 	scan=donor_cue:apply(computer.clock,pose,scan,requested_power and observations_ready and pose~=nil
-        and (computer.mode=="RWS" or computer.mode=="TWS" or computer.mode=="SAM" or computer.mode=="VSR")
+        and (computer.mode=="AUTO" or computer.mode=="RS" or computer.mode=="MTT" or computer.mode=="VRS")
         and native_mode~=3 and not computer.acquire,computer)
 	-- IRST contributes a bearing cue only. All radar detection and lock remain owned here.
 	scan=irst_cue:apply(computer.clock,scan,powered and ready and get('HUD_MODE')~=7
 		and native_mode~=3 and not computer.acquire)
-	aesa:publish(computer.clock, computer, service_resource, powered and ready, false, scan)
+	aesa:publish(computer.clock, computer, service_resource, powered and ready, false, scan, support)
 	sensor_tasks:publish(put,computer.clock,scan)
 	if log and log.write then
 		local task=sensor_tasks.status or{}
@@ -668,10 +784,6 @@ function update()
 	end
 	put("F22_RADAR_SEARCH_REQUEST_VALID", powered and ready and scan and 1 or 0)
 	put("F22_RADAR_SCAN_OBLIGATIONS", scan and scan.obligations or 0)
-	put("F22_RADAR_SUPPORT_OVERDUE", scan and scan.support_overdue or 0)
-	put("F22_RADAR_SUPPORT_TASKS", scan and scan.support_count or 0)
-	put("F22_RADAR_REVISIT_REMAINING", scan and scan.support_count > 0 and scan.revisit_remaining or 0)
-	put("F22_RADAR_SUPPORT_DEGRADED", scan and scan.support_count > 0 and (scan.support_overdue > 0) and 1 or 0)
 	put("F22_RADAR_SCAN_RANGE_NM", scan and scan.range / 1852 or computer:range() / 1852)
 	local mode = not powered and "OFF"
 		or (not ready or (not observations_ready and native_mode ~= 3)) and "SENSOR N/A"
@@ -680,13 +792,10 @@ function update()
 		or native_mode == 3 and "STT"
 		or computer.acquire and "ACQ"
 		or computer.mode
-	put("F22_RADAR_MODE_TEXT", mode)
-	put(
-		"F22_RADAR_MODE_CODE",
-		({ OFF = 0, STBY = 1, RWS = 2, TWS = 3, ACQ = 4, STT = 5,
-			BORE = 6, VACQ = 7, WIDE = 8, ["SENSOR N/A"] = 9, SAM = 10, VSR = 11 })[mode]
-			or 9
-	)
+	-- Short mode codes: AUTO, RS, VRS, MTT, CUED, RAID, ACM <pattern>, ACQ, STT.
+	put("F22_RADAR_MODE_TEXT", computer:profile() and mode == computer.mode and "ACM " .. mode or mode)
+	put("F22_RADAR_MODE_CODE", Radar_Computer.mode_codes[mode] or 9)
+	put("F22_RADAR_RAID_COUNT", powered and ready and computer.mode == "RAID" and computer.raid_count or 0)
 	local sr, sa, se = 0, 0, 0
 	if stt_observation then
 		sr, sa, se = stt_observation.range, stt_observation.az, stt_observation.el
@@ -709,8 +818,9 @@ function update()
 	put("F22_RADAR_STT_AZIMUTH", stt_valid and sa or 0)
 	put("F22_RADAR_STT_ELEVATION", stt_valid and se or 0)
 	local identified_track = stt_observation and computer:source(stt_observation.native_id)
-	local friend = stt_valid and (stt_observation.iff == 1 or identified_track and identified_track.iff == 1)
-	put("F22_RADAR_STT_IFF", friend and 1 or stt_valid and identified_track and identified_track.iff == 0 and 0 or -1)
+	-- Only matched IFF replies identify a track; there is no hostile classification source.
+	local friend = stt_valid and identified_track and identified_track.iff == 1
+	put("F22_RADAR_STT_IFF", friend and 1 or -1)
 	local closure = stt_valid and measured_motion.valid
 		and closure_math.relative(stt_observation, pose, measured_motion, computer.clock)
 	local closure_valid = type(closure) == "number"
@@ -727,16 +837,30 @@ function update()
     local pan_x, pan_y = expansion.pan(computer, pose, scope_range, display)
     put("F22_RADAR_PAN_X", pan_x); put("F22_RADAR_PAN_Y", pan_y)
     put("F22_RADAR_ZOOM", computer.zoom_factor)
+	-- Globe rings (AUTO only) as quantized page radii on the unexpanded scope.
+	local globes_valid = powered and ready and computer.search_mode == "AUTO" and computer.globes ~= nil
+	put("F22_RADAR_GLOBES_VALID", globes_valid and 1 or 0)
+	for index = 1, 5 do
+		local radius = globes_valid and computer.globes[index] or 0
+		local step = math.floor(display.radius * radius / scope_range / globe.step + .5)
+		put(globe.steps[index], globes_valid and step >= 1 and step <= globe.count and step or 0)
+		put(globe.ranges[index], radius / 1852)
+	end
 	put("F22_RADAR_RANGE_NM", scope_range / 1852)
 	put("F22_RADAR_HALF_RANGE_NM", scope_range / 3704)
 	put("F22_RADAR_AZ_DEG", computer.azimuth)
-	put("F22_RADAR_SEARCH_WIDTH_DEG", computer.azimuth * 2)
-	put("F22_RADAR_SEARCH_HEIGHT_DEG", computer.vertical_span)
+	-- AUTO/CUED/RAID own their volume; the AZ/HT labels show what is searched.
+	local _, _, volume_az, volume_el = computer:search_volume()
+	local owned_volume = computer.mode == "AUTO" or computer.mode == "CUED" or computer.mode == "RAID"
+	put("F22_RADAR_SEARCH_WIDTH_DEG", owned_volume and math.deg(volume_az) * 2 or computer.azimuth * 2)
+	put("F22_RADAR_SEARCH_HEIGHT_DEG", owned_volume and math.deg(volume_el) * 2 or computer.vertical_span)
 	put("F22_RADAR_EL_DEG", math.deg(computer.elevation))
-	put("PMFD_RADAR_SELECTION", computer.search_mode == "TWS" and 1 or 0)
-	put("F22_RADAR_SAM_SELECTED", computer.search_mode == "SAM" and 1 or 0)
-    local velocity_scope = computer.mode == "VSR" and native_mode ~= 3
-    put("F22_RADAR_VSR_SELECTED", computer.search_mode == "VSR" and 1 or 0)
+	put("PMFD_RADAR_SELECTION", Radar_Computer.multi_target[computer.search_mode] and 1 or 0)
+	put("F22_RADAR_AUTO_SELECTED", computer.search_mode == "AUTO" and 1 or 0)
+	put("F22_RADAR_CUED_SELECTED", computer.search_mode == "CUED" and 1 or 0)
+	put("F22_RADAR_RAID_SELECTED", computer.search_mode == "RAID" and 1 or 0)
+    local velocity_scope = computer.mode == "VRS" and native_mode ~= 3
+    put("F22_RADAR_VSR_SELECTED", computer.search_mode == "VRS" and 1 or 0)
     put("F22_RADAR_VSR_ACTIVE", velocity_scope and 1 or 0)
     put("F22_RADAR_VSR_READY", velocity_scope and computer.velocity_view.ready and 1 or 0)
     local velocity_low, velocity_high = computer.velocity_view:limits()
@@ -762,6 +886,16 @@ function update()
 	local expanded = velocity_scope and computer.velocity_view.expanded or not velocity_scope and computer.expand
 	put("F22_RADAR_EXPANDED", expanded and 1 or 0)
 	put("F22_RADAR_COVERAGE_ROT", scan_az)
+	-- Outline of the same commanded volume, out to the searched range.
+	local outline = powered and ready and shown.coverage.outline(get("F22_AESA_CONTROL_AZ"), scan_az,
+		(scan and scan.range or computer:range()) / scope_range, display, shown.outline_points)
+	put("F22_RADAR_SEARCH_OUTLINE_VALID", outline and 1 or 0)
+	if outline then
+		for i = 1, shown.coverage.points do
+			put(shown.outline_names[i][1], shown.outline_points[i][1])
+			put(shown.outline_names[i][2], shown.outline_points[i][2])
+		end
+	end
 	local selected = computer.selected and computer.tracks[computer.selected]
 	local ar, aa, ae = computer.cursor_range, computer.cursor_az, computer.elevation
 	-- Acquisition requests enter our own beam scheduler and require a new
@@ -790,11 +924,20 @@ function update()
     if not velocity_scope then cursor_x, cursor_y = cursor_x+pan_x, cursor_y+pan_y end
 	put("F22_RADAR_CURSOR_X", cursor_x)
 	put("F22_RADAR_CURSOR_Y", cursor_y)
+	-- Altitude band (kft) the commanded elevation coverage spans at the cursor range.
+	local cover_high, cover_low = nil, nil
+	if powered and ready and pose and not velocity_scope then
+		cover_high, cover_low = shown.coverage.altitudes(pose.altitude, computer.cursor_range,
+			get("F22_AESA_CONTROL_EL"), scan_el)
+	end
+	put("F22_RADAR_CURSOR_ALT_VALID", cover_high and 1 or 0)
+	put("F22_RADAR_CURSOR_ALT_HI_KFT", cover_high or 0)
+	put("F22_RADAR_CURSOR_ALT_LO_KFT", cover_low or 0)
 	local locked_track = stt_observation and computer:source(stt_observation.native_id)
 	local visible = {}
 	if powered and ready and native_mode == 3 then
 		local r, a, e = sr, sa, se
-		if stt_valid and math.abs(a) <= math.rad(60) then
+		if stt_valid and math.abs(a) <= telemetry_config.array_limit then
 			lock_iff = get("F22_RADAR_STT_IFF")
 			visible[1] = {
 				id = locked_track and locked_track.id or 0,
@@ -803,7 +946,6 @@ function update()
 				el = e,
 				stt = true,
 				iff = lock_iff or -1,
-				ident_class = locked_track and locked_track.ident_class or lock_iff,
 				native_id = locked_track and locked_track.native_id or nil,
 			}
 			visible[1].observed = locked_track and locked_track.observed
@@ -857,7 +999,10 @@ function update()
 		log.write("F22_RADAR", log.INFO, diagnostic)
 		last_diagnostic = diagnostic
 	end
-    local correlated=contact_metadata.read(get,computer.clock,aesa.generation)
+	shown.roster_library.read(get, shown.roster)
+	-- The attack format redraws at 20 Hz; the scope keeps the radar frame rate.
+	local attack_due = computer.clock < shown.stamp or computer.clock - shown.stamp >= .05
+	local attack_count = 0
 	for i = 1, 24 do
 		local t = visible[i]
 		local p = string.format("F22_SCOPE_%02d_", i)
@@ -865,9 +1010,8 @@ function update()
 		local current_az = t and (t.current_az or t.az) or 0
 		local valid = t
 			and current_range >= 40
-			and math.abs(current_az) <= math.rad(60)
+			and math.abs(current_az) <= telemetry_config.array_limit
 			and (computer.expand or current_range <= scope_range)
-		put(p .. "VALID", valid and 1 or 0)
 		local age = t and t.observed and math.max(0, computer.clock - t.observed) or 0
 		local x, y = 0, 0
 		if t then
@@ -884,10 +1028,11 @@ function update()
 		end
 		put(p .. "SELECTED", t and (t.stt or (t.id and t.id == computer.selected)) and 1 or 0)
 		put(p .. "SECONDARY", t and t.id == computer.secondary and 1 or 0)
-		put(
-			p .. "DESIGNATED",
-			t and (t.designated or t.id == computer.selected or t.id == computer.secondary) and 1 or 0
-		)
+		-- Only the primary and secondary are designated; no retained history.
+		put(p .. "DESIGNATED", t and (t.stt or t.id == computer.selected or t.id == computer.secondary) and 1 or 0)
+		put(p .. "STT", t and t.stt and 1 or 0)
+		local ranked = t and t.stt and locked_track or t
+		put(p .. "RANK", ranked and ranked.shoot_rank or 0)
         local joined=t and correlated[t.native_id]
         local ew_signal=joined and joined.signal or 0
 		put(p..'LABEL_CODE',contact_metadata.label(t,joined))
@@ -908,13 +1053,28 @@ function update()
 		local identity_track = t and t.stt and (locked_track or stt_observation) or t
 		local affiliation = display.affiliation(t and t.iff, identity_track, computer.clock)
 		-- Coalition metadata colors detected tracks without claiming an IFF reply.
-		put(p .. "AFFILIATION", contact_metadata.affiliation(affiliation, joined))
+		local shown_affiliation = contact_metadata.affiliation(affiliation, joined)
+		put(p .. "AFFILIATION", shown_affiliation)
+		-- Flight position (0 = not a numbered member of the own flight).
+		local flight_number = t and shown_affiliation == 3 and t.native_id and shown.roster[t.native_id] or 0
+		put(p .. "FLIGHT_NUM", flight_number)
 		put(p .. "ALT_VALID", t and display.finite(t.altitude) and 1 or 0)
 		put(p .. "ALT_FT", t and t.altitude and t.altitude * 3.280839895 or 0)
         -- STT's display record contains current LOS geometry, not measured velocity.
         -- Keep motion tied to its matching sensor track and original observation time.
         local motion_track = t
         if t and t.stt then motion_track = locked_track or stt_observation end
+		if t and attack_due then
+			attack_count = attack_count + 1
+			local c = shown.contacts[attack_count] or {}
+			shown.contacts[attack_count] = c
+			c.track, c.vector, c.age = t, motion_track, age
+			c.selected = (t.stt or (t.id and t.id == computer.selected)) and true or false
+			c.secondary = t.id ~= nil and t.id == computer.secondary
+			c.stt = t.stt and true or false
+			c.rank = ranked and ranked.shoot_rank or 0
+			c.affiliation, c.flight = shown_affiliation, flight_number
+		end
 		local length, rotation, moving = motion.radar(
             motion_track, computer.clock, heading, scope_range, display.radius)
         local vector_valid = valid and moving and not velocity_scope
@@ -927,6 +1087,12 @@ function update()
         put(p .. "VECTOR_VALID", vector_valid and 1 or 0)
 	end
 	put("F22_RADAR_DRAWN_COUNT", drawn_count)
+	shown.offboard_flight()
+	if attack_due then
+		shown.stamp = computer.clock
+		shown.attack:update(computer.clock, pose, shown.contacts, attack_count, shown.roster,
+			display.scope_observation, powered and ready and computer.cursor_range or nil, computer.cursor_az)
+	end
 	if telemetry_config.telemetry_enabled then
 		local rows = {}
 		for i = 1, 24 do
@@ -950,7 +1116,7 @@ function update()
 			last_fusion = signature
 		end
 	end
-	if powered and computer.clock >= next_scope_diagnostic and log and log.write then
+	if telemetry_config.telemetry_enabled and powered and computer.clock >= next_scope_diagnostic and log and log.write then
 		next_scope_diagnostic = computer.clock + 1
 		log.write(
 			"F22_RADAR_SCOPE",
@@ -995,7 +1161,8 @@ function update()
 	put("F22_RADAR_SECONDARY_EL", e2)
 	put("F22_RADAR_SECONDARY_RANGE", r2)
 	put("F22_RADAR_SECONDARY_AGE", age2)
-	put("F22_RADAR_SECONDARY_SWAP_AVAILABLE", secondary and native_mode ~= 3 and 1 or 0)
+	put("F22_RADAR_SECONDARY_SWAP_AVAILABLE", powered and ready and secondary and computer:quality(secondary) > 0
+		and native_mode ~= 3 and 1 or 0)
 	local support_tracks = {}
 	local priority = {}
 	for _, id in ipairs(required) do
@@ -1024,17 +1191,14 @@ function update()
 		put(p .. "ID", t and t.native_id or 0)
 		put(p .. "AGE", t and math.max(0, computer.clock - t.observed) or 999)
 	end
-	publish_sequence = publish_sequence + 1
 	-- Support of an existing launched ID is independent of selecting a new
 	-- TWS launch target. The electronic scheduler continues servicing other files.
 	put("F22_RADAR_SUPPORT_ENABLED", requested_power and aesa.ready and 1 or 0)
-	put("F22_TWS_ACTIVE", powered and ready and computer.mode == "TWS" and native_mode ~= 3 and 1 or 0)
+	put("F22_TWS_ACTIVE", powered and ready and computer:multi_target() and native_mode ~= 3 and 1 or 0)
 	put("F22_TWS_TARGET_ID", computer:supportable(selected) and selected.native_id or 0)
 	publish_pilot_context(powered, ready, selected)
 	put("F22_TWS_TARGET_AGE", selected and math.max(0, computer.clock - selected.observed) or 999)
-	put("F22_TWS_TARGET_RANGE", selected and (selected.current_range or selected.range) or 0)
 	tactical.publish(computer, put, powered and ready, stt_observation,aesa.generation)
-	put("F22_TWS_PUBLISH_SEQUENCE", publish_sequence)
 	local quality_track = selected
 	if native_mode == 3 then
 		quality_track = locked_track
@@ -1050,6 +1214,17 @@ function update()
 		"F22_RADAR_SELECTED_RANGE_NM",
 		stt_valid and sr / 1852 or selected and (selected.current_range or selected.range) / 1852 or 0
 	)
+	-- Primary data block: shoot-list rank, STT, altitude, Mach and aspect.
+	local data_track = quality_track or selected
+	put("F22_RADAR_SELECTED_RANK", data_track and data_track.shoot_rank or 0)
+	put("F22_RADAR_SELECTED_STT", stt_valid and 1 or 0)
+	local data_altitude = data_track and data_track.altitude
+	put("F22_RADAR_SELECTED_ALT_VALID", display.finite(data_altitude) and 1 or 0)
+	put("F22_RADAR_SELECTED_ALT_FT", display.finite(data_altitude) and data_altitude * 3.280839895 or 0)
+	local mach = target_mach(data_track)
+	put("F22_RADAR_SELECTED_MACH_VALID", mach and 1 or 0)
+	put("F22_RADAR_SELECTED_MACH", mach or 0)
+	put("F22_RADAR_SELECTED_ASPECT", aspect_code(data_track, pose))
 	-- A designated TWS/search track is a HUD cue, not an STT weapon solution.
 	local designation_age = selected and math.max(0, computer.clock - selected.observed) or 999
 	local dr, da, de = 0, 0, 0
@@ -1085,11 +1260,6 @@ function update()
 	end
 	put("F22_RADAR_SELECTED_CLOSURE_VALID", selected_closure ~= nil and 1 or 0)
 	put("F22_RADAR_SELECTED_CLOSURE_KTS", selected_closure or 0)
-	if telemetry and type(get_model_time) == "function" then
-		local ok, model_time = pcall(get_model_time)
-		if ok then
-			telemetry:sample(model_time, pose)
-		end
-	end
+	if telemetry then telemetry:sample(model_time, pose) end
 end
 need_to_be_closed = false

@@ -1,18 +1,50 @@
 // GPL-3.0-or-later. Standalone pressure altimeter driven by the public EFM atmosphere callback.
 #include "NativeAltimetry.h"
+#include "NativeDiagnostics.h"
+#include "NativeHostAccess.h"
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <cmath>
-#include <map>
-#include <string>
 namespace NativeAltimetry { namespace {
-using Clock=double(__cdecl*)();
-Clock clock_fn{};
-std::map<std::string,void*> handles;
+// Shared model clock; false when World.dll or its clock is unavailable.
+bool clock_now(double& now){return NativeHostAccess::model_time(now);}
+// The main altimeter's request result for this model time, reused by the standby.
+double request_checked_at=NAN;bool request_accepted=false;
+// Datum height for the last selected setting (same for main and standby).
+double datum_selected=NAN,datum_height=0;
+// Transport ages in model seconds; mirror Altitude_Snapshot.lua maximum_age/future_tolerance.
+constexpr double result_max_age = .2;
+constexpr double future_tolerance = .01;
+// Cockpit parameter handles, resolved once per spawn (no per-access string key).
+struct Param { const char* name; void* handle; };
+Param request_valid{"F22_ALT_PRESSURE_REQUEST_VALID", nullptr};
+Param request_mmhg{"F22_ALT_PRESSURE_MMHG", nullptr};
+Param request_time{"F22_ALT_PRESSURE_REQUEST_TIME", nullptr};
+Param standby_failure{"F22_ALT_STANDBY_FAILURE", nullptr};
+Param native_valid{"F22_ALTIMETER_NATIVE_VALID", nullptr};
+Param native_ready{"F22_ALTIMETER_NATIVE_READY", nullptr};
+Param native_reason{"F22_ALTIMETER_NATIVE_REASON", nullptr};
+Param actual_mmhg{"F22_ALT_ACTUAL_PRESSURE_MMHG", nullptr};
+Param native_baro{"F22_ALT_NATIVE_BARO_M", nullptr};
+Param result_time{"F22_ALTIMETER_RESULT_TIME", nullptr};
+Param standby_reason{"F22_ALT_STANDBY_NATIVE_REASON", nullptr};
+Param standby_metres{"F22_ALT_STANDBY_NATIVE_M", nullptr};
+Param standby_stamp_param{"F22_ALT_STANDBY_NATIVE_STAMP", nullptr};
+Param standby_valid{"F22_ALT_STANDBY_NATIVE_VALID", nullptr};
+Param diagnostics_switch{NativeDiagnostics::switch_param, nullptr};
+Param* const all_params[] = {&request_valid, &request_mmhg, &request_time, &standby_failure,
+    &native_valid, &native_ready, &native_reason, &actual_mmhg, &native_baro, &result_time,
+    &standby_reason, &standby_metres, &standby_stamp_param, &standby_valid, &diagnostics_switch};
 double stamp=-100,value=0,selected=760;bool valid=false;
 double standby_stamp=-100,standby_value=0;
-void* handle(EDPARAM&p,const char*n){auto&h=handles[n];if(!h)h=p.getParamHandle(n);return h;}
-void put(EDPARAM&p,const char*n,double v){p.setParamNumber(handle(p,n),v);}
+void* handle(EDPARAM&p,Param&param){if(!param.handle)param.handle=p.getParamHandle(param.name);return param.handle;}
+void put(EDPARAM&p,Param&param,double v){p.setParamNumber(handle(p,param),v);}
+// 11-L12: the reason codes have no cockpit or test reader; publish them only
+// while the shared diagnostics switch (NativeDiagnostics.h) is on.
+void put_reason(EDPARAM&p,Param&param,double v){
+ double on=0;
+ if(p.getParamNumber(handle(p,diagnostics_switch),on)&&on>.5)put(p,param,v);
+}
 // U.S. Standard Atmosphere 1976, Part 1. The admitted pressure range stays below 32 km.
 // Altimeter setting shifts the datum independently of the standard atmosphere.
 double pressure_height(double pa) {
@@ -41,62 +73,61 @@ bool pressure_sample(double pa) {
 }
 bool pressure_request(EDPARAM& p, double now) {
  double active = 0, request = 0, time = 0;
- if (!p.getParamNumber(handle(p, "F22_ALT_PRESSURE_REQUEST_VALID"), active)) return false;
+ if (!p.getParamNumber(handle(p, request_valid), active)) return false;
  if (active == 0) return true;
- if (active != 1 || !p.getParamNumber(handle(p, "F22_ALT_PRESSURE_MMHG"), request)
-     || !p.getParamNumber(handle(p, "F22_ALT_PRESSURE_REQUEST_TIME"), time)) return false;
+ if (active != 1 || !p.getParamNumber(handle(p, request_mmhg), request)
+     || !p.getParamNumber(handle(p, request_time), time)) return false;
  if (!std::isfinite(request) || request < 650 || request > 820 ||
-     !std::isfinite(time) || now < time - .01 || now - time > .2) return false;
+     !std::isfinite(time) || now < time - future_tolerance || now - time > result_max_age) return false;
  selected = request;
  return true;
 }
 bool standby_healthy(EDPARAM& p) {
  double failure = NAN;
- const auto read = p.ed_param_api.pfn_ed_cockpit_parameter_value_to_number;
- const auto fault = handle(p, "F22_ALT_STANDBY_FAILURE");
- return fault && read && read(fault, failure, false) && failure == 0;
+ return p.getParamNumber(handle(p, standby_failure), failure) && failure == 0;
+}
+double datum() {
+ if (selected != datum_selected) { datum_selected = selected; datum_height = pressure_height(selected * 101325 / 760); }
+ return datum_height;
 }
 }
-void reset(){handles.clear();valid=false;stamp=-100;value=0;selected=760;clock_fn=nullptr;
- standby_stamp=-100;standby_value=0;}
+void reset(){for(auto* param:all_params)param->handle=nullptr;valid=false;stamp=-100;value=0;selected=760;
+ standby_stamp=-100;standby_value=0;request_checked_at=NAN;request_accepted=false;datum_selected=NAN;datum_height=0;}
 void update(EDPARAM&p,double static_pressure_pa,bool sample_valid){
- const auto unavailable=[&](int reason){valid=false;put(p,"F22_ALTIMETER_NATIVE_VALID",0);put(p,"F22_ALTIMETER_NATIVE_READY",0);put(p,"F22_ALTIMETER_NATIVE_REASON",reason);};
+ const auto unavailable=[&](int reason){valid=false;put(p,native_valid,0);put(p,native_ready,0);put_reason(p,native_reason,reason);};
  // Preserve the last fresh healthy publication while solving the next sample.
  // Concurrent cockpit readers must not see a manufactured invalid pulse each frame.
- if(!clock_fn){auto world=GetModuleHandleW(L"World.dll");if(world)clock_fn=reinterpret_cast<Clock>(GetProcAddress(world,"?GetModelTime@wTime@@SANXZ"));}
- if(!clock_fn){unavailable(1);return;}
- const double now=clock_fn();
- if(!sample_valid||!std::isfinite(now)||!pressure_sample(static_pressure_pa)){unavailable(6);return;}
- if(!pressure_request(p,now)){unavailable(5);return;}
- value=pressure_height(static_pressure_pa)-pressure_height(selected*101325/760);
+ double now=NAN;
+ if(!clock_now(now)){unavailable(1);return;}
+ if(!sample_valid||!pressure_sample(static_pressure_pa)){unavailable(6);return;}
+ request_checked_at=now;request_accepted=pressure_request(p,now);
+ if(!request_accepted){unavailable(5);return;}
+ value=pressure_height(static_pressure_pa)-datum();
  if(!std::isfinite(value)||value< -3000||value>32000){unavailable(6);return;}
  stamp=now;valid=true;
- put(p,"F22_ALT_ACTUAL_PRESSURE_MMHG",selected);put(p,"F22_ALT_NATIVE_BARO_M",value);
- put(p,"F22_ALTIMETER_RESULT_TIME",now);put(p,"F22_ALTIMETER_NATIVE_REASON",0);
- put(p,"F22_ALTIMETER_NATIVE_READY",1);put(p,"F22_ALTIMETER_NATIVE_VALID",1);
+ put(p,actual_mmhg,selected);put(p,native_baro,value);
+ put(p,result_time,now);put_reason(p,native_reason,0);
+ put(p,native_ready,1);put(p,native_valid,1);
 }
 void update_standby(EDPARAM& p, double static_pressure_pa, bool sample_valid) {
- const double now = clock_fn ? clock_fn() : NAN;
+ double now = NAN;
  int reason = 0;
- if (!clock_fn || !std::isfinite(now)) reason = 1;
+ if (!clock_now(now)) reason = 1;
  else if (!sample_valid || !standby_healthy(p) || !pressure_sample(static_pressure_pa)) reason = 6;
- else if (!pressure_request(p, now)) reason = 5;
+ // Same model time as the main altimeter: reuse its parse of the shared request.
+ else if (!(now == request_checked_at ? request_accepted : pressure_request(p, now))) reason = 5;
  if (reason == 0) {
-  const double computed = pressure_height(static_pressure_pa) - pressure_height(selected * 101325 / 760);
+  const double computed = pressure_height(static_pressure_pa) - datum();
   if (!std::isfinite(computed) || computed < -3000 || computed > 32000) reason = 6;
   else { standby_value = computed; standby_stamp = now; }
  }
- put(p, "F22_ALT_STANDBY_NATIVE_REASON", reason);
- put(p, "F22_ALT_STANDBY_NATIVE_M", standby_value);
- put(p, "F22_ALT_STANDBY_NATIVE_STAMP", standby_stamp);
- put(p, "F22_ALT_STANDBY_NATIVE_VALID", reason == 0 ? 1 : 0);
+ put_reason(p, standby_reason, reason);
+ put(p, standby_metres, standby_value);
+ put(p, standby_stamp_param, standby_stamp);
+ put(p, standby_valid, reason == 0 ? 1 : 0);
 }
-bool altitude(double& metres){if(!valid||!clock_fn)return false;double now=clock_fn();
- if(!std::isfinite(now)||now<stamp||now-stamp>.2)return false;metres=value;return true;}
-bool model_time(double& seconds) {
- if (!clock_fn) return false;
- seconds = clock_fn();
- return std::isfinite(seconds);
-}
+bool altitude(double& metres){double now=NAN;if(!valid||!clock_now(now))return false;
+ if(now<stamp||now-stamp>result_max_age)return false;metres=value;return true;}
+bool model_time(double& seconds) { return clock_now(seconds); }
 
 }

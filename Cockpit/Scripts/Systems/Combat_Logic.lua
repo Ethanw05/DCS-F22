@@ -20,6 +20,10 @@ local ground_modes = {ag_gun = true, ag_ccip = true, ag_auto = true, ag_cycle = 
 local hud_actions = {
 	[1] = {tdc = true, tms_down = true},
 	[7] = {tdc = true, tms_up = true, tms_down = true},
+	-- HUD as SOI in A/A: TMS up bugs nearest boresight, TMS right steps the shoot list.
+	[2] = {tms_up = true, tms_right = true},
+	[3] = {tms_up = true, tms_right = true},
+	[5] = {tms_up = true, tms_right = true},
 }
 local ground_inputs = {tdc = "ground_tdc", tms_up = "ground_acquire"}
 local release_inputs = {trigger_first = true, trigger_second = true, pickle = true}
@@ -28,8 +32,10 @@ local display_focus = {dms_up = 1, dms_left = 3, dms_right = 4, display_lower = 
 local radar_actions = {
 	radar_range = "range_cycle", radar_azimuth = "azimuth", radar_search = "search_toggle",
 }
-local defense_programs = {cms_up = 1, cms_push = 3}
-local defense_actions = {cms_down = "defense_stop", cms_left = "defense_previous", cms_right = "defense_next"}
+-- CMS: left/right run fixed programs 1/2, forward/aft one flare/chaff,
+-- depress dispenses flare+chaff continuously until released (see s:input).
+local defense_programs = {cms_left = 1, cms_right = 2}
+local defense_actions = {cms_up = "defense_flare", cms_down = "defense_chaff"}
 local utility_actions = {
 	expand = "expand", zoom_in = "zoom_in", zoom_out = "zoom_out", zoom_normal = "zoom_normal",
 	mrm_visual = "mrm_visual", paddle = "autopilot_off", arm = "arm", radar_power = "power",
@@ -54,6 +60,10 @@ function M.new(emit)
 	function s:observe_mode(mode)
 		self:cancel_ground_preview()
 		self.mode = mode
+		-- A mode change made elsewhere (keyboard, other owner) ends the dogfight override.
+		if mode ~= task_modes.gun then
+			self.dogfight = false
+		end
 		if mode == 2 or mode == 3 or mode == 5 then
 			self.last_aa = mode
 		end
@@ -90,7 +100,6 @@ function M.new(emit)
 			emit("nws")
 		elseif self.mode == 7 then
 			self:cancel_ground_preview()
-			emit("undesignate")
 			emit("ag_clear")
 		elseif self.mode == 1 and c.selected == 0 and c.nav_target then
 			emit("nav_undesignate")
@@ -167,6 +176,7 @@ function M.new(emit)
 		if action then emit(action)
 		elseif program then emit("defense_program", program)
 		elseif defense then emit(defense)
+		elseif n == "cms_push" then emit("defense_continuous", 1)
 		elseif n == "coverage" then emit(long and "vertical_span" or "azimuth")
 		elseif n == "pinky" then self:pinky(c)
 		elseif n == "master_mode" then self:master_mode(long)
@@ -186,6 +196,7 @@ function M.new(emit)
 		elseif acm_context(self.mode, c) then emit("boresight")
 		elseif long then
 			if display.is_radar(c, self.soi) then emit("stt_selected") end
+		elseif self.soi == 1 and air_modes[self.mode] then emit("bug_boresight")
 		else emit("bug") end
 	end
 	function s:target_down(c)
@@ -225,16 +236,23 @@ function M.new(emit)
 	end
 	function s:act(n, long, c)
 		if self:radar_action(n) or self:master_action(n) or self:display_action(n) then return end
-		local scale_action = display.scale(c, self.soi, n)
-		if scale_action then emit(scale_action); return end
+		if c.nav_focus==self.soi then
+			if n=="tdc" then emit("nav_cursor_select");return end
+			if n=="tms_right" and self.mode==1 then emit("nav_next");return end
+		end
+		local scale_action, direction = display.scale(c, self.soi, n)
+		if scale_action then emit(scale_action, direction); return end
 		if not self:sensor_allowed(n, c) then return end
 		if self.mode == 2 and (n == "tms_up" or n == "tms_right") then emit("mrm_target") end
 		if not self:utility_action(n, long, c) then self:target_action(n, long, c) end
 	end
-	local release_only = {
+	-- Short/long inputs: a short press acts on release; a long press acts once,
+	-- as soon as the hold threshold is reached, so the pilot gets immediate
+	-- feedback. Release after a long action does nothing.
+	local delayed = {
 		tms_up = true, tms_right = true, tms_down = true, tms_left = true, selector_depress = true,
+		coverage = true, master_mode = true,
 	}
-	local delayed = {coverage = true, master_mode = true}
 	local function threshold(name)
 		return name == "tms_right" and 1 or .5
 	end
@@ -283,13 +301,16 @@ function M.new(emit)
 			end
 			self.held[n] = { start = self.clock, done = false, context = c,
 				sensor_page = display.page(c, self.soi) }
-			self.held[n].delayed = release_only[n] or delayed[n]
+			self.held[n].delayed = delayed[n]
 			if not self.held[n].delayed then
 				self:act(n, false, c)
 			end
 		else
 			local h = self.held[n]
 			self.held[n] = nil
+			-- Continuous dispense ends on every release, even one whose press was
+			-- power-blocked or superseded; the EW owner ignores a redundant stop.
+			if n == "cms_push" then emit("defense_continuous", 0) end
 			if h and h.delayed and not h.done then
 				if same_context(n, h, c, self.soi) then
 					self:act(n, self.clock - h.start >= threshold(n), c)
@@ -308,7 +329,7 @@ function M.new(emit)
 				if h.ground_action then emit("ground_preview_cancel") end
 				h.done = true
 			end
-			if h.delayed and not h.done and not release_only[n] and self.clock - h.start >= threshold(n) then
+			if h.delayed and not h.done and self.clock - h.start >= threshold(n) then
 				h.done = true
 				if same_context(n, h, c, self.soi) then
 					self:act(n, true, c)

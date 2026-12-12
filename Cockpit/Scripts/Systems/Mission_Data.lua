@@ -1,8 +1,6 @@
 -- GPL-3.0-or-later. Bounded preplanned partitions, separate from live observations.
 local M = { schema = 1, route_limit = 256, zone_limit = 32, preset_limit = 40 }
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function text(value, maximum)
     return type(value) == 'string' and #value > 0 and #value <= maximum
 end
@@ -23,6 +21,7 @@ local function route_height(point)
     if point.alt~=nil and(not finite(point.alt)or point.alt< -1000 or point.alt>32000)then
         return 'ROUTE ALTITUDE'
     end
+    if point.elevation~=nil and(not finite(point.elevation)or point.elevation< -500 or point.elevation>20000)then return 'POINT ELEVATION' end
     if point.alt_type~=nil and point.alt_type~='BARO'and point.alt_type~='RADIO'then return 'ROUTE DATUM' end
 end
 local function route(items)
@@ -34,6 +33,8 @@ local function route(items)
         local reason=route_height(point)
         if reason then return nil,reason end
         accepted[index] = { x = point.x, y = point.y, alt = point.alt, alt_type = point.alt_type,
+            elevation = point.elevation,
+            fly_over = point.fly_over == true or point.flyOver == true or point.type == 'Land' or point.action == 'Landing',
             name = type(point.name) == 'string' and point.name:sub(1,64) or nil }
     end
     return accepted

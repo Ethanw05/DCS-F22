@@ -1,8 +1,8 @@
 -- GPL-3.0-or-later. Fixed-format keypad transaction, decimal degrees internally.
 local M = {}
-local function finite(x)
-    return type(x) == "number" and x == x and math.abs(x) < math.huge
-end
+local N = dofile(LockOn_Options.script_path .. "Systems/Nav_Computer.lua")
+local minimum_feet, maximum_feet = -500 * N.FT_PER_M, 20000 * N.FT_PER_M
+local finite = N.finite
 
 local function between(value, low, high)
     return finite(value) and value >= low and value <= high
@@ -14,7 +14,7 @@ end
 
 function M.new(id, lat, lon, alt, valid)
     local available = valid == true and integer(id, 1, 256) and between(lat, -90, 90)
-        and between(lon, -180, 180) and between(alt, -1640, 65000)
+        and between(lon, -180, 180) and between(alt, minimum_feet, maximum_feet)
     lat, lon, alt = finite(lat) and lat or 0, finite(lon) and lon or 0, finite(alt) and alt or 0
     local self = {
         field = 1,
@@ -48,15 +48,15 @@ function M.new(id, lat, lon, alt, valid)
             return false
         end
         if self.field == 1 then
-            if value < 1 or value > 256 then
-                self.error = "WYPT 001-256"
+            if value < 2 or value > 256 then
+                self.error = "WYPT 002-256"
                 return false
             end
             self.id = value
         elseif self.field == 4 then
             local altitude = self.below_sea and -value or value
-            if altitude < -1640 or altitude > 65000 then
-                self.error = "ELEV -1640 TO65000"
+            if altitude < minimum_feet or altitude > maximum_feet then
+                self.error = "ELEV -1640 TO65616"
                 return false
             end
             self.alt = altitude
@@ -107,7 +107,7 @@ function M.new(id, lat, lon, alt, valid)
             and integer(self.id, 1, 256)
             and between(self.lat, -90, 90)
             and between(self.lon, -180, 180)
-            and between(self.alt, -1640, 65000)
+            and between(self.alt, minimum_feet, maximum_feet)
     end
     return self
 end

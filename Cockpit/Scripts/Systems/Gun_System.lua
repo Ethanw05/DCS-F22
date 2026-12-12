@@ -23,9 +23,7 @@ local function publish(az, el)
     local valid = az ~= nil and el ~= nil
     if not valid then az, el = 0, 0 end
     local x, y = projection.planar(az, el)
-    local shown = valid and 1 or 0
-    put('F22_GUN_USING_DIRECTOR', shown)
-    put('HUD_GUN_NATIVE_VALID', shown)
+    put('HUD_GUN_NATIVE_VALID', valid and 1 or 0)
     put('HUD_GUN_NATIVE_AZ', az)
     put('HUD_GUN_NATIVE_EL', el)
     put('HUD_GUN_NATIVE_X_SLOPE', x or 0)
@@ -34,7 +32,7 @@ end
 
 -- Declare render gates/slopes before native indicator controllers bind, while
 -- preserving the existing angular telemetry until the first update.
-for _, name in ipairs({'F22_GUN_USING_DIRECTOR', 'HUD_GUN_NATIVE_VALID',
+for _, name in ipairs({'HUD_GUN_NATIVE_VALID',
     'HUD_GUN_NATIVE_X_SLOPE', 'HUD_GUN_NATIVE_Y_SLOPE'}) do put(name, 0) end
 
 function post_initialize()

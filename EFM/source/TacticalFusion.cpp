@@ -48,10 +48,11 @@ Score stale_score(const Entry &a, const Entry &b, double now) noexcept {
     const auto &r = radar->value;
     const auto &d = donor->value;
     const double elapsed = now - (d.observation_known ? d.time : d.received);
-    if (!finite(elapsed) || elapsed <= 13 || elapsed > 26 || now - r.time < 0 || now - r.time > 1 ||
+    if (!finite(elapsed) || elapsed <= lease[Datalink] || elapsed > lifetime[Datalink] || now - r.time < 0 ||
+        now - r.time > 1 ||
         !r.velocity_valid || !finite(r.position_sigma) || r.position_sigma < 0 || r.position_sigma > 100 ||
         !finite(r.velocity_sigma) || r.velocity_sigma < 0 || r.velocity_sigma > 25 || !r.position.valid() ||
-        !r.velocity.valid() || !d.position.valid() || !d.velocity.valid())
+        !r.velocity.valid() || !d.position.valid() || !d.velocity_valid || !d.velocity.valid())
         return {};
     const double distance = (r.position + r.velocity * (now - r.time) - d.position - d.velocity * elapsed).norm2();
     const double velocity = (r.velocity - d.velocity).norm2(), margin = 250 + 2 * r.position_sigma;
@@ -174,14 +175,14 @@ void Fusion::prepare_entry(unsigned index, const Observation &o, double now) noe
     const double stamp = sensor == Datalink && !o.observation_known ? o.received : o.time;
     const double elapsed = now - stamp;
     e.current = finite(stamp) && elapsed >= 0 && elapsed <= lease[sensor];
-    e.delayed = sensor == Datalink && finite(stamp) && elapsed > 13 && elapsed <= 26;
+    e.delayed = sensor == Datalink && finite(stamp) && elapsed > lease[Datalink] && elapsed <= lifetime[Datalink];
     e.object_class = sensor == MWS || (sensor == RF && o.general == 3) ? 1 : sensor == RF && o.general == 2 ? 2 : 0;
     e.position = {};
-    if (o.position.valid() && o.velocity.valid()) {
-        if (sensor == Datalink)
-            e.position = donor_position(o, now).value;
-        if (sensor == Radar && now - o.time >= 0 && now - o.time <= 6 && (now - o.time <= .25 || o.velocity_valid))
-            e.position = o.position + o.velocity * (now - o.time);
+    if (sensor == Datalink)
+        e.position = donor_position(o, now).value;
+    if (sensor == Radar && o.position.valid() && elapsed >= 0 && elapsed <= 6) {
+        if (o.velocity_valid && o.velocity.valid()) e.position = o.position + o.velocity * elapsed;
+        else if (elapsed <= .25) e.position = o.position;
     }
     e.participant = sensor == Datalink && o.key.ppli && o.friendly && o.key.source == o.key.reporter ? o.key.source : 0;
     if (sensor == Radar)
@@ -211,7 +212,7 @@ bool Fusion::estimate(const Entry &e, double stamp, Vec &value, double &sigma) c
     const auto &o = e.value;
     if (o.key.sensor == Datalink) {
         const double base = o.observation_known ? o.time : o.received, dt = stamp - base;
-        if (!finite(base) || std::abs(dt) > 13 || !o.position.valid() || !o.velocity.valid())
+        if (!finite(base) || std::abs(dt) > lease[Datalink] || !o.position.valid() || !o.velocity.valid())
             return false;
         value = o.position + o.velocity * dt;
         sigma = std::sqrt(22500 + 625 * dt * dt);
@@ -250,11 +251,12 @@ bool Fusion::estimate(const Entry &e, double stamp, Vec &value, double &sigma) c
     }
     const double dt = stamp - o.time;
     if (std::abs(dt) > 6 || (std::abs(dt) > .25 && !o.velocity_valid) || !o.position.valid() ||
-        (o.velocity_valid && !o.velocity.valid()) || !finite(o.position_sigma) || o.position_sigma < 0 ||
-        !finite(o.velocity_sigma) || o.velocity_sigma < 0)
+        (o.velocity_valid && (!o.velocity.valid() || !finite(o.velocity_sigma) || o.velocity_sigma < 0)) ||
+        !finite(o.position_sigma) || o.position_sigma < 0)
         return false;
     value = o.velocity_valid ? o.position + o.velocity * dt : o.position;
-    sigma = std::sqrt(o.position_sigma * o.position_sigma + dt * dt * o.velocity_sigma * o.velocity_sigma +
+    const double velocity_sigma = o.velocity_valid ? o.velocity_sigma : 0;
+    sigma = std::sqrt(o.position_sigma * o.position_sigma + dt * dt * velocity_sigma * velocity_sigma +
                       100 * std::pow(std::abs(dt), 3) / 3);
     return true;
 }
@@ -266,7 +268,7 @@ int Fusion::rf_match(const Entry &ranged, const Entry &emitter, double now, doub
     if (!b.origin.valid() || !b.world.valid() || !a.position.valid())
         return -1;
     const double stamp = a.key.sensor == Datalink && !a.observation_known ? a.received : a.time;
-    if (!finite(stamp) || now - stamp < 0 || now - stamp > (a.key.sensor == Datalink ? 13 : 6) || now - b.time < 0 ||
+    if (!finite(stamp) || now - stamp < 0 || now - stamp > (a.key.sensor == Datalink ? lease[Datalink] : lease[Radar]) || now - b.time < 0 ||
         now - b.time > 12)
         return 0;
     Vec position;
@@ -325,13 +327,17 @@ Score Fusion::score(unsigned ai, unsigned bi, double now) noexcept {
     if (ppli(a, b) || ppli(b, a))
         return {true, true, false, false, -1};
     if (a.position.valid() && b.position.valid()) {
-        const double distance = (a.position - b.position).norm2(),
-                     velocity = (a.value.velocity - b.value.velocity).norm2();
+        const double distance = (a.position - b.position).norm2();
+        const bool have_motion = a.value.velocity_valid && b.value.velocity_valid
+            && a.value.velocity.valid() && b.value.velocity.valid();
+        const double velocity = have_motion ? (a.value.velocity - b.value.velocity).norm2() : 0;
         const double margin = std::min(1150.0, 500 + 25 * (a.age + b.age));
         if (distance > margin * margin || velocity > 10000)
             return {false, false, true, false, 0};
         return {true, true, false, false, distance / (margin * margin) + .1 * velocity / 10000};
     }
+    if ((a.value.friendly && b.value.hostile) || (a.value.hostile && b.value.friendly))
+        return {false, false, true, false, 0}; // A bearing cannot resolve opposing identification.
     int matched = -1;
     if (b.value.key.sensor == RF && (a.value.key.sensor == Radar || a.value.key.sensor == Datalink))
         matched = rf_match(a, b, now);

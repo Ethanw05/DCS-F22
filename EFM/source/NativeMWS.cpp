@@ -12,6 +12,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <algorithm>
 namespace NativeMWS {
@@ -44,6 +45,35 @@ struct Contact {
 // These are mod warning-policy limits, not claimed aircraft specifications.
 using ApproachFilter = MawsThreat::Core;
 ApproachFilter approach;
+struct HostProfile {
+    std::uint32_t timestamp;
+    std::uint32_t image_size;
+    std::uintptr_t malloc_slot;
+    std::uintptr_t free_slot;
+    std::uintptr_t contact_table;
+    std::uintptr_t contact_destructor;
+};
+constexpr HostProfile host_profiles[]{
+    {0x6ac12468,0x59a000,0x449470,0x449460,0x465098,0x334c80},
+    {0x6adbad09,0x68e000,0x538478,0x538468,0x5567c8,0x423510},
+    {0x6afec04f,0x68e000,0x5384a0,0x538490,0x556898,0x423c20},
+    {0x6b127d35,0x68e000,0x5384a0,0x538490,0x556898,0x423c20},
+};
+const HostProfile* host_profile(std::uintptr_t base) {
+    IMAGE_DOS_HEADER dos{};
+    IMAGE_NT_HEADERS64 pe{};
+    if (!load(base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
+        dos.e_lfanew < static_cast<LONG>(sizeof dos) || dos.e_lfanew > 0x100000 ||
+        !load(base + dos.e_lfanew, pe) || pe.Signature != IMAGE_NT_SIGNATURE ||
+        pe.FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
+        pe.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC)
+        return nullptr;
+    for (const auto& profile : host_profiles) {
+        if (pe.FileHeader.TimeDateStamp == profile.timestamp && pe.OptionalHeader.SizeOfImage == profile.image_size)
+            return &profile;
+    }
+    return nullptr;
+}
 struct Api {
     using Context = void *(__cdecl *)();
     using Device = void *(__fastcall *)(void *, unsigned);
@@ -72,12 +102,8 @@ struct Api {
         if (!m || !w)
             return;
         auto base = reinterpret_cast<std::uintptr_t>(m);
-        IMAGE_DOS_HEADER dos{};
-        IMAGE_NT_HEADERS64 pe{};
-        if (!load(base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0 ||
-            !load(base + dos.e_lfanew, pe) || pe.Signature != IMAGE_NT_SIGNATURE ||
-            !((pe.FileHeader.TimeDateStamp == 0x6ac12468 && pe.OptionalHeader.SizeOfImage == 0x59a000)
-              || (pe.FileHeader.TimeDateStamp == 0x6adbad09 && pe.OptionalHeader.SizeOfImage == 0x68e000))) {
+        const auto* profile = host_profile(base);
+        if (!profile) {
             reason = 2;
             return;
         }
@@ -88,10 +114,14 @@ struct Api {
         scan = reinterpret_cast<Method>(GetProcAddress(m, "?update@avMLWS@cockpit@@UEAAXXZ"));
         threat_construct = reinterpret_cast<Method>(GetProcAddress(m, "??0MWS_Threat@cockpit@@QEAA@XZ"));
         threat_destroy = reinterpret_cast<Method>(GetProcAddress(m, "??1MWS_Threat@cockpit@@QEAA@XZ"));
-        // Exact native malloc/free imports, audited in this guarded PE profile.
-        const bool current = pe.FileHeader.TimeDateStamp == 0x6adbad09;
-        load(base + (current ? 0x538478 : 0x449470), allocate);
-        load(base + (current ? 0x538468 : 0x449460), free);
+        // Pair the threat pool with the CRT that the native object will use to release it.
+        const auto crt = GetModuleHandleW(L"ucrtbase.dll");
+        if (!crt || !load(base + profile->malloc_slot, allocate) || !load(base + profile->free_slot, free) ||
+            !allocate || !free || allocate != reinterpret_cast<Allocate>(GetProcAddress(crt,"malloc")) ||
+            free != reinterpret_cast<Free>(GetProcAddress(crt,"free"))) {
+            reason = 2;
+            return;
+        }
         clear = reinterpret_cast<Method>(GetProcAddress(m, "?ClearThreats@avMLWS@cockpit@@IEAAXXZ"));
         contacts = reinterpret_cast<Contacts>(
             GetProcAddress(m, "?get_contacts@avMLWS@cockpit@@QEBAAEBV?$map@IVMLWS_contact@cockpit@@U?$less@I@"
@@ -101,14 +131,11 @@ struct Api {
         world_spike = reinterpret_cast<Spike>(
             GetProcAddress(m, "?get_spike_world@avMLWS@cockpit@@IEAA?AVPolar@Math@@AEAVMLWS_contact@2@@Z"));
         device_table = GetProcAddress(m, "??_7avMLWS@cockpit@@6BccContextRelatedObject@1@@");
-        // This local vtable is not exported. IDA verifies its first destructor
-        // and RVA in the exact timestamp/image profile checked above.
-        const auto contact_rva = current ? 0x5567c8 : 0x465098;
-        const auto destructor_rva = current ? 0x423510 : 0x334c80;
-        contact_table = reinterpret_cast<const void *>(base + contact_rva);
+        // Read-only identity check on the contact's complete-object type.
+        contact_table = reinterpret_cast<const void *>(base + profile->contact_table);
         const void *destructor{};
-        if (!load(base + contact_rva, destructor) ||
-            destructor != reinterpret_cast<const void *>(base + destructor_rva)) {
+        if (!load(base + profile->contact_table, destructor) ||
+            destructor != reinterpret_cast<const void *>(base + profile->contact_destructor)) {
             reason = 2;
             return;
         }
@@ -119,7 +146,8 @@ struct Api {
     }
 };
 Api api;
-std::map<std::string, void *> handles;
+// Header names are string literals; a view key avoids a std::string allocation per write.
+std::map<std::string_view, void *> handles;
 constexpr std::array<const char*, 8> contact_fields{{
     "VALID", "SOURCE", "TIME", "AZ", "EL", "THREAT", "DECISION", "EVIDENCE_TIME"}};
 std::array<std::array<void*, contact_fields.size()>, 16> contact_handles{};
@@ -136,12 +164,15 @@ void refresh_handles(EDPARAM& p) {
     handle_owner = &p;
     handle_epoch = p.epoch();
 }
-void put(EDPARAM &p, const std::string &n, double value) {
+void *handle(EDPARAM &p, const char *n) {
     refresh_handles(p);
     auto &h = handles[n];
     if (!h)
-        h = p.getParamHandle(n.c_str());
-    const bool written = p.setParamNumber(h, value);
+        h = p.getParamHandle(n);
+    return h;
+}
+void put(EDPARAM &p, const char *n, double value) {
+    const bool written = p.setParamNumber(handle(p, n), value);
     publication_ok = written && publication_ok;
 }
 void begin_publication(EDPARAM& p) {
@@ -158,12 +189,8 @@ void finish_publication(EDPARAM& p, bool ready) {
     put(p,"F22_MWS_NATIVE_READY",ready ? 1 : 0);
     if (publication_ok) put(p,"F22_MWS_NATIVE_SEQUENCE",publication_sequence);
 }
-bool get(EDPARAM &p, const std::string &n, double& value) {
-    refresh_handles(p);
-    auto &h = handles[n];
-    if (!h)
-        h = p.getParamHandle(n.c_str());
-    return p.getParamNumber(h,value);
+bool get(EDPARAM &p, const char *n, double& value) {
+    return p.getParamNumber(handle(p, n), value);
 }
 bool read_inputs(EDPARAM& p, double& id, bool& powered) {
     double device = 0, supply = 0;

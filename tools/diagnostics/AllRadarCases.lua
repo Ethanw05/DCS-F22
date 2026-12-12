@@ -16,7 +16,7 @@ fields('F22_RADAR_', 'MODE_CODE BACKEND_READY OBSERVATION_BACKEND_READY RANGE_NM
 fields('F22_AESA_', 'READY TIME SEQUENCE COUNT DETECTIONS SEARCH_DWELLS TRACK_DWELLS '
     .. 'GENERATION PRIORITY_01 CONTROL_FC_TARGET SURFACE_TIME SURFACE_DISCOVERY_SEQUENCE')
 fields('F22_AG_', 'MODE RADAR_RANGE_NM RADAR_EMITTING SILENT ACTIVE DATA DECLUTTER '
-    .. 'GAIN_INDEX EXPANSION EXP_PENDING VIDEO_GEOMETRY_QUALIFIED VIDEO_READY '
+    .. 'GAIN_INDEX EXPANSION EXP_PENDING VIDEO_READY '
     .. 'CURSOR_X CURSOR_Y GMT_COUNT GMT_READY GMT_QUERY_COUNT GMT_LAST_TIME '
     .. 'NATIVE_SEQUENCE NATIVE_SOURCE_EPOCH NATIVE_TRACK_VALID NATIVE_TRACK_ID '
     .. 'NATIVE_TRACK_TIME NATIVE_TRACK_ASSOCIATION_VALID NATIVE_TRACK_REQUEST_SEQUENCE '
@@ -271,8 +271,9 @@ end, function(ctx, s)
     end
 end, function(ctx) ctx.press(30, 11309) end)
 
-sequence('ag_modes', true, {action(10602, 'F22_AG_MODE', 2), action(10649, 'F22_AG_MODE', 4),
-    action(10650, 'F22_AG_MODE', 6), action(10651, 'F22_AG_MODE', 7), action(10601, 'F22_AG_MODE', 1)})
+-- Ground modes are SAR MAP (1) and GMT (2); the retired ids must leave the mode alone.
+sequence('ag_modes', true, {action(10602, 'F22_AG_MODE', 2), action(10649, 'F22_AG_MODE', 2),
+    action(10650, 'F22_AG_MODE', 2), action(10651, 'F22_AG_MODE', 2), action(10601, 'F22_AG_MODE', 1)})
 sequence('ag_map_range_scales', true, {
     {14, 10645, equals('F22_AG_RADAR_RANGE_NM', 40)},
     action(10608, 'F22_AG_RADAR_RANGE_NM', 20), action(10608, 'F22_AG_RADAR_RANGE_NM', 10),
@@ -282,7 +283,7 @@ sequence('ag_map_range_scales', true, {
 })
 sequence('ag_options', true, {action(10645, 'F22_AG_GAIN_INDEX', 5),
     action(10641, 'F22_AG_GAIN_INDEX', 6), action(10642, 'F22_AG_GAIN_INDEX', 5),
-    action(10640, 'F22_AG_DATA', 1), action(10652, 'F22_AG_DECLUTTER', 1),
+    action(10640, 'F22_AG_DATA', 1),
     action(10638, 'F22_AG_RADAR_EMITTING', 0), action(10638, 'F22_AG_RADAR_EMITTING', 1)})
 sequence('ag_expansion_controls', true, {action(10645, 'F22_AG_EXPANSION', 0),
     action(10646, 'F22_AG_EXP_PENDING', 1), action(10647, 'F22_AG_EXP_PENDING', 2),

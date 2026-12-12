@@ -13,6 +13,7 @@ local function unit(v)
     end
     return { v[1] / n, v[2] / n, v[3] / n }
 end
+M.dot, M.cross, M.unit = dot, cross, unit
 function M.from_pose(p)
     local ch, sh = math.cos(p.heading), math.sin(p.heading)
     local cp, sp = math.cos(p.pitch), math.sin(p.pitch)

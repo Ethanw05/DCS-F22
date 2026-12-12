@@ -2,9 +2,7 @@
 -- Ownship -> target ray, crossed at the native minimum, maximum launch and
 -- turn-away limits. STT and TWS use the same geometry and scope range.
 local M = { segments = { "MIN", "MAX", "TURN", "AXIS" } }
-local function finite(v)
-	return type(v) == "number" and v == v and math.abs(v) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function clip(x1, y1, x2, y2)
 	local dx, dy = x2 - x1, y2 - y1
 	local lo, hi = 0, 1

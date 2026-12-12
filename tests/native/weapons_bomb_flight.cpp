@@ -128,6 +128,15 @@ void benchmark_envelope(EDPARAM& parameters) {
 }
 }
 int main() {
+    IMAGE_NT_HEADERS64 cockpit{},solver{};
+    cockpit.FileHeader.TimeDateStamp=0x6afec04f;
+    cockpit.OptionalHeader.SizeOfImage=0x68e000;
+    solver.FileHeader.TimeDateStamp=0x6af408e7;
+    solver.OptionalHeader.SizeOfImage=0x10b000;
+    if(!require(NativeAGWeapons::supported_bomb_sight(cockpit,&solver),"Current matched BombSight host rejected")
+       || !require(!NativeAGWeapons::supported_bomb_sight(cockpit,nullptr),"Missing native solver accepted"))return 1;
+    solver.FileHeader.TimeDateStamp=0x6ad65ebe;
+    if(!require(!NativeAGWeapons::supported_bomb_sight(cockpit,&solver),"Mixed BombSight hosts accepted"))return 1;
     EDPARAM parameters;bind(parameters);
     NativeAGWeapons::api.ready=true;
     NativeAGWeapons::api.ctor=&construct;NativeAGWeapons::api.dtor=&destruct;

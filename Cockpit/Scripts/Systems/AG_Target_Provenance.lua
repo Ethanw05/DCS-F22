@@ -1,16 +1,21 @@
 -- GPL-3.0-or-later. Original radar coordinate evidence, not receipt freshness.
-local M = {}
-local function finite(v)
-    return type(v) == "number" and v == v and math.abs(v) < 1e9
-end
+-- Live (non-fixed) radar evidence window shared by the A/G consumers.
+local M = { live_seconds = 5.25 }
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 
 local function integer(v, lo, hi)
     return finite(v) and v >= lo and v <= hi and v % 1 == 0
 end
+M.finite, M.integer = finite, integer
+
+-- Even sequence numbers mark a committed (not in-progress) publication.
+function M.committed(sequence)
+    return integer(sequence, 2, 16777214) and sequence % 2 == 0
+end
 
 local function header(get, now)
     local before = get("F22_AG_NATIVE_CONTROL_SEQUENCE")
-    if not integer(before, 2, 16777214) or before % 2 ~= 0 or get("F22_AG_NATIVE_CONTROL_SCHEMA") ~= 1 then
+    if not M.committed(before) or get("F22_AG_NATIVE_CONTROL_SCHEMA") ~= 1 then
         return
     end
     local epoch, producer = get("F22_AG_NATIVE_CONTROL_EPOCH"), get("F22_AG_NATIVE_CONTROL_TIME")
@@ -20,13 +25,9 @@ local function header(get, now)
     return before, epoch
 end
 
-local function geometry(r)
-    for _, key in ipairs({ "n", "u", "e" }) do
-        if not finite(r[key]) then
-            return false
-        end
-    end
-    return math.abs(r.n) <= 3e7 and math.abs(r.e) <= 3e7 and r.u >= -500 and r.u <= 100000
+function M.valid_geometry(n, u, e)
+    return finite(n) and finite(u) and finite(e)
+        and math.abs(n) <= 3e7 and math.abs(e) <= 3e7 and u >= -500 and u <= 100000
 end
 
 local function observation(r, now)
@@ -49,12 +50,12 @@ local function payload(get, now, epoch, r)
     if
         get("F22_AG_DESIGNATION_SCHEMA") ~= 1
         or get("F22_AG_DESIGNATION_EPOCH") ~= epoch
-        or not geometry(r)
+        or not M.valid_geometry(r.n, r.u, r.e)
         or not observation(r, now)
     then
         return false
     end
-    if r.kind ~= 3 and (not r.live or now - r.time > 5.25) then
+    if r.kind ~= 3 and (not r.live or now - r.time > M.live_seconds) then
         r.valid = false
     end
     return true
@@ -96,12 +97,17 @@ function M.current(target, get, now)
     if target.kind == 3 then
         return true
     end -- Explicit retained fixed coordinate.
+    -- Also return the packet read here so callers need not read it again.
     local packet = M.read(get, now)
-    return packet
-            and packet.valid
-            and packet.epoch == target.epoch
-            and packet.request == target.request
-            and now - target.time <= 5.25
-        or false
+    if
+        packet
+        and packet.valid
+        and packet.epoch == target.epoch
+        and packet.request == target.request
+        and now - target.time <= M.live_seconds
+    then
+        return true, packet
+    end
+    return false
 end
 return M

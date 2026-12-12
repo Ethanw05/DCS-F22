@@ -1,5 +1,5 @@
 -- Adapted from Community JAS-39-C, commit 662166e106e82a0434445c41b7835ddbe092ca3d.
--- Upstream authors retain their rights; see docs/third-party/GRIPEN-SDB.md.
+-- Upstream authors retain their rights; see tools/release/GRIPEN-SDB.md in the source checkout.
 -- Local F-22 integration: unique IDs, GPS/INS type, consistent mass and rack empty weight.
 -- 16.3 kg approximates the public 36 lb explosive fill, not total weapon mass.
 -- Native flight/control coefficients and eject geometry are community estimates;

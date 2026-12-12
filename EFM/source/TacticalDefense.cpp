@@ -4,30 +4,36 @@ namespace Tactical {
 namespace {
 double number(double v, double fallback = 0) noexcept { return std::isfinite(v) ? v : fallback; }
 bool proximity(double value) noexcept { return std::isfinite(value) && value >= 0 && value <= 1; }
-double relative_radius(double value) noexcept { return .84 * std::max(.14, 1 - value); }
 Geo relative(const Track *t, const Snapshots &s) noexcept {
     if (!t || !s.own.position_valid)
         return {};
     const auto &f = t->fix;
-    const double now = s.frame.time, error = f.radius + f.growth * std::max(0.0, now - f.radius_time);
-    if (!f.valid || now - f.time < -.01 || now > f.expiry || error > 10000)
+    const double now = s.frame.time;
+    if (!fix_current(f, now))
         return {};
+    const double error = fix_radius(f, now);
     const auto delta = f.position - s.own.position;
     const double range = std::sqrt(delta.norm2());
-    if (range < 500 || range > 300000 || error > range * .5)
+    if (range < fix_min_range || range > fix_max_range || error > range * fix_max_relative_radius)
         return {};
     return {true, delta, range, error, std::max(0.0, now - f.time)};
 }
+// Marker class: 1 aircraft, 2 SAM/EWR, 3 AAA, 4 ship, 5 missile.
 int kind(const Result &r, const Track *t) noexcept {
     if (!t)
         return 0;
+    // The receiver's object class decides first; labels only split SAM from AAA.
+    const auto *rf = observation(r, *t, RF);
+    if (rf && rf->general == 2)
+        return t->label == 107 ? 3 : 2;
+    if (rf && rf->general == 3)
+        return 4;
+    if (rf && rf->general == 4)
+        return 5;
     if (t->label == 105 || t->label == 106)
         return 2;
     if (t->label == 107)
         return 3;
-    const auto *rf = observation(r, *t, RF);
-    if (rf && rf->general == 3)
-        return 4;
     if (t->observations[MWS] >= 0 && t->observations[Radar] < 0)
         return 5;
     return 1;
@@ -50,13 +56,13 @@ bool coasting(const Result &r, const Track &t, double now, bool fallback) noexce
             return false;
     }
     const auto *radar = observation(r, t, Radar);
-    if (radar && age(radar, now) <= 6)
+    if (radar && age(radar, now) <= lease[Radar])
         return false;
     const auto *dl = observation(r, t, Datalink);
     if (!dl)
         return fallback;
     const double stamp = dl->observation_known ? dl->time : dl->received;
-    return !finite(stamp) || now < stamp - .05 || now - stamp > 13;
+    return !finite(stamp) || now < stamp - .05 || now - stamp > lease[Datalink];
 }
 struct Motion {
     double length{}, rotation{};
@@ -66,16 +72,17 @@ Motion motion(const Result &r, const Track *t, double now, double heading, doubl
     if (!t)
         return {};
     const auto *o = observation(r, *t, Radar);
-    if (!o || !o->velocity_valid || now < o->time || now - o->time > 6) {
+    if (!o || !o->velocity_valid || now < o->time || now - o->time > lease[Radar]) {
         o = observation(r, *t, Datalink);
-        if (!o || !o->observation_known || now < o->time || now - o->time > 13 || !donor_position(*o, now).valid)
+        if (!o || !o->observation_known || now < o->time || now - o->time > lease[Datalink] ||
+            !donor_position(*o, now).valid)
             return {};
     }
     if (!finite(o->velocity.n) || !finite(o->velocity.e))
         return {};
     const double right = -o->velocity.n * std::sin(heading) + o->velocity.e * std::cos(heading);
     const double forward = o->velocity.n * std::cos(heading) + o->velocity.e * std::sin(heading);
-    const double length = std::hypot(right, forward) * 10 * .84 / range;
+    const double length = std::hypot(right, forward) * 10 * RwrPresentation::scope_radius / range;
     return length < 1e-8 ? Motion{} : Motion{length, -std::atan2(right, forward), true};
 }
 } // namespace
@@ -185,10 +192,10 @@ void Defense::inspection(const Result &r, const Snapshots &s) noexcept {
     } else
         direction = rf;
     const double az = direction ? direction->az : 0;
-    const double radius = rf ? (proximity(rf->power) ? relative_radius(rf->power)
-                                : t->signal == 1     ? .78
-                                : t->signal == 2     ? .53
-                                                     : .28)
+    const double radius = rf ? (proximity(rf->power) ? RwrPresentation::proximity_radius(rf->power)
+                                : t->signal == 1     ? RwrPresentation::signal_radius[1]
+                                : t->signal == 2     ? RwrPresentation::signal_radius[2]
+                                                     : RwrPresentation::signal_radius[3])
                              : .9;
     put(detail_, O::PROXIMITY_VALID, rf && proximity(rf->power));
     put(detail_, O::PROXIMITY, rf ? number(rf->power) : 0);
@@ -309,7 +316,8 @@ void Defense::overview(const Result &r, const Snapshots &s) noexcept {
                                     : estimated ? q->geo.range * q->horizontal / (range * 1852)
                                                 : 1;
             offscale = (has_range || estimated) && distance > 1;
-            const double radius = relative_position ? relative_radius(rf->power) : .84 * std::min(1.0, distance);
+            const double radius = relative_position ? RwrPresentation::proximity_radius(rf->power)
+                                                    : RwrPresentation::scope_radius * std::min(1.0, distance);
             x = radius * q->right / q->horizontal;
             y = radius * q->forward / q->horizontal;
             rotation = -std::atan2(q->right, q->forward);
@@ -347,8 +355,7 @@ void Defense::overview(const Result &r, const Snapshots &s) noexcept {
         put(p, O::SOURCES, t ? t->mask : 0);
         const auto warnings = t ? warning(r, *t, now) : Warning{};
         const int signal = warnings.optical ? 3 : warnings.signal;
-        const double period = signal == 2 ? 1 : .5;
-        const double pulse = signal < 2 ? 1 : std::fmod(now, period) < period * .6 ? 1 : 0;
+        const double pulse = RwrPresentation::pulse(now, signal);
         const bool coasting_now = t ? coasting(r, *t, now, warnings.coasting) : warnings.coasting;
         put(p, O::SIGNAL, warnings.signal);
         put(p, O::MWS_CURRENT, warnings.optical);

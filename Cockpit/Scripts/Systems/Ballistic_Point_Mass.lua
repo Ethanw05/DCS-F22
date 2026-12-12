@@ -3,7 +3,7 @@
 -- release delay or production F-22 ordnance data is represented here.
 local M={}
 local g=9.80665
-local function valid(x) return type(x)=="number" and x==x and math.abs(x)<1e8 end
+local valid = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e8)
 function M.impact(north,east,alt,vn,ve,vu,heightAt)
     if type(heightAt)~="function" or not valid(north) or not valid(east)
        or not valid(alt) or not valid(vn) or not valid(ve) or not valid(vu) then return nil end

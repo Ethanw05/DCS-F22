@@ -41,9 +41,21 @@ end
 local function missile_row(api, gate, prefix, x, y, parent, numbered)
     local name = parent .. "_TIMER"
     local visible = gate(name, prefix .. "VALID", 1, parent)
+    -- Target shoot-list number: "M1 -> 2" (arrow drawn; the HUD font has no '>').
+    local ranked = name .. "_RANK"
+    api.group(ranked, 0, 0, { prefix .. "TARGET_RANK" }, {{ "parameter_in_range", 0, 0.5, 99.5 }}, visible)
+    -- The right-aligned newest row puts its "M<n> -> rank" left of the timer.
+    local base = numbered and x or x - 0.30
+    local arrow_x = base + 0.042
+    api.line(arrow_x, y, arrow_x + 0.03, y, 0.003, ranked)
+    api.line(arrow_x + 0.019, y + 0.007, arrow_x + 0.03, y, 0.003, ranked)
+    api.line(arrow_x + 0.019, y - 0.007, arrow_x + 0.03, y, 0.003, ranked)
+    api.label(arrow_x + 0.036, y, prefix .. "TARGET_RANK", "%.0f", 0.019, ranked, "LeftCenter")
     if numbered then
-        api.label(x, y, prefix .. "SEQUENCE", "M%.0f:", 0.019, visible, "LeftCenter")
+        api.label(x, y, prefix .. "SEQUENCE", "M%.0f", 0.019, visible, "LeftCenter")
         x = x + 0.14
+    else
+        api.label(base, y, prefix .. "SEQUENCE", "M%.0f", 0.019, ranked, "LeftCenter")
     end
     local alignment = numbered and "LeftCenter" or "RightCenter"
     for phase, text in ipairs({ "ACT", "TTA", "TTG" }) do

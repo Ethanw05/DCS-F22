@@ -8,10 +8,14 @@ local M = { definitions = {
     { id = 'OIL_L', label = 'L OIL PRESSURE' },
     { id = 'OIL_R', label = 'R OIL PRESSURE' },
     { id = 'CANOPY', label = 'CANOPY' },
+    { id = 'FIRE_L', label = 'L ENGINE FIRE' },
+    { id = 'FIRE_R', label = 'R ENGINE FIRE' },
 } }
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < 1e9
-end
+-- Address records and conditions by id, never by catalogue position.
+M.index = {}
+for index, definition in ipairs(M.definitions) do M.index[definition.id] = index end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
+M.finite = finite -- Shared with Pilot_Warnings.
 local function condition_at(conditions, index)
     if type(conditions)~='table' then return end
     local condition=conditions[index]
@@ -32,7 +36,7 @@ function M.new()
             local valid = condition and condition.valid == true
             if valid then
                 local active = condition.active == true
-                if active and (not record.active or not record.valid) then
+                if active and not record.active then
                     self.occurrence = math.min(16777215, self.occurrence + 1)
                     record.occurrence, record.acknowledged, record.onset = self.occurrence, 0, now
                 elseif record.active and not active then record.cleared = now end

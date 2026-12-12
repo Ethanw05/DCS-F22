@@ -18,9 +18,6 @@
 
 local declare_pod = function (tbl)
 	tbl.category = CAT_PODS
-	if	tbl.ShapeName then 
-		tbl.Elements = {{ ShapeName = tbl.ShapeName}}
-	end
 	declare_loadout(tbl)
 end
 
@@ -28,8 +25,8 @@ declare_pod({
 	CLSID			= "{F22_IRST}",
 	Picture			= "F22_Sensor_Pod.png",
 	attribute		= {4,	15,	45,	WSTYPE_PLACEHOLDER},
-    Count           = 2,	
-	Weight			= 0,
+    Count           = 1,	
+	Weight			= 220, -- kg; public analogue: Legion Pod (IRST21), under 490 lb
 	Cx_pil			= 0.00070256637315,
 	displayName		= _("IRST Sensor Pod"),
 	shape_table_data =

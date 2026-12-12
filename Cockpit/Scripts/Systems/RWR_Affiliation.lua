@@ -1,9 +1,7 @@
 -- GPL-3.0-or-later. DCS coalition metadata for already received emitters.
 -- This is game identification, not an IFF waveform or a radar/RF ID join.
 local M = {}
-local function finite(v)
-    return type(v) == 'number' and v == v and math.abs(v) < 1e12
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e12)
 local function current(sequence, stamp, now)
     return finite(now) and finite(sequence) and sequence > 0 and sequence % 2 == 0
         and finite(stamp) and now >= stamp and now - stamp <= .25

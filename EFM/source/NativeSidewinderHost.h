@@ -24,7 +24,9 @@ constexpr std::uint64_t digest(std::span<const std::byte> bytes) noexcept {
 }
 inline constexpr Profile profiles[] = {
     {0x6ac12468, 0x59a000, 0x2165d0, 0x452660c42fa89b4aULL, true},
-    {0x6adbad09, 0x68e000, 0x2fe650, 0xdbd7d715791c239fULL, true}
+    {0x6adbad09, 0x68e000, 0x2fe650, 0xdbd7d715791c239fULL, true},
+    {0x6afec04f, 0x68e000, 0x2fe400, 0x51418c51962d3af8ULL, true},
+    {0x6b127d35, 0x68e000, 0x2fe400, 0x51418c51962d3af8ULL, true}
 };
 constexpr const Profile* select(std::uint32_t timestamp, std::uint32_t image_size) noexcept {
     for (const auto& profile : profiles) {

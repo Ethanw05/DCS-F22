@@ -8,6 +8,70 @@ The native export index contains **264 literal binding references (206 distinct 
 
 This is a developer document. It does not change the aircraft installation, saved controls or diagnostic hooks. Export presence was checked against DLLs on disk; no DCS runtime qualification was performed for this inventory.
 
+## DCS 2.9.33.31054 compatibility
+
+The December update relinked all 16 DCS DLLs; `bin` and `bin-mt` are identical. All 194 decorated names the EFM binds are still exported. Each owner gained a 2.9.33 profile entry after these checks on the installed images:
+
+| Area | Finding for 2.9.33.31054 |
+|---|---|
+| CockpitBase | Stamp `0x6b127d35`, size unchanged. malloc/free IAT `0x5384a0 / 0x538490`, MLWS contact table `0x556898` → `0x423c20`, avIRSensor constructor `0x41f000` (hash `0xe8ac4b123662cd1d`) and object lookup `0x2fe400` (hash `0x51418c51962d3af8`) are byte-identical to 2.9.32. The reviewed Lua-device and responder routines are unchanged. |
+| WorldGeneral | Stamp `0x6b187974`, image shrank to `0x1266000`. ECM table `0x1f06c8`, slots 1/4 `0x80c70 / 0x80c60`, presence, velocity (slot 38) and own-object (slot 40) routines are unchanged. **IFF moved:** query `0x11e390` (same 16-byte prefix), registration `0x11e480`, service table `0x1fcc18`, singleton `0x293ae0` (from `getInstance`). [NativeIFF.cpp](EFM/source/NativeIFF.cpp) now keeps query and registration RVAs per build. |
+| edObjects / World | Search/segment/visit routines unchanged; `viObjectManager_Implement` slots 19/20/24 are `0xc340 / 0xc170 / 0xcae0`. Model clock unchanged. |
+| wRadio / EDCore | `wMessage` deleter still `0x3f4e0`. The game's own allocation sites still use 0x28 status, 0x340 terminal and 0x2b8 transceiver storage. |
+| Inter | Stamp `0x6b127b25`, size `0xe5b000`. CockpitBase still calls the command-dialogs panel at table offset `0x48`. |
+| Graphics | GraphicsVista `Camera` constructor writes up to `+0x308`, inside the 784-byte storage. dx11backend `0x6b127b27` / Renderer `0x6b127b19` added to the GPU probe. |
+| Weapons | Weapons `0x6b127be7`, WeaponsBase `0x6b127bab`. `paired_weapon_build` makes 2.9.32 and later cockpits accept only their own Weapons/WeaponsBase images. |
+
+A diagnostic build of the current owners ran every binding initializer against the installed DLLs in a separate process: air radar, ground sensor, ground video, contact identity, IFF, IRST, datalink, Sidewinder, MWS, radios, navigation, cannon sight and bomb sight all resolved. Release CTest passed 48/48. In-mission behaviour still needs a flight.
+
+### Stored ground-map picture (SAR) on 2.9.33.31054
+
+The stored-map path is qualified for **2.9.33.31054 only**; every entry below fails closed on another build with a status/reason code and never patches a game object. The facts were re-derived statically from the installed DLLs (PE parse + disassembly, no DLL loaded) on 2026-12-10. Nothing here has run in the simulator yet.
+
+| Owner | Game interface | Check before use | Verified statically |
+|---|---|---|---|
+| [SarGraphics.cpp](EFM/source/SarGraphics.cpp) | Six-module profile: EDCore `0x6b127b0b/0xaad000`, GraphicsCore `0x6b127b49/0x12a000`, dx11backend `0x6b127b27/0x199000`, Renderer `0x6b127b19/0x1f000`, GraphicsVista `0x6b127b50/0x62000`, CockpitBase `0x6b127d35/0x68e000` | Stamp + image size of all six, else status 11 (10 while a module is not loaded yet); a missing export is status 12 | Stamps and sizes match the files in `D:\DCS\bin` |
+| SarGraphics.cpp | GraphicsCore `Graphics::RendererCallback` table **0xdb1d8** (RTTI pointer at **0xdb1d0** = **0xe42f8**): slot 0 deleting destructor **0xbe490**, slots 1-9 the shared no-op **0x1a60** (`ret`). `registerRendererCallback(cb, event, priority)` export **0xbe7c0** | The 11 copied entries must equal exactly those values (status 13). Our observer owns a private copy with slots 2 and 5 replaced; registered for events 1 and 5 with priority -1. Registration only: no game table is written | Table contents, RTTI name and the `fireRendererCallbacks` (**0xbe520**) jump table: event 0-8 call slots 1,2,3,4,9,5,6,8,7, so event 1 -> slot 2 (renderer shutdown) and event 5 -> slot 5 (frame start). The event meanings come from the 2.9.31 flight tests |
+| SarGraphics.cpp | dx11backend `DX11Renderer::createRenderTarget` export **0x14650** (forwards to **0x38ed0**: copies 44 descriptor bytes, name pointer at +0x30); `getRenderTargetInternal` export **0x162b0** | Render thread only (`isActive` && `inRenderThread`), `pRenderApi` object's vtable must be the exported `DX11Renderer` table (GroundVideoProbe::acquire) | Export RVAs, descriptor size 56 / name offset 48 |
+| SarGraphics.cpp | Texture owner: `DX11RenderTarget` table **0xb2808** or `DX11Texture` table **0xb7140**; slot 2 = **0x47c00** (returns the `ID3D11Resource*` at +0x88), slot 15 = **0x477a0** (release at count zero); intrusive count at +8 | Table, slot 2 and slot 15 identity, readable +0x88, then `QueryInterface(ID3D11Texture2D)` and a description check (1024x1024 RGBA8, one mip, default usage, shader resource, same device), else status 16/17/20 | Both tables by RTTI name, both slots, the +0x88 read |
+| SarGraphics.cpp | CockpitBase `ccDrawable::find_material` export **0x463300** (FNV-1a lookup of an `ed::string`; returns a counted `MaterialPtr`); GraphicsVista `MaterialPtr::release` export **0x1cad0** | Result must be readable; released in the same call, only the address is remembered | Export RVAs; string layout (16 inline bytes, size at +0x10, capacity at +0x18) from the disassembly |
+| SarGraphics.cpp | GraphicsVista `ILSMaterial` (anonymous namespace): primary table **0x42298**, slot 3 = **0x1a400** (`this + 0x18`); custom interface table **0x422e0**, slot 10 = **0x164a0** `SetRenderTexture(int, const char*)` | Slot 3, custom table and slot 10 identity (binding failure 2/3). Not the exported `CustomMaterial_Impl::SetRenderTexture` (0x130e0) | Tables by RTTI name and slots. 0x164a0 stores the name for a not-yet-initialised material (flag at +0x78) and calls 0x165f0 for an initialised one, so a hidden material picks the texture up when it loads |
+| [GroundVideoSar.h](EFM/source/GroundVideoSar.h) | Game render targets `RadarOrtho` (R32G32 float) and `RadarOrthoDepth` (32-bit float), 512x512, fetched by name through `getRenderTargetInternal` | GroundVideoProbe::acquire (dx11backend + Renderer stamps, renderer vtable identity), render thread or the engine's own D3D multithread lock, format/size/sample-count check, staging copy, non-blocking `Map`; refusal codes 1-8 | Export present; names and formats are from the 2.9.33 capture analysis |
+| [SarSceneHost.h](EFM/source/SarSceneHost.h) | Terrain: `globalLand` (WorldGeneral **0x28ed10**) slot 13 vertical ray. Units: `viObjectManager::instance` (edObjects **0x3fe48**) slot 20 box search; scene slots 1/6, registered slot 7, unit slot 38 (velocity), type text at unit+296; `MovingObject` exports `GetPoint` **0x83840**, `Type` **0x83c20**, `IsDead` **0x83880**, `IsFlag` **0x838a0**, `Position` **0x4b210**; `cockpit::c_LA` **0x4f40c0** | Last (2.9.33) `GroundSensorHostProfile` only: CockpitBase, edObjects, World, WorldGeneral, GraphicsVista stamps, else reason 2; every virtual target must be committed executable memory; ray and box search run inside a fault handler (reason 4, latched); results range-checked | Export RVAs and module stamps. Slots are the ones NativeGroundSensor / NativeAesaRadar already use on this build |
+
+Depth model (one place: `SarScene::height_from_depth`): `height = camera_y + 1000 - 11000 * depth`. Footprint of one tile: a square of side `far - near` starting `near` ahead of the camera along its horizontal look direction, 512 px. Intensity carries an R^-3 falloff: `SarScene::compensate` multiplies by `R_km^3 / sin(depression)`.
+
+Threads: the simulation update (`SarNative::update`) owns the parameter protocol and never waits; the cockpit device clock answers at most 96 terrain rays per update and one unit search per request; the engine's render thread copies the two targets and uploads finished images (`UpdateSubresource`, 4 MB, once per map); one below-normal worker thread ([SarWorker.h](EFM/source/SarWorker.h)), created on first use and joined by `SarNative::reset`, does every pixel loop.
+
+Cockpit parameters (SAR-CONTRACT): `F22_SAR_REQ_*`, `F22_SAR_CANCEL_SEQ`, `F22_SAR_RUNWAYS` (text, `n,e,heading_deg,length_m,width_m;...`, at most 8, read when a request is accepted) in; `F22_SAR_STATE/PROGRESS/DONE_SEQ/FAIL_REASON/NATIVE_READY`, `F22_SAR_MAP_<0..3>_*`, `F22_SAR_QRY_*` and `F22_SAR_DIAG_*` out. Materials `F22SAR0..3` are declared in [materials.lua](Cockpit/Scripts/materials.lua).
+
+## DCS 2.9.32.30490 compatibility
+
+The November update changed all 16 DCS DLLs in the October inventory. The 206 recorded module and export pairs are present, and 155 moved. The DLL snapshot below remains the October baseline.
+
+| Area | Source status for 2.9.32.30490 |
+|---|---|
+| [TACAN and ILS](EFM/source/NativeNavigationHost.h) | The additional profile uses the current CRT import slots. The native object sizes, receiver subobjects and context pointer still match. The mapped PE is accepted and the allocator fixture checks both versions. |
+| [COM and intercom](EFM/source/NativeRadiosHost.h) | The additional profile joins the inspected CockpitBase, wRadio and Inter builds. The electrical and communicator subobjects, menu call and voice-message lifetime checks were compared with the installed binaries. |
+| [Missile warning](EFM/source/NativeMWS.cpp) | The new profile matches the cockpit contact type, native CRT imports and warning-slot layout. The contact and publication fixtures pass for the existing behavior. |
+| [BombSight](EFM/source/NativeAGWeapons.cpp) and [CannonSight](EFM/source/NativeGunSight.cpp) | The existing game solver adapters accept the matched new DLLs. The native object storage, published bindings and inputs were checked against the installed binaries. The software tests reject mixed module versions. |
+| [Ground-video renderer](EFM/source/GroundVideoHostProfile.h) | The standalone renderer adapter accepts the new five-DLL bundle. The indicator methods, render target and camera fields match. The optional API and profile tests pass. Live imagery still requires the radar scene feed. |
+| [Air radar](EFM/source/AesaHostProfile.h) | The four-module bundle uses the WorldGeneral ECM table at `0x1f06c8`. Its constructor stores the owner at +8 and double strength at +16. Slots 1 and 4 still resolve to `0x80c70` and `0x80c60`. These were inspected after normal DLL initialization in a separate process. |
+| Ground sensor | The scene checks now admit the matched GraphicsVista, CockpitBase, edObjects, World and WorldGeneral images. The clip-volume and segment queries retain their separate callback contracts. |
+| IFF | The borrowed service moved to WorldGeneral global `0x293ac0` with table `0x1fcc40`. Query and registration remain at `0x11df80` and `0x11e070`. The adapter checks service identity before using either call. |
+| IRST | The exported avIRSensor constructor moved to CockpitBase `0x41f000`. Its 64-byte FNV-1a signature is `0xe8ac4b123662cd1d`. The adapter checks that signature and the CockpitBase, WorldGeneral and World versions together. |
+| Contact identity and stores | The shared lookup moved to CockpitBase `0x2fe400`. Its 49-byte signature is `0x51418c51962d3af8`. The payload call site still dispatches slot 50. The stores adapter pairs the current cockpit with the current Weapons image. The time-of-flight estimator checks the WeaponsBase version independently. |
+| Datalink | The adapter matches CockpitBase, wRadio, WorldGeneral, edCore and World together and checks the shared lookup before use. The native terminal, transceiver and status allocations remain 0x340, 0x2b8 and 0x28 bytes. |
+| Optional GPU readback | The diagnostic accepts the current dx11backend and Renderer pair and checks the concrete renderer table before reading a target. |
+
+In 2.9.32.30490, the edObjects manager's slots 20 and 24 resolve to `0xc170` and `0xcae0`. Search takes a 24-byte float box, a mask and a by-value callable. Segment takes two three-double endpoints, a mask and the same callable type. Both invoke traversal synchronously and destroy the incoming callable before returning an integer. Keep scene references within the callback. The CockpitBase Lua device still uses slot 6 for update and slot 0 for FinalRelease. The host stores its borrowed responder pointer at cockpit context +256. World supplies the double model clock. The October comparison is recorded in commit `55224a2`.
+
+Detect It Easy identified VMProtect on WorldGeneral and Inter among the 16 current DCS DLLs. The October record in `55224a2` describes an emulator-produced snapshot. For this build, normal Windows DLL initialization in a separate process exposed the interface code needed for comparison. CockpitBase, edObjects and World supplied file-backed code.
+
+A diagnostic build ran the mod's own binding initializers against the installed DLLs in a separate process. Air radar, ground sensor, ground video, contact identity, IFF, IRST, datalink, stores, missile warning, COM/VOIP, radio navigation, cannon sight and bomb sight all resolved. This check exercises module admission, symbol lookup and the signature checks in those initializers. It ends before a mission creates the cockpit devices.
+
+The Release build passed all 46 registered CTest cases. Simulator callback order, cockpit lifecycle, rendered output, received signals and COM audio require flight evidence. The subsystem and source-location inventories below describe the October checkout. Commit `0916e9d` subsequently removed the SAR implementation and its renderer-phase observer. Ground video and its optional GPU probe remain in the current aircraft.
+
 ## Contents
 
 - [Update procedure](#update-procedure)
@@ -45,8 +109,8 @@ The existing [navigation host audit](tools/audit_navigation_host.py) reads PE ex
 | [Ground video](EFM/source/NativeGroundVideo.cpp) | ccIndicator camera/render behavior | Device 14; target index 8; indicator virtual table and lifecycle |
 | [Render phase](EFM/source/GroundVideoPhaseProbe.cpp) | Renderer callback registration and render-thread dispatch | Callback table RVA/slots, event IDs, module pin and shutdown |
 | [GPU diagnostic probe](EFM/source/GroundVideoProbe.h) | Render targets and device/context readback | Renderer identity; named targets; dispatch thread; diagnostic activation |
-| [SAR graphics](EFM/source/SarGraphics.cpp) | Native texture creation and material binding | Material/resource RVAs, descriptors and reference-count ownership |
-| [SAR scene probe](EFM/source/SarSceneProbe.cpp), [scene graph](EFM/source/SarSceneGraph.h) | Renderer-owned scene traversal | Scene globals, graph offsets, pass vtables and frame lifetime; active local work |
+| [SAR graphics](EFM/source/SarGraphics.cpp) | Four owned 1024x1024 textures `F22_SAR_IMAGE_0..3`, material binding (`F22SAR0..3`), image upload from the frame-start renderer callback | 2.9.33 only. Callback table values and event slots, texture/material table identities, descriptor layout and reference-count ownership |
+| [SAR scene](EFM/source/SarSceneHost.h), [tile copy](EFM/source/GroundVideoSar.h), [protocol and gather](EFM/source/SarNative.cpp) | Terrain rays and unit box search on the device clock; copies of the game's `RadarOrtho` / `RadarOrthoDepth` targets through the owned ground-video indicator; parameter protocol, worker thread | 2.9.33 only. Scene virtual slots, render-target names/formats, depth model, tile footprint. Pure logic lives in [SarScene.h](EFM/source/SarScene.h), [SarImageBuilder.h](EFM/source/SarImageBuilder.h), [SarProtocol.h](EFM/source/SarProtocol.h), [SarWorker.h](EFM/source/SarWorker.h). The October `SarSceneProbe` / `SarSceneGraph` / `NativeSarBridge` files no longer exist |
 | [Contact identity](EFM/source/NativeContactIdentity.cpp) | Host object identity and state | Shared object lookup profile and WorldGeneral methods; coalition is not an IFF reply |
 | [IFF](EFM/source/NativeIFF.cpp) | Shared native IFF service query/registration | Private query/register RVAs, signature, service vtable, thread and owner lifetime |
 | [IRST](EFM/source/NativeIRST.cpp) | Common avIRSensor and platform methods | Constructor signature, sensor storage and platform layout, lifetime |
@@ -71,6 +135,7 @@ Native virtual slots below are **zero-based**. Several owned clones retain RTTI 
 | Shared radar responder | `NativeAesaRadar.cpp`, `ccCockpitContext + 256` | Borrowed interface: destructor, `tracking`, `target`, `range` | CAS attach/detach; host must not own or delete our storage. Revalidate interface layout and context lifetime |
 | Ground-video indicator | `NativeGroundVideo.cpp`, render target **8**, controller device **14** | Native slots **1/4/21/22/23/24/25** → `destroy/release/camera/point/condition/parameters/always`; clone indices **2/5/22/23/24/25/26** | 41 methods plus RTTI. Validate context, controller and target before CAS install. Restore only our table and forward original destroy/release |
 | Renderer phase observer | `GroundVideoPhaseProbe.cpp`, owned observer registered with GraphicsCore | Copy 11 entries from GraphicsCore RVA **0xdb1d0**; native slots **2/5/6** → `renderer_shutdown/begin_frame/end_frame`. Calls `register_callback(&observer, 1/5/6, -1)` | Registration, not a replacement of the renderer's object table. Expected RTTI/first method: **0xe42f8/0xbe4a0**; other original methods **0x1a60**. Mod module is pinned; callbacks can outlive a cockpit |
+| SAR frame observer | `SarGraphics.cpp`, owned observer registered with GraphicsCore | Private copy of the 11 entries at GraphicsCore RVA **0xdb1d0** (2.9.33; destructor **0xbe490**, no-op **0x1a60**); native slots **2/5** -> `renderer_shutdown/begin_frame`. `registerRendererCallback(&observer, 1, -1)` and `(…, 5, -1)` from a render-thread job | Registration, not a replacement: no game table or object is written. The registry borrows the observer for the process lifetime, so the DLL is pinned first. Renderer shutdown releases the textures and latches status 19. Recheck the table values, the event-to-slot jump table and the module pin |
 | Render-thread jobs | `GroundVideoPhaseProbe.cpp`, `GroundVideoProbe.h` | `ed::RenderingThread::callFunction`, with thread/activity checks | Queued callback captures, module pin, shutdown and frame ownership must remain valid |
 | Native IFF registration | `NativeIFF.cpp`, borrowed `IwWorldIFF` service | Private registration routine and query routine, detailed below | Check current global service, native owner identity and owning thread before calls; service storage is borrowed |
 
@@ -84,7 +149,7 @@ These are the main non-export dependencies. The linked owner contains the comple
 |---|---|
 | Sidewinder / contact identity / datalink | [NativeSidewinderHost.h](EFM/source/NativeSidewinderHost.h): 49-byte FNV-1a object-lookup signature. Legacy CockpitBase `0x6ac12468 / 0x59a000`: lookup `0x2165d0`, hash `0x452660c42fa89b4a`. Current `0x6adbad09 / 0x68e000`: lookup `0x2fe650`, hash `0xdbd7d715791c239f`. Both source profiles currently have `payload_qualified=true`. This flag is source policy, not fresh runtime evidence |
 | Sidewinder | `eqSidewinderNew` storage `0x480`; TOF object storage 8 bytes; launcher transform virtual slot 64; payload launch/type slots 50/20. Inspect seeker/platform, payload and missile member reads in the owner too |
-| AESA | [AesaHostProfile.h](EFM/source/AesaHostProfile.h): current ECM table/active/strength RVAs `0x1ef6a8 / 0x80c70 / 0x80c60`; legacy `0x1d0778 / 0x65bd0 / 0x65bc0`. Scene/registered-object conversion slots 6/7, scene ID slot 1, manager scene query 20 and segment query 24, terrain ray 15, own-object 40, orientation basis 3, registry lookup 2, velocity 38, unit loads 73/74/75, ECM interface 57 then active/strength 1/4; RCS receiver member offset 296 |
+| AESA | [AesaHostProfile.h](EFM/source/AesaHostProfile.h): 2.9.32.30490 ECM table/active/strength RVAs `0x1f06c8 / 0x80c70 / 0x80c60`; 2.9.31.29434 `0x1ef6a8 / 0x80c70 / 0x80c60`; legacy `0x1d0778 / 0x65bd0 / 0x65bc0`. Scene/registered-object conversion slots 6/7, scene ID slot 1, manager scene query 20 and segment query 24, terrain ray 15, own-object 40, orientation basis 3, registry lookup 2, velocity 38, unit loads 73/74/75, ECM interface 57 then active/strength 1/4; scene type text member offset 296 |
 | Ground sensor | [GroundSensorHostProfile.h](EFM/source/GroundSensorHostProfile.h) extends the scene bundle with GraphicsVista. Scene conversion/ID slots 6/7/1; velocity 38; terrain intersection 13; manager segment/volume queries 24/19; unit response 59 then RCS slot 6; own-object 40. Check camera and clip-volume storage |
 | Ground video | [GroundVideoHostProfile.h](EFM/source/GroundVideoHostProfile.h) gates CockpitBase, Visualizer, SceneRenderer, enlight and GraphicsVista. World is also loaded for the clock but is not one of that five-image bundle. Indicator target member offset **1136**, context/controller checks, render-target vector layout and camera storage remain private dependencies |
 | Navigation | [NativeNavigationHost.h](EFM/source/NativeNavigationHost.h): CockpitBase `0x6adbad09 / 0x68e000`; malloc/free IAT `0x538478 / 0x538468`; verify against ucrtbase exports. TACAN **2856**, ILS **3352**, electrical probe **5800** bytes; context offset **24**, TACAN receiver **2064**, ILS receiver **2048**. `StringView32` size/capacity offsets **16/24**. Match allocation and destruction ownership |
@@ -94,8 +159,8 @@ These are the main non-export dependencies. The linked owner contains the comple
 | IRST | Current CockpitBase constructor RVA **0x41e8f0**, first **64** bytes FNV hash **0xe2450e42520e7477**. Exported constructor plus code signature are both checked. Review sensor/platform object storage and target/pose offsets in `NativeIRST.cpp` |
 | MWS | Current malloc/free IAT **0x538478 / 0x538468**; legacy **0x449470 / 0x449460**. Threat buffer: **16** records of **72** bytes. Map traversal, threat construction/destruction, native device identity and contact fields require separate verification |
 | Bomb and gun sights | Inline native storage/layout declarations in `NativeAGWeapons.cpp` and `NativeGunSight.cpp`; solver constructor/destructor signatures, wind/shell descriptors and output units. A resolving solver export does not validate the passed struct |
-| SAR graphics | GraphicsVista binding proxy **0x164a0**; dx11backend resource getter **0x47c00**. Descriptor size **56**, name offset **48**; small string size **32**. Native resource count at owner+**8**, delete method at table+**120**. `resolve()` gates CockpitBase itself; do not assume that function independently gates every other module |
-| SAR scene | [SarSceneGraph.h](EFM/source/SarSceneGraph.h), [SarSceneProbe.cpp](EFM/source/SarSceneProbe.cpp): Inter visualizer+**1752**, scene+**2216**; graph begin/end **360/368**, pass stride **384**, maximum **512**; pass parent/index **64/56**. SceneRenderer pass tables **0x52580 / 0x526e0 / 0x52790 / 0x51938**; GraphicsCore copy table **0xd8290**; overlay/copy source offsets **96/80**. Review the full traversal and capture layout before adapting it; this area is under active development |
+| SAR graphics | 2.9.33: GraphicsVista material slot 3 **0x1a400**, custom table **0x422e0**, setter slot 10 **0x164a0**; dx11backend texture tables **0xb2808 / 0xb7140**, resource getter slot 2 **0x47c00** (resource at owner+**0x88**), release slot 15 **0x477a0**, count at owner+**8**. Descriptor size **56**, name offset **48**, format 21 = RGBA8; small string size **32**. `resolve()` checks all six module stamps before any address is used |
+| SAR scene | [SarSceneHost.h](EFM/source/SarSceneHost.h): land ray slot **13**, manager box slot **20** (by-value 64-byte `std::function` callback, passed as the address of a caller-built temporary the callee destroys), scene slots **1/6**, registered slot **7**, velocity slot **38**, type text at unit+**296**. [SarScene.h](EFM/source/SarScene.h): tile **512** px, depth `P22 = -1/11000`, `P32 = 1/11`; texture formats 16/15 (R32G32) and 39/40/41 (32-bit depth). The stored tile layout (one of 8 flips) is fitted against terrain rays, not assumed |
 
 Additional layout reads are indexed below by owner and line, including numeric virtual calls, explicit pointer arithmetic and size assertions. This is a search aid, not a claim that every number is an ABI constant; algorithmic constants may appear. Named layouts and profile headers remain the authoritative definitions.
 <details>
@@ -424,71 +489,29 @@ Additional layout reads are indexed below by owner and line, including numeric v
 [EFM/source/SarGraphics.cpp](<EFM/source/SarGraphics.cpp>)
 
 ```cpp
-19: static_assert(sizeof(Descriptor) == 56 && offsetof(Descriptor, name) == 48);
-24: static_assert(sizeof(SmallString) == 32);
-73: && pe.Signature == IMAGE_NT_SIGNATURE && pe.FileHeader.TimeDateStamp == 0x6adbad09
-74: && pe.OptionalHeader.SizeOfImage == 0x68e000;
-90: binding_proxy = reinterpret_cast<std::uintptr_t>(vista) + 0x164a0;
-91: resource_getter = backend_base + 0x47c00;
-101: if (read(surface.owner, table) && read(table + 120, function)
-102: && function >= backend_base && function < backend_base + 0x199000)
-125: if (!surface.owner || !read(surface.owner, table) || !read(table + 16, getter)
-135: if (!read(pointer, table) || !read(table + 24, getter)) { binding_error.store(2); return false; }
-140: || !read(custom_table + 80, setter)) { binding_error.store(4); return false; }
-168: surface.verified = read(address + 72, begin) && read(address + 80, end)
-210: calibration[bank][y * side + x] = 0xff000000u | (blue << 16) | (green << 8) | red;
+profile: {EDCore 0x6b127b0b, 0xaad000}, {GraphicsCore 0x6b127b49, 0x12a000}, {dx11backend 0x6b127b27, 0x199000},
+         {Renderer 0x6b127b19, 0x1f000}, {GraphicsVista 0x6b127b50, 0x62000}, {CockpitBase 0x6b127d35, 0x68e000}
+callback_table_rva = 0xdb1d0, callback_rtti_rva = 0xe42f8, callback_destructor_rva = 0xbe490, callback_noop_rva = 0x1a60
+event_shutdown = 1, event_begin_frame = 5; slot_shutdown = 2, slot_begin_frame = 5
+target_vtable_rva = 0xb2808, texture_vtable_rva = 0xb7140, target_resource_rva = 0x47c00, target_release_rva = 0x477a0
+target_resource_offset = 0x88, target_count_offset = 8
+material_interface_rva = 0x1a400, material_custom_table_rva = 0x422e0, material_setter_rva = 0x164a0, material_custom_offset = 0x18
+static_assert(sizeof(Descriptor) == 56 && offsetof(Descriptor, name) == 48); static_assert(sizeof(SmallString) == 32);
 ```
 
-[EFM/source/SarSceneGraph.h](<EFM/source/SarSceneGraph.h>)
+[EFM/source/SarSceneHost.h](<EFM/source/SarSceneHost.h>)
 
 ```cpp
-53: return read(graph + 360, begin) && read(graph + 368, end) && end >= begin
-60: return read(pass + 64, parent) && parent == graph && read(pass + 56, index) && index == expected_index;
-69: if (table == scene_base + 0x52580) destination = &out.ortho;
-70: if (table == scene_base + 0x526e0) destination = &out.shadow;
-71: if (table == scene_base + 0x52790) destination = &out.main;
-89: if (table == scene_base + 0x51938) { destination = &out.overlay; source_offset = 96; }
-90: else if (table == graphics_base + 0xd8290) { destination = &out.copy; source_offset = 80; }
-103: if (!nodes(read, graph, begin, end) || !read(p.copy + 96, destination) || !destination)
-108: if (pass == p.copy || table != graphics_base + 0xd8290) continue;
-109: if (!read(pass + 96, target)) return Status::malformed;
-119: if (!nodes(read, graph, begin, end) || !read(out.main + 176, intermediate) || !intermediate)
-151: if (!read(context + 388, out.projection) || !read(context + 452, out.inverse)
-152: || !read(context + 776, out.world_origin) || !read(context + 812, out.render_origin)
-153: || !read(context + 920, out.frame_sequence) || !read(context + 928, out.model_time_raw)) return false;
-157: && read(context + 1276, frame_origin) && frame_origin == out.render_origin && inverse_pair(out);
-167: if (!descriptor || !read(descriptor + 56, index) || index < 0
-168: || !read(descriptor + 80, flags)) return false;
-169: const unsigned offset = flags & 2 ? 864 : 480;
-170: if (!read(graph + offset, begin) || !read(graph + offset + 8, end)
-183: || !read(frame.module + 16 + i * 16 + 8, module_descriptor)
-184: || descriptor != module_descriptor || !read(descriptor + 80, flags) || !(flags & 2)) return false;
-189: if (!read(p.ortho + 80, color) || !read(p.ortho + 96, depth)
-190: || !read(p.shadow + 80, shadow) || !read(p.main + 176, output)) return false;
-199: return read(p.main + 192, frame.module) && read(p.ortho + 112, ortho_module)
-200: && read(p.shadow + 136, shadow_module) && frame.module
-209: if (!camera(read, p.ortho + 120, frame.scene) || !read(p.main + 200, frame.antenna)
-211: if (!read(p.shadow + 4400, frame.shadow_count) || frame.shadow_count < 1 || frame.shadow_count > 3) return false;
-213: if (!camera(read, p.shadow + 144 + i * 1416, frame.shadows[i])) return false;
-216: return read(p.ortho + 56, frame.pass_indices[0]) && read(p.shadow + 56, frame.pass_indices[1])
-217: && read(p.main + 56, frame.pass_indices[2]);
-223: return read(p.copy + 96, descriptor) && texture(read, frame.graph, descriptor, frame.owners[4])
-224: && read(p.overlay + 56, frame.pass_indices[3]) && read(p.copy + 56, frame.pass_indices[4]);
-239: if (!read(frame.graph + 1312, indices) || !read(frame.graph + 1320, count)
-257: if (!read(owner, table) || !read(table + 16, resource_getter)
-258: || resource_getter != backend_base + 0x47c00) return false;
-259: return read(owner + 80, name) && read(owner + 96, length) && read(owner + 104, capacity)
+land_ray_slot = 13, manager_box_slot = 20, scene_registered_slot = 6, registered_moving_slot = 7, scene_id_slot = 1, velocity_slot = 38
+type_text_offset = 296; static_assert(sizeof(Query) == 64 && sizeof(Box) == 24 && sizeof(VecD) == 24);
 ```
 
-[EFM/source/SarSceneProbe.cpp](<EFM/source/SarSceneProbe.cpp>)
+[EFM/source/SarScene.h](<EFM/source/SarScene.h>)
 
 ```cpp
-86: if (!profile(inter, 0x6acb804f, 0xe38000) || !profile(scene, 0x6acb811a, 0x70000)
-87: || !profile(backend, 0x6acb8051, 0x199000) || !profile(graphics, 0x6acb805c, 0x12a000)
-88: || !profile(world, 0x6acb804e, 0x14000)) return false;
-99: if (!read(visualizer_global, visualizer) || !read(visualizer + 1752, scene) || !scene) return false;
-100: result = scene + 2216;
+tile_pixels = 512; depth_p22 = -1.0 / 11000.0, depth_p32 = 1.0 / 11.0; frames_per_tile = 3; maximum_tiles = 4
 ```
+
 </details>
 
 ## Cockpit devices and Lua interfaces
@@ -554,7 +577,7 @@ The callback index below lists global cockpit lifecycle functions implemented in
 
 - [RAPTOR.cpp](EFM/source/RAPTOR.cpp) `ed_fm_set_command`: **10850** schedules combat/native-owner work; **10851** schedules gun work; **11800** commits guidance entry; **11761** toggles GCAS. AFCS uses **11600–11626**, with selected legacy **10500–10525** aliases excluding **10505–10512** light controls. Read the dispatcher for the exact accepted subset and semantics.
 - [command_defs.lua](Cockpit/Scripts/command_defs.lua), [clickabledata.lua](Cockpit/Scripts/clickabledata.lua) and [Input/F-22A](Input/F-22A) form the input routing contract. Aircraft input bindings are distinct from private DLL function bindings; this document does not duplicate the user's saved HOTAS settings.
-- Native/Lua packets include [AltitudeSnapshot.h](EFM/source/AltitudeSnapshot.h), [NavigationSnapshot.h](EFM/source/NavigationSnapshot.h), [GroundTargetPacket.h](EFM/source/GroundTargetPacket.h), [VehicleSignals.h](EFM/source/VehicleSignals.h), [RadioRequests.h](EFM/source/RadioRequests.h) and [NativeSarBridge.cpp](EFM/source/NativeSarBridge.cpp). Parameter names are state/protocol fields, not separate function hooks. Update readers and writers together and preserve failed-read behavior.
+- Native/Lua packets include [AltitudeSnapshot.h](EFM/source/AltitudeSnapshot.h), [NavigationSnapshot.h](EFM/source/NavigationSnapshot.h), [GroundTargetPacket.h](EFM/source/GroundTargetPacket.h), [VehicleSignals.h](EFM/source/VehicleSignals.h), [RadioRequests.h](EFM/source/RadioRequests.h) and [SarProtocol.h](EFM/source/SarProtocol.h) with [SarNative.cpp](EFM/source/SarNative.cpp). Parameter names are state/protocol fields, not separate function hooks. Update readers and writers together and preserve failed-read behavior.
 - [Radar_Native.lua](Cockpit/Scripts/Systems/Radar_Native.lua) supplies the Lua device used by the native cadence hook. Do not move all native work into `ed_fm_simulate` without checking active-pause behavior.
 
 <details>
@@ -1198,32 +1221,45 @@ This scan covers `EFM/source` and `EFM/include`, excluding tests and external re
 
 ### SarGraphics
 
-[EFM/source/SarGraphics.cpp](<EFM/source/SarGraphics.cpp>) — 4 references. Source SHA-256: `e72a919db46e3bc81c8bb82f8974804bbbdbe0bf410f9a5914ed07376f40fa18`.
+[EFM/source/SarGraphics.cpp](<EFM/source/SarGraphics.cpp>) with the shared renderer access in [GroundVideoProbe.h](<EFM/source/GroundVideoProbe.h>). Export RVAs read from the 2.9.33.31054 files on disk.
 
 <details>
 <summary>Exact symbols and observed export locations</summary>
 
-| Source | DLL / export RVA on disk | Exact symbol |
-|---|---|---|
-| [82](<EFM/source/SarGraphics.cpp#L82>) | `dx11backend.dll + 0x14650` | `?createRenderTarget@DX11Renderer@RenderAPI@@UEAA?AV?$Ptr@UITexture@RenderAPI@@UDeleter@12@@ed@@AEBUTextureDescBackend@2@PEBD@Z` |
-| [84](<EFM/source/SarGraphics.cpp#L84>) | `CockpitBase.dll + 0x462be0` | `?find_material@ccDrawable@cockpit@@SA?AVMaterialPtr@Graphics@@AEBV?$basic_string@D@ed@@@Z` |
-| [86](<EFM/source/SarGraphics.cpp#L86>) | `GraphicsVista.dll + 0x1cad0` | `?release@MaterialPtr@Graphics@@AEAAXAEAPEAVMaterial@2@@Z` |
-| [88](<EFM/source/SarGraphics.cpp#L88>) | `GraphicsVista.dll + 0x130e0` | `?SetRenderTexture@CustomMaterial_Impl@Graphics@@UEAAXHPEBD@Z` |
+| DLL / export RVA on disk | Exact symbol |
+|---|---|
+| `EDCore.dll + 0x8f9d0` | `?isActive@RenderingThread@ed@@YA_NXZ` |
+| `EDCore.dll + 0x8f9a0` | `?inRenderThread@RenderingThread@ed@@YA_NXZ` |
+| `EDCore.dll + 0x8f6f0` | `?callFunction@RenderingThread@ed@@YAXAEBV?$function@$$A6AXXZ@std@@PEBD@Z` |
+| `GraphicsCore.dll + 0xbe7c0` | `?registerRendererCallback@Graphics@@YAXPEAVRendererCallback@1@W4RendererCallbackEvent@1@H@Z` |
+| `dx11backend.dll + 0x14650` | `?createRenderTarget@DX11Renderer@RenderAPI@@UEAA?AV?$Ptr@UITexture@RenderAPI@@UDeleter@12@@ed@@AEBUTextureDescBackend@2@PEBD@Z` |
+| `dx11backend.dll + 0x162b0` | `?getRenderTargetInternal@DX11Renderer@RenderAPI@@AEAA?AV?$Ptr@UITexture@RenderAPI@@UDeleter@12@@ed@@PEBD@Z` |
+| `dx11backend.dll + 0xb2a60` | `??_7DX11Renderer@RenderAPI@@6B@` |
+| `dx11backend.dll + 0x50e0` | `?getDevice@DX11Renderer@RenderAPI@@QEAAPEAUID3D11Device@@XZ` |
+| `dx11backend.dll + 0x50f0` | `?getDeviceContext@DX11Renderer@RenderAPI@@QEAAPEAUID3D11DeviceContext@@XZ` |
+| `Renderer.dll + 0x1a6d8` | `?pRenderApi@RenderAPI@@3PEAUIRenderAPI@1@EA` |
+| `CockpitBase.dll + 0x463300` | `?find_material@ccDrawable@cockpit@@SA?AVMaterialPtr@Graphics@@AEBV?$basic_string@D@ed@@@Z` |
+| `GraphicsVista.dll + 0x1cad0` | `?release@MaterialPtr@Graphics@@AEAAXAEAPEAVMaterial@2@@Z` |
 
 </details>
 
-### SarSceneProbe
+### SarSceneHost
 
-[EFM/source/SarSceneProbe.cpp](<EFM/source/SarSceneProbe.cpp>) — 3 references. Source SHA-256: `776109d56c6bb4fa4a6e219bbfe2227471f236ec5792157c3782dd0da55ef6b8`.
+[EFM/source/SarSceneHost.h](<EFM/source/SarSceneHost.h>). Export RVAs read from the 2.9.33.31054 files on disk.
 
 <details>
 <summary>Exact symbols and observed export locations</summary>
 
-| Source | DLL / export RVA on disk | Exact symbol |
-|---|---|---|
-| [89](<EFM/source/SarSceneProbe.cpp#L89>) | `World.dll + 0x6e10` | `?GetModelTimeRaw@wTime@@SANXZ` |
-| [90](<EFM/source/SarSceneProbe.cpp#L90>) | `World.dll + 0x6e00` | `?GetModelTime@wTime@@SANXZ` |
-| [91](<EFM/source/SarSceneProbe.cpp#L91>) | `Inter.dll + 0x17718` | `?visualizer@@3PEAVsmSceneManager@@EA` |
+| DLL / export RVA on disk | Exact symbol |
+|---|---|
+| `CockpitBase.dll + 0x4f40c0` | `?c_LA@cockpit@@YAPEAVIwoLA@@XZ` |
+| `WorldGeneral.dll + 0x83840` | `?GetPoint@MovingObject@@UEAA?AVVec3d@osg@@XZ` |
+| `WorldGeneral.dll + 0x83c20` | `?Type@MovingObject@@QEBAAEBVwsType@@XZ` |
+| `WorldGeneral.dll + 0x83880` | `?IsDead@MovingObject@@UEBA_NXZ` |
+| `WorldGeneral.dll + 0x838a0` | `?IsFlag@MovingObject@@QEBA?B_NH@Z` |
+| `WorldGeneral.dll + 0x4b210` | `?Position@MovingObject@@UEAAAEBV?$wPosition3@M@@XZ` |
+| `WorldGeneral.dll + 0x28ed10` | `?globalLand@@3PEAVwTerrain@@EA` |
+| `edObjects.dll + 0x3fe48` | `?instance@viObjectManager@@2PEAV1@EA` |
 
 </details>
 

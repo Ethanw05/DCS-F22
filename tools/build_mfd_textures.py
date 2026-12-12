@@ -156,6 +156,14 @@ def reference_artwork():
     xoff, yoff = (edge-mask.width)//2-(left-2), (edge-mask.height)//2-(top-2)
     ImageDraw.Draw(padded).rectangle((663+xoff,842+yoff,702+xoff,938+yoff),fill=0)
     coverage_asset(padded.transpose(Image.Transpose.ROTATE_180), 'aircraft', size=512, square=False)
+    # Flight member: the same nose crossbar ("dish") at the same anchor, over a
+    # filled disc that carries the flight position number (drawn by the page).
+    member = padded.transpose(Image.Transpose.ROTATE_180)
+    cut = round(edge*90/512)
+    ImageDraw.Draw(member).rectangle((0,cut,edge,edge),fill=0)
+    radius = edge*166/512
+    ImageDraw.Draw(member).ellipse((edge/2-radius,edge/2-radius,edge/2+radius,edge/2+radius),fill=255)
+    coverage_asset(member, 'flight_member', size=512, square=False)
     for name, filename in (('sam','launcher-symbol.png'),('ship','warship-symbol.png'),
                            ('missile','missile-symbol.png')):
         image = Image.open(source/filename).convert('RGB')

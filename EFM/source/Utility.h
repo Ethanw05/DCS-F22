@@ -5,17 +5,7 @@
 #include <string>
 // This file contains useful functions, mostly math.
 
-// Convert number from degrees to radians
-inline double rad(double x)
-{
-	return x / 57.295779513082320876798154814105;
-};
-
-// Convert number from radians to degrees
-inline double deg(double x)
-{
-	return x * 57.295779513082320876798154814105;
-};
+// Angle conversions live in RaptorVehicle::radians/degrees (VehicleSystems.h).
 
 // Rates in units/second; independent of EFM callback frequency.
 inline double actuator_timed(double value, double target, double down_rate, double up_rate, double dt)
@@ -164,9 +154,4 @@ inline double lerp(const double* x, const double* f, size_t sz, double t)
 	This can be used for other stuff, like the throttle response curve.
 */
 
-//Slew Rate Limiter
-inline double slew_rate_limit(double current, double target, double rate, double dt) {
-	double delta = target - current;
-	double max_change = rate * dt;
-	return current + std::clamp(delta, -max_change, max_change);
-}
+// Symmetric rate limiting: RaptorVehicle::slew (VehicleSystems.h).

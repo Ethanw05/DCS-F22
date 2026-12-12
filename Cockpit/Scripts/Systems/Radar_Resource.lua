@@ -77,9 +77,6 @@ local function flag(value) return value and 1 or 0 end
 function M:publish(put)
     put("F22_RADAR_SERVICE_RESOURCE", self.resource)
     put("F22_RADAR_SERVICE_HEALTH_KNOWN", flag(self.health_known))
-    put("F22_RADAR_RESOURCE_POWER_KNOWN", flag(self.power_known))
-    put("F22_RADAR_RESOURCE_THERMAL_KNOWN", flag(self.thermal_known))
-    put("F22_RADAR_RESOURCE_ARRAY_KNOWN", flag(self.array_known))
     local state = self.resource < M.minimum_resource and 0 or self.resource < .999 and 2 or 1
     put("F22_RADAR_SERVICE_STATE", state)
 end

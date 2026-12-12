@@ -14,7 +14,7 @@ def convert(v):
         return{k:convert(x)for k,x in items}
     return v
 atlas=Image.open(ROOT/'Cockpit/Scripts/IndicationTextures/FONT_PFD.dds').convert('RGBA')
-source=(ROOT/'Cockpit/Scripts/fonts.lua').read_text().split('local F22_PFD =',1)[1].split('F18_xsize',1)[0]
+source=(ROOT/'Cockpit/Scripts/fonts.lua').read_text().split('local F22_PFD =',1)[1].split('UFD_GRN',1)[0]
 glyphs={}
 for index,code in re.findall(r'\[(\d+)\]\s*=\s*\{(\d+),\s*141,\s*256\}',source):
     i=int(index)-1;glyphs[chr(int(code))]=atlas.crop(((i%8)*256,(i//8)*256,(i%8)*256+141,(i//8)*256+256))
@@ -41,7 +41,7 @@ for name,setup in [('route-north',''),('route-east','own.h=-math.pi/2'),
         get_param_handle('MAIN_POWER'):set(1);get_param_handle('HUD_GS_VALID'):set(1);get_param_handle('HUD_GS_MPS'):set(200)
     ''')
     sim.execute(setup+'\nupdate()')
-    sim.execute("dofile(SCRIPT_ROOT..'MFD_LEFT/hsi_page.lua')")
+    sim.execute("dofile(SCRIPT_ROOT..'MFD_COMMON/nav_page.lua')('LMFD_HSI_PAGE')")
     elements=convert(sim.globals().elements);lookup={e['name']:e for e in elements};colors=convert(sim.globals().resource_colors)
     colors.update({'test-white-font':[240,247,246,255],'test-blue-font':[113,188,240,255],'test-font':[0,255,0,255]})
     params={k:v.value for k,v in sim.globals().handles.items()};params.update(MFD_OPACITY=1,LMFD_HSI_PAGE=1)

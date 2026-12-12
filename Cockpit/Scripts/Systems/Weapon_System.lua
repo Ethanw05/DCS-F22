@@ -1,3 +1,4 @@
+local decode_input_value = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
 --[[
     Grinnelli Designs F-22A Raptor
     Copyright (C) 2024, Joseph Grinnelli
@@ -48,10 +49,7 @@ local hud_projection = dofile(LockOn_Options.script_path .. "Systems/HUD_Project
 
 local parameters = {
 
-    APU_POWER = get_param_handle("APU_POWER"),
-    BATTERY_POWER = get_param_handle("BATTERY_POWER"),
     MAIN_POWER = get_param_handle("MAIN_POWER"),
-    BAY_OPTION = get_param_handle("BAY_OPTION"),
     ARM_STATUS = get_param_handle("ARM_STATUS"), -- ARM TEXT
     GROUND_ORIDE = get_param_handle("GROUND_ORIDE"),
     ORIDE_X = get_param_handle("ORIDE_X"),
@@ -59,15 +57,10 @@ local parameters = {
     BAY_L_ARG = get_param_handle("BAY_L_ARG"),
     BAY_R_ARG = get_param_handle("BAY_R_ARG"),
     BAY_C_ARG = get_param_handle("BAY_C_ARG"),
-    LMFD_PAGE = get_param_handle("LMFD_PAGE"),
     BAY_STATION = get_param_handle("BAY_STATION"),
     AIR_ORIDE = get_param_handle("AIR_ORIDE"),
     MASTER_ARM = get_param_handle("MASTER_ARM"),
-    DOGFIGHT = get_param_handle("DOGFIGHT"),
     HUD_MODE = get_param_handle("HUD_MODE"),
-    HUD_WEAPON = get_param_handle("HUD_WEAPON"),
-    HUD_RADAR_REQUEST = get_param_handle("HUD_RADAR_REQUEST"),
-    PMFD_RADAR_MODE = get_param_handle("PMFD_RADAR_SELECTION"),
     HUD_ARMED = get_param_handle("HUD_ARMED"),
     HUD_GUN_READY = get_param_handle("HUD_GUN_READY"),
     HUD_GUN_TRIGGER = get_param_handle("HUD_GUN_TRIGGER"),
@@ -90,7 +83,6 @@ local PlaneModeVS = Keys.PlaneModeVS --3
 local PlaneModeBore = Keys.PlaneModeBore --4
 local PlaneModeFI0 = Keys.PlaneModeFI0 --6
 local PlaneModeGround = Keys.PlaneModeGround -- 7: air-to-ground master mode
-local PlaneRadarChangeMode = Keys.PlaneRadarChangeMode
 local ChangeReleaseMode = Keys.ChangeReleaseMode
 local PlaneJettisonWeapons = Keys.PlaneJettisonWeapons or Keys.PiCommandSelecterUplaneJettisonWeapons
 local PlaneJettisonFuelTanks = Keys.PlaneJettisonFuelTanks
@@ -107,7 +99,6 @@ dev:listen_command(PlaneModeBore)
 dev:listen_command(PlaneModeFI0)
 dev:listen_command(PlaneModeCannon)
 dev:listen_command(PlaneModeGround)
-dev:listen_command(PlaneRadarChangeMode)
 dev:listen_command(ChangeReleaseMode)
 dev:listen_command(PlaneJettisonWeapons)
 dev:listen_command(PlaneJettisonFuelTanks)
@@ -126,7 +117,6 @@ dev:listen_command(emer_jet)
 local weapon_release_state = 0 --track if you press weapon release
 local master_arm_state = 0 --track if master arm switch is ON
 local mode_state = 1 --default NAV mode
-local dogfight_mode = 0
 local first_state = 0
 local fire_z_weapons = 0
 local trigger_input =
@@ -136,6 +126,11 @@ local detent_pos = 0
 local pickle_pos = 0
 local release_runtime = { input_down = false, checks = {}, main_clear_until = 0,
     mrm = { visual = false, held = false, sequence = 2, type = 0, station = -1, profile = 0 } }
+release_runtime.launch_events = dofile(LockOn_Options.script_path .. "Systems/Launch_Events.lua")
+-- Door, side-bay trapeze and main-bay ejector sequencing (timings and sources there).
+release_runtime.bay_logic = dofile(LockOn_Options.script_path .. "Systems/Bay_Sequencer.lua")
+release_runtime.bay = release_runtime.bay_logic.new()
+release_runtime.srm = { input = {}, open = false, release = false, uncage = false, pending = false, was_caged = true }
 function release_runtime.select_mrm(kind, station, profile)
     local mrm = release_runtime.mrm
     if mrm.type ~= kind or mrm.station ~= station or mrm.profile ~= profile then
@@ -153,11 +148,23 @@ function release_runtime.hold_clearance(station, now)
     end
 end
 
-local hud_radar_request = 1 -- 1 RWS, 2 TWS request, 3 VS, 4 ACM, 5 FLOOD
 local ag_submode = 2 -- 1 ground gun, 2 CCIP, 3 AUTO
 local ccip_target = dofile(LockOn_Options.script_path .. "Systems/AG_CCIP_Target.lua")
 local function ground_parameter(name)
     return get_param_handle(name):get()
+end
+-- Radar-track cue for the AIM-9 auto-doors: the fire-control target is inside
+-- the selected missile's launch zone (Engagement_System), or inside a nominal
+-- range while no zone is published.
+function release_runtime.srm_envelope()
+    if ground_parameter("F22_FC_TARGET_VALID") < 0.5 then
+        return false
+    end
+    local range = ground_parameter("F22_FC_RANGE_NM")
+    if ground_parameter("F22_FC_DLZ_VALID") > 0.5 then
+        return range <= ground_parameter("F22_FC_MAX_NM")
+    end
+    return range > 0 and range <= 10 -- ESTIMATE: nominal AIM-9 cue range [nm]
 end
 local target_snapshot = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Snapshot.lua")
 local delivery_sequence, delivery_epoch = 0, 1
@@ -196,18 +203,8 @@ local ir_seeker_module = dofile(LockOn_Options.script_path .. "Systems/IR_Seeker
 local ir_seeker = ir_seeker_module.new(sensor_data, function(n)
     return get_param_handle(n):get()
 end)
-local ir_feedback_outputs = {}
-for _, name in ipairs({ "OWNER", "VALID", "AVAILABLE", "LOCK", "CUE_VALID" }) do
-    ir_feedback_outputs[name] = get_param_handle("F22_IR_FEEDBACK_" .. name)
-    ir_feedback_outputs[name]:set(0)
-end
-
 local function reset_ir_feedback()
     ir_seeker:reset()
-    for _, handle in pairs(ir_feedback_outputs) do
-        handle:set(0)
-    end
-    ir_feedback_outputs.OWNER:set(ir_seeker.feedback.owned and 1 or 0)
     get_param_handle("HUD_IR_SEEKER_AVAILABLE"):set(0)
     get_param_handle("HUD_IR_SEEKER_VALID"):set(0)
     local ok, message = pcall(ir_audio.update, ir_audio, false, 0, 0, 0, 0, false, false)
@@ -217,6 +214,27 @@ local function reset_ir_feedback()
     end
 end
 local ag_stores = dofile(LockOn_Options.script_path .. "Systems/AG_Stores.lua").new()
+-- One-press link of the map markers to the selected guided stores (AG_Marker_Assign.lua).
+local marker_assign = dofile(LockOn_Options.script_path .. "Systems/AG_Marker_Assign.lua").new()
+function release_runtime.map_markers()
+    local markers = {}
+    for index = 1, 4 do
+        local prefix = "F22_AG_TGT_" .. index .. "_"
+        markers[index] = {
+            valid = ground_parameter(prefix .. "VALID") > 0.5,
+            moving = ground_parameter(prefix .. "MOVING") > 0.5,
+            n = ground_parameter(prefix .. "NORTH"),
+            u = ground_parameter(prefix .. "ALTITUDE"),
+            e = ground_parameter(prefix .. "EAST"),
+        }
+    end
+    return markers
+end
+function release_runtime.publish_marker_assign(markers)
+    marker_assign:publish(function(name, value)
+        get_param_handle(name):set(value)
+    end, ag_stores, markers or release_runtime.map_markers(), target_clock())
+end
 local physical_supply = dofile(LockOn_Options.script_path .. "Systems/Weapon_Physical_State.lua").new()
 local vehicle_stores = dofile(LockOn_Options.script_path .. "Systems/Vehicle_Stores_Adapter.lua").new()
 local vehicle_inventory_stamp = -1
@@ -251,6 +269,11 @@ local entry_transactions = dofile(LockOn_Options.script_path .. "Systems/Entry_T
         get_param_handle(name):set(value)
     end
 )
+local coordinates = dofile(LockOn_Options.script_path .. "Systems/Stores_Coordinates.lua")
+release_runtime.navigation = dofile(LockOn_Options.script_path .. "Systems/Nav_Position.lua")
+local terrain_ok, mission_terrain = pcall(require, "terrain")
+if not terrain_ok then mission_terrain = nil end
+release_runtime.cartridge_pending = false
 local selected_station = -1
 local ag_program_station = -1
 local station_refresh = 0
@@ -259,6 +282,8 @@ local diagnostic_clock = 0
 local next_diagnostic = 0
 local next_telemetry = 0
 local next_missile_diag = 0
+-- One shared debug flag (all weapon devices) for periodic diagnostic logging; default off.
+local weapon_debug_handle = get_param_handle("F22_WEAPON_DEBUG_LOG")
 local function native_command(command)
     if type(dispatch_action) ~= "function" then
         return false
@@ -328,7 +353,9 @@ for c = 10970, 10988 do
     dev:listen_command(c)
 end
 dev:listen_command(10990) -- Front keypad MULT field.
-for _, command in ipairs({ 11121, 11800 }) do
+dev:listen_command(10991) -- Map page ASGN: link markers to the selected stores.
+dev:listen_command(10992) -- Map page ASGN CLR.
+for _, command in ipairs({ 11121, 11122, 11123, 11800 }) do
     dev:listen_command(command)
 end
 for _, event in ipairs({ "WeaponRearmFirstStep", "WeaponRearmComplete", "UnlimitedWeaponStationRestore" }) do
@@ -474,7 +501,7 @@ local function write_delivery(point, route, now)
     delivery_output("SEQUENCE", p.sequence)
     delivery_output("ORIGIN_SOURCE", p.source)
     target_snapshot.publish_metadata(ground_output, "F22_AG_DELIVERY_TARGET_", point)
-    delivery_output("PACKET_SCHEMA", 1)
+    delivery_output("PACKET_SCHEMA", 2)
     delivery_output("PACKET_EPOCH", delivery_epoch)
     delivery_output("PACKET_TIME", now or -100)
     delivery_output("VALID", point and 1 or 0)
@@ -507,13 +534,96 @@ local function publish_delivery_target()
     publish_target_status(station, point, assigned)
 end
 
+local function publish_mission(station)
+    local mission = ag_stores:mission(station)
+    local lat, lon = mission and mission.latitude, mission and mission.longitude
+    if mission and not lat and mission_terrain and mission_terrain.convertMetersToLatLon then
+        local ok, latitude, longitude = pcall(mission_terrain.convertMetersToLatLon, mission.n, mission.e)
+        if ok and coordinates.valid(latitude, longitude, mission.u) then lat, lon = latitude, longitude end
+    end
+    local valid = mission and coordinates.valid(lat, lon, mission.u)
+    ground_output("F22_SMS_MISSION_GEO_VALID", valid and 1 or 0)
+    ground_output("F22_SMS_MISSION_LAT", valid and lat or 0)
+    ground_output("F22_SMS_MISSION_LON", valid and lon or 0)
+    ground_output("F22_SMS_MISSION_ELEV_FT", mission and mission.u / .3048 or 0)
+    ground_output("F22_SMS_MISSION_REVISION", mission and mission.sequence or 0)
+    ground_output("F22_SMS_MISSION_GENERATION", ag_stores:generation(station))
+end
+
+function release_runtime.load_route_mission()
+    if not release_runtime.route_mission then return end
+    local loaded = 0
+    for _, group in ipairs(ag_stores.groups) do
+        if group.supported and group.guided and group.bomb then
+            for _, station in ipairs(group.stations) do
+                if ag_stores:save_mission(station, 1, release_runtime.route_mission) then
+                    ag_stores:select_mission(station, 1)
+                    loaded = loaded + 1
+                end
+            end
+        end
+    end
+    if loaded > 0 then
+        release_runtime.route_mission = nil
+        ground_output("F22_SMS_CARTRIDGE_STATUS", "LOADED " .. loaded)
+        return true
+    end
+end
+
+local function load_cartridge()
+    release_runtime.route_mission = nil
+    local cartridge = get_aircraft_property("F22_MISSION_CARTRIDGE")
+    if cartridge == nil or cartridge == 0 then
+        local index = get_aircraft_property("F22_PP_ROUTE_POINT")
+        if type(index) == 'number' and index > 0 then
+            local ok, route = false, nil
+            if type(get_mission_route) == 'function' then ok, route = pcall(get_mission_route) end
+            local point, reason = coordinates.route_point(index, ok and route or nil, mission_terrain)
+            release_runtime.route_mission = point
+            ground_output("F22_SMS_CARTRIDGE_STATUS", point and "PP LOADING" or reason)
+            return point ~= nil
+        end
+    end
+    local records, reason = coordinates.load(cartridge, mission_terrain)
+    if not records or ag_stores.target_sequence + #records > 16777215 then
+        ground_output("F22_SMS_CARTRIDGE_STATUS", reason or "MISSION CAPACITY")
+        return false
+    end
+    ag_stores:cancel(true)
+    ag_stores.missions, ag_stores.targets, ag_stores.mission_slots, ag_stores.mission_modes = {}, {}, {}, {}
+    for _, record in ipairs(records) do
+        ag_stores:save_mission(record.station, record.slot, record.point)
+        if not ag_stores.mission_slots[record.station] then
+            ag_stores.mission_slots[record.station] = record.slot
+            ag_stores.mission_modes[record.station] = 2
+        end
+    end
+    release_runtime.cartridge_pending = true
+    ground_output("F22_SMS_CARTRIDGE_STATUS", "LOADED " .. #records)
+    return true
+end
+
+-- Cached F22_SMS_* handles; Weapon_System is their only writer, so a value is
+-- written only when it changes.
+local sms_outputs, sms_values = {}, {}
+local function put_sms(n, v)
+    if sms_values[n] == v then
+        return
+    end
+    local handle = sms_outputs[n]
+    if not handle then
+        handle = get_param_handle("F22_SMS_" .. n)
+        sms_outputs[n] = handle
+    end
+    handle:set(v)
+    sms_values[n] = v
+end
 local function publish_stores()
     publish_delivery_target()
+    publish_mission(target_station())
     local g, p = ag_stores:group(), ag_stores:profile()
     local entry = ag_stores.entry
-    local function put(n, v)
-        get_param_handle("F22_SMS_" .. n):set(v)
-    end
+    local put = put_sms
     put("ENTRY_FIELD", entry and entry.field or 0)
     put("ENTRY_VALUE", entry and tonumber(entry.buffer) or 0)
     put("ENTRY_LENGTH", entry and #entry.buffer or 0)
@@ -552,6 +662,8 @@ local function publish_stores()
     put("STATUS_TEXT", text[status])
     put("AVAILABLE", g and g.count or 0)
     local station_info = station_infos[target_station()]
+    local pp_cap = store_caps.describe(station_info)
+    put("PP_AVAILABLE", pp_cap and pp_cap.supported and pp_cap.guided and pp_cap.bomb and 1 or 0)
     put("RACK_CAPACITY", g and g.rack_capacity or 0)
     put("RACK_COUNT", g and g.rack_capacity and #g.stations or 0)
     put("STATION_LOAD", station_info and station_info.count or 0)
@@ -600,47 +712,30 @@ local function publish_stores()
     end
 end
 
-local function newest_ground_shot(pending)
-    if not pending then
-        return nil
-    end
-    local best
-    for i = 1, 16 do
-        local prefix = string.format("F22_SHOT_%02d_", i)
-        local function r(n)
-            return get_param_handle(prefix .. n):get()
-        end
-        local sequence = r("SEQUENCE")
-        if
-            sequence > pending.sequence
-            and r("STATION") == pending.station
-            and r("MODE") == 7
-            and r("TYPE") == pending.type4
-            and (not best or sequence > best.sequence)
-        then
-            best = {
-                sequence = sequence,
-                id = r("ID"),
-                station = r("STATION"),
-                mode = r("MODE"),
-                type4 = r("TYPE"),
-                time = r("TIME"),
-            }
+local function newest_ground_shot(frame, pending)
+    if not frame or not pending then return end
+    for i = #frame.events, 1, -1 do
+        local event = frame.events[i]
+        if event.SEQUENCE <= pending.sequence then return end
+        if event.STATION == pending.station and event.MODE == 7 and event.TYPE == pending.type4 then
+            return { sequence = event.SEQUENCE, id = event.ID, station = event.STATION,
+                mode = event.MODE, type4 = event.TYPE, time = event.TIME }
         end
     end
-    return best
 end
 
 local function acknowledge_release(now)
+    local frame = release_runtime.launch_events.read(ground_parameter, now)
+    if frame then release_runtime.launch_sequence = frame.newest end
     for station = 0, 10 do
         local request = ag_stores.history[station]
         if request and request.outcome == "unresolved" then
-            if ag_stores:reconcile(newest_ground_shot(request), now) then
+            if ag_stores:reconcile(newest_ground_shot(frame, request), now) then
                 release_runtime.hold_clearance(station, now)
             end
         end
     end
-    local accepted, complete, q = ag_stores:acknowledge(station_infos, now, newest_ground_shot(ag_stores.pending))
+    local accepted, complete, q = ag_stores:acknowledge(station_infos, now, newest_ground_shot(frame, ag_stores.pending))
     if accepted == nil then
         return
     end
@@ -685,6 +780,9 @@ local function active_bay(ground_contact, station, manual_selection)
     end
     if station == 0 then
         return 1
+    end
+    if station == 1 or station == 9 then
+        return 0
     end
     if station == 10 then
         return 3
@@ -804,12 +902,12 @@ local function choose_station(native, step, same_munition)
     publish_stores()
     get_param_handle("F22_IR_STATION"):set(mode_state == 3 and selected_station or -1)
     get_param_handle("F22_IR_STORE_GENERATION"):set(ir_instance_generation(selected_station))
-    -- Events/counts cannot prove every unobserved replacement.
-    get_param_handle("F22_SMS_STORE_GENERATION_VALID"):set(0)
     for level = 1, 4 do
         get_param_handle("F22_IR_TYPE" .. level):set(w["level" .. level] or 0)
     end
     get_param_handle("F22_IR_AIM9X_PROFILE"):set(mode_state == 3 and ir_seeker_module.profile(info) or 0)
+    -- AIM-9X Block II (lock-on-after-launch): its side door stays closed until launch.
+    release_runtime.srm.input.loal = mode_state == 3 and release_runtime.bay_logic.loal(info)
     return true
 end
 -- Declare a complete invalid/empty display snapshot before indicators bind.
@@ -833,6 +931,9 @@ function post_initialize()
     trigger_input:reset()
     equipment_held = {}
     ag_stores = dofile(LockOn_Options.script_path .. "Systems/AG_Stores.lua").new()
+    marker_assign = dofile(LockOn_Options.script_path .. "Systems/AG_Marker_Assign.lua").new()
+    release_runtime.cartridge_pending = false
+    load_cartridge()
     mode_state, master_arm_state = 1, 0
     fire_z_weapons, first_state, weapon_release_state, air_oride = 0, 0, 0, 0
     detent_pos, pickle_pos, release_baseline = 0, 0, 0
@@ -840,6 +941,10 @@ function post_initialize()
     release_runtime.input_down = false
     release_runtime.main_clear_until = 0
     release_runtime.bay_clock = nil
+    release_runtime.bay:reset()
+    release_runtime.srm.open, release_runtime.srm.release, release_runtime.srm.input.loal = false, false, false
+    release_runtime.srm.uncage, release_runtime.srm.pending, release_runtime.srm.was_caged = false, false, true
+    release_runtime.launch_sequence = 0
     caged, gun_command_active, native_pickle_active = true, false, false
     selected_station, ag_program_station, station_refresh = -1, -1, 0
     physical_supply:update()
@@ -847,24 +952,9 @@ function post_initialize()
     get_param_handle("F22_IR_EXPOSED"):set(0)
     get_param_handle("F22_IR_RELEASE_REQUEST"):set(0)
     publish_control_state()
-
-    local bay_option_state = get_aircraft_property("BAY_DOOR_OPTION") --ME Option Box
-    local birth = LockOn_Options.init_conditions.birth_place
-    if birth == "GROUND_COLD" then
-        parameters.BAY_OPTION:set(bay_option_state) -- Unchecked = 0 Checked = 1
-    elseif birth == "GROUND_HOT" or birth == "AIR_HOT" then
-        parameters.BAY_OPTION:set(1)
-    end
-    if bay_option_state == 0 then
-        set_aircraft_draw_argument_value(600, 1)
-        set_aircraft_draw_argument_value(601, 1)
-        set_aircraft_draw_argument_value(602, 1)
-    elseif bay_option_state == 1 then
-        parameters.GROUND_ORIDE:set(0)
-        set_aircraft_draw_argument_value(600, 0)
-        set_aircraft_draw_argument_value(601, 0)
-        set_aircraft_draw_argument_value(602, 0)
-    end
+    -- Initial bay door state (args 600-602), BAY_OPTION and GROUND_ORIDE are
+    -- owned by MFD_System post_initialize (mission option BAY_DOOR_OPTION).
+    -- update() below only moves the doors from their current positions.
 end
 
 local function cancel_release()
@@ -955,7 +1045,8 @@ local function withdraw_physical_consent()
     get_param_handle("F22_IR_EXPOSURE_VALID"):set(0)
     get_param_handle("F22_IR_EXPOSED"):set(0)
     get_param_handle("F22_IR_RELEASE_REQUEST"):set(0)
-    get_param_handle("F22_AG_RELEASE_CONSENT"):set(0)
+    -- Sole consent writer; evaluates to 0 without mission power.
+    publish_control_state()
 end
 
 local function refresh_physical_supply()
@@ -1012,6 +1103,23 @@ end
 local function correlated_commit(sequence)
     local command, wanted = entry_transactions:take(sequence)
     if not command then
+        return
+    end
+    if command == 11125 then
+        local function field(name) return ground_parameter("F22_PP_ENTRY_" .. name) end
+        local station, slot = target_station(), ag_stores.mission_slots[target_station()] or 1
+        local previous = ag_stores:mission(station, slot)
+        local cap = store_caps.describe(station_infos[station])
+        local context = parameters.MAIN_POWER:get() > .5 and (mode_state == 1 or mode_state == 7)
+            and ground_parameter("F22_SMS_PROGRAM_PAGE") > .5 and not ag_stores.servicing
+            and cap and cap.guided and cap.bomb and field("STATION") == station and field("SLOT") == slot
+            and field("GENERATION") == ag_stores:generation(station)
+            and field("REVISION") == (previous and previous.sequence or 0) and wanted == slot
+        local point = context and coordinates.point(field("LAT"), field("LON"), field("ELEV_FT") * .3048, mission_terrain)
+        local accepted = point and ag_stores:save_mission(station, slot, point)
+        if accepted then cancel_release(); ag_stores:select_mission(station, slot) end
+        entry_transactions:finish(sequence, accepted, accepted and ag_stores.target_sequence or 0)
+        publish_stores()
         return
     end
     local entry = ag_stores.entry
@@ -1079,8 +1187,8 @@ local function handle_command(command, value)
         correlated_commit(value)
         return
     end
-    if command == 11121 then
-        local down = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")(value, devices.WEAPON_SYSTEM) > 0.5
+    if command == 11121 or command == 11122 or command == 11123 then
+        local down = decode_input_value(value, devices.WEAPON_SYSTEM) > 0.5
         local previous = equipment_held[command]
         equipment_held[command] = down
         if not down or previous or parameters.MAIN_POWER:get() < 0.5 then
@@ -1088,14 +1196,29 @@ local function handle_command(command, value)
         end
         cancel_release()
         local station = target_station()
-        local slot = (ag_stores.mission_slots[station] or 1) % 4 + 1
-        ag_stores.mission_slots[station] = slot
-        ag_stores:select_mission(station, slot)
+        if command == 11123 then
+            load_cartridge()
+        elseif command == 11122 then
+            ag_stores:select_mode(station, ag_stores:mission_mode(station) == 1 and 2 or 1)
+        else
+            local slot = (ag_stores.mission_slots[station] or 1) % coordinates.slots + 1
+            ag_stores:select_mission(station, slot)
+        end
         publish_control_state()
         publish_stores()
         return
     end
-    if command == emer_jet or command == PlaneJettisonWeapons or command == PlaneJettisonFuelTanks then
+    if command == emer_jet then
+        local down = decode_input_value(value, devices.WEAPON_SYSTEM) > 0.5
+        local previous = equipment_held[command]
+        equipment_held[command] = down
+        if down and not previous then
+            cancel_release()
+            dispatch_action(nil, PlaneJettisonWeapons)
+        end
+        return
+    end
+    if command == PlaneJettisonWeapons or command == PlaneJettisonFuelTanks then
         cancel_release()
     end
     if command >= 10975 and command <= 10980 or command == 10985 or command == 10986 or command == 10990 then
@@ -1108,7 +1231,7 @@ local function handle_command(command, value)
             return
         end
         if command == 10975 or command == 10976 or command == 10985 or command == 10986 or command == 10990 then
-            if dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")(value, devices.WEAPON_SYSTEM) <= 0 then
+            if decode_input_value(value, devices.WEAPON_SYSTEM) <= 0 then
                 return
             end
             local was_held = weapon_release_state == 1
@@ -1134,8 +1257,26 @@ local function handle_command(command, value)
         publish_stores()
         return
     end
+    if command == 10991 or command == 10992 then
+        local down = decode_input_value(value, devices.WEAPON_SYSTEM) > 0.5
+        if down and parameters.MAIN_POWER:get() > 0.5 then
+            local markers, now = release_runtime.map_markers(), target_clock()
+            local done
+            if command == 10992 then
+                done = marker_assign:clear(ag_stores, now)
+            else
+                done = marker_assign:assign(ag_stores, markers, now)
+            end
+            if done then
+                get_param_handle("F22_AG_SOLUTION_VALID"):set(0)
+                publish_stores()
+            end
+            release_runtime.publish_marker_assign(markers)
+        end
+        return
+    end
     if command == 10987 or command == 10988 then
-        local down = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")(value, devices.WEAPON_SYSTEM) > 0.5
+        local down = decode_input_value(value, devices.WEAPON_SYSTEM) > 0.5
         if down and parameters.MAIN_POWER:get() > 0.5 and (mode_state == 7 or mode_state == 1) then
             local station = target_station()
             local held = weapon_release_state == 1
@@ -1159,7 +1300,7 @@ local function handle_command(command, value)
     end
     -- Store edits cancel a pending release before changing its immutable program.
     if command >= 10970 and command <= 10974 or command >= 10981 and command <= 10984 then
-        local down = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")(value, devices.WEAPON_SYSTEM) > 0.5
+        local down = decode_input_value(value, devices.WEAPON_SYSTEM) > 0.5
         if down and (mode_state == 7 or mode_state == 1) then
             local was_held = weapon_release_state == 1
             ag_stores:cancel()
@@ -1256,7 +1397,7 @@ local function handle_command(command, value)
     elseif command == 10804 or command == 10816 then
         -- The MFD forwards both DOWN and UP. UP must not step back to the
         -- previous rack or cancel a program begun after the selection.
-        local down = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")(value, devices.WEAPON_SYSTEM)
+        local down = decode_input_value(value, devices.WEAPON_SYSTEM)
         if down <= 0.5 then
             return
         end
@@ -1294,7 +1435,7 @@ local function handle_command(command, value)
         master_arm_state = value > 0 and 1 or 0
         return
     elseif command == 10807 or command == 10808 or command == 10809 or command == 10813 then
-        local down = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")(value, devices.WEAPON_SYSTEM) > 0.5
+        local down = decode_input_value(value, devices.WEAPON_SYSTEM) > 0.5
         if down and (mode_state == 7 or mode_state == 1) then
             if command == 10813 and ag_submode == 1 then
                 return
@@ -1325,9 +1466,6 @@ local function handle_command(command, value)
         end
         return
     end
-    if command == emer_jet then
-        dispatch_action(nil, PlaneJettisonWeapons)
-    end
     if command == 10024 and parameters.MAIN_POWER:get() == 1 then
         air_oride = 1 - air_oride
     end
@@ -1353,35 +1491,17 @@ local function handle_command(command, value)
     end
     if command == PlaneModeNAV then
         mode_state = 1
-        hud_radar_request = 0
     elseif command == PlaneModeBVR then
         mode_state = 2
-        hud_radar_request = 1
-    elseif command == PlaneModeVS then
+    elseif command == PlaneModeVS or command == PlaneModeBore or command == PlaneModeFI0 then
         if mode_state ~= 5 then
             mode_state = 3
         end
-        hud_radar_request = 3
-    elseif command == PlaneModeBore then
-        if mode_state ~= 5 then
-            mode_state = 3
-        end
-        hud_radar_request = 4
-    elseif command == PlaneModeFI0 then
-        if mode_state ~= 5 then
-            mode_state = 3
-        end
-        hud_radar_request = 5
     elseif command == PlaneModeCannon then
         mode_state = 5
-        hud_radar_request = 4
     elseif command == PlaneModeGround then
         mode_state = 7
         ag_first_selection = true
-        hud_radar_request = 0
-    elseif command == PlaneRadarChangeMode and mode_state == 2 then
-        -- Tracks requested radar presentation; no APG-77 feedback is available.
-        hud_radar_request = hud_radar_request == 2 and 1 or 2
     elseif command == ChangeReleaseMode and mode_state == 7 then
         handle_command(10813, 1)
         return
@@ -1403,7 +1523,7 @@ function SetCommand(command, value)
     if command == 10803 then release_runtime.input_down = value > 0 end
     refresh_physical_supply()
     native_device()
-    if not native_ready and (command == 10803 or command == 10026) and (value == nil or value > 0) then
+    if not native_ready and command == 10803 and (value == nil or value > 0) then
         pickle_consumed = true
     end
     handle_command(command, value)
@@ -1440,7 +1560,8 @@ end
 
 function update()
     refresh_physical_supply()
-    if diagnostic_clock >= next_missile_diag then
+    local debug_log = weapon_debug_handle:get() > 0.5 and log and log.write
+    if debug_log and diagnostic_clock >= next_missile_diag then
         next_missile_diag = diagnostic_clock + 1
         local function r(n)
             return get_param_handle(n):get()
@@ -1494,39 +1615,43 @@ function update()
             pickle_pos = 0
         end
     end
+    if release_runtime.route_mission and native_ready then
+        if release_runtime.load_route_mission() then publish_stores() end
+    end
+    do
+        local markers = release_runtime.map_markers()
+        if marker_assign:update(ag_stores, markers) then publish_stores() end
+        release_runtime.publish_marker_assign(markers)
+    end
+    if release_runtime.cartridge_pending and native_ready then
+        for station, slot in pairs(ag_stores.mission_slots) do ag_stores:select_mission(station, slot) end
+        release_runtime.cartridge_pending = false
+        publish_stores()
+    end
     -- Weapon selection cages the new seeker. Radar acquisition never uncages it.
     if mode_state ~= previous_mode then
         caged = true
     end
     previous_mode = mode_state
-    get_param_handle("F22_IR_MODE"):set(mode_state)
+    parameters.HUD_MODE:set(mode_state) -- Single master-mode value read by the native weapon adapter.
     -- Native weapon service supplies the payload and independent IR seeker.
     if native_ready then
         if not pointer_logged and log and log.write then
             log.write("F22_NATIVE_BRIDGE", log.INFO, "weapon link=" .. tostring(native.link))
             pointer_logged = true
         end
-        local locked = get_param_handle("F22_RADAR_STT_VALID"):get() > 0.5
-        local az, el = 0, 0
-        if mode_state == 3 and not caged and locked then
-            -- Native seeker desired azimuth is opposite to radar body +Z.
-            az = -get_param_handle("F22N_RADAR_STT_AZIMUTH"):get()
-            el = get_param_handle("F22N_RADAR_STT_ELEVATION"):get()
-        end
-        get_param_handle("WS_IR_MISSILE_SEEKER_DESIRED_AZIMUTH"):set(az)
-        get_param_handle("WS_IR_MISSILE_SEEKER_DESIRED_ELEVATION"):set(el)
+        -- IR seeker radar slaving is native only: NativeSidewinder.cpp slaves the
+        -- seeker to +F22N_RADAR_STT_AZIMUTH/ELEVATION (same sign as the radar STT
+        -- line of sight). The former negated WS_IR_MISSILE_SEEKER_DESIRED_* Lua
+        -- output was not consumed (06-M7, DCS log 2026-12-09).
     end
-    get_param_handle("F22_IR_CAGED"):set(caged and 1 or 0)
+    -- A commanded Block II launch frees the seeker to acquire (see the bay sequencer below).
+    get_param_handle("F22_IR_CAGED"):set(caged and not release_runtime.srm.uncage and 1 or 0)
     get_param_handle("HUD_IR_BACKEND_READY"):set(get_param_handle("F22_IR_API_READY"):get())
     local ir_now = type(get_model_time) == "function" and get_model_time() or diagnostic_clock
     local ir_az, ir_el, ir_feedback =
         ir_seeker:update(mode_state == 3 and physical_supply.mission, update_time_step, ir_now)
     local ir_available, ir_locked = ir_feedback.available, ir_feedback.locked
-    ir_feedback_outputs.OWNER:set(ir_feedback.owned and 1 or 0)
-    ir_feedback_outputs.VALID:set(ir_feedback.valid and 1 or 0)
-    ir_feedback_outputs.AVAILABLE:set(ir_available and 1 or 0)
-    ir_feedback_outputs.LOCK:set(ir_locked and 1 or 0)
-    ir_feedback_outputs.CUE_VALID:set(ir_az and ir_el and 1 or 0)
     local ir_inhibit = warning_audio_inhibit()
     local audio_ok, audio_error = pcall(
         ir_audio.update,
@@ -1552,10 +1677,6 @@ function update()
     get_param_handle("HUD_IR_SEEKER_X_SLOPE"):set(ir_x or 0)
     get_param_handle("HUD_IR_SEEKER_Y_SLOPE"):set(ir_y or 0)
     get_param_handle("HUD_IR_SEEKER_VALID"):set(mode_state == 3 and ir_locked and ir_x and ir_y and 1 or 0)
-    get_param_handle("HUD_IR_SEEKER_AZ"):set(ir_az or 0)
-    get_param_handle("HUD_IR_SEEKER_EL"):set(
-        ir_el and math.atan2(math.sin(ir_el), math.cos(ir_el) * math.cos(ir_az)) or 0
-    )
     -- Interlock all locally dispatched weapon requests on ground, power loss,
     -- and master-arm loss. Do not confuse gear-down with weight-on-wheels.
     local ready_to_release = native_ready
@@ -1589,7 +1710,6 @@ function update()
     -- pressure; ground-crew requests therefore obey the same physical supply.
     local actuatorAuthority = physical_supply.utility
     get_param_handle("F22_BAY_ACTUATOR_AUTHORITY"):set(actuatorAuthority)
-    get_param_handle("F22_BAY_ACTUATOR_VALID"):set(physical_supply.utility_valid and 1 or 0)
     local groundContact = parameters.WoW:get() >= 0.5
     local selected = math.floor(parameters.BAY_STATION:get() + 0.5)
     if selected < 1 or selected > 4 then
@@ -1602,48 +1722,84 @@ function update()
     local groundCrewLeft = groundContact
         and parameters.GROUND_POWER:get() >= 0.5
         and parameters.GROUND_ORIDE:get() < 0.5
-    -- Mod workflow estimate: prepare the selected SRM before release consent.
-    -- Head cage controls seeker pointing, not whether its carrier is exposed.
     local irPreparation = mode_state == 3 and selected_station >= 0 and get_param_handle("F22_WEAPON_COUNT"):get() > 0
-    local bayRequest = not groundContact
-        and missionPower
-        and master_arm_state == 1
-        and (weapon_release_state == 1 or air_oride == 1 or irPreparation)
-    local openAll = groundOverride or (bayRequest and selected == 4)
+    local consent = not groundContact and missionPower and master_arm_state == 1
     local separation_time = target_clock()
     if separation_time and release_runtime.bay_clock and separation_time < release_runtime.bay_clock then
         release_runtime.main_clear_until = 0
     end
     release_runtime.bay_clock = separation_time
+    local bay, bay_now = release_runtime.bay, separation_time or diagnostic_clock
+    -- AIM-9 in a side bay (LAU-141/A trapeze): auto-doors. The door opens and the
+    -- trapeze extends on a cue (radar target inside the envelope, seeker lock,
+    -- an uncage press, air override, or the release input), and retracts after
+    -- Bay_Sequencer.SRM_HOLD_SECONDS without one or at once on deselect. The
+    -- AIM-9X Block II stays closed until the launch command, then opens, extends,
+    -- acquires and releases. Head cage otherwise only controls seeker pointing.
+    local sideSrm = irPreparation and (selected == 1 or selected == 3)
+    local srm = release_runtime.srm
+    do
+        local input = srm.input
+        local uncage_press = srm.was_caged and not caged
+        srm.was_caged = caged
+        input.active = consent and sideSrm
+        input.key = get_param_handle("F22_IR_STORE_GENERATION"):get() * 16 + selected_station
+        input.cue = air_oride == 1 or uncage_press or ir_locked
+            or (not input.loal and release_runtime.srm_envelope())
+        input.launch = weapon_release_state == 1
+        input.arg = get_aircraft_draw_argument_value(selected == 1 and 601 or 602)
+        input.locked = ir_locked
+        input.shots = get_param_handle("F22_IR_LAUNCH_SEQUENCE"):get()
+        srm.open, srm.release, srm.uncage, srm.pending = bay:srm(bay_now, input)
+    end
+    get_param_handle("F22_IR_CAGED"):set(caged and not srm.uncage and 1 or 0)
+    -- Shoot-cue input: a Block II round may be commanded without a prior seeker lock.
+    get_param_handle("F22_IR_LOAL_READY"):set(sideSrm and consent and srm.input.loal and 1 or 0)
+    local bayRequest = consent
+        and (weapon_release_state == 1 or air_oride == 1 or (irPreparation and not sideSrm))
+    local openAll = groundOverride or (bayRequest and selected == 4)
     local clearingMain = separation_time and not groundContact and separation_time < release_runtime.main_clear_until
-    local openMain = openAll or (bayRequest and selected == 2) or clearingMain
-    local openLeft = openAll or groundCrewLeft or (bayRequest and selected == 1)
-    local openRight = openAll or (bayRequest and selected == 3)
+    -- AIM-120 on the LAU-142/A: the doors also stay open for the rest of the
+    -- about 3 s cycle after a main-bay release (a ripple shot extends it).
+    local openMain = openAll
+        or (bay:mrm_open(bay_now, bayRequest and selected == 2) and not groundContact)
+        or clearingMain
+    local openLeft, openRight = bayRequest and selected == 1, bayRequest and selected == 3
+    if sideSrm then
+        openLeft, openRight = srm.open and selected == 1, srm.open and selected == 3
+    end
+    openLeft, openRight = openAll or groundCrewLeft or openLeft, openAll or openRight
 
     -- Normal actuator model [normalized travel/second]. True real rates
     -- depend on hydraulics and are not available in the public documents.
-    local function stepDoor(current, open, rate, powered)
-        current = math.max(0, math.min(1, current))
-        if not powered then
-            return current
-        end
-        local target = open and 1 or 0
-        local maximum = rate * update_time_step * actuatorAuthority
-        return math.max(0, math.min(1, current + math.max(-maximum, math.min(maximum, target - current))))
+    -- Airborne side bays sequence door then trapeze on the one model argument
+    -- (601/602: door 0..0.6, missile rail 0.6..1); ground service keeps the
+    -- slow linear travel.
+    local door_dt = update_time_step * actuatorAuthority
+    local bay_door_pos = release_runtime.bay_logic.step(
+        get_aircraft_draw_argument_value(600), openMain, groundContact and 0.11 or 2.5, door_dt, mainPower)
+    local left_door_pos, right_door_pos
+    if groundContact then
+        left_door_pos = release_runtime.bay_logic.step(
+            get_aircraft_draw_argument_value(601),
+            openLeft,
+            groundCrewLeft and 0.25 or 0.11,
+            door_dt,
+            mainPower or groundCrewLeft
+        )
+        right_door_pos = release_runtime.bay_logic.step(
+            get_aircraft_draw_argument_value(602), openRight, 0.11, door_dt, mainPower)
+    else
+        left_door_pos = release_runtime.bay_logic.step_side(
+            get_aircraft_draw_argument_value(601), openLeft, door_dt, mainPower)
+        right_door_pos = release_runtime.bay_logic.step_side(
+            get_aircraft_draw_argument_value(602), openRight, door_dt, mainPower)
     end
-    local bay_door_pos =
-        stepDoor(get_aircraft_draw_argument_value(600), openMain, groundContact and 0.11 or 2.5, mainPower)
-    local left_door_pos = stepDoor(
-        get_aircraft_draw_argument_value(601),
-        openLeft,
-        groundContact and (groundCrewLeft and 0.25 or 0.11) or 2.5,
-        mainPower or groundCrewLeft
-    )
-    local right_door_pos =
-        stepDoor(get_aircraft_draw_argument_value(602), openRight, groundContact and 0.11 or 2.5, mainPower)
     set_aircraft_draw_argument_value(600, bay_door_pos)
     set_aircraft_draw_argument_value(601, left_door_pos)
     set_aircraft_draw_argument_value(602, right_door_pos)
+    -- LAU-142/A stroke: an AMRAAM leaves Bay_Sequencer.EJECT_SECONDS after the doors reach open.
+    local mainEjected = bay:mrm_ready(bay_now, bay_door_pos)
 
     parameters.ORIDE_X:set(groundContact and 0 or 1)
     parameters.ORIDE_TEXT:set(
@@ -1653,30 +1809,32 @@ function update()
     parameters.ARM_STATUS:set(groundContact and 2 or (master_arm_state == 1 and missionPower and 1 or 0))
 
     -- Weapon release is a request distinct from an actual launch or clearance.
-    local chosenBayReady = (selected == 1 and left_door_pos >= 0.98)
-        or (selected == 2 and bay_door_pos >= 0.98)
+    local chosenBayReady = selected == 0
+        or (selected == 1 and left_door_pos >= 0.98)
+        or (selected == 2 and bay_door_pos >= 0.98 and (mode_state ~= 2 or mainEjected))
         or (selected == 3 and right_door_pos >= 0.98)
         or (selected == 4 and bay_door_pos >= 0.98 and left_door_pos >= 0.98 and right_door_pos >= 0.98)
     get_param_handle("F22_IR_EXPOSURE_VALID"):set((not physical_supply.owned or physical_supply.valid) and 1 or 0)
     get_param_handle("F22_IR_EXPOSED"):set(mode_state == 3 and chosenBayReady and missionPower and 1 or 0)
     local exposure_time = type(get_model_time) == "function" and get_model_time() or diagnostic_clock
     get_param_handle("F22_IR_EXPOSURE_TIME"):set(exposure_time)
-    -- Native clear-ray origin, not recovered launcher geometry.
-    get_param_handle("F22_IR_APERTURE_APPROXIMATION"):set(1)
-    local canCommandNativePickle = native_ready
+    local releaseGates = native_ready
         and not ag_stores.servicing
-        and missionPower
-        and not groundContact
-        and master_arm_state == 1
-        and weapon_release_state == 1
-        and chosenBayReady
+        and consent
         and selected_station >= 0
         and mode_state ~= 5
         and mode_state ~= 1
         and get_param_handle("F22_WEAPON_SUPPORTED"):get() > 0.5
+    local canCommandNativePickle = releaseGates and weapon_release_state == 1 and chosenBayReady
     -- IR launch belongs to the typed seeker that actually acquired the target.
     -- The generic device otherwise launches its separate, empty seeker record.
-    get_param_handle("F22_IR_RELEASE_REQUEST"):set(canCommandNativePickle and mode_state == 3 and 1 or 0)
+    -- A side-bay round is released by the sequencer: with the input held and the
+    -- trapeze out, or for a latched Block II command once its seeker has lock.
+    local irRelease = canCommandNativePickle
+    if sideSrm then
+        irRelease = releaseGates and srm.release
+    end
+    get_param_handle("F22_IR_RELEASE_REQUEST"):set(irRelease and mode_state == 3 and 1 or 0)
     local mrm_supported = get_param_handle("RADAR_PWR"):get() > 0.5
         and get_param_handle("F22_RADAR_BACKEND_READY"):get() > 0.5
         and get_param_handle("F22_RADAR_WEAPON_TARGET_ID"):get() > 0
@@ -1700,11 +1858,12 @@ function update()
     canCommandNativePickle = canCommandNativePickle and mode_state ~= 3 and (mode_state ~= 2 or mrm_supported)
     if mode_state == 7 then
         local target_time = target_clock()
+        local navigation_ready = release_runtime.navigation.read(ground_parameter, target_time) ~= nil
         local live = target_snapshot.read(ground_parameter, target_time)
         local program = ag_stores.program
         local chosen = program and (program.targets[selected_station] or program.live_target)
         local source_current = not chosen or target_snapshot.current(chosen, ground_parameter, target_time)
-        if program and (not source_current or not ag_stores:consent_current(selected_station, live)) then
+        if program and (not navigation_ready or not source_current or not ag_stores:consent_current(selected_station, live)) then
             ag_stores:cancel()
             weapon_release_state = 0
             pickle_pos = 0
@@ -1727,7 +1886,7 @@ function update()
         local guided = get_param_handle("F22_AG_GUIDED_SELECTED"):get() > 0.5
         local auto_ready = ag_submode == 3 and get_param_handle("F22_AG_AUTO_RELEASE"):get() > 0.5
         local delivery_target = target_snapshot.read_delivery(ground_parameter, now)
-        local permitted = solution and (ag_submode == 2 or auto_ready)
+        local permitted = navigation_ready and solution and (ag_submode == 2 or auto_ready)
         local cache_current = not guided
         if ag_submode == 3 then
             permitted = permitted and delivery_target ~= nil
@@ -1757,6 +1916,7 @@ function update()
         release_runtime.checks.envelope = ag_submode ~= 3 or auto_ready
         release_runtime.checks.backend = not guided or ground_parameter("F22_AG_GUIDANCE_BACKEND_READY") > .5
         release_runtime.checks.cache = cache_current
+        release_runtime.checks.navigation = navigation_ready
         release_runtime.status:sample(now, release_runtime.checks)
         local impact = {
             n = get_param_handle("F22_AG_SOLUTION_IMPACT_N"):get(),
@@ -1778,7 +1938,7 @@ function update()
                     station_infos[selected_station],
                     now,
                     impact,
-                    get_param_handle("F22_LAUNCH_SEQUENCE"):get()
+                    release_runtime.launch_sequence or 0
                 )
             then
                 if log and log.write then
@@ -1846,15 +2006,17 @@ function update()
         end
         publish_stores()
         canCommandNativePickle = false
-    else
-        get_param_handle("F22_AG_RELEASE_CONSENT"):set(0)
     end
+    -- Outside mode 7, publish_control_state (sole consent writer) publishes 0 below.
     if mode_state == 2 and release_runtime.mrm.visual then
         if canCommandNativePickle and not pickle_consumed and type(native.launch_station) == "function" then
             -- One request per press, including an uncertain host result. Only
             -- the payload callback can create an actual airborne shot record.
             pickle_consumed = true
             release_runtime.hold_clearance(selected_station, exposure_time)
+            if selected == 2 then
+                bay:mrm_released(bay_now)
+            end
             local ok, result = pcall(native.launch_station, native, selected_station)
             if not ok or result == false or result == 0 then
                 withdraw_native()
@@ -1867,6 +2029,9 @@ function update()
     if canCommandNativePickle ~= native_pickle_active then
         native_command(canCommandNativePickle and PickleON or PickleOFF)
         native_pickle_active = canCommandNativePickle
+        if canCommandNativePickle and selected == 2 then
+            bay:mrm_released(bay_now)
+        end
     end
 
     -- Gun door has its own hydraulic actuation path, documented by USAF.
@@ -1875,15 +2040,9 @@ function update()
         and not groundContact
         and master_arm_state == 1
         and (first_state == 1 or fire_z_weapons == 1)
-    local canon_door_pos = stepDoor(get_aircraft_draw_argument_value(614), cannon_request, 4.5, mainPower)
+    local canon_door_pos = release_runtime.bay_logic.step(
+        get_aircraft_draw_argument_value(614), cannon_request, 4.5, door_dt, mainPower)
     set_aircraft_draw_argument_value(614, canon_door_pos)
-    local canon_rotate = get_aircraft_draw_argument_value(615)
-    if cannon_request then
-        canon_rotate = (canon_rotate + update_time_step * 2 * (actuatorAuthority > 0 and 1 or 0)) % 1
-    else
-        canon_rotate = 0
-    end
-    set_aircraft_draw_argument_value(615, canon_rotate)
 
     -- Emit a trigger command only on an actual state transition.
     -- This also guarantees a release when power/ground/arm interlocks change.
@@ -1902,6 +2061,12 @@ function update()
         native_command(gun_requested and PlaneFire or PlaneFireOff)
         gun_command_active = gun_requested
     end
+    -- Barrels spin only while the fire command is active (same gate as firing).
+    local canon_rotate = 0
+    if gun_command_active then
+        canon_rotate = (get_aircraft_draw_argument_value(615) + update_time_step * 2) % 1
+    end
+    set_aircraft_draw_argument_value(615, canon_rotate)
     parameters.HUD_GUN_READY:set(can_fire_gun and 1 or 0)
     parameters.HUD_GUN_TRIGGER:set(gun_command_active and 1 or 0)
 
@@ -1918,22 +2083,8 @@ function update()
     parameters.BAY_L_ARG:set(left_door_pos)
     parameters.BAY_R_ARG:set(right_door_pos)
     publish_control_state()
-    parameters.DOGFIGHT:set(dogfight_mode)
     parameters.AIR_ORIDE:set(air_oride)
     parameters.HUD_MODE:set(mode_state)
-    if mode_state == 2 then
-        -- PMFD owns the native RWS/TWS selection. Do not let the HUD maintain
-        -- a second toggle that diverges when the pilot uses the OSB.
-        hud_radar_request = parameters.PMFD_RADAR_MODE:get() >= 0.5 and 2 or 1
-    end
-    parameters.HUD_RADAR_REQUEST:set(hud_radar_request)
-    parameters.HUD_WEAPON:set(
-        mode_state == 5 and 1
-            or (
-                (mode_state == 3 or mode_state == 4 or mode_state == 6) and 2
-                or (mode_state == 2 and 3 or (mode_state == 7 and 4 or 0))
-            )
-    )
     parameters.HUD_ARMED:set(master_arm_state)
     parameters.HUD_AG_SUBMODE:set(ag_submode)
     parameters.DETENT:set(detent_pos)
@@ -1942,7 +2093,7 @@ function update()
     -- Physics time must not own seeker power/consent or IR launch state.
     dispatch_action(nil, 10850, update_time_step)
     diagnostic_clock = diagnostic_clock + update_time_step
-    if log and log.write then
+    if debug_log then
         local az = get_param_handle("HUD_GUN_NATIVE_AZ"):get()
         local el = get_param_handle("HUD_GUN_NATIVE_EL"):get()
         local valid = get_param_handle("HUD_GUN_NATIVE_VALID"):get() == 1
@@ -2021,7 +2172,7 @@ function update()
                 log.INFO,
                 string.format(
                     "mode=%d stt=%d range=%.1f los=(%.5f,%.5f) pipper=(%.5f,%.5f) ir=%.0f "
-                    .. "seeker=(%.5f,%.5f) desired=(%.5f,%.5f) stores=%.0f gun_ammo=%.0f ammo_valid=%.0f",
+                    .. "seeker=(%.5f,%.5f) stores=%.0f gun_ammo=%.0f ammo_valid=%.0f",
                     mode_state,
                     get_param_handle("F22_RADAR_STT_VALID"):get(),
                     get_param_handle("F22N_RADAR_STT_RANGE"):get(),
@@ -2032,8 +2183,6 @@ function update()
                     get_param_handle("F22_IR_LOCK"):get(),
                     get_param_handle("F22_IR_AZ"):get(),
                     get_param_handle("F22_IR_EL"):get(),
-                    get_param_handle("WS_IR_MISSILE_SEEKER_DESIRED_AZIMUTH"):get(),
-                    get_param_handle("WS_IR_MISSILE_SEEKER_DESIRED_ELEVATION"):get(),
                     get_param_handle("F22_WEAPON_COUNT"):get(),
                     get_param_handle("F22_GUN_AMMO_COUNT"):get(),
                     get_param_handle("F22_GUN_AMMO_VALID"):get()

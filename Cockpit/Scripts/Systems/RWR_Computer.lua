@@ -4,14 +4,7 @@ local M = { lifetime = 12, search_coast = 6, warning_coast = 3.5 }
 function M.coasting(c)
 	return c.age > (c.signal > 1 and M.warning_coast or M.search_coast)
 end
--- Pilot-requested mod attention cues: 1 Hz lock, 2 Hz launch/optical warning.
--- These rates are display policies, not recovered Hornet or ALR-94 timings.
-function M.pulse(now, signal)
-    if signal < 2 then return 1 end
-    if type(now) ~= 'number' or now ~= now or math.abs(now) >= 1e12 then return 0 end
-    local period = signal == 2 and 1 or .5
-    return now % period < period * .6 and 1 or 0
-end
+-- The attention pulse lives in RWR_Proximity.pulse (native-owned table).
 M.symbols = { "U", "M", "M2", "E3", "P", "EWR", "SAM", "AAA" }
 function M.label_code(label)
 	local number = tonumber(label)
@@ -25,9 +18,11 @@ function M.label_code(label)
 	end
 	return 100
 end
-local function finite(v)
-	return type(v) == "number" and v == v and math.abs(v) < 1e12
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e12)
+local ground_labels = {
+    { "^PATRIOT", "P" }, { "^S300", "10" }, { "^BUK", "11" },
+    { "^KUB", "6" }, { "^TOR", "15" }, { "^OSA", "8" },
+}
 -- Compact simulation emitter library. Type text is supplied by the receiver;
 -- it is never used to assign friend/hostile allegiance.
 function M.label(name, general)
@@ -37,9 +32,15 @@ function M.label(name, general)
 	end
     -- The stock S means a ground search/early-warning radar, not a fighter.
     if s == 'S' or s:find('EWR') then return 'EWR' end
+    -- Ground emitter names only for ground objects: ^TOR also matches TORNADO.
     if general == 2 then
-        if s=='A' or s=='AAA' or s:find('SHILKA') or s:find('GEPARD') or s:find('VULCAN') then return 'AAA' end
-        return 'SAM'
+        if s=='A' or s=='AAA' or s:find('SHILKA') or s:find('GEPARD') or s:find('VULCAN') then
+            return 'AAA'
+        end
+        for _, entry in ipairs(ground_labels) do
+            if s:find(entry[1]) then return entry[2] end
+        end
+        return s:match("^%d%d?$") and s or "SAM"
     end
 	local patterns = {
 		-- Shared DCS AN_ALR_SymbolsBase maps the stock J-11A emitter to29.
@@ -62,12 +63,6 @@ function M.label(name, general)
 		{ "^MIRAGE", "M2" },
 		{ "^E3", "E3" },
 		{ "^A50", "50" },
-		{ "^PATRIOT", "P" },
-		{ "^S300", "10" },
-		{ "^BUK", "11" },
-		{ "^KUB", "6" },
-		{ "^TOR", "15" },
-		{ "^OSA", "8" },
 	}
 	for _, v in ipairs(patterns) do
 		if s:find(v[1]) then
@@ -136,16 +131,6 @@ function M.new()
 			end
 			return a.source < b.source
 		end)
-	end
-	function r:associate(native_id)
-		if not native_id or native_id <= 0 then
-			return
-		end
-		for _, c in ipairs(self.contacts) do
-			if c.source == native_id then
-				return c
-			end
-		end
 	end
 	return r
 end

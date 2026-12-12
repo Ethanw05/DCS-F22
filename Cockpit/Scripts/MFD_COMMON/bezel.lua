@@ -62,9 +62,10 @@ return function(panel)
    box.vertices={{0,0},{.001,0}};box.primitivetype='lines';box.width=.00028
    box.material=green;box.thickness=2.8;box.fuzziness=.2;box.level=28;box.h_clip_relation=h_clip_relations.COMPARE
    box.collimated=false;box.additive_alpha=false
-   box.element_params={'F22_MFD_'..panel..'_SPAN_'..button,'F22_MFD_LABEL_ONE'}
+   box.element_params={'F22_MFD_'..panel..'_SPAN_'..button,'F22_MFD_LABEL_ONE','MFD_OPACITY'}
    box.controllers={{'line_object_set_point_using_parameters',0,0,1,a[1]*h,a[2]*h},
-    {'line_object_set_point_using_parameters',1,0,1,b[1]*h,b[2]*h}}
+    {'line_object_set_point_using_parameters',1,0,1,b[1]*h,b[2]*h},
+    {'parameter_in_range',2,.000001,1.1}} -- MFD_OPACITY is exactly 1.0 at full brightness
    Add(box)
   end
  end

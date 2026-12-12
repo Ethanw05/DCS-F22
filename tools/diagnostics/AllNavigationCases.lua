@@ -108,7 +108,7 @@ for _, name in ipairs({"MAIN_POWER", "EFM_PHYSICAL_VALID", "EFM_PHYSICAL_GENERAT
     "F22_RADIONAV_CLOCK_KIND", "F22_RADIONAV_GENERATION", "F22_UFC_PAGE", "F22_UFC_SCRATCH",
     "F22_UFC_ROW_1", "F22_UFC_ROW_2", "F22_UFC_ROW_3", "F22_UFC_ROW_4", "F22_UFC_ROW_5",
     "F22_COM_RESULT_SEQUENCE", "F22_COM_RESULT_TIME", "F22_COM_NATIVE_READY",
-    "F22_COM_RESULT_GENERATION", "F22_COM_REQUEST_GENERATION", "F22_COM_SELECTED",
+    "F22_COM_RESULT_GENERATION", "F22_COM_REQUEST_GENERATION", "F22_COM_SELECTED", "F22_COM_TUNE_TARGET",
     "F22_GINS_VALID", "F22_GINS_SCHEMA", "F22_GINS_GENERATION", "F22_GINS_WORLD_STAMP",
     "F22_GINS_WORLD_CLOCK_KIND", "EFM_WEIGHT_ON_WHEELS", "F22_INS_READY",
     "F22_GINS_COMMAND_RESULT", "F22_GINS_COMMAND_STATUS"}) do field(name) end
@@ -257,7 +257,7 @@ local function com_case(index)
         return {
             stage(function(c) com_page(c, index); digits(c, 1, wanted) end, function(_, s)
                 return com(s, index) and s[prefix .. "NOMINAL_HZ"] == wanted * 1000
-                    and s.F22_UFC_SCRATCH == "ENTERED" and s.F22_COM_SELECTED == index
+                    and s.F22_UFC_SCRATCH == "ENTERED" and s.F22_COM_TUNE_TARGET == index -- COM3 is tune-only (RX monitor)
             end, "native COM frequency not achieved"),
             stage(function(c) digits(c, 3, "50") end, function(_, s)
                 return com(s, index) and near(s[prefix .. "ACTUAL_VOLUME"], .5)
@@ -472,7 +472,7 @@ end, 30, function(ctx)
     ctx.command(8, 11813, ctx.data.initial.F22_NAV_CLOCK_INPUT)
     ctx.command(8, 11816, ctx.data.initial.F22_NAV_ARRIVAL_DAY); ctx.press(8, 11817)
 end)
-rejected("time.invalid_hhmmss", time_page, 1, "126099", "F22_NAV_CLOCK_INPUT", "OWNER REJECTED")
+rejected("time.invalid_hhmmss", time_page, 1, "126099", "F22_NAV_CLOCK_INPUT", "HHMMSS")
 local function alt_page(ctx) nav_page(ctx); ctx.press(7, 3005) end
 local function alt_display(ctx) alt_page(ctx); ctx.press(7, 3013) end
 for _, key in ipairs({"F22_ALTIMETER_NATIVE_READY", "F22_ALTIMETER_NATIVE_VALID", "F22_ALTIMETER_RESULT_TIME",

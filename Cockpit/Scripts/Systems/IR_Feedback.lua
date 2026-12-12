@@ -9,9 +9,7 @@ local fields = {'F22_IR_SAMPLE_OWNER', 'F22_IR_SAMPLE_SCHEMA', 'F22_IR_SAMPLE_VA
     'F22_IR_WORLD_VALID', 'F22_IR_WORLD_FWD_N', 'F22_IR_WORLD_FWD_U', 'F22_IR_WORLD_FWD_E',
     'F22_IR_STATION', 'F22_IR_STORE_GENERATION'}
 
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < math.huge
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(math.huge)
 
 local function integer(value, maximum)
     return finite(value) and value >= 0 and value <= maximum and value % 1 == 0

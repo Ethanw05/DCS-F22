@@ -31,7 +31,7 @@ local function toggle_steering()
 	local state = steering.values
 	if steering.valid and state.EFM_GROUND_VALID == 1 and state.EFM_WEIGHT_ON_WHEELS == 1
 		and physical.boolean(state.EFM_NWS_SELECTED) then
-		-- The EFM owns steering authority; the inherited FC3 562 command does not.
+		-- The EFM owns steering authority; the stock DCS 562 steering command does not.
 		dispatch_action(nil, 11701, 1 - state.EFM_NWS_SELECTED)
 	end
 end
@@ -47,7 +47,10 @@ local function send(id, c, v)
 end
 -- Fixed commands forward to their existing owner; dynamic requests below
 -- only translate input gestures. No release or sensor state is owned here.
+local display_nav_focus=dofile(LockOn_Options.script_path .. "Systems/Sensor_Control.lua").nav_focus
+local mfd_routing = dofile(LockOn_Options.script_path .. "Systems/Display_Routing.lua")
 local routes = {
+	display_range = {devices.MFD_SYSTEM, mfd_routing.focused_range_command},
 	weapon_mode = {devices.WEAPON_SYSTEM, 10800},
 	mrm_visual = {devices.WEAPON_SYSTEM, 10814, pulse = true},
 	mrm_target = {devices.WEAPON_SYSTEM, 10815},
@@ -60,6 +63,8 @@ local routes = {
 	ag_waypoint = {devices.AG_MARK_SYSTEM, 10812, pulse = true},
 	nav_zoom = {devices.NAV_SYSTEM, navigation.range_in},
 	nav_range_out = {devices.NAV_SYSTEM, navigation.range_out},
+	nav_next = {devices.NAV_SYSTEM, navigation.next, pulse = true},
+	nav_cursor_select = {devices.NAV_SYSTEM, navigation.cursor_select, pulse = true},
 	nav_undesignate = {devices.NAV_SYSTEM, navigation.undesignate, pulse = true},
 	trigger_first = {devices.WEAPON_SYSTEM, 10801},
 	trigger_second = {devices.WEAPON_SYSTEM, 10802},
@@ -71,10 +76,12 @@ local routes = {
 	cage = {devices.WEAPON_SYSTEM, 10805},
 	nav_cage = {devices.HUD_FLIGHT_DATA, 11840},
 	ground_preview_cancel = {devices.RADAR_COMPUTER, radar.preview_cancel},
-	defense_stop = {devices.EW_SYSTEM, 11113, pulse = true},
-	defense_previous = {devices.EW_SYSTEM, 11117, pulse = true},
-	defense_next = {devices.EW_SYSTEM, 11105, pulse = true},
+	defense_flare = {devices.EW_SYSTEM, 11118, pulse = true},
+	defense_chaff = {devices.EW_SYSTEM, 11119, pulse = true},
+	defense_continuous = {devices.EW_SYSTEM, 11120}, -- 1 while CMS depress is held, 0 on release.
 }
+-- CMS left/right run fixed EW program banks 1/2.
+local defense_program_commands = {[1] = 11126, [2] = 11127}
 local ground_requests = {
 	ground_tdc = {radar.designate_begin, radar.designate_end},
 	ground_acquire = {radar.acquire_begin, radar.acquire},
@@ -98,11 +105,13 @@ local function emit(n, v)
 	elseif n == "nws" then
 		toggle_steering()
 	elseif n == "autopilot_off" then
-		dispatch_action(nil, 408, 1)
+		dispatch_action(nil, 11603, 1)
 	elseif n == "defense_program" then
-		local command = 11099 + v
-		send(devices.EW_SYSTEM, command, 1)
-		send(devices.EW_SYSTEM, command, 0)
+		local command = defense_program_commands[v]
+		if command then
+			send(devices.EW_SYSTEM, command, 1)
+			send(devices.EW_SYSTEM, command, 0)
+		end
 	elseif radar[n] then
 		radar_request(n)
 	end
@@ -117,6 +126,7 @@ local function context()
 		weapon_type = get("F22_WEAPON_TYPE4"),
 		weapon_group = get("F22_SMS_SELECTED_INDEX"),
 		nav_target = get("F22_NAV_DESIGNATED") > .5,
+        nav_focus = display_nav_focus(get),
 		ground = get("WoW") > 0.5,
 		primary_page = get("F22_PMFD_PAGE"),
 		left_page = get("LMFD_PAGE"),
@@ -157,6 +167,17 @@ function SetCommand(c, v)
 	c, decoded = route_input(c, input_value(v, devices.COMBAT_SYSTEM))
 	local n = c and by_id[c]
 	if n then
+		-- Disconnect remains available through electrical interruptions and does
+		-- not depend on display focus or the powered HOTAS gesture state.
+		if n == "paddle" then
+			if decoded > 0 then
+				if not physical_down[n] then emit("autopilot_off", 1) end
+				physical_down[n] = true
+			else
+				physical_down[n], power_blocked[n] = nil, nil
+			end
+			return
+		end
 		if decoded > 0 then
 			physical_down[n] = true
 			if get('MAIN_POWER') < .5 then power_blocked[n] = true end
@@ -187,6 +208,5 @@ function update()
 		-- Fabricated UP events here erase physical ownership across recovery.
 	end
 	publish_display_control()
-	put("F22_DOGFIGHT", logic.dogfight and 1 or 0)
 end
 need_to_be_closed = false

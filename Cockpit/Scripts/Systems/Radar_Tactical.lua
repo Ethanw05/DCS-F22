@@ -95,17 +95,16 @@ local function publish_world(put, prefix, track)
     end
 end
 
-local function publish_identity(put, prefix, track, clock)
-    local stamp = track and track.ident_time
-    local known = type(stamp) == "number" and stamp == stamp and stamp >= 0 and stamp <= clock
-        and not (track and track.iff == 1 and track.iff_identity_unknown == true)
-    put(prefix .. "IDENTITY_KNOWN", known and 1 or 0)
-    put(prefix .. "IDENTITY_TIME", known and stamp or -100)
+-- Schema fields. The radar has no classification source: an IFF reply marks a
+-- friend without an identity time, and nothing declares a track hostile.
+local function publish_identity(put, prefix)
+    put(prefix .. "IDENTITY_KNOWN", 0)
+    put(prefix .. "IDENTITY_TIME", -100)
 end
 
 local function publish_selection(put, prefix, track, selected)
     put(prefix .. "FRIENDLY", track and track.iff == 1 and 1 or 0)
-    put(prefix .. "HOSTILE", track and track.iff == 0 and 1 or 0)
+    put(prefix .. "HOSTILE", 0)
     put(prefix .. "SELECTED", track and (track.id == selected or track.stt) and 1 or 0)
 end
 
@@ -119,7 +118,7 @@ local function publish_row(computer, put, track, index)
     publish_polar(put, prefix, track, computer.clock)
     publish_world(put, prefix, track)
     put(prefix .. "QUALITY", track and (track.hits and computer:quality(track) or 2) or 0)
-    publish_identity(put, prefix, track, computer.clock)
+    publish_identity(put, prefix)
     publish_selection(put, prefix, track, computer.selected)
 end
 

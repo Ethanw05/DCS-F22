@@ -3,7 +3,7 @@
 local Closure = dofile(LockOn_Options.script_path .. "Systems/Radar_Closure.lua")
 local M = { spans = {600, 1200, 2400, 4800}, maximum_age = 1 }
 M.__index = M
-local function finite(v) return type(v) == "number" and v == v and math.abs(v) < 1e9 end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 function M.new()
     return setmetatable({ index = 3, cursor = 0, ready = false }, M)
@@ -32,11 +32,11 @@ function M:refresh(c, pose, own, now)
         end
     end
     local selected = c.selected and c.tracks[c.selected]
-    if c.mode == "VSR" and c.native_mode ~= 3 and selected and (changed or not self:eligible(c, selected)) then
+    if c.mode == "VRS" and c.native_mode ~= 3 and selected and (changed or not self:eligible(c, selected)) then
         c.selected, c.acquire_id, c.acquire, c.cursor_follow = nil, nil, false, false
         return true -- The radar owner must also cancel any pending acquisition.
     end
-    if c.mode == "VSR" and c.cursor_follow and self:eligible(c, selected) then
+    if c.mode == "VRS" and c.cursor_follow and self:eligible(c, selected) then
         self.cursor, c.cursor_az = selected.vsr_closure, selected.current_az
     end
     return false

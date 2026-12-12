@@ -2,9 +2,7 @@
 local M = {}
 local fields = { "TARGET_VALID", "RANGE_NM", "ENVELOPE_VALID", "MIN_NM", "MAX_NM" }
 
-local function finite(value)
-    return type(value) == "number" and value == value and math.abs(value) < 1e8
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e8)
 
 function M.clear(put)
     for _, field in ipairs(fields) do
@@ -36,7 +34,7 @@ function M.envelope(put, solution, bank)
     then
         return
     end
-    put("HUD_SDB_RANGE_NM", solution.range / 1852)
+    -- HUD_SDB_RANGE_NM has one writer, M.target (same ground range to the same target).
     put("HUD_SDB_MIN_NM", solution.minimum / 1852)
     put("HUD_SDB_MAX_NM", solution.maximum / 1852)
     put("HUD_SDB_ENVELOPE_VALID", 1)

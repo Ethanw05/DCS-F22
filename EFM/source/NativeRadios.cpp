@@ -1,6 +1,8 @@
 // GPL-3.0-or-later. Current-host common clear-voice adapter. No aircraft-module
 // dependency.
 #include "NativeRadios.h"
+#include "NativeDiagnostics.h"
+#include "NativeHostFault.h"
 #include "NativeRadiosHost.h"
 #include "RadioPTTLease.h"
 #include "RadioRequests.h"
@@ -12,20 +14,9 @@
 namespace NativeRadios {
 namespace {
 using namespace RadioRequests;
-bool readable(const void *p, std::size_t n) noexcept {
-  MEMORY_BASIC_INFORMATION m{};
-  if (!p || !VirtualQuery(p, &m, sizeof m))
-    return false;
-  const auto a = reinterpret_cast<std::uintptr_t>(p),
-             b = reinterpret_cast<std::uintptr_t>(m.BaseAddress);
-  return m.State == MEM_COMMIT && !(m.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
-         n <= m.RegionSize && a >= b && a - b <= m.RegionSize - n;
-}
+using NativeHostAccess::readable;
 template <class T> bool load(const void *p, T &value) noexcept {
-  if (!readable(p, sizeof value))
-    return false;
-  std::memcpy(&value, p, sizeof value);
-  return true;
+  return NativeHostAccess::read(p, value);
 }
 bool typed(void *p, void *expected, const char *name) noexcept {
   std::uintptr_t vt{}, col{};
@@ -44,24 +35,21 @@ bool typed(void *p, void *expected, const char *name) noexcept {
   return std::strcmp(text, name) == 0;
 }
 bool headers(HMODULE module, std::uint32_t stamp, std::uint32_t size) noexcept {
-  IMAGE_DOS_HEADER dos{};
-  IMAGE_NT_HEADERS64 pe{};
-  const auto base = reinterpret_cast<const char *>(module);
-  if (!load(base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
-      dos.e_lfanew < static_cast<LONG>(sizeof dos) ||
-      static_cast<std::size_t>(dos.e_lfanew) > size - sizeof pe ||
-      !load(base + dos.e_lfanew, pe))
-    return false;
-  return pe.Signature == IMAGE_NT_SIGNATURE &&
-         pe.FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 &&
-         pe.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC &&
-         pe.FileHeader.TimeDateStamp == stamp &&
-         pe.OptionalHeader.SizeOfImage == size;
+  return NativeHostAccess::image_profile(module, stamp, size);
+}
+const RaptorRadioHost::Profile* cockpit_profile(HMODULE cockpit) noexcept {
+  for (std::size_t i = 0; i < NativeHostAccess::build_count; ++i) {
+    const auto &build = NativeHostAccess::builds[i];
+    if (headers(cockpit, build.cockpit_stamp, build.cockpit_size))
+      return &RaptorRadioHost::profiles[i];
+  }
+  return nullptr;
 }
 bool select_menu_radio(unsigned device_id) {
+  const auto* profile = cockpit_profile(GetModuleHandleW(L"CockpitBase.dll"));
   auto module = GetModuleHandleW(L"Inter.dll");
-  if (!module || !headers(module, RaptorRadioHost::inter_timestamp,
-                          RaptorRadioHost::inter_image_size)) return false;
+  if (!profile || !module || !headers(module, profile->inter_timestamp,
+                                      profile->inter_image_size)) return false;
   auto slot = GetProcAddress(module, "?globalCommandDialogsPanel@@3PEAVICommandDialogsPanel@@EA");
   void *panel{}, *table{};
   using SelectMenu = void(__fastcall *)(void *, unsigned);
@@ -177,14 +165,15 @@ struct Api {
   bool resolve() {
     if (ready)
       return true;
-    if (reason == 2)
+    // Unqualified host (2) or missing export (3) cannot change in this session.
+    if (reason > 1)
       return false;
     auto m = GetModuleHandleW(L"CockpitBase.dll"),
          w = GetModuleHandleW(L"World.dll");
     if (!m || !w)
       return false;
-    if (!headers(m, RaptorRadioHost::cockpit_timestamp,
-                 RaptorRadioHost::cockpit_image_size)) {
+    const auto* profile = cockpit_profile(m);
+    if (!profile) {
       reason = 2;
       return false;
     }
@@ -192,7 +181,7 @@ struct Api {
     host = m;
     world_host = w;
     radio_host = GetModuleHandleW(L"wRadio.dll");
-    if (radio_host && headers(radio_host, RaptorRadioHost::radio_timestamp,
+    if (radio_host && headers(radio_host, profile->radio_timestamp,
                               RaptorRadioHost::radio_image_size)) {
       message_table = GetProcAddress(radio_host, "??_7wMessage@@6B@");
       message_slot = reinterpret_cast<void **>(
@@ -201,7 +190,7 @@ struct Api {
       if (!load(message_table, message_delete) ||
           reinterpret_cast<const char *>(message_delete) !=
               reinterpret_cast<const char *>(radio_host) +
-                  RaptorRadioHost::message_deleter_rva)
+                  profile->message_deleter_rva)
         message_delete = nullptr;
     }
     voip_ready = voip && permission && radio_id && current_radio &&
@@ -268,27 +257,31 @@ struct Parameters {
   bool ready{};
   bool bind(EDPARAM &p) {
     ready = false;
+    if (epoch != p.epoch()) {
+      common = {};
+      radio = {};
+    }
     epoch = p.epoch();
     if (!p.numericReady() || !p.publicationReady())
       return false;
+    bool complete = true;
     for (unsigned i = 0; i < CommonCount; ++i) {
-      common[i] = p.getParamHandle(common_names[i]);
-      if (!common[i])
-        return false;
+      if (!common[i]) common[i] = p.getParamHandle(common_names[i]);
+      complete = common[i] && complete;
     }
     char name[64]{};
     for (unsigned i = 0; i < count; ++i)
       for (unsigned j = 0; j < ChannelCount; ++j) {
+        if (radio[i][j]) continue;
         const auto n = std::snprintf(name, sizeof name, "F22_COM%u_%s", i + 1,
                                      channel_names[j]);
         if (n < 0 || static_cast<std::size_t>(n) >= sizeof name)
           return false;
         radio[i][j] = p.getParamHandle(name);
-        if (!radio[i][j])
-          return false;
+        complete = radio[i][j] && complete;
       }
-    ready = true;
-    return true;
+    ready = complete && epoch == p.epoch();
+    return ready;
   }
 } parameters;
 RadioPTT::Lease lease;
@@ -298,6 +291,7 @@ int last_selected = -1;
 std::array<double, count> last_requested_hz{};
 bool failed = false;
 bool cleanup_pending = false;
+ULONGLONG next_parameter_bind = 0;
 RadioPTT::Identity last_identity{};
 
 bool get(EDPARAM &p, Common field, double &value) noexcept {
@@ -365,12 +359,6 @@ bool native_owned(RadioPTT::Identity &d) {
   d.intercom = api.device(d.context, intercom_device);
   return typed(d.intercom, api.intercom_table, ".?AVavIntercomV2@cockpit@@");
 }
-bool same_native(const RadioPTT::Identity &a,
-                 const RadioPTT::Identity &b) noexcept {
-  return a.context == b.context && a.radio == b.radio &&
-         a.communicator == b.communicator && a.registry == b.registry &&
-         a.intercom == b.intercom;
-}
 bool owned(EDPARAM &p, RadioPTT::Identity &d) {
   if (!native_owned(d) || !get(p, ReqGeneration, d.controller_generation) ||
       !get(p, IntercomGeneration, d.intercom_generation) ||
@@ -435,7 +423,7 @@ void release_ptt() {
     if (!current_message(message) || message == lease.message)
       return;
   }
-  if (mapped && same_native(current, lease.identity))
+  if (mapped && current.same_native(lease.identity))
     api.permission(first_device + static_cast<unsigned>(lease.selected), false);
   auto retained = lease.message;
   lease.release();
@@ -482,7 +470,7 @@ void adopt_attempt() {
   RadioPTT::Identity current{};
   void *message{};
   if (native_owned(current) && current.unique() &&
-      same_native(lease.identity, current) &&
+      lease.identity.same_native(current) &&
       api.current_radio() ==
           current.registry[static_cast<unsigned>(lease.selected)] &&
       current_message(message) && retain_message(message))
@@ -505,7 +493,7 @@ void start_ptt(const RadioPTT::Identity &d, int selected) {
     lease.inhibit = true;
   }
 }
-bool apply(const Request &r, const RadioPTT::Identity &d) {
+void apply(const Request &r, const RadioPTT::Identity &d) {
   for (unsigned i = 0; i < count; ++i) {
     api.modulation(d.communicator[i], 0);
     set_power(d.radio[i], r.radio[i].on == 1);
@@ -536,8 +524,10 @@ bool apply(const Request &r, const RadioPTT::Identity &d) {
     if (menu_event) {
       // The intercom pointer and the F1-F12 menu selection are separate host
       // state. pushToTalk opens the panel without selecting a communicator.
-      if (!api.menu_radio(first_device + selected)) return false;
-      api.menu(d.intercom, true);
+      // A failed menu selection is a one-shot UI miss: last_menu below
+      // consumes the edge, so it is never retried every frame and never
+      // invalidates the radio adapter.
+      if (api.menu_radio(first_device + selected)) api.menu(d.intercom, true);
     }
     last_selected = static_cast<int>(selected);
   } else {
@@ -545,9 +535,9 @@ bool apply(const Request &r, const RadioPTT::Identity &d) {
     last_selected = -1;
   }
   last_menu = r.menu;
-  return true;
 }
-bool publish_channel(EDPARAM &p, const RadioPTT::Identity &d, unsigned i) {
+bool publish_channel(EDPARAM &p, const RadioPTT::Identity &d, unsigned i,
+                     bool diagnostics) {
   bool ok = true;
   const auto &h = parameters.radio[i];
   const auto nominal = api.commanded(d.radio[i]);
@@ -555,19 +545,22 @@ bool publish_channel(EDPARAM &p, const RadioPTT::Identity &d, unsigned i) {
   ok &= p.setParamNumber(h[Tuned], hz);
   ok &= p.setParamNumber(h[Nominal], nominal);
   ok &= p.setParamNumber(h[ActualOn], api.on(d.communicator[i]) ? 1 : 0);
-  ok &= p.setParamNumber(h[TxOn], api.tx(d.communicator[i]) ? 1 : 0);
   const auto gain = api.gain(d.radio[i]);
   const bool gain_valid = std::isfinite(gain) && gain >= 0 && gain <= 1;
   ok &= p.setParamNumber(h[ActualVolume], gain_valid ? gain : 0);
-  const bool achieved = RadioRequests::tuned_channel(nominal, hz) &&
-                        api.commanded(d.radio[i]) == nominal;
+  const bool achieved = RadioRequests::tuned_channel(nominal, hz);
   ok &= p.setParamNumber(h[Readback], achieved && gain_valid ? 1 : 0);
-  ok &= p.setParamNumber(h[Registry], d.registry[i]);
-  ok &= p.setParamNumber(h[NativeTransmitting],
-                        api.voip_ready && d.unique() &&
-                                api.transmitting(d.registry[i])
-                            ? 1
-                            : 0);
+  // 11-L12: transmitter state, VoIP id and native transmit flag have no
+  // cockpit or test reader; publish them only with diagnostics on.
+  if (diagnostics) {
+    ok &= p.setParamNumber(h[TxOn], api.tx(d.communicator[i]) ? 1 : 0);
+    ok &= p.setParamNumber(h[Registry], d.registry[i]);
+    ok &= p.setParamNumber(h[NativeTransmitting],
+                          api.voip_ready && d.unique() &&
+                                  api.transmitting(d.registry[i])
+                              ? 1
+                              : 0);
+  }
   return ok;
 }
 void publish(EDPARAM &p, const RadioPTT::Identity &d, const Request &r,
@@ -578,7 +571,9 @@ void publish(EDPARAM &p, const RadioPTT::Identity &d, const Request &r,
   ok &= put(p, ResultTime, now);
   ok &= put(p, Reason, reason);
   ok &= put(p, PttAvailable, ptt ? 1 : 0);
-  ok &= put(p, TxIntent, lease.active() ? 1 : 0);
+  const bool diagnostics = NativeDiagnostics::enabled(p);
+  if (diagnostics) // 11-L12: no cockpit or test reader.
+    ok &= put(p, TxIntent, lease.active() ? 1 : 0);
   void *linked{};
   const bool link_read = load(static_cast<char *>(d.intercom) +
                                   RaptorRadioHost::intercom_link_offset,
@@ -590,7 +585,7 @@ void publish(EDPARAM &p, const RadioPTT::Identity &d, const Request &r,
   ok &= put(p, LinkKnown, link_read && (link > 0 || linked == nullptr) ? 1 : 0);
   ok &= put(p, LinkId, link);
   for (unsigned i = 0; i < count; ++i)
-    ok &= publish_channel(p, d, i);
+    ok &= publish_channel(p, d, i, diagnostics);
   result_sequence += 2;
   if (result_sequence > 4294967294.) {
     failed = true;
@@ -601,7 +596,7 @@ void publish(EDPARAM &p, const RadioPTT::Identity &d, const Request &r,
     (void)put(p, Ready, 1);
 }
 void invalidate(EDPARAM &p, int reason) noexcept {
-  if (!parameters.ready || parameters.epoch != p.epoch())
+  if (parameters.epoch != p.epoch())
     return;
   (void)put(p, Ready, 0);
   (void)put(p, PttAvailable, 0);
@@ -609,15 +604,32 @@ void invalidate(EDPARAM &p, int reason) noexcept {
   (void)put(p, Reason, reason);
 }
 bool ready_to_update(EDPARAM &p) {
-  if (!parameters.ready || parameters.epoch != p.epoch()) {
+  if (parameters.epoch != p.epoch()) {
     power_off();
     parameters.ready = false;
-    return false;
+    next_parameter_bind = 0;
+    last_identity = {};
+    last_requested_hz = {};
+    last_generation = retired_generation = 0;
+    last_menu = last_time = -1;
   }
   if (failed) {
     power_off();
     invalidate(p, cleanup_pending ? 9 : 7);
     return false;
+  }
+  if (!parameters.ready) {
+    if (lease.active()) power_off();
+    lease.inhibit = true;
+    const auto tick = GetTickCount64();
+    if (tick >= next_parameter_bind) {
+      next_parameter_bind = tick + 250;
+      parameters.bind(p);
+    }
+    if (!parameters.ready) {
+      invalidate(p, 10);
+      return false;
+    }
   }
   if (!api.resolve()) {
     invalidate(p, api.reason);
@@ -684,8 +696,7 @@ bool accept_identity(EDPARAM &p, const Request &r,
 bool channel_ready(void *radio, double requested) {
   const auto nominal = api.commanded(radio);
   return nominal == requested &&
-         RadioRequests::tuned_channel(nominal, api.tuned(radio)) &&
-         api.commanded(radio) == nominal;
+         RadioRequests::tuned_channel(nominal, api.tuned(radio));
 }
 bool transmit_route(const Request &r, const RadioPTT::Identity &d,
                     unsigned index) {
@@ -717,9 +728,8 @@ void operate(EDPARAM &p, const Request &r, const RadioPTT::Identity &d,
   if (r.powered != 1) {
     power_off();
     last_menu = r.menu;
-  } else if (!apply(r, d)) {
-    invalidate(p, 10);
-    return;
+  } else {
+    apply(r, d);
   }
   const bool available = route && exclusive && api.on(d.communicator[index]) &&
                          channel_ready(d.radio[index], r.radio[index].hz);
@@ -732,6 +742,38 @@ void operate(EDPARAM &p, const Request &r, const RadioPTT::Identity &d,
   }
   publish(p, d, r, now, available, 0);
 }
+// RadioRequests' AM channel table is constant: publish it once per parameter
+// context for CNI_Preload.lua. SCHEMA is written last and only after all values.
+const EDPARAM *limits_owner{};
+std::uint64_t limits_epoch{};
+void publish_limits(EDPARAM &p) noexcept {
+  if (limits_owner == &p && limits_epoch == p.epoch())
+    return;
+  if (!p.numericReady() || !p.publicationReady())
+    return;
+  bool ok = true;
+  const auto set = [&p, &ok](const char *name, double value) {
+    ok = p.setParamNumber(p.getParamHandle(name), value) && ok;
+  };
+  char name[48]{};
+  set("F22_COM_LIMIT_SCHEMA", 0);
+  set("F22_COM_LIMIT_BAND_COUNT", static_cast<double>(RadioRequests::am_bands.size()));
+  for (std::size_t i = 0; i < RadioRequests::am_bands.size(); ++i) {
+    std::snprintf(name, sizeof name, "F22_COM_LIMIT_BAND_%u_MIN_HZ", static_cast<unsigned>(i + 1));
+    set(name, RadioRequests::am_bands[i].minimum_hz);
+    std::snprintf(name, sizeof name, "F22_COM_LIMIT_BAND_%u_MAX_HZ", static_cast<unsigned>(i + 1));
+    set(name, RadioRequests::am_bands[i].maximum_hz);
+  }
+  set("F22_COM_LIMIT_SPACING_HZ", RadioRequests::channel_spacing_hz);
+  set("F22_COM_LIMIT_ACCURACY_HZ", RadioRequests::receiver_accuracy_hz);
+  if (!ok)
+    return; // Retry next update; the Lua fallback stays in use meanwhile.
+  set("F22_COM_LIMIT_SCHEMA", 1);
+  if (ok) {
+    limits_owner = &p;
+    limits_epoch = p.epoch();
+  }
+}
 void solve(EDPARAM &p) {
   if (!ready_to_update(p))
     return;
@@ -743,31 +785,31 @@ void solve(EDPARAM &p) {
   operate(p, r, d, now);
 }
 } // namespace
-// Host faults cannot cross the EFM ABI; debugger control exceptions still
-// propagate.
-int native_fault_filter(unsigned code) noexcept {
-  return code == EXCEPTION_BREAKPOINT || code == EXCEPTION_SINGLE_STEP
-             ? EXCEPTION_CONTINUE_SEARCH
-             : EXCEPTION_EXECUTE_HANDLER;
-}
 bool initialize(EDPARAM &p) noexcept {
   __try {
-    return parameters.bind(p);
-  } __except (native_fault_filter(GetExceptionCode())) {
+    const bool ready = parameters.bind(p);
+    if (!ready) {
+      next_parameter_bind = GetTickCount64() + 250;
+      lease.inhibit = true;
+      invalidate(p, 10);
+    }
+    return ready;
+  } __except (NativeHostFault::filter(GetExceptionCode())) {
     parameters.ready = false;
     return false;
   }
 }
 void update(EDPARAM &p) noexcept {
   int reason = 7;
+  publish_limits(p);
   __try {
     solve(p);
-  } __except (native_fault_filter(GetExceptionCode())) {
+  } __except (NativeHostFault::filter(GetExceptionCode())) {
     failed = true;
     __try {
       adopt_attempt();
       power_off();
-    } __except (native_fault_filter(GetExceptionCode())) {
+    } __except (NativeHostFault::filter(GetExceptionCode())) {
       reason = 8;
     }
     invalidate(p, reason);
@@ -777,7 +819,7 @@ void reset(EDPARAM &p) noexcept {
   __try {
     invalidate(p, 1);
     power_off();
-  } __except (native_fault_filter(GetExceptionCode())) {
+  } __except (NativeHostFault::filter(GetExceptionCode())) {
     cleanup_pending = lease.active();
     invalidate(p, 8);
   }
@@ -789,6 +831,8 @@ void reset(EDPARAM &p) noexcept {
     cleanup_pending = false;
   }
   parameters = Parameters{};
+  limits_owner = nullptr;
+  limits_epoch = 0;
   last_identity = {};
   last_requested_hz = {};
   last_menu = -1;
@@ -797,6 +841,7 @@ void reset(EDPARAM &p) noexcept {
   last_generation = 0;
   retired_generation = 0;
   result_sequence = 0;
+  next_parameter_bind = 0;
   failed = false;
 }
 } // namespace NativeRadios

@@ -4,6 +4,7 @@ local dt = 0.05
 make_default_activity(dt)
 local geom = dofile(LockOn_Options.script_path .. "Systems/NavGeometry.lua")
 local target_snapshot = dofile(LockOn_Options.script_path .. "Systems/AG_Target_Snapshot.lua")
+local navigation_position = dofile(LockOn_Options.script_path .. "Systems/Nav_Position.lua")
 local delivery = dofile(LockOn_Options.script_path .. "Systems/AG_Delivery.lua")
 local sdb_delivery = dofile(LockOn_Options.script_path .. "Systems/SDB_Delivery.lua")
 local sdb_hud = dofile(LockOn_Options.script_path .. "Systems/SDB_HUD.lua")
@@ -24,9 +25,7 @@ local function put(n, v)
     h(n):set(v)
 end
 
-local function finite(v)
-    return type(v) == "number" and v == v and math.abs(v) < 1e8
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e8)
 local last_motion, next_telemetry = nil, 0
 local pending, last_activity, last_bay = nil, nil, nil
 local last_station, last_type3
@@ -79,6 +78,8 @@ local function clear()
         "F22_AG_TERRAIN_PATH_VALID",
         "F22_AG_BAY_PREDICTION_VALID",
         "F22_AG_AUTO_RELEASE",
+        "F22_AG_HUD_TARGET_VALID",
+        "F22_AG_HUD_TARGET_CUE_VALID",
         "HUD_AG_CCIP_EST_VALID",
         "HUD_AG_CCIP_CUE_VALID",
         "HUD_AG_CCRP_EST_VALID",
@@ -154,6 +155,7 @@ end
 
 function update()
     clear()
+    put("F22_AG_NAV_READY", 0)
     local mode = get("HUD_AG_SUBMODE")
     if get("MAIN_POWER") < 0.5 or get("HUD_MODE") ~= 7 or get("EFM_HUD_VALID") < 0.5 or not terrain then
         last_mode = nil
@@ -165,15 +167,32 @@ function update()
         return
     end
     local now = type(get_model_time) == "function" and get_model_time() or 0
-    local n, u, e = base.getSelfCoordinates()
+    local own = navigation_position.read(get, now)
+    put("F22_AG_NAV_READY", own and 1 or 0)
+    local n, u, e = own and own.n, own and own.u, own and own.e
     if not finite(now) or not finite(n) or not finite(u) or not finite(e) then
         pending = nil
         put("F22_AG_BOMB_REQUEST_VALID", 0)
         return
     end
     local selected_target = target_snapshot.read_delivery(get, now)
+    if selected_target then
+        put("F22_AG_HUD_TARGET_VALID", 1)
+        local az, el = geom.project(selected_target.n - n, selected_target.e - e,
+            selected_target.u - u, -base.getHeading(), base.getPitch(), base.getRoll())
+        local x, y = projection.planar(az, el)
+        put("F22_AG_HUD_TARGET_X", x or 0)
+        put("F22_AG_HUD_TARGET_Y", y or 0)
+        put("F22_AG_HUD_TARGET_CUE_VALID", x and y and 1 or 0)
+    end
+    local sdb_solution
     if mode == 3 and get("F22_AG_GUIDANCE_PROFILE") == 2 then
         sdb_hud.target(put, selected_target, n, e)
+        if selected_target and get("F22_AG_BOMB_SELECTED") > 0.5 then
+            sdb_solution = sdb_delivery.guided({ n = n, u = u, e = e }, selected_target,
+                get("EFM_HUD_VN"), get("EFM_HUD_VU"), get("EFM_HUD_VE"))
+            sdb_hud.envelope(put, sdb_solution, base.getRoll())
+        end
     end
     local changed = mode ~= last_mode
         or get("F22_AG_WEAPON_TYPE4") ~= last_type
@@ -204,9 +223,11 @@ function update()
         if get("F22_AG_GUN_NATIVE_VALID") > 0.5 and age >= 0 and age <= 0.2 then
             local points = {}
             local count = math.min(81, get("F22_AG_GUN_POINT_COUNT"))
+            -- Native point i is the shell position at i * step seconds after firing.
+            local step = get("F22_AG_GUN_SAMPLE_STEP")
             for i = 0, count - 1 do
                 local p = string.format("F22_AG_GUN_%02d_", i)
-                points[#points + 1] = { n = get(p .. "N"), u = get(p .. "U"), e = get(p .. "E") }
+                points[#points + 1] = { n = get(p .. "N"), u = get(p .. "U"), e = get(p .. "E"), t = i * step }
             end
             point = delivery.ground(points, height)
             fall = point and point.t
@@ -500,13 +521,7 @@ function update()
         local solution
         if guided then
             if get("F22_AG_GUIDANCE_PROFILE") == 2 then
-                solution = sdb_delivery.guided(
-                    { n = n, u = u, e = e },
-                    target,
-                    get("EFM_HUD_VN"),
-                    get("EFM_HUD_VU"),
-                    get("EFM_HUD_VE")
-                )
+                solution = sdb_solution
             else
                 solution = delivery.guided(
                     { n = n, u = u, e = e },
@@ -520,9 +535,6 @@ function update()
             end
             put("F22_AG_LAR_ESTIMATED", 1)
             if solution then
-                if get("F22_AG_GUIDANCE_PROFILE") == 2 then
-                    sdb_hud.envelope(put, solution, base.getRoll())
-                end
                 put("F22_AG_LAR_MIN_M", solution.minimum)
                 put("F22_AG_LAR_MAX_M", solution.maximum)
                 put("F22_AG_LAR_RANGE_M", solution.range)
@@ -544,7 +556,8 @@ function update()
             )
         end
     end
-    if now >= next_telemetry and log and log.write then
+    -- Periodic diagnostics only behind the shared weapon debug flag.
+    if get("F22_WEAPON_DEBUG_LOG") > 0.5 and now >= next_telemetry and log and log.write then
         next_telemetry = now + 1
         log.write(
             "F22_AG_SOLUTION",

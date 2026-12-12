@@ -34,7 +34,7 @@ def source(revision, path):
     if revision == 'candidate':
         if CANDIDATE:
             return source(CANDIDATE, path)
-        return (ROOT/path).read_bytes() if path.rsplit('/',1)[-1] in ('Gun_Motion.lua','Gun_Maneuver_Observer.lua','Gun_Cue_Stabilizer.lua','Gun_Director.lua','Gun_Frames.lua','NativeGunSight.cpp','NativeAesaRadar.h') else source(CURRENT, path)
+        return (ROOT/path).read_bytes() if path.rsplit('/',1)[-1] in ('Gun_Motion.lua','Gun_Maneuver_Observer.lua','Gun_Cue_Stabilizer.lua','Gun_Director.lua','Gun_Frames.lua','Numeric.lua','NativeGunSight.cpp','NativeAesaRadar.h') else source(CURRENT, path)
     return subprocess.check_output(['git', 'show', f'{revision}:{path}'], cwd=ROOT)
 
 
@@ -169,6 +169,9 @@ class Pipeline:
             names.append('Gun_Target_Estimator')
         if 'Gun_Cue_Stabilizer' in source(revision, scripts+'Gun_Director.lua').decode():
             names.append('Gun_Cue_Stabilizer')
+        if any('Systems/Numeric.lua' in source(revision, scripts+name+'.lua').decode()
+               for name in names + ['Gun_Director']):
+            names.append('Numeric')
         modules = self.lua.table_from({name: source(revision, scripts+name+'.lua').decode() for name in names})
         self.lua.globals().modules = modules
         self.lua.execute('''

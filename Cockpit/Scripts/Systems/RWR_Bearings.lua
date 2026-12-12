@@ -16,22 +16,33 @@ local function origin_at(history,stamp)
         return {n=last.position.n,u=last.position.u,e=last.position.e,time=stamp}
     end
 end
-local function finite(x)
-	return type(x) == "number" and x == x and math.abs(x) < 1e12
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e12)
 local function changed(old,c,stamp)
     return not old or math.abs(math.atan2(math.sin(c.az-old.az),math.cos(c.az-old.az)))>1e-7
         or math.abs(c.el-old.el)>1e-7 or c.age<old.age-1e-4 or stamp>old.stamp+.075
 end
+-- After a reset (power-up, >0.25 s gap) the pose history starts at that frame
+-- and never extends backwards. A reception up to this long before the oldest
+-- frame uses that frame instead of staying uncompensated until refresh (09-L2).
+local history_start_tolerance=.5
+local function oldest_pose(history,stamp)
+    local first=history[1]
+    if first and stamp<first.time and first.time-stamp<=history_start_tolerance then
+        local origin=first.position and {n=first.position.n,u=first.position.u,
+            e=first.position.e,time=stamp}
+        return first.frame,origin
+    end
+end
 local function reception(history,old,c,stamp)
     if changed(old,c,stamp)then
-        local at=Frames.at(history,stamp)
+        local at,origin=Frames.at(history,stamp),nil
+        if at then origin=origin_at(history,stamp) else at,origin=oldest_pose(history,stamp) end
         old={az=c.az,el=c.el,stamp=stamp}
         if at then
             local ce=math.cos(c.el)
             -- Native getEmitterPos uses -atan2(right,forward).
             old.world=Frames.world(at,{ce*math.cos(c.az),math.sin(c.el),-ce*math.sin(c.az)})
-            old.origin=origin_at(history,stamp)
+            old.origin=origin
         end
     end
     old.age=c.age

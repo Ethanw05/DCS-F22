@@ -33,7 +33,9 @@ return function(page)
     local selected=D.group('F22_IRST_SELECTED',.9,4294967295.1)
     D.text('IR %.0f',-.35,-.70,'F22_IRST_SELECTED','yellow',.0036,selected)
     D.text('AGE %.1f',.35,-.70,'F22_IRST_SELECTED_AGE','yellow',.0036,selected)
-    D.text('RADAR OFF',0,.05,nil,'yellow',.004,D.choice('F22_IRST_RADAR_CUE_STATUS',2))
-    D.text('RADAR BUSY',0,.05,nil,'yellow',.004,D.choice('F22_IRST_RADAR_CUE_STATUS',3))
-    D.text('RADAR CUED',0,.05,nil,'yellow',.004,D.choice('F22_IRST_RADAR_CUE_STATUS',1))
+    -- Below the plot box (y -.45..+.45) so a cued contact never overprints it.
+    D.text('RADAR OFF',0,-.79,nil,'yellow',.004,D.choice('F22_IRST_RADAR_CUE_STATUS',2))
+    D.text('RADAR BUSY',0,-.79,nil,'yellow',.004,D.choice('F22_IRST_RADAR_CUE_STATUS',3))
+    D.text('RADAR CUED',0,-.79,nil,'yellow',.004,D.choice('F22_IRST_RADAR_CUE_STATUS',1))
+    D.text('CUE PENDING',0,-.79,nil,'yellow',.004,D.choice('F22_IRST_RADAR_CUE_STATUS',4))
 end

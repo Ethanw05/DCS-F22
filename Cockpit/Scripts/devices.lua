@@ -64,3 +64,4 @@ devices["COM3_NATIVE"] = counter()--33: independent clear voice channel
 devices["COM_INTERCOM"] = counter()--34: common native intercom
 devices["COM_SYSTEM"] = counter()--35: coherent COM controls
 devices["PLANNED_THREAT_SYSTEM"] = counter()--36: mission-plan threat ring display
+devices["NIGHT_VISION_GOGGLES"] = counter()--37: pilot night vision goggles (game view effect)

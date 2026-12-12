@@ -19,7 +19,7 @@
 
 enum InputCommands
 {
-	// commands from command_defs.lua, similar to the Su-25T and FC3 aircraft.
+	// commands from command_defs.lua, in the same way as the stock DCS command set.
 
 	// Pitch
 	JoystickPitch = 2001,

@@ -6,6 +6,8 @@
 #include "AesaRadar.h"
 #include "GroundVideoHostProfile.h"
 #include "GroundVideoProbe.h"
+#include "GroundVideoCaptureHost.h"
+#include "GroundVideoSar.h"
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <atomic>
@@ -114,6 +116,9 @@ struct ImageState {
   std::uint64_t generation{}, serial{};
   void* owner{};
   bool refresh{};
+  // Diagnostic capture: sweep step this image was built for (0: cockpit image).
+  std::uint64_t capture_step{};
+  GroundVideoCapture::Setting capture_setting=GroundVideoCapture::live;
 } image_state; // Protected by view_mutex; camera getters may use different threads.
 using Release = void(__fastcall *)(void *);
 using Destroy = void *(__fastcall *)(void *,unsigned);
@@ -145,8 +150,77 @@ struct RenderFrame {
   double erased = -1;
   std::uint64_t generation{};
   void *owner{};
+  std::uint64_t capture_step{}, preset_step{};
+  GroundVideoCapture::Setting capture_setting=GroundVideoCapture::live;
+  const char *preset_name="";
 };
 thread_local RenderFrame render;
+// Opt-in texture capture (DIAG keybinds, GroundVideoCapture.h). Render
+// callbacks touch it only while capture_active is set by a cockpit request.
+struct CaptureFrame {
+  bool valid{};
+  double time{};
+  View view{};
+  std::array<float,12> camera{};
+  std::array<double,3> point{};
+  GroundVideoView::Projection projection{};
+  std::array<GroundVideoView::Param,18> params{};
+  std::string preset_sent,preset_in_force;
+  int direction=1;
+  GroundVideoView::Aircraft aircraft{};
+};
+std::atomic<bool> capture_active{};
+std::mutex capture_mutex; // Never held together with view_mutex.
+GroundVideoCapture::Sequencer capture;
+GroundVideoCapture::Latch capture_latch;
+CaptureFrame capture_frame;
+// A sweep step replaces the renderer view with its latched test geometry.
+void capture_candidate(const View& control,double now,View& candidate,bool& hold,
+                       std::uint64_t& step,GroundVideoCapture::Setting& setting) {
+  std::lock_guard<std::mutex> lock(capture_mutex);
+  hold=capture.hold();
+  if (!capture.sweeping()) return;
+  if (!capture_latch.valid) {
+    if (GroundVideoView::prepare(candidate,now).accepted) capture_latch=GroundVideoCapture::latch(candidate);
+    if (!capture_latch.valid) return; // Normal imagery continues; the step times out.
+  }
+  step=capture.serial();setting=capture.setting();
+  candidate=GroundVideoCapture::apply(candidate,setting,capture_latch,now,step,control.enabled);
+}
+// After an accepted parameter submission: when the image has settled, record
+// exactly what was supplied this frame and queue the render-thread copy.
+void capture_submitted(const std::array<GroundVideoView::Param,18>& params,double now) {
+  GroundVideoView::Aircraft motion;bool complete{};
+  {
+    std::lock_guard<std::mutex> lock(view_mutex);
+    motion=aircraft;
+    complete=image_state.serial==render.image_serial && image_state.cycle.complete();
+  }
+  bool copy=false,progress=false;
+  {
+    std::lock_guard<std::mutex> lock(capture_mutex);
+    if (capture.submitted(render.capture_step,complete)) {
+      const GroundVideoView::Prepared frame{render.current,true};
+      capture_frame={true,now,render.current,GroundVideoView::position(frame),GroundVideoView::point(frame),
+        GroundVideoView::projection(frame),params,params[7].text?params[7].text:"",render.preset_name,
+        render.direction,motion};
+      copy=true;
+    } else progress=capture.phase()==GroundVideoCapture::Phase::Gpu;
+  }
+  if (copy) GroundVideoCapture::request_copy();
+  else if (progress) GroundVideoCapture::request_progress();
+}
+// Stored-map collection: count settled submissions of the current tile image
+// and queue its render-thread texture copy.
+void sar_submitted() {
+  bool complete{};
+  {
+    std::lock_guard<std::mutex> lock(view_mutex);
+    complete=image_state.serial==render.image_serial && image_state.cycle.complete();
+  }
+  const auto projection=GroundVideoView::projection({render.current,true});
+  GroundVideoSar::submitted(render.capture_step,complete,render.current,projection.near_clip,projection.far_clip);
+}
 void withdraw_callbacks() {
   guard.verify(false);
   epoch.fetch_add(1);
@@ -185,14 +259,19 @@ GroundVideoView::Prepared capture_image(void *object,const View& control,
     render.erased=-1;
     render.owner=object;render.generation=epoch.load();
   }
-  const auto candidate=GroundVideoView::antenna(control,motion,now);
+  auto candidate=GroundVideoView::antenna(control,motion,now);
+  bool capture_hold=false;std::uint64_t capture_step=0;auto capture_setting=GroundVideoCapture::live;
+  if (capture_active.load()) capture_candidate(control,now,candidate,capture_hold,capture_step,capture_setting);
+  // Stored-map collection: one look-aligned tile view at a time (GroundVideoSar.h).
+  else if (GroundVideoSar::active.load()) GroundVideoSar::candidate(control.enabled,now,candidate,capture_hold,capture_step,capture_setting);
   std::lock_guard<std::mutex> lock(view_mutex);
   if (render.generation!=epoch.load() || object!=owned.load() || !guard.available()) return {};
   if (image_state.owner!=object || image_state.generation!=render.generation) {
     image_state={};image_state.owner=object;image_state.generation=render.generation;
   }
-  if (GroundVideoView::prepare(candidate,now).accepted && image_state.cycle.capture(candidate)) {
+  if (!capture_hold && GroundVideoView::prepare(candidate,now).accepted && image_state.cycle.capture(candidate)) {
     image_state.refresh=true;++image_state.serial;++image_captures;
+    image_state.capture_step=capture_step;image_state.capture_setting=capture_setting;
     map_reference=candidate;
     reference_generation=render.generation;
     map_reference.heading=candidate.heading+candidate.scan_center;map_reference.scan_center=0;
@@ -202,6 +281,7 @@ GroundVideoView::Prepared capture_image(void *object,const View& control,
   // Fresh control/ownership admits its display, never a fresh sensor report.
   const auto& image=image_state.cycle.image();
   render.image_serial=image_state.serial;render.direction=image_state.cycle.direction();
+  render.capture_step=image_state.capture_step;render.capture_setting=image_state.capture_setting;
   return GroundVideoView::prepare(image,image.stamp,current);
 }
 const void *__fastcall camera(void *object) {
@@ -254,11 +334,22 @@ void __fastcall parameters(void *object,void *buffer) {
     guard.fail(7); render.valid=false; return;
   }
   const int key=render.current.mode*10+render.current.expansion;
-  auto params=GroundVideoView::parameters(render.current,render.erased!=render.current.erase_sequence,!render.preset||render.preset_key!=key);
+  auto params=GroundVideoView::parameters(render.current,render.erased!=render.current.erase_sequence,
+      !render.preset||render.preset_key!=key||render.preset_step!=render.capture_step);
+  if (render.capture_step) {
+    // Diagnostic sweep image only: its own resolution multiplier and preset.
+    const auto& test=render.capture_setting;
+    if (test.detail>=0) params[2].number=test.detail;
+    if (params[7].text && test.preset) params[7].text=test.preset;
+  }
   bool refresh{};
   // DynamicParam5 requests DBS work. MAP cache renewal uses parameter0;
   // retain one captured camera/point/parameter set for the entire pipeline.
   if (!submit_parameters(object,params,data,refresh)) {++parameter_rejected;return;}
+  render.preset_step=render.capture_step;
+  if(params[7].text)render.preset_name=params[7].text;
+  if(capture_active.load())capture_submitted(params,api.clock()); // live() above requires the clock.
+  else if(GroundVideoSar::active.load())sar_submitted();
   if(params[5].bits)++dbs_requests;
   if(refresh && render.current.expansion==0)++rbm_restarts;
   render.preset_key=key;
@@ -471,7 +562,8 @@ View read_view(EDPARAM& p,bool ready,bool& malformed) {
   next.east=get(p,"F22_AG_VIDEO_EAST"); next.heading=get(p,"F22_AG_VIDEO_HEADING");
   next.range_nm=get(p,"F22_AG_RADAR_RANGE_NM");next.width_deg=get(p,"F22_AG_VIDEO_FOV_DEG");
   next.collection=get(p,"F22_AG_VIDEO_COLLECTION");
-  next.scan_direction=get(p,"F22_AG_VIDEO_SCAN_DIRECTION");next.scan_fraction=get(p,"F22_AG_VIDEO_SCAN_FRACTION");
+  // scan_direction stays 1: ImageCycle::capture owns the image's direction.
+  next.scan_fraction=get(p,"F22_AG_VIDEO_SCAN_FRACTION");
   next.gain=get(p,"F22_AG_VIDEO_GAIN");next.erase_sequence=get(p,"F22_AG_VIDEO_ERASE_SEQUENCE");
   const bool mode_valid=integer(get(p,"F22_AG_MODE"),1,7,next.mode);
   next.gmt=next.mode==2||next.mode==3||next.mode==4||next.mode==5;
@@ -513,17 +605,246 @@ void publish_reference(EDPARAM& p,bool frame_available) {
   put(p,"F22_AG_VIDEO_REFERENCE_CENTER_M",reference.center_m);put(p,"F22_AG_VIDEO_REFERENCE_SPAN_M",reference.span_m);
   put(p,"F22_AG_VIDEO_REFERENCE_EPOCH",reference.view_epoch);
 }
+// GroundVideoView::Geometry is the single owner of the mode/EXP geometry
+// table. It is constant, so it is published once per parameter context;
+// AG_Radar_Modes.lua reads it (F22_AG_GEOMETRY_SCHEMA marks it complete).
+const EDPARAM* geometry_owner{};
+std::uint64_t geometry_epoch{};
+void publish_geometry(EDPARAM& p) {
+  if (geometry_owner==&p && geometry_epoch==p.epoch()) return;
+  namespace G=GroundVideoView::Geometry;
+  bool ok=true;
+  const auto set=[&p,&ok](const std::string& name,double value){ ok=p.setParamNumber(parameter(p,name),value)&&ok; };
+  set("F22_AG_GEOMETRY_SCHEMA",0);
+  set("F22_AG_GEOMETRY_RANGE_MIN_NM",G::minimum_range_nm);
+  for (std::size_t mode=1;mode<G::maximum_range_nm.size();++mode)
+    set("F22_AG_GEOMETRY_RANGE_MAX_NM_"+std::to_string(mode),G::maximum_range_nm[mode]);
+  set("F22_AG_GEOMETRY_EXP_FOV_DEG_1",G::exp_fov_deg[1]);
+  set("F22_AG_GEOMETRY_EXP_FOV_DEG_2",G::exp_fov_deg[2]);
+  set("F22_AG_GEOMETRY_EXP3_APERTURE_M",G::exp3_aperture_m);
+  for (std::size_t level=1;level<G::exp_maximum_nm.size();++level)
+    set("F22_AG_GEOMETRY_EXP_MAX_NM_"+std::to_string(level),G::exp_maximum_nm[level]);
+  set("F22_AG_GEOMETRY_EXP_MIN_M",G::exp_minimum_m);
+  set("F22_AG_GEOMETRY_EXP_AZ_LIMIT_DEG",G::exp_azimuth_limit_deg);
+  if (!ok) return; // Retry next update; the Lua fallback stays in use meanwhile.
+  set("F22_AG_GEOMETRY_SCHEMA",1);
+  if (ok) {geometry_owner=&p;geometry_epoch=p.epoch();}
+}
 int availability_reason(bool ready,bool malformed,bool enabled,bool frame_available) {
   if (guard.reason()) return guard.reason();
   if (!ready) return api.reason?api.reason:5;
   if (malformed || (enabled && !frame_available)) return 7;
   return 0;
 }
+// Simulation-thread half of the diagnostic texture capture: requests, the
+// cockpit terrain-height query, file output and the MFD progress notice.
+struct CaptureSession {
+  const EDPARAM* owner{};
+  std::uint64_t context{};
+  double seen_single=std::numeric_limits<double>::quiet_NaN(),seen_sweep=std::numeric_limits<double>::quiet_NaN();
+  std::wstring directory;
+  int index=-1,first_index=-1;
+  bool sweep{},query_pending{};
+  double started{};
+  std::string resources_file;
+  std::vector<GroundVideoCapture::SweepEntry> entries;
+  std::vector<GroundVideoCapture::TerrainPoint> terrain; // Validation grid, then ownship.
+  std::string notice,published_text;
+  double notice_until=-1;
+} session;
+double capture_query{}; // Process-unique terrain query sequence.
+void capture_notice(const char* text,double now) {
+  session.notice=text;session.notice_until=now+GroundVideoCapture::Sequencer::notice_s;
 }
+std::string capture_field(const char* group,std::size_t index,const char* field) {
+  char name[64];
+  std::snprintf(name,sizeof(name),"F22_AG_CAPTURE_%s_%02u_%s",group,static_cast<unsigned>(index),field);
+  return name;
+}
+bool request_changed(double value,double& seen) {
+  if (!std::isfinite(value) || value==seen) return false;
+  const bool pressed=std::isfinite(seen) && value>seen;
+  seen=value;
+  return pressed;
+}
+void capture_begin(EDPARAM& p,bool sweep_mode,const View& next,bool frame_available,double now) {
+  {std::lock_guard<std::mutex> lock(capture_mutex);if (capture.active()) return;}
+  if (GroundVideoSar::active.load()) {capture_notice("CAPTURE BUSY SAR MAP",now);return;}
+  char buffer[600]{};
+  p.getParamString(p.getParamHandle("F22_AG_CAPTURE_DIR"),buffer,sizeof(buffer));
+  session.directory=GroundVideoCapture::folder(buffer);
+  if (session.directory.empty()) {capture_notice("CAPTURE NO FOLDER",now);return;}
+  CreateDirectoryW(session.directory.c_str(),nullptr);
+  if (sweep_mode && !(frame_available && next.expansion>0)) {capture_notice("CAPTURE NEEDS EXP PATCH",now);return;}
+  const int needed=sweep_mode?static_cast<int>(GroundVideoCapture::sweep.size()):1;
+  const int index=GroundVideoCapture::next_index(session.directory);
+  if (index<0 || index+needed-1>GroundVideoCapture::maximum_index) {capture_notice("CAPTURE FOLDER FULL",now);return;}
+  {
+    std::lock_guard<std::mutex> lock(capture_mutex);
+    if (!capture.start(sweep_mode,now)) return;
+    capture_latch={};capture_frame={};
+  }
+  session.index=session.first_index=index;session.sweep=sweep_mode;session.started=now;
+  session.query_pending=false;session.resources_file.clear();session.entries.clear();session.terrain.clear();
+  session.notice.clear();session.notice_until=-1;
+  capture_active=true;
+}
+// The cockpit owns the terrain query; ask it for the footprint grid heights.
+void capture_post_query(EDPARAM& p,const CaptureFrame& frame) {
+  namespace C=GroundVideoCapture;
+  session.terrain.clear();
+  for (int row=0;row<C::grid;++row) for (int column=0;column<C::grid;++column) {
+    C::TerrainPoint point;
+    point.name=C::grid_name(row,column);
+    point.u=column/double(C::grid-1);point.v=row/double(C::grid-1);
+    const auto at=C::ground(frame.view,frame.projection.near_clip,frame.projection.far_clip,point.u,point.v);
+    point.north=at.north;point.east=at.east;
+    session.terrain.push_back(point);
+  }
+  C::TerrainPoint own;
+  own.name="ownship";own.north=frame.aircraft.valid?frame.aircraft.north:frame.view.north;
+  own.east=frame.aircraft.valid?frame.aircraft.east:frame.view.east;
+  session.terrain.push_back(own);
+  for (std::size_t i=0;i<session.terrain.size();++i) {
+    const auto& point=session.terrain[i];
+    put(p,capture_field("QUERY",i+1,"N"),std::isfinite(point.north)?point.north:0);
+    put(p,capture_field("QUERY",i+1,"E"),std::isfinite(point.east)?point.east:0);
+  }
+  put(p,"F22_AG_CAPTURE_QUERY_COUNT",static_cast<double>(session.terrain.size()));
+  capture_query+=1;
+  put(p,"F22_AG_CAPTURE_QUERY_SEQUENCE",capture_query);
+  session.query_pending=true;
+}
+bool capture_read_reply(EDPARAM& p) {
+  if (get(p,"F22_AG_CAPTURE_REPLY_SEQUENCE")!=capture_query) return false;
+  for (std::size_t i=0;i<session.terrain.size();++i) {
+    auto& point=session.terrain[i];
+    const double height=get(p,capture_field("REPLY",i+1,"U"));
+    const double latitude=get(p,capture_field("REPLY",i+1,"LAT")),longitude=get(p,capture_field("REPLY",i+1,"LON"));
+    point.height_valid=get(p,capture_field("REPLY",i+1,"VALID"))==1 && std::isfinite(height);
+    point.position_valid=get(p,capture_field("REPLY",i+1,"LL_VALID"))==1 && std::isfinite(latitude) && std::isfinite(longitude);
+    if (point.height_valid) point.height=height;
+    if (point.position_valid) {point.latitude=latitude;point.longitude=longitude;}
+  }
+  return true;
+}
+GroundVideoCapture::WorldPoint capture_point(EDPARAM& p,const std::string& prefix) {
+  GroundVideoCapture::WorldPoint point{get(p,prefix+"VALID")==1,get(p,prefix+"NORTH"),get(p,prefix+"ALTITUDE"),get(p,prefix+"EAST")};
+  point.valid=point.valid && std::isfinite(point.north) && std::isfinite(point.altitude) && std::isfinite(point.east);
+  return point;
+}
+void capture_write(EDPARAM& p,double now) {
+  namespace C=GroundVideoCapture;
+  CaptureFrame frame;C::Record record;
+  {
+    std::lock_guard<std::mutex> lock(capture_mutex);
+    frame=capture_frame;capture_frame={};
+    record.status=capture.status();record.sweep=capture.sweeping();record.step=capture.step();
+    record.total=capture.total();record.setting=capture.setting();
+  }
+  record.index=session.index;record.model_time=now;
+  record.frame_valid=frame.valid;record.frame_time=frame.time;record.camera=frame.camera;record.point=frame.point;
+  record.projection=frame.projection;record.params=frame.params;record.preset_sent=frame.preset_sent;
+  record.preset_in_force=frame.preset_in_force;record.view=frame.view;record.image_direction=frame.direction;
+  record.aircraft=frame.aircraft;
+  record.cursor=capture_point(p,"F22_AG_CAPTURE_CURSOR_");
+  record.designation=capture_point(p,"F22_AG_DESIGNATION_");
+  if (!session.terrain.empty()) {
+    record.ownship=session.terrain.back();
+    record.terrain.assign(session.terrain.begin(),session.terrain.end()-1);
+  }
+  bool failed=false;
+  for (auto& dump : C::take(frame.valid?"gpu_timeout":"not_captured")) {
+    if (dump.info.status=="ok") {
+      const auto name=C::file_name(session.index,dump.info.name,"bin");
+      if (C::write_file(session.directory+C::widen(name),dump.data.data(),dump.data.size())) dump.info.file=name;
+      else {dump.info.status="write_failed";failed=true;}
+    }
+    record.textures.push_back(std::move(dump.info));
+  }
+  if (session.resources_file.empty()) {
+    // Once per capture session: backend inventory lines naming adar/mfd/rtho.
+    std::string listing;
+    {std::lock_guard<std::mutex> hold(GroundVideoProbe::resources_mutex);listing=GroundVideoProbe::resources;}
+    const auto name=C::file_name(session.first_index,"resources","txt");
+    if (!listing.empty() && C::write_file(session.directory+C::widen(name),listing.data(),listing.size()))
+      session.resources_file=name;
+  }
+  record.resources_file=session.resources_file;
+  const auto text=C::json(record);
+  if (!C::write_file(session.directory+C::widen(C::file_name(session.index,{},"json")),text.data(),text.size())) failed=true;
+  session.entries.push_back({record.step,session.index,record.setting,failed?"write_failed":record.status});
+  bool ended=false,done=false;
+  {
+    std::lock_guard<std::mutex> lock(capture_mutex);
+    if (failed) capture.abort("write_failed");
+    ended=capture.written(now);
+    done=capture.outcome()==C::Outcome::Done;
+  }
+  if (session.sweep) {
+    const auto listing=C::sweep_json(session.entries,ended && done,session.started,now);
+    C::write_file(session.directory+C::widen(C::sweep_name(session.first_index)),listing.data(),listing.size());
+  }
+  ++session.index;session.query_pending=false;session.terrain.clear();
+  if (ended) {
+    capture_active=false;
+    if (failed) capture_notice("CAPTURE WRITE FAILED",now);
+  }
+}
+void capture_update(EDPARAM& p,const View& next,bool frame_available,double now) {
+  namespace C=GroundVideoCapture;
+  const double single=get(p,"F22_AG_CAPTURE_REQUEST"),sweep_request=get(p,"F22_AG_CAPTURE_SWEEP_REQUEST");
+  if (session.owner!=&p || session.context!=p.epoch()) {
+    // A new parameter context never replays an earlier request.
+    session.owner=&p;session.context=p.epoch();session.seen_single=single;session.seen_sweep=sweep_request;
+    session.published_text.clear();
+  }
+  const bool want_single=request_changed(single,session.seen_single);
+  const bool want_sweep=request_changed(sweep_request,session.seen_sweep);
+  if (std::isfinite(now) && (want_single || want_sweep)) capture_begin(p,want_sweep,next,frame_available,now);
+  if (capture_active.load()) {
+    C::Phase phase;
+    {std::lock_guard<std::mutex> lock(capture_mutex);capture.expire(now);phase=capture.phase();}
+    if (phase==C::Phase::Idle) capture_active=false; // Model clock restarted.
+    else if (phase==C::Phase::Gpu) {
+      if (C::finished()) {std::lock_guard<std::mutex> lock(capture_mutex);capture.gpu_done(now);}
+    } else if (phase==C::Phase::Heights) {
+      if (!session.query_pending) {
+        CaptureFrame frame;
+        {std::lock_guard<std::mutex> lock(capture_mutex);frame=capture_frame;}
+        capture_post_query(p,frame);
+      } else if (capture_read_reply(p)) {
+        std::lock_guard<std::mutex> lock(capture_mutex);capture.heights_done(now);
+      }
+    } else if (phase==C::Phase::Write) capture_write(p,now);
+  }
+  std::string text;int step=0,total=0;bool running=false;
+  {
+    std::lock_guard<std::mutex> lock(capture_mutex);
+    text=capture.text(now);step=capture.step();total=capture.total();running=capture.active();
+  }
+  if (!running && now<=session.notice_until && session.notice_until-now<=C::Sequencer::notice_s) text=session.notice;
+  put(p,"F22_AG_CAPTURE_SHOW",text.empty()?0:1);
+  put(p,"F22_AG_CAPTURE_RUNNING",running?1:0);
+  put(p,"F22_AG_CAPTURE_STEP",running?step:0);put(p,"F22_AG_CAPTURE_TOTAL",running?total:0);
+  if (!text.empty() && text!=session.published_text
+      && p.setParamString(p.getParamHandle("F22_AG_CAPTURE_TEXT"),text.c_str())) session.published_text=text;
+}
+}
+// Last strings set into the current parameter context; reset() clears them
+// so a new context receives the strings again even when unchanged.
+std::string published_resources, published_grid;
 void reset() {
+  if (const auto hook=GroundVideoSar::reset_hook.load()) hook();
+  GroundVideoSar::end();GroundVideoSar::diagnostic_busy=false;
   withdraw_callbacks();
+  published_resources.clear();published_grid.clear();
+  geometry_owner=nullptr;geometry_epoch=0;
   timing_enabled=false;
   gpu_probe_enabled=false;
+  capture_active=false;
+  {std::lock_guard<std::mutex> lock(capture_mutex);capture.reset();capture_latch={};capture_frame={};}
+  session={};
   previous_probe={};probe_erase=0;
   {std::lock_guard<std::mutex> lock(view_mutex);view={};map_reference={};reference_generation=0;aircraft={};image_state={};
     control_owner=nullptr;control_context=0;control_source_epoch=0;}
@@ -543,9 +864,12 @@ void set_aircraft(const AesaRadar::Pose* pose,double stamp) noexcept {
     const double norm=std::hypot(a.fn,a.fu,a.fe);
     a.valid=a.valid && norm>.99 && norm<1.01;
   }
-  std::lock_guard<std::mutex> lock(view_mutex);aircraft=a;
+  {std::lock_guard<std::mutex> lock(view_mutex);aircraft=a;}
+  // Same owned device clock as the other scene queries (terrain, objects).
+  if (const auto hook=GroundVideoSar::device_hook.load()) hook(a);
 }
 void update(EDPARAM &p) {
+  publish_geometry(p);
   api.initialize();
   bool ready=false;
   if (api.ready && get(p,source_marker)>.5) {
@@ -567,8 +891,15 @@ void update(EDPARAM &p) {
   GroundVideoProbe::selected_target=probe_target;
   const double now=api.clock?api.clock():-1;
   const bool frame_available=GroundVideoView::prepare(next,now).accepted;
-  {std::lock_guard<std::mutex> lock(view_mutex);view=next;}
+  // A stored-map collection needs the indicator rendering even while the
+  // cockpit picture is off; cockpit readiness below still describes `next`.
+  View control=next;
+  if (ready && !frame_available) (void)GroundVideoSar::base_view(now,control);
+  {std::lock_guard<std::mutex> lock(view_mutex);view=control;}
   publish_reference(p,frame_available);
+  capture_update(p,next,frame_available,now);
+  GroundVideoSar::diagnostic_busy=capture_active.load();
+  if (const auto hook=GroundVideoSar::update_hook.load()) hook(p,ready,now);
   put(p,"F22_AG_VIDEO_READY",ready?1:0);
   put(p,"F22_AG_VIDEO_REASON",availability_reason(ready,malformed,next.enabled,frame_available));
   put(p,"F22_AG_VIDEO_FRAMES",static_cast<double>(frames.load()));
@@ -598,13 +929,11 @@ void update(EDPARAM &p) {
     put(p,prefix+"NONZERO",GroundVideoProbe::channel_nonzero[i]);put(p,prefix+"MEAN",GroundVideoProbe::channel_mean[i]);put(p,prefix+"MAX",GroundVideoProbe::channel_max[i]);
   }
   {
-    static std::string published;
     std::lock_guard<std::mutex> hold(GroundVideoProbe::resources_mutex);
-    if(published!=GroundVideoProbe::resources) {
-      published=GroundVideoProbe::resources;
-      p.setParamString(p.getParamHandle("F22_AG_VIDEO_GPU_RESOURCES"),published.c_str());
+    if(published_resources!=GroundVideoProbe::resources) {
+      published_resources=GroundVideoProbe::resources;
+      p.setParamString(p.getParamHandle("F22_AG_VIDEO_GPU_RESOURCES"),published_resources.c_str());
     }
-    static std::string published_grid;
     if(published_grid!=GroundVideoProbe::grid){published_grid=GroundVideoProbe::grid;
       p.setParamString(p.getParamHandle("F22_AG_VIDEO_GPU_GRID"),published_grid.c_str());}
   }

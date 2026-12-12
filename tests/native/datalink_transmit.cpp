@@ -200,7 +200,8 @@ void actual_update(EDPARAM& port) {
     cells["MAIN_POWER"]={1};cells["F22_DATALINK_ENABLE"]={1};
     port.ed_param_api.pfn_ed_cockpit_update_parameter_with_number=coherent_write;
     update(port);
-    require(status_writes==6 && cells["F22_DL_RX_SEQUENCE"].value>0,
+    // 11-L6: one early TX_ENABLED withdrawal plus the three committed status writes.
+    require(status_writes==4 && cells["F22_DL_RX_SEQUENCE"].value>0,
         "complete actual owner update commits reports and status together");
     require(cells["F22_LINK16_TX_ENABLED"].value==1 && submissions==1,
         "one native transmitter follows the sole terminal enable");

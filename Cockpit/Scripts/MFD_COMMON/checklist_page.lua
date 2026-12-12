@@ -58,7 +58,8 @@ return function(page_parameter)
  end
  local faults=D.choice(view,5)
  D.text('FAULTS / RECALL',0,.65,nil,'blue',.0048,faults)
- for index=1,8 do D.text('%s',0,.46-(index-1)*.115,'F22_FAULT_LINE_'..index,'green',.0043,faults)end
+ local definitions=dofile(LockOn_Options.script_path..'Systems/Fault_Registry.lua').definitions
+ for index=1,#definitions do D.text('%s',0,.46-(index-1)*.095,'F22_FAULT_LINE_'..index,'green',.0043,faults)end
  D.text('ACTIVE %.0f',-.3,-.55,'F22_FAULT_ACTIVE_COUNT','yellow',.0043,faults)
  D.text('UNKNOWN %.0f',.3,-.55,'F22_FAULT_UNKNOWN_COUNT','yellow',.0043,faults)
  local detail=D.choice(view,6)

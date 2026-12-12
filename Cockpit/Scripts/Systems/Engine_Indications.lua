@@ -4,15 +4,16 @@ local M = {}
 local specifications = {
     {'rpm', 'RPM_', 'RPM', 1}, {'temperature', 'EGT_', 'EGT', 1},
     {'oil', 'OIL_', 'OIL', 1}, {'nozzle', '_NOZZLE_POS', 'NOZZLE', 1},
-    {'flow', '_FF_VALUE', 'FLOW', 2.20462 * 3600},
+    {'flow', '_FF_VALUE', 'FLOW', 2.20462262 * 3600}, -- kg/s to lb/h
     {'hydraulic', '_HYD_VALUE', 'HYD', 1},
     {'thrust', '_THRUST_KLBF', 'THRUST', 0.00022480894387},
     {'thrust_percent', '_THRUST_PCT', 'THRUST_PERCENT', 1},
 }
 
 -- Retained mod display thresholds; these are not production engine limits.
+-- Invalid (nil) values draw color 0 for every field.
 local function rpm_color(value)
-    if not value then return .5 end
+    if not value then return 0 end
     return value > 100 and 1 or .5
 end
 local function temperature_color(value)
@@ -31,7 +32,10 @@ local colors = {rpm = rpm_color, temperature = temperature_color,
 local function publish_field(field, value)
     local valid = value ~= nil
     field.valid:set(valid and 1 or 0)
-    if field.color then field.color:set(field.color_value(value)) end
+    if field.color then
+        local color = field.color_value(value)
+        if field.last_color ~= color then field.color:set(color); field.last_color = color end
+    end
     if not valid then return end
     local scaled = value * field.scale
     if field.last_value ~= scaled then field.number:set(scaled); field.last_value = scaled end

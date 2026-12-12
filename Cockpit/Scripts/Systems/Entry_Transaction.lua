@@ -1,9 +1,7 @@
 -- GPL-3.0-or-later. One bounded mailbox per numeric-entry owner.
-local M = { command = 11800, guidance_command = 11801, maximum_sequence = 16777215 }
+local M = { command = 11800, guidance_command = 11801, magnetic_heading = 11857, maximum_sequence = 16777215 }
 local fields = { 'REQUEST', 'ACTIVE', 'COMMAND', 'VALUE', 'ACK_REQUEST', 'RESULT', 'ACK_VALUE' }
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 function M.channel(lane, get, put)
     local prefix = 'F22_ENTRY_' .. lane .. '_'
     for _, field in ipairs(fields) do get(prefix .. field) end
@@ -23,6 +21,14 @@ function M.channel(lane, get, put)
         put(prefix .. 'ACK_VALUE', value or 0)
         put(prefix .. 'RESULT', accepted and 1 or 2)
         put(prefix .. 'ACK_REQUEST', sequence) -- Publish the completion last.
+    end
+    function channel:translate(sequence, command, value)
+        if not self:take(sequence) then return false end
+        put(prefix .. 'ACTIVE', 0)
+        put(prefix .. 'COMMAND', command)
+        put(prefix .. 'VALUE', value)
+        put(prefix .. 'ACTIVE', 1)
+        return true
     end
     function channel.submit(_self, send, owner, command, value, read)
         local previous = get(prefix .. 'REQUEST')

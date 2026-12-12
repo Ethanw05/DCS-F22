@@ -10,8 +10,20 @@ inline double wrap(double a) { return std::remainder(a, 2 * pi); }
 inline double clamp(double x, double lo, double hi) {
   return std::clamp(x, lo, hi);
 }
+// Mach hold scales Mach into m/s-like units so it shares the CAS hold gains.
+constexpr double mach_speed_scale = 180.;
+// A/P FAIL policy (estimates). AFMAN 11-2F-22A Vol 3 para 4.8.1.2 gives 130 ft
+// as the altitude-hold tolerance; the remaining limits are mod policy.
+constexpr double hold_tolerance_m = 130. / 3.280839895;
+constexpr double hold_capture_m = 50. / 3.280839895;
+constexpr double hold_fail_seconds = 3.;
+constexpr double hold_rate_limit = 25.4; // 5000 ft/min while holding altitude
+constexpr double load_limit_high = 4., load_limit_low = -1.;
+// Disconnect reasons: 1 inhibit, 2 limit/invalid, 3 pilot override, 4 NAV lost,
+// 5 altitude source lost, 6 heading lost, 7 load factor, 8 cannot hold
+// altitude, 9 ground collision avoidance fly-up.
+enum Reason { OverG = 7, CannotHold = 8, FlyUp = 9 };
 // Calibrated airspeed from the same perfect-gas pitot relation used by the HUD.
-inline double pitot(double mach) { return RaptorAirData::pitot_ratio(mach); }
 inline double cas(double tas, double sound, double pressure) {
   return RaptorAirData::calibrated_speed(tas, sound, pressure);
 }
@@ -29,6 +41,7 @@ struct Frame {
   double pilot_pitch{}, pilot_roll{}, left_throttle{}, right_throttle{},
       nav_track{}, nav_time{};
   double time{};
+  double nz{1};
   bool powered{}, ground{true}, gear{true}, healthy{}, nav_valid{};
   bool nav_arrived{false};
   bool baro_valid{true}, radar_valid{true}, heading_valid{true}, airspeed_valid{true};
@@ -78,7 +91,40 @@ public:
   unsigned off_sequence = 0;
   double at_feedback_until = 0;
   bool nav_override = false, pitch_limited = false, roll_limited = false, at_limited = false;
+  // A/P FAIL caution: latched when a mode is lost to a fault or cannot hold.
+  // Cleared by the reset command, a pilot disconnect or a successful engage.
+  bool fail = false;
+  bool hold_captured = false;
+  double hold_target = 0, hold_deviation_s = 0;
   bool active() const { return vertical != Off || lateral != Manual; }
+  void drop_vertical(int why) {
+    vertical = Off;
+    integral = 0;
+    reason = why;
+    fail = true;
+  }
+  // Supervises a captured altitude hold. Returns false after disconnecting.
+  bool hold_monitor(const Frame &f, double dt) {
+    if (vertical != Altitude || override_held) {
+      hold_captured = false;
+      hold_deviation_s = 0;
+      return true;
+    }
+    if (selected_alt != hold_target) {
+      hold_target = selected_alt;
+      hold_captured = false;
+      hold_deviation_s = 0;
+    }
+    const double error = std::abs(selected_alt - f.alt);
+    if (error < hold_capture_m) hold_captured = true;
+    if (!hold_captured) return true;
+    hold_deviation_s = error > hold_tolerance_m ? hold_deviation_s + dt : 0;
+    if (hold_deviation_s < hold_fail_seconds && std::abs(f.vs) <= hold_rate_limit) return true;
+    drop_vertical(CannotHold);
+    hold_captured = false;
+    hold_deviation_s = 0;
+    return false;
+  }
   void disconnect(int why = 0) {
     lateral = Manual;
     vertical = Off;
@@ -95,18 +141,19 @@ public:
       return false;
     }
     const bool pitch_change = vertical != p;
-    captured_pitch = f.pitch;
-    captured_roll = f.roll;
-    if(p == Altitude && !altitude_preset) selected_alt = f.alt;
-    if(p == RadarAltitude && !radar_preset) captured_agl = f.agl;
-    if(p == VerticalSpeed && !vs_preset) selected_vs = f.vs;
+    if (lateral != r) captured_roll = f.roll;
     vertical = p;
     lateral = r;
     if (pitch_change) {
+      captured_pitch = f.pitch;
+      if (p == Altitude && !altitude_preset) selected_alt = f.alt;
+      if (p == RadarAltitude && !radar_preset) captured_agl = f.agl;
+      if (p == VerticalSpeed && !vs_preset) selected_vs = f.vs;
       integral = 0;
       commanded_vs = std::isfinite(f.vs) ? f.vs : 0;
     }
     reason = 0;
+    fail = false;
     return true;
   }
   void end_throttle(int why, double now) {
@@ -123,7 +170,7 @@ public:
       if(c==11620&&value>=0&&value<360){selected_heading=value*rad;heading_preset=true;}
       else if(c==11621&&value>=0&&value<=65000){selected_alt=value/3.280839895;altitude_preset=true;}
       else if(c==11622&&std::abs(value)<=6000){selected_vs=value/196.850394;vs_preset=true;}
-      else if(c==11623&&value>=160&&value<=700){selected_speed=value/1.943844492;speed_preset=true;}
+      else if(c==11623&&value>=160&&value<=700){selected_speed=value/RaptorAirData::knots_per_mps;speed_preset=true;}
       else if(c==11624&&value>=.2&&value<=2){selected_mach=value;mach_preset=true;}
       else if(c==11625&&value>=200&&value<=5000){captured_agl=value/3.280839895;radar_preset=true;}
       return;
@@ -133,6 +180,7 @@ public:
     // IDs retained from the original EFM, plus dedicated selections.
     if (c == 408 || c == 538 || c == 11603) {
       disconnect();
+      fail = false;
       end_throttle(0, f.time);
       override_held = false;
       off_sequence = off_sequence >= 999999999u ? 1u : off_sequence + 1u;
@@ -224,7 +272,7 @@ public:
       last_left_throttle = f.left_throttle;
       last_right_throttle = f.right_throttle;
       throttle_integral = throttle;
-      last_speed = mach_hold ? f.mach * 180. : f.ias;
+      last_speed = mach_hold ? f.mach * mach_speed_scale : f.ias;
       speed_rate = 0;
       return;
     }
@@ -281,7 +329,7 @@ public:
     engage(vertical, roll, f);
   }
   void command(int c, const Frame &f, double value=1) {
-    if (c == 11626) { reason = 0; at_reason = 0; at_feedback_until = 0; return; }
+    if (c == 11626) { reason = 0; fail = false; at_reason = 0; at_feedback_until = 0; return; }
     if (c >= 11620 && c <= 11625) { target_command(c, value); return; }
     if (c == 408 || c == 538 || c == 11603 || c == 427 || c == 428 || c == 11611 || c == 11612) {
       override_command(c, f); return;
@@ -335,9 +383,9 @@ public:
         return;
       }
       if (mach_hold && !std::isfinite(f.mach)) { end_throttle(2, f.time); return; }
-      const double error = mach_hold ? (selected_mach - f.mach) * 180.
+      const double error = mach_hold ? (selected_mach - f.mach) * mach_speed_scale
                                      : (selected_speed - f.ias);
-      const double measured = mach_hold ? f.mach * 180. : f.ias;
+      const double measured = mach_hold ? f.mach * mach_speed_scale : f.ias;
       speed_rate +=
           ((measured - last_speed) / dt - speed_rate) * std::min(dt, 1.);
       last_speed = measured;
@@ -360,13 +408,19 @@ public:
     Output o{};
     pitch_limited = roll_limited = at_limited = false;
     if (!(std::isfinite(dt) && dt > 0 && dt <= .1) || !f.eligible()) {
-      if (active()) disconnect(2);
+      if (active()) {
+        // Lowering the gear or landing is a configuration change, not a fault.
+        const bool configuration = f.valid() && (f.ground || f.gear);
+        disconnect(2);
+        fail = fail || !configuration;
+      }
       if (at) end_throttle(2, f.time);
       return o;
     }
     if (!std::isfinite(selected_heading) || !std::isfinite(selected_alt) ||
         !std::isfinite(selected_vs) || !std::isfinite(selected_speed) ||
         !std::isfinite(selected_mach) || !std::isfinite(integral)) {
+      if (active()) fail = true;
       disconnect(2); end_throttle(2, f.time); return o;
     }
     if (!override_held && std::abs(f.pilot_pitch) > .18 && vertical != Off) {
@@ -379,16 +433,21 @@ public:
     if (lateral == Navigation) {
       if (std::abs(f.pilot_roll) > .18) nav_override = true;
       else if (std::abs(f.pilot_roll) < .12) nav_override = false;
-      if (!f.navigation()) { lateral = Manual; nav_override = false; reason = 4; }
+      if (!f.navigation()) { lateral = Manual; nav_override = false; reason = 4; fail = true; }
     } else if (!override_held && std::abs(f.pilot_roll) > .18 && lateral != Manual) {
       lateral = Manual; reason = 3;
     }
     if (lateral == Heading && (!f.heading_valid || !std::isfinite(f.heading))) {
-      lateral = Manual; reason = 6;
+      lateral = Manual; reason = 6; fail = true;
     }
     if (!f.pitch_source(vertical) || (vertical == RadarAltitude && std::abs(f.roll) > 45 * rad)) {
-      vertical = Off; integral = 0; reason = 5;
+      drop_vertical(5);
     }
+    if (vertical != Off && !override_held &&
+        (!std::isfinite(f.nz) || f.nz > load_limit_high || f.nz < load_limit_low)) {
+      drop_vertical(OverG);
+    }
+    hold_monitor(f, dt);
     o.elevator = pitch_output(f, dt);
     o.aileron = roll_output(f);
     if (at) throttle_output(f, dt, o);

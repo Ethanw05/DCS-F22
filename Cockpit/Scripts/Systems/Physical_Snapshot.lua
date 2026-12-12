@@ -3,9 +3,7 @@
 local M = { maximum_age = .25, future_tolerance = .05 }
 M.__index = M
 
-function M.finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < math.huge
-end
+M.finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(math.huge)
 
 function M.boolean(value)
     return value == 0 or value == 1

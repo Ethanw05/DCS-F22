@@ -3,13 +3,12 @@ local M = {}
 local Reader = dofile(LockOn_Options.script_path..'Systems/IFF_Native_State.lua')
 local fields = {'SEQUENCE','SCHEMA','TIME','EPOCH','REQUEST','MODE','STARTED',
     'EXPIRES','AZ','EL','RESPONDER'}
+-- Wire encoding shared with NativeIFFCore.h (mode codes, 8 s interrogation
+-- window). Radar_IFF uses these values rather than its own numbering.
 local modes = {auto = 1, interrogate = 2, interrogate_los = 3}
-local function finite(v)
-    return type(v) == 'number' and v == v and math.abs(v) < math.huge
-end
-local function integer(v)
-    return finite(v) and v >= 0 and v <= 16777215 and v % 1 == 0
-end
+M.modes, M.request_seconds = modes, 8
+local finite = Reader.finite
+local function integer(v) return Reader.integer(v, 16777215) end
 local function defaults()
     local handles = {}
     local function h(name)
@@ -97,7 +96,7 @@ function M.new(get, put)
         end
         self.request_id = self.request_id % 16777215 + 1
         self.mode, self.started = modes[intent.kind], intent.time
-        self.expires = self.mode > 1 and intent.time + 8 or 0
+        self.expires = self.mode > 1 and intent.time + M.request_seconds or 0
         self.az, self.el, self.powered, self.epoch = intent.az, intent.el, true, epoch
         if not self:publish(intent.time) then self.mode = 0; return false, 'CONTROL_UNAVAILABLE' end
         return true, 'PENDING', self.request_id, epoch

@@ -21,6 +21,14 @@ bool read(const void* ptr, double& output, bool) {
 }
 }
 int main() {
+    // Standard pressure-height anchors from the U.S. Standard Atmosphere, 1976.
+    constexpr std::array<std::array<double, 2>, 6> atmosphere{{
+        {101325.0, 0.0}, {22632.06, 11000.0}, {5474.89, 20000.0},
+        {3999.78, 22000.0}, {1171.86, 30000.0}, {1000.0, 31054.6}
+    }};
+    for (const auto& [pressure, altitude] : atmosphere) {
+        if (std::abs(NativeAltimetry::pressure_height(pressure) - altitude) > 1.0) return 11;
+    }
     EDPARAM api;
     api.ed_param_api.pfn_ed_cockpit_get_parameter_handle = resolve;
     api.ed_param_api.pfn_ed_cockpit_parameter_value_to_number = read;

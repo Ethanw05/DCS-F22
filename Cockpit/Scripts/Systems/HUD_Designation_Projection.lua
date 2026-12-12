@@ -3,9 +3,7 @@
 local Target = dofile(LockOn_Options.script_path .. "Systems/HUD_TargetMath.lua")
 local M = {}
 local visible_margin, edge_margin = 0.014, 0.022 -- Slopes; cover retained marker vertices/stroke.
-local function finite(value)
-    return type(value) == "number" and value == value and math.abs(value) < math.huge
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(math.huge)
 local function contains(cue, width, height)
     return math.abs(cue.x) + visible_margin <= width and math.abs(cue.y) + visible_margin <= height
 end

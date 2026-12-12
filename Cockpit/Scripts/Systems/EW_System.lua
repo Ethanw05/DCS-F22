@@ -1,4 +1,6 @@
 -- GPL-3.0-or-later. Sole CM execution owner and optional host ECM adapter.
+-- The host jammer is presented to the pilot as EA through the radar array
+-- (ECM_Status.lua): it can be on only while the radar is powered and emitting.
 local dev = GetSelf()
 dofile(LockOn_Options.script_path .. "devices.lua")
 local decode = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
@@ -17,6 +19,13 @@ local event_source_ready = false
 -- 10840-10842 belong to NAV undo/designate/undesignate. DCS listeners also
 -- receive other devices' commands, so cockpit_device_id cannot isolate them.
 local direct_flare, direct_chaff, ecm_toggle = 11114, 11115, 11116
+-- CMS hat (Combat_System): ready-gated single flare/chaff, held continuous
+-- flare+chaff, and fixed program banks 1/2.
+local cms_flare, cms_chaff, cms_continuous = 11118, 11119, 11120
+local cms_program = {[11126] = 1, [11127] = 2}
+-- One flare and one chaff per cycle, at the 0.25 s interval of default banks 1-3.
+local continuous_interval = 0.25
+local continuous, continuous_next = false, 0
 local update_clock
 local system, ready = 2, false -- OFF/STBY/ON; hot-start ON.
 local inventory_valid = false
@@ -40,6 +49,9 @@ local status_outputs = {
     "F22_ECM_CONTROL_READY",
     "F22_ECM_DISPLAY_STATE",
     "F22_ECM_EFFECT_TIME",
+    "F22_EA_AVAILABLE",
+    "F22_EA_RADIATING",
+    "F22_ARRAY_EMITTING",
 }
 local function read(name)
     if not handles[name] then
@@ -102,15 +114,13 @@ local function publish_control()
     publish("F22_CM_SYSTEM", system)
     publish("F22_CM_READY", ready and 1 or 0)
     publish("F22_CM_SELF_TEST", test_until and 1 or 0)
-    publish("F22_CM_CLOCK_VALID", clock_valid and 1 or 0)
-    publish("F22_CM_EVENT_SOURCE_READY", event_source_ready and 1 or 0)
-    publish("F22_CM_SEMI_AVAILABLE", ready and event_source_ready and 1 or 0)
+    -- SEMI and AUTO share one availability: a ready dispenser and a current MWS event source.
     publish("F22_CM_AUTO_AVAILABLE", ready and event_source_ready and 1 or 0)
-    publish("F22_CM_BYPASS_INDEPENDENT", 0) -- Direct singles share MAIN_POWER.
-    publish("F22_EW_SUPPLY_OWNER", supply.snapshot.owned and 1 or 0)
-    publish("F22_EW_SUPPLY_VALID", supply.valid and 1 or 0)
-    publish("F22_EW_ELECTRICAL_AVAILABLE", supply.electrical and 1 or 0)
-    publish("F22_ECM_POWER_AVAILABLE", supply.mission and 1 or 0)
+end
+
+-- The single CM readiness rule; callers refresh inventory_valid first.
+local function cm_ready()
+    return supply.electrical and clock_valid and system == 2 and inventory_valid and not test_until
 end
 
 local function refresh_supply()
@@ -130,12 +140,13 @@ local function refresh_supply()
     if not supply.mission then
         requested = false
     end
-    ready = supply.electrical and clock_valid and system == 2 and inventory_valid and not test_until
+    ready = cm_ready()
 end
 
 function post_initialize()
     requested, applied, set_failed = false, nil, false
     held, clock, next_retry, test_until = {}, 0, 0, nil
+    continuous, continuous_next = false, 0
     local cold = LockOn_Options.init_conditions.birth_place == "GROUND_COLD"
     system, ready = cold and 0 or 2, false
     programs = library.new()
@@ -159,6 +170,8 @@ local function cm_command(command)
         runner:request(programs.direct, ready)
     elseif command == 11102 then
         runner:request(3, ready) -- Preserved CMS-push direct bank.
+    elseif cms_program[command] then
+        runner:request(cms_program[command], ready)
     elseif program_commands[command] then
         programs:command(command)
     elseif command == 11107 then
@@ -183,7 +196,6 @@ local function cm_command(command)
     elseif command == 11113 then
         runner:stop()
     end
-    publish_control()
 end
 
 local function single(command)
@@ -209,9 +221,45 @@ local function single(command)
     end
 end
 
+-- One continuous cycle: a flare and a chaff from whatever remains. Returns
+-- false (and ends the hold) on an invalid backend or when both are empty.
+local function continuous_burst()
+    local valid, chaff, flare = inventory(native())
+    if not valid then
+        runner:stop(dispenser.status.fault)
+        return false
+    elseif chaff + flare == 0 then
+        runner:stop(dispenser.status.empty)
+        return false
+    end
+    if flare > 0 then single(0) end
+    if chaff > 0 then single(1) end
+    return true
+end
+
+local function continuous_input(down)
+    if not down then
+        continuous = false
+    elseif not continuous and ready then
+        continuous = continuous_burst()
+        continuous_next = clock + continuous_interval
+    end
+end
+
+local function update_continuous()
+    if not continuous then return end
+    if not ready then
+        continuous = false
+    elseif clock + 1e-9 >= continuous_next then
+        continuous = continuous_burst()
+        continuous_next = clock + continuous_interval
+    end
+end
+
 local legacy_commands = {[357] = true, [358] = true, [136] = true}
 local function accept_input(command, value)
-    if command >= 10910 and command <= 10914 or command >= 11100 and command <= 11117 then
+    if command >= 10910 and command <= 10914 or command >= 11100 and command <= 11119
+        or cms_program[command] then
         local down = decode(value, devices.EW_SYSTEM) > 0.5
         local previous = held[command]
         held[command] = down
@@ -228,6 +276,12 @@ function SetCommand(command, value)
     update_clock()
     refresh_supply()
     refresh_events()
+    if command == cms_continuous then
+        -- Both edges matter; ready already folds in electrical and clock validity.
+        continuous_input(type(value) == "number" and decode(value, devices.EW_SYSTEM) > 0.5)
+        publish_control()
+        return
+    end
     if not accept_input(command, value) then return end
     if not supply.electrical or not clock_valid then
         publish_control()
@@ -235,12 +289,17 @@ function SetCommand(command, value)
     end
     if command >= 10910 and command <= 10914 then
         programs:command(command)
-        publish_control()
-    elseif command >= 11100 and command <= 11113 or command == 11117 then
+    elseif command >= 11100 and command <= 11113 or command == 11117 or cms_program[command] then
         cm_command(command)
+    elseif command == cms_flare or command == cms_chaff then
+        -- HOTAS singles share the program gate (CM system ON, inventory, no self test).
+        if ready then single(command == cms_flare and 0 or 1) end
     elseif command == ecm_toggle or command == 136 then
-        if supply.mission then
-            requested = not requested
+        -- Off is always accepted; on needs mission power and an emitting radar array.
+        if requested then
+            requested = false
+        elseif supply.mission and ecm_status.array_available(read) then
+            requested = true
         end
     else
         single((command == 357 or command == direct_flare) and 0 or 1)
@@ -278,7 +337,7 @@ local function update_cm(device, valid, chaff, flare)
     if test_until and clock >= test_until then
         test_until = nil
     end
-    ready = powered and clock_valid and system == 2 and valid and not test_until
+    ready = cm_ready()
     refresh_events()
     threat_events:dispatch(clock, runner, ready)
     runner:update(device, chaff, flare, clock, ready, powered)
@@ -307,7 +366,9 @@ local function ecm_read(device)
 end
 
 local function update_ecm(device)
-    if not supply.mission then
+    -- Radar off, standby or silent takes the array away from EA.
+    local array = ecm_status.array_available(read)
+    if not supply.mission or not array then
         requested = false
     end
     local valid, actual = ecm_read(device)
@@ -335,7 +396,13 @@ local function update_ecm(device)
     publish("F22_ECM_DISPLAY_STATE", ecm_status.state(requested, valid, actual, set_failed, effect_valid, transmitting))
     publish("F22_ECM_FAILED", set_failed and 1 or 0)
     publish("F22_ECM_PENDING", (not valid and requested or valid and actual ~= requested) and 1 or 0)
-    publish("F22_ECM_CONTROL_READY", supply.mission and valid and control and not set_failed and 1 or 0)
+    publish("F22_ECM_CONTROL_READY", supply.mission and array and valid and control and not set_failed and 1 or 0)
+    publish("F22_EA_AVAILABLE", supply.mission and array and 1 or 0)
+    -- EA on is an emission of the radar array. Because EA requires an emitting
+    -- radar, F22_ARRAY_EMITTING is the one "array is radiating" flag for readers.
+    local radiating = array and valid and actual
+    publish("F22_EA_RADIATING", radiating and 1 or 0)
+    publish("F22_ARRAY_EMITTING", (array or radiating) and 1 or 0)
     publish("ECM_ARG", valid and actual and 1 or 0)
 end
 
@@ -345,6 +412,7 @@ function update()
     local device = native()
     local valid, chaff, flare = inventory(device)
     update_cm(device, valid, chaff, flare)
+    update_continuous()
     update_ecm(device)
 end
 for _, name in ipairs(status_outputs) do
@@ -370,5 +438,8 @@ for command = 11100, 11113 do
     dev:listen_command(command)
 end
 dev:listen_command(11117) -- Previous normal dispense program; no edit-bank change.
+for _, command in ipairs({cms_flare, cms_chaff, cms_continuous, 11126, 11127}) do
+    dev:listen_command(command)
+end
 make_default_activity(0.05)
 need_to_be_closed = false

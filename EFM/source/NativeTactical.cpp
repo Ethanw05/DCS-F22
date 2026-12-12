@@ -24,6 +24,35 @@ bool write(void *p, void *handle, double value) {
 bool text(void *p, void *handle, char *value, unsigned size) {
     return static_cast<EDPARAM *>(p)->getParamString(handle, value, size);
 }
+// Tactical::RwrPresentation is constant: publish it once per parameter context
+// for the Lua EW page and DEF plan rings (RWR_Proximity.lua). SCHEMA goes last.
+const EDPARAM *presentation_owner{};
+std::uint64_t presentation_epoch{};
+void publish_presentation(EDPARAM &p) {
+    if (presentation_owner == &p && presentation_epoch == p.epoch())
+        return;
+    namespace P = Tactical::RwrPresentation;
+    bool ok = true;
+    const auto put = [&p, &ok](const char *name, double value) {
+        ok = p.setParamNumber(p.getParamHandle(name), value) && ok;
+    };
+    put("F22_RWR_PRESENTATION_SCHEMA", 0);
+    put("F22_RWR_PRESENTATION_SCOPE_RADIUS", P::scope_radius);
+    put("F22_RWR_PRESENTATION_PROXIMITY_FLOOR", P::proximity_floor);
+    put("F22_RWR_PRESENTATION_SIGNAL_RADIUS_1", P::signal_radius[1]);
+    put("F22_RWR_PRESENTATION_SIGNAL_RADIUS_2", P::signal_radius[2]);
+    put("F22_RWR_PRESENTATION_SIGNAL_RADIUS_3", P::signal_radius[3]);
+    put("F22_RWR_PRESENTATION_LOCK_PERIOD", P::lock_period);
+    put("F22_RWR_PRESENTATION_LAUNCH_PERIOD", P::launch_period);
+    put("F22_RWR_PRESENTATION_PULSE_DUTY", P::pulse_duty);
+    if (!ok)
+        return; // Retry next update; the Lua fallback stays in use meanwhile.
+    put("F22_RWR_PRESENTATION_SCHEMA", 1);
+    if (ok) {
+        presentation_owner = &p;
+        presentation_epoch = p.epoch();
+    }
+}
 } // namespace
 void reset() noexcept {
     system.retire();
@@ -31,6 +60,8 @@ void reset() noexcept {
     owner = nullptr;
     epoch = 0;
     peak = 0;
+    presentation_owner = nullptr;
+    presentation_epoch = 0;
 }
 void command(int value) noexcept {
     if (bound)
@@ -51,6 +82,7 @@ void update(EDPARAM &p) noexcept {
             epoch = p.epoch();
             peak = 0;
         }
+        publish_presentation(p);
         double now{};
         if (!bound || !NativeAltimetry::model_time(now)) {
             if (bound)

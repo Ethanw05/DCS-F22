@@ -3,6 +3,7 @@
 // velocities, global object enumeration or radar-track ID matching.
 #include "NativeContactIdentity.h"
 #include "NativeSidewinderHost.h"
+#include "NativeHostAccess.h"
 #include <Cockpit/CockpitAPI_Declare.h>
 #include <Windows.h>
 #include <array>
@@ -13,39 +14,8 @@
 #include <limits>
 namespace NativeContactIdentity {
 namespace {
-bool readable(const void *address, std::size_t bytes) {
-  MEMORY_BASIC_INFORMATION memory{};
-  if (!address || !VirtualQuery(address, &memory, sizeof(memory)))
-    return false;
-  const auto base = reinterpret_cast<std::uintptr_t>(memory.BaseAddress);
-  const auto value = reinterpret_cast<std::uintptr_t>(address);
-  return memory.State == MEM_COMMIT && !(memory.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
-         bytes <= memory.RegionSize && value >= base && value - base <= memory.RegionSize - bytes;
-}
-template <class F> F method(void *object, unsigned index) {
-  if (!readable(object, sizeof(void *)))
-    return nullptr;
-  void **table{};
-  std::memcpy(&table, object, sizeof(table));
-  if (!table || !readable(table + index, sizeof(void *)))
-    return nullptr;
-  return reinterpret_cast<F>(table[index]);
-}
-bool profile(HMODULE module, DWORD stamp, DWORD size) {
-  if (!readable(module, sizeof(IMAGE_DOS_HEADER)))
-    return false;
-  IMAGE_DOS_HEADER dos{};
-  std::memcpy(&dos, module, sizeof(dos));
-  if (dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0)
-    return false;
-  const auto pe = reinterpret_cast<const std::byte *>(module) + dos.e_lfanew;
-  if (!readable(pe, sizeof(IMAGE_NT_HEADERS64)))
-    return false;
-  IMAGE_NT_HEADERS64 header{};
-  std::memcpy(&header, pe, sizeof(header));
-  return header.Signature == IMAGE_NT_SIGNATURE && header.FileHeader.TimeDateStamp == stamp &&
-         header.OptionalHeader.SizeOfImage == size;
-}
+using NativeHostAccess::method;
+using NativeHostAccess::readable;
 struct Api {
   using Clock = double(__cdecl *)();
   using Aircraft = void *(__cdecl *)();
@@ -64,12 +34,15 @@ struct Api {
   bool exports_ready() const {
     return clock && aircraft && coalition && flag && dead && find;
   }
-  static bool qualified(HMODULE common, HMODULE general, HMODULE world) {
-    const bool legacy = profile(common, 0x6ac12468, 0x59a000) && profile(general, 0x6ac122f4, 0x125b000)
-      && profile(world, 0x6aae1d9b, 0x14000);
-    const bool current = profile(common, 0x6adbad09, 0x68e000) && profile(general, 0x6adbace0, 0x127b000)
-      && profile(world, 0x6acb804e, 0x14000);
-    return legacy || current;
+  static const NativeSidewinderHost::Profile* qualified(HMODULE common, HMODULE general, HMODULE world) {
+    using NativeHostAccess::legacy_build;
+    if (legacy_build.matches(common, general, world))
+      return NativeSidewinderHost::select(legacy_build.cockpit_stamp, legacy_build.cockpit_size);
+    const auto build = NativeHostAccess::build_index(common, general, world);
+    if (build >= NativeHostAccess::build_count)
+      return nullptr;
+    const auto &host = NativeHostAccess::builds[build];
+    return NativeSidewinderHost::select(host.cockpit_stamp, host.cockpit_size);
   }
   void initialize() {
     if (ready || reason > 1)
@@ -78,7 +51,8 @@ struct Api {
                world = GetModuleHandleW(L"World.dll");
     if (!common || !general || !world)
       return;
-    if (!qualified(common, general, world)) {
+    const auto* host = qualified(common, general, world);
+    if (!host) {
       reason = 2;
       return;
     }
@@ -89,9 +63,6 @@ struct Api {
     flag = reinterpret_cast<Flag>(GetProcAddress(general, "?IsFlag@MovingObject@@QEBA?B_NH@Z"));
     dead = reinterpret_cast<Dead>(GetProcAddress(general, "?IsDead@MovingObject@@UEBA_NXZ"));
     // Same build-qualified object resolver used for received datalink senders.
-    const bool current = profile(common, 0x6adbad09, 0x68e000);
-    const auto host = NativeSidewinderHost::select(current ? 0x6adbad09 : 0x6ac12468,
-                                                current ? 0x68e000 : 0x59a000);
     const auto lookup = reinterpret_cast<const std::byte*>(common) + host->object_lookup_rva;
     const auto code = std::span(lookup, NativeSidewinderHost::object_lookup_size);
     if (!readable(lookup, code.size()) || !NativeSidewinderHost::matches(*host, code)) {
@@ -216,9 +187,7 @@ void update(EDPARAM &p) {
     return;
   bridge.previous = now;
   void *la = api.ready ? api.aircraft() : nullptr;
-  using Own = void *(__fastcall *)(void *);
-  const auto own = method<Own>(la, 40);
-  void *owner = own ? own(la) : nullptr;
+  void *owner = NativeHostAccess::own_object(la);
   const bool available = api.ready && clock_valid && readable(owner, 640);
   const bool enabled = available && read(p, bridge.power) == 1 && read(p, bridge.receiver) == 1;
   bridge.publish(p, owner, now, enabled);

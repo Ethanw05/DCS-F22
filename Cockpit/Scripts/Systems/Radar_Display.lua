@@ -1,10 +1,8 @@
 -- GPL-3.0-or-later. Heading-up polar presentation inspired by Top Mach PMFD.
 -- Layout and polar projection are shared with the offline renderer/tests.
-local M = { origin_y = -0.40, radius = 1.25, half_radius = 0.625 }
+local M = { origin_y = -0.40, radius = 1.25 }
 local pi = math.pi
-function M.finite(v)
-	return type(v) == "number" and v == v and math.abs(v) < 1e9
-end
+M.finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 function M.wrap(a)
 	return (a + pi) % (2 * pi) - pi
 end

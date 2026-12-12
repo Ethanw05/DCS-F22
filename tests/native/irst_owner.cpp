@@ -67,7 +67,7 @@ void configure(EDPARAM& p) {
     table=prefixed.data()+1;std::memcpy(sensor.data(),&table,sizeof(table));
     require(install_sensitivity(),"sensitivity table installation");
     aircraft_table[40]=reinterpret_cast<void*>(&own_port);aircraft_table[64]=reinterpret_cast<void*>(&launcher_port);
-    constructed=true;accepting=true;snapshot={};request={};last_sample=-100;previous_generation=-1;
+    constructed=true;accepting=true;snapshot={};request={};last_sample=-100;last_callback=-100;previous_generation=-1;
     const std::array<double,11> values{2,100,7,1,1,5,0,15*IRSTCore::rad,60*IRSTCore::rad,0,1};
     for (std::size_t i=0;i<values.size();++i) cells[std::string("F22_IRST_CONTROL_")+input_names[i]].value=values[i];
 }
@@ -83,6 +83,10 @@ int main() {
     require(std::abs(value("F22_IRST_NATIVE_01_AZ")+45*IRSTCore::rad)<1e-8,"beam/body conversion");
     require(value("F22_IRST_NATIVE_SEQ")>=2 && std::fmod(value("F22_IRST_NATIVE_SEQ"),2)==0,"packet marker");
     require(cells.find("F22_IRST_NATIVE_01_RANGE")==cells.end(),"fabricated passive range");
+    cells["F22_IRST_CONTROL_SEQ"].value=3;
+    now=100.05;cycle(p);
+    require(value("F22_IRST_NATIVE_READY")==1 && searches==1,"fresh request retired during an in-progress write");
+    cells["F22_IRST_CONTROL_SEQ"].value=4;
     // Failed conversion must withdraw a payload even if its previous number was1.
     cells["F22_IRST_CONTROL_POWER"].success=false;now=100.1;cycle(p);
     require(value("F22_IRST_NATIVE_READY")==0 && searches==1,"failed control conversion admitted");
@@ -91,6 +95,12 @@ int main() {
     require(value("F22_IRST_NATIVE_OVERFLOW")==1,"overflow not visible");
     unsigned count=0;for (const auto& track:snapshot.memory.tracks) if (track.id)++count;
     require(count==16,"contact capacity exceeded");
+    now=100.6;cells["F22_IRST_CONTROL_TIME"].value=now;update(p);
+    require(value("F22_IRST_NATIVE_READY")==0 && value("F22_IRST_NATIVE_AVAILABLE")==1
+        && value("F22_IRST_NATIVE_REASON")==7 && value("F22_IRST_NATIVE_SAMPLER_TIME")==100.2,
+        "Stalled sampler still reported ready");
+    sample();update(p);
+    require(value("F22_IRST_NATIVE_READY")==1,"Resumed sampler did not recover a current request");
     now=101;cycle(p);require(value("F22_IRST_NATIVE_READY")==0 && !power_state,"source lease renewed on copy");
     const auto old_epoch=snapshot.epoch;now=99;cells["F22_IRST_CONTROL_TIME"].value=99;
     cells["F22_IRST_CONTROL_GENERATION"].value=8;admitted=0;cycle(p);

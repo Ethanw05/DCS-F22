@@ -23,9 +23,7 @@ local function put(name, value)
     parameter_handle(name):set(value)
 end
 local clock = 0
-local function finite(v)
-    return type(v) == "number" and v == v and math.abs(v) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 
 local function clear()
     for _, name in ipairs({
@@ -66,6 +64,17 @@ function update()
         or mode > 6
     then
         return
+    end
+    -- The secondary cue is independent of the primary's validity.
+    if get("F22_RADAR_SECONDARY_VALID") > 0.5 then
+        local secondary_azimuth, secondary_elevation = get("F22_RADAR_SECONDARY_AZ"), get("F22_RADAR_SECONDARY_EL")
+        if finite(secondary_azimuth) and finite(secondary_elevation) then
+            local secondary_projection = project(secondary_azimuth, secondary_elevation)
+            put("HUD_DT2_VALID", (secondary_projection.visible or clock % 1 < 0.5) and 1 or 0)
+            put("HUD_DT2_OFFSCREEN", secondary_projection.visible and 0 or 1)
+            put("HUD_DT2_X", secondary_projection.visible and secondary_projection.x or secondary_projection.arrow_x)
+            put("HUD_DT2_Y", secondary_projection.visible and secondary_projection.y or secondary_projection.arrow_y)
+        end
     end
     local locked = get("F22N_RADAR_MODE") == 3
     local track = stt.read(get, clock)
@@ -117,16 +126,6 @@ function update()
         HUD_TD_RANGE_NM = range_m / 1852,
     }) do
         put(name, value)
-    end
-    if get("F22_RADAR_SECONDARY_VALID") > 0.5 then
-        local secondary_azimuth, secondary_elevation = get("F22_RADAR_SECONDARY_AZ"), get("F22_RADAR_SECONDARY_EL")
-        if finite(secondary_azimuth) and finite(secondary_elevation) then
-            local secondary_projection = project(secondary_azimuth, secondary_elevation)
-            put("HUD_DT2_VALID", (secondary_projection.visible or clock % 1 < 0.5) and 1 or 0)
-            put("HUD_DT2_OFFSCREEN", secondary_projection.visible and 0 or 1)
-            put("HUD_DT2_X", secondary_projection.visible and secondary_projection.x or secondary_projection.arrow_x)
-            put("HUD_DT2_Y", secondary_projection.visible and secondary_projection.y or secondary_projection.arrow_y)
-        end
     end
     if not track or mode < 2 then
         return

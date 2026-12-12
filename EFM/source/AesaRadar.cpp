@@ -5,6 +5,8 @@
 #include <cmath>
 
 namespace AesaRadar {
+static_assert(maximum_returns_per_dwell <= AesaAssociation::maximum_reports
+    && maximum_tracks <= AesaAssociation::maximum_tracks, "association capacity");
 Vector operator+(Vector a, Vector b) noexcept { return {a.n + b.n, a.u + b.u, a.e + b.e}; }
 Vector operator-(Vector a, Vector b) noexcept { return {a.n - b.n, a.u - b.u, a.e - b.e}; }
 Vector operator*(Vector a, double s) noexcept { return {a.n * s, a.u * s, a.e * s}; }
@@ -20,13 +22,13 @@ bool valid_pose(const Pose& p) noexcept {
 }
 bool valid_controls(const Controls& c) noexcept {
     if(c.surface&&(!std::isfinite(c.surface_half_azimuth)||c.surface_half_azimuth<degree
-        ||c.surface_half_azimuth>60*degree))return false;
+        ||c.surface_half_azimuth>maximum_array_angle))return false;
     const std::array ranges{
         std::array{c.resource, .1, 1.0}, std::array{c.range_m, 40.0, maximum_air_range_m},
-        std::array{c.azimuth, -60 * degree, 60 * degree},
-        std::array{c.elevation, -60 * degree, 60 * degree},
-        std::array{c.half_azimuth, .001 * degree, 60 * degree},
-        std::array{c.half_elevation, .001 * degree, 60 * degree}};
+        std::array{c.azimuth, -maximum_array_angle, maximum_array_angle},
+        std::array{c.elevation, -maximum_array_angle, maximum_array_angle},
+        std::array{c.half_azimuth, .001 * degree, maximum_array_angle},
+        std::array{c.half_elevation, .001 * degree, maximum_array_angle}};
     for (const auto& r : ranges)
         if (!std::isfinite(r[0]) || r[0] < r[1] || r[0] > r[2]) return false;
     return true;
@@ -41,7 +43,7 @@ Policy checked(Policy p) noexcept {
     p.beam_half_angle = bounded(p.beam_half_angle, degree, 10 * degree, defaults.beam_half_angle);
     p.reference_range_m = bounded(p.reference_range_m, 1000, 300000, defaults.reference_range_m);
     p.track_revisit_s = bounded(p.track_revisit_s, .02, 6, defaults.track_revisit_s);
-    p.track_memory_s = bounded(p.track_memory_s, 1, 30, defaults.track_memory_s);
+    p.track_memory_s = bounded(p.track_memory_s, 1, AesaTrackFilter::maximum_memory_s, defaults.track_memory_s);
     p.range_error_m = bounded(p.range_error_m, 1, 1000, defaults.range_error_m);
     p.angular_error_rad = bounded(p.angular_error_rad, .001 * degree, degree, defaults.angular_error_rad);
     p.minimum_track_dwell_s = bounded(p.minimum_track_dwell_s, .001, p.dwell_s, defaults.minimum_track_dwell_s);
@@ -64,9 +66,9 @@ void body_angles(Vector delta, const Pose& pose, double& azimuth, double& elevat
 bool valid_cue(const Controls& c) noexcept {
     const std::array values{c.cue_azimuth,c.cue_elevation,c.cue_half_azimuth,c.cue_half_elevation,c.cue_range_m};
     for (double value : values) if (!std::isfinite(value)) return false;
-    return std::abs(c.cue_azimuth) <= 60*degree && std::abs(c.cue_elevation) <= 60*degree
-        && c.cue_half_azimuth >= .001*degree && c.cue_half_azimuth <= 60*degree
-        && c.cue_half_elevation >= .001*degree && c.cue_half_elevation <= 60*degree
+    return std::abs(c.cue_azimuth) <= maximum_array_angle && std::abs(c.cue_elevation) <= maximum_array_angle
+        && c.cue_half_azimuth >= .001*degree && c.cue_half_azimuth <= maximum_array_angle
+        && c.cue_half_elevation >= .001*degree && c.cue_half_elevation <= maximum_array_angle
         && c.cue_range_m >= 40 && c.cue_range_m <= maximum_air_range_m;
 }
 std::uint32_t central_cell(std::uint32_t index, std::uint32_t count) noexcept {
@@ -98,7 +100,7 @@ bool priority_angles(const Measurement& track, const Pose& pose, double now,
                      double& azimuth, double& elevation) noexcept {
     const auto predicted = track.position + track.velocity * (track.velocity_valid ? now - track.time : 0);
     body_angles(predicted - pose.position, pose, azimuth, elevation);
-    return std::abs(azimuth) <= 60 * degree && std::abs(elevation) <= 60 * degree;
+    return std::abs(azimuth) <= maximum_array_angle && std::abs(elevation) <= maximum_array_angle;
 }
 }
 Model::Model(Policy policy) noexcept : policy_(checked(policy)) { reset(); }
@@ -112,7 +114,7 @@ void Model::reset(std::uint64_t generation) noexcept {
     last_priority_look_.fill(-100);
     cue_cell_ = 0; cue_turn_ = 0; surface_turn_=0;
     status_ = {}; previous_ = {};
-    clock_ = -1; next_start_ = 0; priority_run_s_ = 0; cell_ = 0; turn_ = 0; surface_cell_ = 0; array_turn_ = 0; candidate_cursor_ = 0; generation_ = generation;
+    clock_ = -1; priority_run_s_ = 0; cell_ = 0; surface_cell_ = 0; array_turn_ = 0; candidate_cursor_ = 0; generation_ = generation;
     random_ = 0x1a2b3c4d ^ static_cast<std::uint32_t>(generation);
     if (!random_) random_ = 1;
 }
@@ -133,7 +135,7 @@ Measurement* Model::find(std::uint32_t id) noexcept {
 void Model::age(double now) noexcept {
     status_.tracks = 0;
     for (auto& t : tracks_) {
-        if (t.valid && now - t.time > std::min(policy_.track_memory_s, AesaTrackFilter::maximum_memory_s)) {
+        if (t.valid && now - t.time > policy_.track_memory_s) {
             bindings_[static_cast<std::size_t>(&t-tracks_.data())] = {};
             t = {};
         }
@@ -215,7 +217,7 @@ void Model::birth(Pending& report) noexcept {
     std::size_t free = 0;
     while (free<tracks_.size() && tracks_[free].valid) ++free;
     if (free<tracks_.size()) commit(report,free);
-    else ++status_.queue_drops;
+    else ++status_.association_dropped; // Full track table; queue_drops counts pending overflow only.
 }
 Model::Pending* Model::next_report(double now) noexcept {
     Pending* first = nullptr;
@@ -246,9 +248,9 @@ void Model::release(double now) noexcept {
 namespace {
 bool valid_surface_request(const SurfaceRequest& request) noexcept {
     return request.valid && finite(request.direction) && std::isfinite(request.range_m)
-        && request.range_m >= 40 && request.range_m <= 160*1852
+        && request.range_m >= 40 && request.range_m <= default_air_range_m
         && std::isfinite(request.center_elevation) && std::isfinite(request.half_elevation)
-        && std::abs(request.center_elevation) <= 60*degree
+        && std::abs(request.center_elevation) <= maximum_array_angle
         && request.half_elevation >= .001*degree && request.half_elevation <= 30*degree;
 }
 Vector level_direction(const Pose& pose,double azimuth,double elevation) noexcept {
@@ -259,7 +261,7 @@ Vector level_direction(const Pose& pose,double azimuth,double elevation) noexcep
 void Model::start_surface(double now, const Controls& c, const Pose& pose) noexcept {
     const auto& requested=c.surface_request;
     const bool qualified=valid_surface_request(requested);
-    const double half=std::clamp(c.surface_half_azimuth,degree,60*degree);
+    const double half=std::clamp(c.surface_half_azimuth,degree,maximum_array_angle);
     double azimuth=0,elevation=0;
     const double center=qualified ? requested.center_elevation : -30*degree;
     const double vertical=qualified ? requested.half_elevation : 29*degree;
@@ -274,9 +276,10 @@ void Model::start_surface(double now, const Controls& c, const Pose& pose) noexc
         ray=level_direction(pose,azimuth,elevation);
     }
     body_angles(ray,pose,azimuth,elevation);
-    if (std::abs(azimuth)>60*degree || std::abs(elevation)>60*degree) {
+    if (std::abs(azimuth)>maximum_array_angle || std::abs(elevation)>maximum_array_angle) {
         // An unreachable request consumes no off-aircraft observation.
-        ray=direction(pose,std::clamp(azimuth,-60*degree,60*degree),std::clamp(elevation,-60*degree,60*degree));
+        ray=direction(pose,std::clamp(azimuth,-maximum_array_angle,maximum_array_angle),
+            std::clamp(elevation,-maximum_array_angle,maximum_array_angle));
         body_angles(ray,pose,azimuth,elevation);
     }
     const double range=qualified ? requested.range_m : c.range_m;
@@ -288,6 +291,8 @@ void Model::start_surface(double now, const Controls& c, const Pose& pose) noexc
 
 double Model::revisit(std::uint32_t id, std::size_t priority, const Controls& c) const noexcept {
     if (id == c.fire_control_id) return c.gun_tracking ? policy_.gun_revisit_s : policy_.fire_control_revisit_s;
+    if (priority >= globe_track_first) return policy_.track_revisit_s;
+    if (priority >= globe_inner_first) return policy_.fire_control_revisit_s;
     return priority >= 2 ? policy_.support_revisit_s : policy_.track_revisit_s;
 }
 double Model::track_dwell(const Measurement& target, const Pose& pose) const noexcept {
@@ -350,8 +355,8 @@ bool Model::search_angles(const Controls& c, double& azimuth, double& elevation)
     const bool cued = c.cue_valid && valid_cue(c) && cue_turn_ == 1;
     cue_turn_ = (cue_turn_+1)%4;
     if (cued) {
-        const double az = std::clamp(c.cue_azimuth, -60*degree+c.cue_half_azimuth, 60*degree-c.cue_half_azimuth);
-        const double el = std::clamp(c.cue_elevation, -60*degree+c.cue_half_elevation, 60*degree-c.cue_half_elevation);
+        const double az = std::clamp(c.cue_azimuth, -maximum_array_angle+c.cue_half_azimuth, maximum_array_angle-c.cue_half_azimuth);
+        const double el = std::clamp(c.cue_elevation, -maximum_array_angle+c.cue_half_elevation, maximum_array_angle-c.cue_half_elevation);
         grid_angles(az, el, c.cue_half_azimuth, c.cue_half_elevation,
             policy_.beam_half_angle, cue_cell_, azimuth, elevation, true);
     } else grid_angles(c.azimuth, c.elevation, c.half_azimuth, c.half_elevation,
@@ -370,8 +375,8 @@ void Model::start(double now, const Controls& c, const Pose& pose) noexcept {
         if (surface_job) { start_surface(now, c, pose); return; }
     }
     const bool cued = !task.track && search_angles(c, azimuth, elevation);
-    azimuth = std::clamp(azimuth, -60 * degree, 60 * degree);
-    elevation = std::clamp(elevation, -60 * degree, 60 * degree);
+    azimuth = std::clamp(azimuth, -maximum_array_angle, maximum_array_angle);
+    elevation = std::clamp(elevation, -maximum_array_angle, maximum_array_angle);
     const double duration = task.track ? task.dwell : policy_.dwell_s / c.resource;
     const double search_range = cued ? std::max(c.range_m,c.cue_range_m) : c.range_m;
     const double range = task.track ? std::min(maximum_air_range_m,
@@ -380,7 +385,6 @@ void Model::start(double now, const Controls& c, const Pose& pose) noexcept {
         now + duration, azimuth, elevation, task.track ? task.track->id : 0, task.track != nullptr,
         false, task.deadline, duration * c.resource, cued, cued ? c.cue_request : 0};
     status_.dwelling = true;
-    turn_ = (turn_ + 1) % 4;
 }
 void Model::queue(double now, const Pose& pose, const Truth& truth, double signal) noexcept {
     Pending* slot = nullptr;
@@ -428,10 +432,10 @@ void Model::detect(double now, const Controls& c, const Pose& pose, const Truth&
     if (range < 40 || range > status_.beam.range_m || dot(delta, status_.beam.direction) < range * std::cos(status_.beam.half_angle)) return;
     double azimuth = 0, elevation = 0;
     body_angles(delta, pose, azimuth, elevation);
-    if (std::abs(azimuth) > 60 * degree || std::abs(elevation) > 60 * degree) return;
+    if (std::abs(azimuth) > maximum_array_angle || std::abs(elevation) > maximum_array_angle) return;
     const double gain = std::max(.1, std::cos(azimuth) * std::cos(elevation));
     const double ratio = policy_.reference_range_m / range;
-    double signal = ratio * ratio * ratio * ratio * std::clamp(truth.cross_section_m2, .01, 100.0)
+    double signal = ratio * ratio * ratio * ratio * std::clamp(truth.cross_section_m2, 1e-5, 100.0)
         * gain * gain * c.resource * status_.beam.integration_s / policy_.dwell_s;
     // Ground clutter shares the platform's Doppler shift. Compare the target
     // with the stationary surface centroid, not with zero relative velocity.
@@ -475,14 +479,16 @@ void Model::observe(double now, const Controls& c, const Pose& pose, Environment
         return;
     }
     std::size_t count = 0;
-    QueryStats stats{};
+    // The receiver survey has its own budget and counters: jammer line-of-sight
+    // queries never consume detection visibility queries or report as target blocks.
+    QueryStats survey{}, stats{};
     status_.interference = {};
     auto& interference = status_.interference;
-    if (!environment.interference(now, pose, status_.beam, interference, stats)
+    if (!environment.interference(now, pose, status_.beam, interference, survey)
         || !interference.valid || interference.time != now
         || !std::isfinite(interference.noise_ratio) || interference.noise_ratio < 0) {
         interference.valid = false;
-        status_.truncated = stats.truncated;
+        status_.truncated = survey.truncated;
         status_.ready = false; status_.dwelling = false; ++status_.invalid;
         return;
     }
@@ -503,7 +509,6 @@ void Model::observe(double now, const Controls& c, const Pose& pose, Environment
     ++status_.dwells;
     if (status_.beam.priority) ++status_.track_dwells; else ++status_.search_dwells;
     status_.dwelling = false;
-    next_start_ = now;
 }
 void Model::reduce_resource(double now, const Controls& c) noexcept {
     if (clock_ < 0 || c.resource >= previous_.resource) return;
@@ -540,7 +545,7 @@ bool Model::update(double now, const Controls& c, const Pose& pose, Environment&
     age(now); release(now);
     if (status_.dwelling && now >= status_.beam.completes) observe(now, c, pose, environment);
     if (!status_.ready) return false;
-    if (!status_.dwelling && now >= next_start_) start(now, c, pose);
+    if (!status_.dwelling) start(now, c, pose);
     return true;
 }
 }

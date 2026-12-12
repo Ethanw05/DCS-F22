@@ -15,8 +15,9 @@
 namespace {
 using AesaHostProfile::Image;
 using AesaHostProfile::Modules;
-constexpr Modules host_prior_images{{0x6ac12468,0x59a000},{0x6aae1e0e,0x46000},{0x6aae1d9b,0x14000},{0x6ac122f4,0x125b000}};
-constexpr Modules host_current_images{{0x6adbad09,0x68e000},{0x6ad87426,0x46000},{0x6acb804e,0x14000},{0x6adbace0,0x127b000}};
+constexpr Modules host_legacy_images{{0x6ac12468,0x59a000},{0x6aae1e0e,0x46000},{0x6aae1d9b,0x14000},{0x6ac122f4,0x125b000}};
+constexpr Modules host_prior_images{{0x6adbad09,0x68e000},{0x6ad87426,0x46000},{0x6acb804e,0x14000},{0x6adbace0,0x127b000}};
+constexpr Modules host_current_images{{0x6afec04f,0x68e000},{0x6af4082c,0x46000},{0x6ae72056,0x14000},{0x6af75e2c,0x128d000}};
 unsigned checks{},failures{};
 void check(bool ok,const char* reason) {
     ++checks;
@@ -27,7 +28,7 @@ struct Fixture {
     std::string_view denied{};
     int missing=-1;
     Fixture() {
-        const std::array<std::size_t,4> capacity{0x68e000,0x46000,0x14000,0x127b000};
+        const std::array<std::size_t,4> capacity{0x68e000,0x46000,0x14000,0x128d000};
         for(unsigned i=0;i<4;++i)modules[i].resize(capacity[i]);
     }
     IMAGE_DOS_HEADER* dos(unsigned i){return reinterpret_cast<IMAGE_DOS_HEADER*>(modules[i].data());}
@@ -48,6 +49,7 @@ struct Fixture {
             nt(i)->FileHeader.TimeDateStamp=fields[i].stamp;nt(i)->OptionalHeader.SizeOfImage=fields[i].size;
         }
         table(0x1d0778,0x65bd0,0x65bc0);table(0x1ef6a8,0x80c70,0x80c60);
+        table(0x1f06c8,0x80c70,0x80c60);
     }
 } fixture;
 void inert_export(){std::abort();} // A real export invocation fails this fixture.
@@ -76,6 +78,14 @@ void sample(void*,const ArrayService&){std::abort();}
 }
 namespace NativeGroundVideo {
 void set_aircraft(const AesaRadar::Pose*,double) noexcept {std::abort();}
+}
+namespace NativeIFF {
+void sample() noexcept { std::abort(); }
+void retire() noexcept {}
+}
+namespace NativeIRST {
+void sample() noexcept { std::abort(); }
+void retire() noexcept {}
 }
 namespace {
 struct QueryScene { void** table{}; };
@@ -181,8 +191,8 @@ void coherent_and_mixed() {
         check(api.reason==(expected?0u:2u),"actual Api reports profile refusal independently of export failure");
         if(expected) {
             const auto base=fixture.modules[3].data();
-            check(api.ecm_vtable==reinterpret_cast<void**>(base+(mask==0?0x1d0778:0x1ef6a8)),"selected ECM table belongs to same complete bundle");
-            check(api.ecm_active==base+(mask==0?0x65bd0:0x80c70)&&api.ecm_strength==base+(mask==0?0x65bc0:0x80c60),"selected ECM methods match the exact current/previous layout");
+            check(api.ecm_vtable==reinterpret_cast<void**>(base+(mask==0?0x1ef6a8:0x1f06c8)),"selected ECM table belongs to same complete bundle");
+            check(api.ecm_active==base+0x80c70&&api.ecm_strength==base+0x80c60,"selected ECM methods match the exact current/previous layout");
         }
     }
 }
@@ -216,14 +226,19 @@ void exports_and_ecm() {
         "?Position@MovingObject@@UEAAAEBV?$wPosition3@M@@XZ",
         "?intersectSegment@@YAPEBDAEBVISceneObject@@AEBVVec3d@osg@@1AEAV23@AEAN2@Z",
         "?instance@viObjectManager@@2PEAV1@EA","?globalLand@@3PEAVwTerrain@@EA","?IsFlag@MovingObject@@QEBA?B_NH@Z"};
-    for(const auto& images:{host_prior_images,host_current_images}) {
+    for(const auto& images:{host_legacy_images,host_prior_images,host_current_images}) {
+        fixture.reset(images);
+        NativeAesaRadar::Api valid;
+        valid.initialize();
+        check(valid.ready.load(), "all three coherent host bundles bind the adapter");
+        if (!valid.ready.load()) continue;
         for(const auto name:required) {
             fixture.reset(images);fixture.denied=name;NativeAesaRadar::Api api;api.initialize();
             check(!api.ready.load()&&api.reason==3,"missing required export withdraws a supported image bundle");
         }
         for(unsigned index:{1u,4u}) {
-            fixture.reset(images);const auto offset=images.general.stamp==host_current_images.general.stamp?0x1ef6a8:0x1d0778;
-            reinterpret_cast<void**>(fixture.modules[3].data()+offset)[index]=nullptr;
+            fixture.reset(images);
+            valid.ecm_vtable[index]=nullptr;
             NativeAesaRadar::Api api;api.initialize();
             check(!api.ready.load()&&api.reason==3,"bad ECM method entry withdraws rather than guessing a layout");
         }

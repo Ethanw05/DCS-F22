@@ -11,10 +11,18 @@ inline constexpr double pi = 3.14159265358979323846;
 inline constexpr double degree = pi / 180.0;
 // Search/display extent only; receiver sensitivity and detection law are unchanged.
 inline constexpr double maximum_air_range_m = 260 * 1852.0;
+inline constexpr double default_air_range_m = 160 * 1852.0;
+// Electronic steering limit of the fixed array, each body axis.
+inline constexpr double maximum_array_angle = 60 * degree;
 inline constexpr std::size_t maximum_tracks = 64;
 inline constexpr std::size_t maximum_candidates = 128;
 inline constexpr std::size_t maximum_returns_per_dwell = 8;
 inline constexpr std::size_t maximum_pending = 32;
+// Priority request slots (F22_AESA_PRIORITY_01..18): 0 primary/acquisition,
+// 1 secondary, 2..9 missile support, then the AUTO sensor manager's globe
+// files: globe 4-5 at the fire-control rate, globe 3 at the priority rate.
+inline constexpr std::size_t priority_slots = 18;
+inline constexpr std::size_t globe_inner_first = 10, globe_track_first = 13;
 inline constexpr std::size_t maximum_visibility_queries = 16;
 struct Vector { double n{}, u{}, e{}; };
 Vector operator+(Vector a, Vector b) noexcept;
@@ -29,7 +37,7 @@ struct Pose {
 };
 struct Beam {
     Vector direction{1, 0, 0};
-    double half_angle = 3 * degree, range_m = 160 * 1852.0;
+    double half_angle = 3 * degree, range_m = default_air_range_m;
     double started{}, completes{}, azimuth{}, elevation{};
     std::uint32_t task_source{};
     bool priority{}, surface{};
@@ -78,9 +86,9 @@ struct Controls {
     std::uint32_t cue_request{};
     double surface_half_azimuth = 45 * degree;
     SurfaceRequest surface_request{};
-    double resource = 1, azimuth{}, elevation{}, half_azimuth = 60 * degree;
-    double half_elevation = 10 * degree, range_m = 160 * 1852.0;
-    std::array<std::uint32_t, 10> priority_ids{};
+    double resource = 1, azimuth{}, elevation{}, half_azimuth = maximum_array_angle;
+    double half_elevation = 10 * degree, range_m = default_air_range_m;
+    std::array<std::uint32_t, priority_slots> priority_ids{};
     std::uint32_t selected_id{}, fire_control_id{};
     bool gun_tracking{};
     std::uint64_t generation = 1;
@@ -88,7 +96,9 @@ struct Controls {
 // All numeric performance choices are bounded GAME ESTIMATES, not APG-77 data.
 struct Policy {
     double dwell_s = .02, processing_s = .012, beam_half_angle = 3 * degree;
-    double reference_range_m = 80000, track_revisit_s = .1, track_memory_s = 12;
+    double reference_range_m = 80000, track_revisit_s = .1;
+    // Retention cannot exceed the filter's association memory.
+    double track_memory_s = AesaTrackFilter::maximum_memory_s;
     double range_error_m = 30, angular_error_rad = .08 * degree;
     double minimum_track_dwell_s = .004, fire_control_revisit_s = .05;
     double gun_revisit_s = .025, support_revisit_s = .05;
@@ -155,9 +165,9 @@ private:
     std::array<double, maximum_tracks> last_priority_look_{};
     std::array<Truth, maximum_candidates> candidates_{};
     Status status_{};
-    double clock_ = -1, next_start_{}, priority_run_s_{};
+    double clock_ = -1, priority_run_s_{};
     std::uint64_t generation_{};
-    std::uint32_t random_ = 0x1a2b3c4d, cell_{}, turn_{}, surface_cell_{}, array_turn_{}, candidate_cursor_{}, cue_cell_{}, cue_turn_{};
+    std::uint32_t random_ = 0x1a2b3c4d, cell_{}, surface_cell_{}, array_turn_{}, candidate_cursor_{}, cue_cell_{}, cue_turn_{};
     std::uint32_t next_track_ = 1, surface_turn_{};
     double uniform() noexcept;
     double error(double sigma) noexcept;

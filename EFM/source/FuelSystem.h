@@ -50,7 +50,8 @@ struct FuelSystem {
     }
     bool feed_available(bool left, bool isolated) const {
         const auto& cell = cells[left ? 1 : 2];
-        return !isolated && cell.quantity_kg > unusable_feed_kg && boost > 0.05;
+        return !isolated && boost > 0.05 &&
+            (cell.quantity_kg > unusable_feed_kg || cells[0].quantity_kg > unusable_feed_kg);
     }
     double accept_internal(double requested_kg, MassLedger& ledger) {
         if (!std::isfinite(requested_kg) || requested_kg <= 0.0) return 0.0;
@@ -114,5 +115,30 @@ struct FuelSystem {
         cell.quantity_kg -= delivered;
         return delivered;
     }
+    std::array<double, 2> burn_engines(const std::array<double, 2>& requested, bool unlimited,
+                                      MassLedger& ledger) {
+        std::array<double, 2> delivered{}, remaining{};
+        for (std::size_t index = 0; index < delivered.size(); ++index) {
+            if (!std::isfinite(requested[index]) || requested[index] <= 0.0) continue;
+            delivered[index] = burn(index + 1, requested[index], unlimited, ledger);
+            remaining[index] = requested[index] - delivered[index];
+        }
+        const double demand = remaining[0] + remaining[1];
+        if (demand > 0.0) {
+            // Allocate the common draw once so left/right order cannot starve
+            // one engine while the other gets the final usable fuel.
+            const double common = burn(0, demand, unlimited, ledger);
+            for (std::size_t index = 0; index < delivered.size(); ++index)
+                delivered[index] += common * (remaining[index] / demand);
+        }
+        return delivered;
+    }
 };
+// The cell split must add up to the published aggregate capacity
+// (also declared as M_fuel_max in F-22A.lua).
+static_assert([] {
+    double total = 0.0;
+    for (const auto& cell : FuelSystem{}.cells) total += cell.capacity_kg;
+    return total;
+}() == FuelSystem::capacity_kg, "Fuel cell capacities must sum to FuelSystem::capacity_kg");
 } // namespace RaptorVehicle

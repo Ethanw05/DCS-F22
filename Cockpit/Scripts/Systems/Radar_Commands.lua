@@ -1,9 +1,9 @@
 -- GPL-3.0-or-later. Private commands, shared by input and radar computer.
 return {
     power = 10600,
-    rws = 10601,
-    tws = 10602,
-    toggle = 10603,
+    rs = 10601, -- Range Search (A/G: MAP)
+    mtt = 10602, -- Multiple Target Track (A/G: GMT)
+    toggle = 10603, -- AUTO <-> last manual mode
     vertical = 10604,
     boresight = 10605,
     designate = 10606,
@@ -38,24 +38,18 @@ return {
     acquire_begin = 10637,
     silent = 10638,
     active = 10639,
-    data = 10640,
+    data = 10640, -- A/G: sent by the display manager with the DATA view
     gain_up = 10641,
     gain_down = 10642,
-    fast = 10643,
-    beam = 10644,
     reset = 10645,
-    exp1 = 10646,
-    exp2 = 10647,
-    exp3 = 10648,
-    sea = 10649,
-    ta = 10650,
-    agr = 10651,
-    declutter = 10652,
+    map_exp1 = 10646, -- A/G map expansion
+    map_exp2 = 10647,
+    map_exp3 = 10648,
     previous_track = 10653,
-    sam = 10654,
-    vsr = 10655,
+    auto = 10654, -- AUTO sensor manager (formerly SAM)
+    vrs = 10655, -- Velocity Range Search
     range_cycle = 10656,
-    search_toggle = 10657,
+    search_toggle = 10657, -- Cycle manual mode RS / MTT / VRS
     zoom_in = 10658,
     zoom_out = 10659,
     zoom_normal = 10660,
@@ -64,4 +58,11 @@ return {
     stt_selected = 10663,
     reject_selected = 10664,
     iff_scan = 10665,
+    ground_undesignate = 10666,
+    bug_boresight = 10667,
+    cued = 10668, -- Cued Search
+    raid = 10669, -- Raid Assessment
+    diag_capture = 10670, -- DIAG: capture ground radar textures
+    diag_capture_sweep = 10671, -- DIAG: ground radar capture sweep
+    map_step = 10672, -- A/G: overview -> stored map 1..4 -> overview
 }

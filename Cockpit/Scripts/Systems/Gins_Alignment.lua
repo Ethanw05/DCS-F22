@@ -3,9 +3,7 @@
 -- 900s retained-memory limits are project estimates. Hornet stored-heading analogue.
 local M = { durations = { [0] = 480, [1] = 90, [2] = 30 } }
 M.__index = M
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 local function position(s)
     return finite(s.n) and finite(s.e) and finite(s.heading)
 end

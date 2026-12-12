@@ -7,16 +7,9 @@ local M = {
     g_onset = 8, max_g = 6, one_g_eas = 80,
 }
 local Director = dofile(LockOn_Options.script_path .. "Systems/Terrain_Director.lua")
+local Math = dofile(LockOn_Options.script_path .. "Systems/HUD_FlightMath.lua")
+local finite, clamp, wrap = Math.finite, Math.clamp, Math.wrap
 local g = 9.80665
-local function finite(x)
-	return type(x) == "number" and x == x and math.abs(x) < 1e9
-end
-local function clamp(x, a, b)
-	return math.max(a, math.min(b, x))
-end
-local function wrap(x)
-	return (x + math.pi) % (2 * math.pi) - math.pi
-end
 local function approach(x, target, step)
 	return x + clamp(target - x, -step, step)
 end
@@ -73,13 +66,15 @@ local function simulate(s, height, option, trace)
     local gamma = math.atan2(vu, horizontal)
     local bank, load, elapsed = wrap(s.roll), s.nz, 0
     local roll_limit = math.rad(math.abs(bank) > 70 * math.pi / 180 and 90 or 60)
-    local max_load = math.min(M.max_g, (s.cas / M.one_g_eas) ^ 2)
+    -- The speed-based approximation cannot demand less lift during recovery
+    -- than the measured aircraft is already producing. Otherwise a stable
+    -- low-speed approach becomes a fictitious descending recovery trajectory.
+    local max_load = math.min(M.max_g, math.max(s.nz, (s.cas / M.one_g_eas) ^ 2))
     if s.fcs_fault then
         max_load, roll_limit = math.min(max_load, 1.5), math.min(roll_limit, math.rad(30))
     end
     local path = {valid = true, minimum = math.huge, name = option or "current",
-        bank = option == "level" and 0 or bank,
-        direction = option == "level" and wrap(-bank) or 0}
+        bank = option == "level" and 0 or bank}
     local initial_clearance, initial_ground, trace_margin, previous_points, previous_time, previous_clearance
     path.terrain_rise = 0
     while elapsed <= M.horizon do
@@ -151,7 +146,9 @@ local function valid(s, height)
     for _, k in ipairs({"wn", "wu", "we", "roll_rate"}) do
         if s[k] ~= nil and not finite(s[k]) then return false, 2 end
     end
-    if s.cas < 35 or s.cas > 1000 or s.nz < -4 or s.nz > 12 or math.abs(s.roll) > 2 * math.pi then return false, 2 end
+    if s.cas < 0 or s.cas > 1000 or math.abs(s.roll) > 2 * math.pi then return false, 2 end
+    -- Valid flight data can still be outside the predictor's operating range.
+    if s.cas < 35 or s.nz < -4 or s.nz > 12 then return false, 5 end
     return true
 end
 local function direct(result, director, now, roll)
@@ -162,31 +159,37 @@ local function direct(result, director, now, roll)
     result.priority = d.threat and 3 or 0
     result.best = d.mode == 0 and paths[1] or d.mode == 1 and paths[2]
         or (paths[1].safe and paths[1] or paths[2])
+    -- Diagnostic only (F22_TAWS log). The threat is defined by the same two
+    -- paths, so this is always `not threat`; it is not a no-escape indication.
     result.escape_valid = paths[1].safe or paths[2].safe
-    result.no_escape = not paths[1].safe and not paths[2].safe
     return result
 end
-function M.solve(s, height, director, visible)
-    local ready, reason = valid(s, height)
-    if not ready then return {valid = false, reason = reason} end
+-- Trajectory prediction only; callers have checked valid() and own the director.
+local function predict(s, height, visible)
     local terrain, count, trace = query(height, visible)
     local current = simulate(s, terrain, nil, trace)
     if not current.valid then return {valid = false, reason = 3, queries = count()} end
-    -- Explicit manual recovery context, restricted to stable flat approach.
-    if s.approach and s.gear and s.cas >= 70 and s.cas <= 180 and s.vu <= -1 and s.vu >= -12
+    -- Automatic landing envelope. The 500 ft / 200 KCAS phase gates follow
+    -- the Hornet TAWS reference; these are mod policies, not F-22 specifications.
+    -- Retain terrain/obstacle protection and reject excessive sink (8 m/s).
+    -- Include the flare and the reported 69 m/s final approach.
+    if s.approach and s.gear and current.initial_agl < 152.4
+        and s.cas < 102.888889 and s.vu <= 2 and s.vu >= -8
         and math.abs(s.roll) < math.rad(20) and s.nz >= 0.7 and s.nz <= 1.4
         and current.terrain_rise <= 5 and not current.obstruction then
-        if type(director) == "table" then director:reset() end
         return {valid = true, threat = false, landing = true, queries = count(), current = current}
     end
     local vertical = simulate(s, terrain, "level", trace)
     local oblique = simulate(s, terrain, "oblique", trace)
     if not vertical.valid or not oblique.valid then return {valid = false, reason = 3, queries = count()} end
-    local result = {valid = true, paths = {vertical, oblique}, current = current, queries = count(),
-        impact = current.impact or vertical.impact or oblique.impact, trace = trace ~= nil,
-        recovery_margin = vertical.safe or oblique.safe}
+    return {valid = true, paths = {vertical, oblique}, current = current, queries = count(),
+        impact = current.impact or vertical.impact or oblique.impact, trace = trace ~= nil}
+end
+function M.solve(s, height, director, visible)
+    local ready, reason = valid(s, height)
+    if not ready then return {valid = false, reason = reason} end
     director = type(director) == "table" and director or Director.new()
-    return direct(result, director, finite(s.now) and s.now or 0, s.roll)
+    return direct(predict(s, height, visible), director, finite(s.now) and s.now or 0, s.roll)
 end
 function M.new()
     local self = {director = Director.new()}
@@ -209,7 +212,8 @@ function M.new()
                 or state.generation ~= self.state.generation
         end
         if refresh then
-            local result = M.solve(state, height, self.director, visible)
+            -- valid() was checked above; direct() below runs the director once.
+            local result = predict(state, height, visible)
             result.time = now
             -- Keep the pose/epoch that actually produced cached geometry.
             result.source = {generation=state.generation,n=state.n,u=state.u,e=state.e,
@@ -219,7 +223,6 @@ function M.new()
                 vu=state.vu,fcs_fault=state.fcs_fault,gear=state.gear,approach=state.approach,
                 generation=state.generation}
             self.height, self.visible = height, visible
-            if not result.valid then self.director:reset() end
         end
         -- Roll/PULL transition follows live bank, even between terrain queries.
         return direct(self.result, self.director, now, state.roll)

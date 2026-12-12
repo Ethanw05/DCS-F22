@@ -16,11 +16,18 @@
     along with this program.  If not, see https://www.gnu.org/licenses.
 --]]
 
+-- Despite its name (kept because the ELECTRICAL_SYSTEM device id is used by
+-- clickables and input binds), this device holds no electrical logic. It owns:
+--   * air refuelling: AAR door switch, AAR_READY, AAR light knob;
+--   * exterior/cockpit lights: taxi/landing, nav and formation switches.
+-- Power switching (battery, generators, APU) is handled in Engine_System.lua
+-- and published to the EFM by Vehicle_Power_Adapter.lua; the electrical model
+-- itself (buses, sources, battery) runs in the EFM (EFM/source/VehiclePower.h).
+
 dofile(LockOn_Options.script_path .. "devices.lua")
 dofile(LockOn_Options.script_path .. "command_defs.lua")
 
 local dev = GetSelf()
-local sensor_data = get_base_data()
 
 local update_time_step = 0.01
 make_default_activity(update_time_step)
@@ -29,15 +36,7 @@ local decode = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
 
 -- Parameters
 local parameters = {
-    APU_POWER = get_param_handle("APU_POWER"),
-    APU_RPM_STATE = get_param_handle("APU_RPM_STATE"),
-    BATTERY_POWER = get_param_handle("BATTERY_POWER"),
-    MAIN_POWER = get_param_handle("MAIN_POWER"),
-    WoW = get_param_handle("WoW"),
     AAR = get_param_handle("AAR"),
-    N_GEAR_LIGHT = get_param_handle("N_GEAR_LIGHT"),
-    R_GEAR_LIGHT = get_param_handle("R_GEAR_LIGHT"),
-    L_GEAR_LIGHT = get_param_handle("L_GEAR_LIGHT"),
     TAXI_SWITCH = get_param_handle("TAXI_SWITCH"),
     NAV_LIGHT_SWITCH = get_param_handle("NAV_LIGHT_SWITCH"),
     FORM_KNOB = get_param_handle("FORM_KNOB"),
@@ -58,8 +57,6 @@ dev:listen_command(AAR_LIGHT)
 dev:listen_command(NAV_SWITCH)
 dev:listen_command(TAXI_LIGHT)
 dev:listen_command(FORM_LIGHT)
-dev:listen_command(74) -- Brakes on
-dev:listen_command(75) -- Brakes off
 dev:listen_command(10015)
 dev:listen_command(10016)
 dev:listen_command(10151)
@@ -72,6 +69,18 @@ local light_state = 0
 local form_knob = 0
 local aar_knob = 0
 local aar_syncing = false
+
+-- Taxi/landing switch position: -1 taxi, 0 off, 1 landing.
+local function switch_position(value)
+    if value > 0.5 then return 1 elseif value < -0.5 then return -1 end
+    return 0
+end
+-- Keyboard toggle: from OFF select the target, from any other position go OFF.
+local function toggle_light(target)
+    light_state = light_state == 0 and target or 0
+    dev:performClickableAction(TAXI_LIGHT, light_state, false)
+    parameters.TAXI_SWITCH:set(light_state)
+end
 
 local function sync_aar_switch()
     aar_syncing = true
@@ -134,31 +143,14 @@ function SetCommand(command, value)
         parameters.AAR_KNOB:set(aar_knob)
     end
 
-    -- Taxi/Landing Light Switch (keybinds only)
-    if (command == 10151 or command == 10152) and light_state == 0 then -- taxi light
-        light_state = -1
-        dev:performClickableAction(TAXI_LIGHT, -1, false)
+    -- Taxi/Landing Light Switch: mouse click, or keybind toggles
+    if command == TAXI_LIGHT then
+        light_state = switch_position(value)
         parameters.TAXI_SWITCH:set(light_state)
-    elseif (command == 10151 or command == 10152) and light_state == -1 then -- taxi light
-        light_state = 0
-        dev:performClickableAction(TAXI_LIGHT, 0, false)
-        parameters.TAXI_SWITCH:set(light_state)
-    elseif (command == 10151 or command == 10152) and light_state == 1 then -- taxi light
-        light_state = 0
-        dev:performClickableAction(TAXI_LIGHT, 0, false)
-        parameters.TAXI_SWITCH:set(light_state)
-    elseif (command == 10153 or command == 10154) and light_state == 0 then -- land light
-        light_state = 1
-        dev:performClickableAction(TAXI_LIGHT, 1, false)
-        parameters.TAXI_SWITCH:set(light_state)
-    elseif (command == 10153 or command == 10154) and light_state == 1 then -- land light
-        light_state = 0
-        dev:performClickableAction(TAXI_LIGHT, 0, false)
-        parameters.TAXI_SWITCH:set(light_state)
-    elseif (command == 10153 or command == 10154) and light_state == -1 then -- land light
-        light_state = 0
-        dev:performClickableAction(TAXI_LIGHT, 0, false)
-        parameters.TAXI_SWITCH:set(light_state)
+    elseif command == 10151 or command == 10152 then
+        toggle_light(-1)
+    elseif command == 10153 or command == 10154 then
+        toggle_light(1)
     end
 
     -- Formation Light Knob (continuous axis)
@@ -175,7 +167,9 @@ function update()
         sync_aar_switch()
     end
     parameters.AAR:set(aar_state)
-    parameters.TAXI_SWITCH:set(get_cockpit_draw_argument_value(709))
+    -- The switch animation (arg 709) is authoritative; keep the toggle state in step.
+    light_state = switch_position(get_cockpit_draw_argument_value(709))
+    parameters.TAXI_SWITCH:set(light_state)
     parameters.NAV_LIGHT_SWITCH:set(get_cockpit_draw_argument_value(715))
     parameters.FORM_KNOB:set(get_cockpit_draw_argument_value(714))
     parameters.AAR_KNOB:set(get_cockpit_draw_argument_value(713))

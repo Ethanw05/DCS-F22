@@ -129,7 +129,7 @@ int scenarios() {
     api.gimbal_limit=scalar;api.sun_filter=sun_filter;api.motor_limits=motor_limits;
     void* context[3]={nullptr,nullptr,&p};void** context_ptr=context;api.contexts=&context_ptr;
     vtable[64]=reinterpret_cast<void*>(&launcher);
-    values["MAIN_POWER"]=1;values["F22_IR_MODE"]=3;values["F22_IR_STATION"]=0;
+    values["MAIN_POWER"]=1;values["HUD_MODE"]=3;values["F22_IR_STATION"]=0;
     values["F22_IR_EXPOSURE_VALID"]=1;values["F22_IR_EXPOSED"]=1;
     values["F22_IR_EXPOSURE_TIME"]=now_model;
     values["F22_IR_TYPE1"]=4;values["F22_IR_TYPE2"]=4;values["F22_IR_TYPE3"]=7;
@@ -259,7 +259,7 @@ int scenarios() {
     // estimator validates the adapter contract, not native missile performance.
     api.aam_tof=aam_tof;api.tof_construct=tof_construct;api.tof_destroy=tof_destroy;
     values["HUD_MODE"]=2;values["MAIN_POWER"]=1;values["F22_WEAPON_TYPE4"]=106;
-    values["F22_MISSILE_DATA_VALID"]=1;values["F22_FC_TARGET_INPUT_VALID"]=1;
+    values["F22_MISSILE_DATA_VALID"]=1;values["F22_FC_TARGET_VALID"]=1;
     values["F22_FC_TARGET_INPUT_ID"]=101;values["F22_RADAR_WEAPON_TARGET_ID"]=101;
     values["F22_FC_OWN_ALTITUDE"]=5000;values["EFM_HUD_TAS"]=220;
     values["F22_FC_TARGET_DN"]=10000;values["F22_FC_TARGET_DU"]=0;values["F22_FC_TARGET_DE"]=0;
@@ -327,7 +327,7 @@ int scenarios() {
         CHECK(std::abs(std::hypot(body.x,body.y,body.z)-std::hypot(1234.,-564.,324.))<1e-8);
     }
     payload_launch_allowed=true;launched_type={4,5,36,0,85};launch_master_mode=7;
-    values["F22_IR_MODE"]=7;values["HUD_AG_SUBMODE"]=3;values["F22_AG_DELIVERY_TARGET_VALID"]=1;
+    values["HUD_AG_SUBMODE"]=3;values["F22_AG_DELIVERY_TARGET_VALID"]=1;
     values["F22_AG_GUIDED_SELECTED"]=1;values["MASTER_ARM"]=1;values["MAIN_POWER"]=1;values["WoW"]=0;
     values["F22_AG_SOLUTION_VALID"]=1;values["F22_AG_SOLUTION_TIME"]=now_model;values["F22_WEAPON_STATION"]=4;values["F22_AG_SOLUTION_STATION"]=4;
     values["F22_AG_DELIVERY_TARGET_N"]=10000;values["F22_AG_DELIVERY_TARGET_U"]=300;values["F22_AG_DELIVERY_TARGET_E"]=-2000;

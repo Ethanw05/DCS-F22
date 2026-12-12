@@ -25,15 +25,12 @@ make_default_activity(dt)
 
 local GROUND_POWER = get_param_handle("GROUND_POWER")
 local SOUND_APU = get_param_handle("SOUND_APU")
-local UFD_ADI = get_param_handle("UFD_ADI")
 local L_TOE = get_param_handle("L_TOE")
 local R_TOE = get_param_handle("R_TOE")
-local B_TOE = get_param_handle("B_TOE")
 local L_THROTTLE_CUT = get_param_handle("L_THROTTLE_CUT")
 local L_THROTTLE_POS = get_param_handle("L_THROTTLE_POS")
 local R_THROTTLE_CUT = get_param_handle("R_THROTTLE_CUT")
 local R_THROTTLE_POS = get_param_handle("R_THROTTLE_POS")
-local ufd_swap_adi = 0
 local PARK = get_param_handle("PARK")
 local parking_request = get_param_handle("F22_PARK_REQUEST")
 local PowerOnOff = Keys.PowerOnOff
@@ -63,19 +60,20 @@ dev:listen_event("GroundPowerOff")
 local physical_power = dofile(LockOn_Options.script_path .. "Systems/Vehicle_Power_Adapter.lua").new()
 local engine_status = dofile(LockOn_Options.script_path .. "Systems/Engine_Status.lua").new(get_param_handle)
 local fcs_indications = dofile(LockOn_Options.script_path .. "Systems/FCS_Indications.lua").new(get_param_handle)
+local decode_input = dofile(LockOn_Options.script_path .. "Systems/Input_Value.lua")
 local battery_state = 0 -- requested switch state; availability comes from reserve
-local initializing_hot_start = false
 local apu_state = 0 --track if apu was set to start
 local apu_pwr = nil -- unavailable until a coherent physical sample
 local apu_rpm = nil -- achieved spool; this device never advances it
 local L_gen_state = 0 --track on off state
 local R_gen_state = 0 --track on off state
-local B_axis_value = -1
 local park_state = 0
-local gpu_cart = 0
 local apu_played = false
-local BrakesON = false
-local BrakesOFF = true
+local keyboard_brakes = false -- 10038/10039 held state
+-- Brake demand is sent on change, and refreshed each second because an EFM
+-- repair/restart clears its retained request.
+local sent_left_brake, sent_right_brake, brake_refresh_s = nil, nil, 0
+local sound, sound_apu
 local L_throttle_pos = 1 --1=idle -1=full
 local R_throttle_pos = 1
 local L_cutoff = 0
@@ -102,8 +100,6 @@ dev:listen_command(Gear_Click)
 local PARK_BRAKE = device_commands.Button_12 --track mouse clicks
 dev:listen_command(PARK_BRAKE)
 
-dev:listen_command(74) --Brakes on
-dev:listen_command(75) --Brakes off
 dev:listen_command(10009) --BAT
 dev:listen_command(10010) --BAT T
 dev:listen_command(10011) --L GEN
@@ -118,7 +114,6 @@ dev:listen_command(10025) --APU TOGGLE
 dev:listen_command(10028) --L Cutoff
 dev:listen_command(10029) --R cutoff
 
-dev:listen_command(1073) --f-16 thing
 dev:listen_command(10038) --Brakes On
 dev:listen_command(10039) --Brakes Off
 
@@ -126,26 +121,26 @@ dev:listen_command(10056) --L Brake
 dev:listen_command(10057) --R Brake
 dev:listen_command(10058) --B Brake
 
-function createExternal(sound_host, sdef_name)
+local function createExternal(sound_host, sdef_name)
     return sound_host:create_sound("Aircrafts/F-22A/External/" .. sdef_name)
 end
 
-function playSoundOnce(sound)
-    if sound then
-        if sound:is_playing() then
-            sound:stop()
+local function playSoundOnce(sound_item)
+    if sound_item then
+        if sound_item:is_playing() then
+            sound_item:stop()
         end
-        sound:play_once()
+        sound_item:play_once()
     end
 end
 
-function stopSound(sound)
-    if sound and sound:is_playing() then
-        sound:stop()
+local function stopSound(sound_item)
+    if sound_item and sound_item:is_playing() then
+        sound_item:stop()
     end
 end
 
-function createExternalLoop(sound_host, start_sound_length, sdef_name_start, sdef_name_loop, sdef_name_end)
+local function createExternalLoop(sound_host, start_sound_length, sdef_name_start, sdef_name_loop, sdef_name_end)
     local start_length_ = start_sound_length or 0
 
     local sound_start_, sound_loop_, sound_end_
@@ -177,7 +172,6 @@ function post_initialize()
     local birth = LockOn_Options.init_conditions.birth_place
 
     if birth == "GROUND_HOT" or birth == "AIR_HOT" then
-        initializing_hot_start = true
         L_cutoff = 1
         R_cutoff = 1
         battery_state = 1
@@ -189,7 +183,6 @@ function post_initialize()
         dev:performClickableAction(L_gen_switch, 1, false) --set L Gen switch ON
         dev:performClickableAction(R_gen_switch, 1, false) --set R Gen switch ON
         dev:performClickableAction(apu_switch, -1, false) --set apu switch OFF
-        initializing_hot_start = false
         set_aircraft_draw_argument_value(616, 0) --GPU CART ON/OFF
         set_aircraft_draw_argument_value(617, -1) --GPU CART START LOCATION
         --dispatch_action(nil,1073)
@@ -231,7 +224,10 @@ local function engine_detent(left, value)
         previous, R_cutoff = R_cutoff, value
         command = right_engine_commands[value]
     end
-    if previous ~= value then
+    -- ON is an explicit start request, including a retry after native admission
+    -- refused it. The requested detent alone cannot prove an engine is starting.
+    -- Native start handling is idempotent while already cranking or running.
+    if value == 1 or previous ~= value then
         dispatch_action(nil, command, 1)
     end
 end
@@ -268,7 +264,10 @@ local function engine_command(command, value)
 end
 
 function SetCommand(command, value)
-    if command == 10009 or command == 10011 or command == 10013 then
+    if type(value) ~= "number" or value ~= value or math.abs(value) == math.huge then return end
+    value = decode_input(value, devices.ENGINE_SYSTEM)
+    if command == 10009 or command == 10011 or command == 10013
+        or command == battery_switch or command == L_gen_switch or command == R_gen_switch then
         if value ~= 0 and value ~= 1 then
             return
         end
@@ -285,18 +284,14 @@ function SetCommand(command, value)
         R_axis_value = value
     end
     --Keybaord Brakes BOTH
-    if command == 10038 and (BrakesON == false or BrakesOFF == true) then
-        BrakesON = true
-        BrakesOFF = false
+    if command == 10038 and not keyboard_brakes then
+        keyboard_brakes = true
         L_axis_value = 1
         R_axis_value = 1
-        --dispatch_action(nil, 10023, -0.30)--Brakes on
-    elseif command == 10039 and (BrakesON == true or BrakesOFF == false) then
-        BrakesON = false
-        BrakesOFF = true
+    elseif command == 10039 and keyboard_brakes then
+        keyboard_brakes = false
         L_axis_value = -1
         R_axis_value = -1
-        --dispatch_action(nil, 10023, 1)--Brakes off
     end
     --Parking Brakes
     if command == PARK_BRAKE or command == 10019 then
@@ -310,11 +305,10 @@ function SetCommand(command, value)
         if command == battery_switch or command == 10009 then
             next_state = value >= 0.5 and 1 or 0
         end
+        -- Hot-start replay finds battery_state already 1, so it never toggles here.
         if next_state ~= battery_state then
             battery_state = next_state
-            if not initializing_hot_start then
-                dispatch_action(nil, PowerOnOff)
-            end
+            dispatch_action(nil, PowerOnOff)
         end
     end
     --Left Gen Switch
@@ -350,8 +344,8 @@ function SetCommand(command, value)
         end
     elseif command == 10025 then
         if value == 1 then
-            apu_state = 1
-            dev:performClickableAction(apu_switch, 1, false)
+            apu_state = 1 - apu_state
+            dev:performClickableAction(apu_switch, apu_state == 1 and 1 or -1, false)
         elseif value == 0 then
             dev:performClickableAction(apu_switch, 0, false)
         end
@@ -362,7 +356,7 @@ function SetCommand(command, value)
     end
 end
 
-function stopLoopSound(loopSound, playEndSound)
+local function stopLoopSound(loopSound, playEndSound)
     stopSound(loopSound.sound_start)
     stopSound(loopSound.sound_loop)
     loopSound.isPlaying = false
@@ -372,31 +366,7 @@ function stopLoopSound(loopSound, playEndSound)
     end
 end
 
-function updateLoopSoundParameters(loopSound, pitch, gain, lowpass)
-    updateSoundParameters(loopSound.sound_start, pitch, gain, lowpass)
-    updateSoundParameters(loopSound.sound_loop, pitch, gain, lowpass)
-    updateSoundParameters(loopSound.sound_end, pitch, gain, lowpass)
-end
-
-function playSoundOnceFromParam(param, sound)
-    if param:get() > -999 then
-        if sound then
-            if sound:is_playing() then
-                sound:stop()
-            end
-            if param:get() ~= 0 then
-                sound:play_once()
-            end
-        end
-        param:set(-999)
-    end
-end
-
-function playLoopingSound(loopSound)
-    loopSound.sound_loop:play_continue()
-end
-
-function playLoopingSoundFromParam(param, loopSound)
+local function playLoopingSoundFromParam(param, loopSound)
     if param == nil then
         loopSound.sound_loop:play_continue()
         return
@@ -455,10 +425,11 @@ local function update_apu_sound()
         apu_played = false
         return
     end
-    if apu_played and apu_rpm <= 0.01 then
+    -- apu_rpm is the 0..1 achieved APU spool.
+    if apu_played and apu_rpm <= 0.0025 then
         SOUND_APU:set(0)
         apu_played = false
-    elseif not apu_played and apu_rpm > 0.01 then
+    elseif not apu_played and apu_rpm > 0.0025 then
         apu_played = true
         if apu_pwr == 1 or apu_state == 0 then
             sound_apu.sound_loop:play_continue()
@@ -493,8 +464,12 @@ function update()
     end
     local left_brake = park_state == 1 and 1 or brake_demand(L_axis_value)
     local right_brake = park_state == 1 and 1 or brake_demand(R_axis_value)
-    dispatch_action(nil, 10540, left_brake)
-    dispatch_action(nil, 10541, right_brake)
+    brake_refresh_s = brake_refresh_s + dt
+    if left_brake ~= sent_left_brake or right_brake ~= sent_right_brake or brake_refresh_s >= 1 then
+        dispatch_action(nil, 10540, left_brake)
+        dispatch_action(nil, 10541, right_brake)
+        sent_left_brake, sent_right_brake, brake_refresh_s = left_brake, right_brake, 0
+    end
 
     --Param
     physical_power:update(battery_state, L_gen_state, R_gen_state, apu_state)
@@ -503,12 +478,10 @@ function update()
         apu_state = 0
         dev:performClickableAction(apu_switch, -1, false)
     end
-    UFD_ADI:set(ufd_swap_adi)
     -- Generator power is measured availability, not switch position.
     -- Supply is published after RPM-dependent state update.
     PARK:set(park_state)
     parking_request:set(park_state)
-    B_TOE:set(B_axis_value)
     L_TOE:set(L_axis_value)
     R_TOE:set(R_axis_value)
     L_THROTTLE_CUT:set(L_cutoff)
@@ -537,38 +510,12 @@ function update()
     end
     -- No Lua writes to arguments 610 and 611. The EFM owns these physical
     -- engine-clam animations through ed_fm_set_draw_args_v2 (single writer).
-    --Ground Power Cart
-    if GROUND_POWER:get() == 1 then
-        gpu_cart = 1
-        set_aircraft_draw_argument_value(616, 1) --GPU CART ON/OFF
-    elseif GROUND_POWER:get() == 0 then
-        gpu_cart = 0
-        set_aircraft_draw_argument_value(616, 0) --GPU CART ON/OFF
-        set_aircraft_draw_argument_value(617, -1) --GPU CART START LOCATION
-    end
-    --Ground Power Animation
-    local gpu_pos = get_aircraft_draw_argument_value(617)
-    if gpu_cart == 1 and gpu_pos < 1 then
-        gpu_pos = gpu_pos + dt / 2
-        set_aircraft_draw_argument_value(617, gpu_pos)
-    elseif gpu_cart == 1 and gpu_pos == 1 then
-        gpu_pos = 1
-        set_aircraft_draw_argument_value(617, gpu_pos)
-    elseif gpu_cart == 0 and gpu_pos > -1 then
-        gpu_pos = gpu_pos - dt / 2
-        set_aircraft_draw_argument_value(617, gpu_pos)
-    elseif gpu_cart == 0 and gpu_pos == -1 then
-        set_aircraft_draw_argument_value(616, 0)
-    end
-
-    --Beacon Timer
-    local beacon_rotate = get_aircraft_draw_argument_value(618)
-    if beacon_rotate < 1 then
-        beacon_rotate = (beacon_rotate + dt * 2)
-        set_aircraft_draw_argument_value(618, beacon_rotate)
-    elseif beacon_rotate > 1 then
-        beacon_rotate = 0
-        set_aircraft_draw_argument_value(618, beacon_rotate)
-    end
+    local connected = GROUND_POWER:get() == 1
+    local pos = get_aircraft_draw_argument_value(617)
+    local next_pos = connected and math.min(1, pos + dt / 2) or math.max(-1, pos - dt / 2)
+    set_aircraft_draw_argument_value(616, (connected or next_pos > -1) and 1 or 0)
+    set_aircraft_draw_argument_value(617, next_pos)
+    local phase = get_aircraft_draw_argument_value(618)
+    set_aircraft_draw_argument_value(618, (phase + dt * 2) % 1)
 end
 need_to_be_closed = false

@@ -71,25 +71,18 @@ F_22A =
 		has_speedbrake				=	true,
 		radar_can_see_ground		=	true,
 		
-		nose_gear_pos 				                = {5.981,	-1.8,	0.0},  -- = {5.981,	-1.906,	0.0}
+		nose_gear_pos 				                = {5.981,	-1.8,	0.0},
 	    nose_gear_amortizer_direct_stroke   		=  0,      -- down from nose_gear_pos !!!
 	    nose_gear_amortizer_reversal_stroke  		= -0.317,  -- up 
 	    nose_gear_amortizer_normal_weight_stroke 	= -0.199,  -- down from nose_gear_pos
 	    nose_gear_wheel_diameter 	                =  0.587,  -- in m
 		
-		main_gear_pos 						 	    = {-0.472,	-1.74,	-1.676}, --{-0.472,	-1.6,	-1.676}
+		main_gear_pos 						 	    = {-0.472,	-1.74,	-1.676},
 		main_gear_amortizer_direct_stroke	 	    =  -0.4,     -- 
 	    main_gear_amortizer_reversal_stroke  	    =  -0.2,     --  up 
 	    main_gear_amortizer_normal_weight_stroke  	=  -0.2,     --  down from main_gear_pos .2
-	    main_gear_wheel_diameter 				    =   0.822, --  in m 841
+	    main_gear_wheel_diameter 				    =   0.822, --  in m
 
---[[
-		main_gear_pos 						 	    = {-0.472,	-1.655,	-1.678}, --1.678
-	    main_gear_amortizer_direct_stroke	 	    =   0,     --  down from main_gear_pos !!!
-	    main_gear_amortizer_reversal_stroke  	    =  -0.099,     --  up 
-	    main_gear_amortizer_normal_weight_stroke  	=  -0.050,     --  down from main_gear_pos
-	    main_gear_wheel_diameter 				    =   0.841, --  in m
-]]
 
 	
 	
@@ -102,7 +95,7 @@ F_22A =
 		Ny_max						=	9,		-- Max G (for AI)
 		tand_gear_max				=	3.73,	--XX  FA18 3.73, 
 		V_max_sea_level				=	403,	-- Max speed at sea level in m/s (for AI)
-		V_max_h						=	736.11,	-- Max speed at max altitude in m/s (for AI)
+		V_max_h						=	666.96,	-- Max speed at max altitude in m/s (for AI): Mach_max at H_max, ISA (checked by tools/generate_ai_sfm.py)
 		wing_area					=	78.06,	-- m2; same reference area as EFM/source/RAPTOR.h
 		thrust_sum_max 				= 	22975.02, -- 2 * 112654 N / 9.80665: EFM static dry thrust, kgf
 		thrust_sum_ab 				= 	31751.52, -- 2 * 155688 N / 9.80665: EFM static AB thrust, kgf
@@ -110,7 +103,7 @@ F_22A =
 		flaps_maneuver				=	1,
 		Mach_max					=	2.25,	-- Max speed in Mach (for AI)
 		range						=	2540,	-- Max range in km (for AI)
-		RCS							=	0.0001,   -- Radar Cross Section m2 was 0.0001
+		RCS							=	0.0001,   -- Radar Cross Section m2
 		Ny_max_e					=	8,		-- Max G (for AI)
 		detection_range_max			=	800,
 		IR_emission_coeff			=	0.15,	-- Normal engine -- IR_emission_coeff = 1 is Su-27 without afterburner. It is reference. was /25
@@ -215,22 +208,30 @@ F_22A =
         },
 
 		Sensors 		= {
-		RADAR 			= "AN/APG-63",--F15
-		IRST 			= "OLS-27",
-		OPTIC 			= {"TADS DTV", "TADS DVO", "TADS FLIR"},
-		RWR 			= "Abstract RWR"--F15
+		RADAR 			= "AN/APG-63",-- AI/DCS detection only; the player radar is the mod's own AESA
+		-- No built-in IRST or optics: the IRST comes only with the {F22_IRST} pod (IRST Pod.lua).
+		RWR			= "Abstract RWR"-- AI only; the player RWR is the mod's own
 		},
 		Countermeasures = {
-			ECM 			= "AN/ALQ-135"--F15
+			-- Stands in for electronic attack through the radar array (the aircraft
+			-- has no separate jammer). The value must be a jammer name the game
+			-- knows; it gives AI and the host jammer effect something to use.
+			ECM 			= "AN/ALQ-135"-- AI only; DCS core ECM entry
 		},
 
 	AddPropAircraft = {
+        { id = "F22_MISSION_CARTRIDGE", control = 'spinbox', label = _('PP mission cartridge (0 = none)'),
+          defValue = 0, min = 0, max = 99, step = 1, playerOnly = true },
+        { id = "F22_PP_ROUTE_POINT", control = 'spinbox', label = _('Preload PP1 from ground at route point (0 = none)'),
+          defValue = 0, min = 0, max = 256, step = 1, playerOnly = true },
 		{ id = "F22_COM1_KHZ", control = 'spinbox', label = _('COM1 startup frequency (kHz, 0 = default)'),
 		  defValue = 0, min = 0, max = 399975, step = 25, playerOnly = true },
 		{ id = "F22_COM2_KHZ", control = 'spinbox', label = _('COM2 startup frequency (kHz, 0 = default)'),
 		  defValue = 0, min = 0, max = 399975, step = 25, playerOnly = true },
 		{ id = "F22_COM3_KHZ", control = 'spinbox', label = _('COM3 startup frequency (kHz, 0 = default)'),
 		  defValue = 0, min = 0, max = 399975, step = 25, playerOnly = true },
+		{ id = "F22_ILS_KHZ", control = 'spinbox', label = _('ILS startup frequency (kHz, 0 = default)'),
+		  defValue = 0, min = 0, max = 111950, step = 50, playerOnly = true },
 		{ id = "F22_TCN_CHANNEL", control = 'spinbox', label = _('TACAN startup channel'),
 		  defValue = 1, min = 1, max = 126, playerOnly = true },
 		{ id = "F22_TCN_BAND", control = 'comboList', label = _('TACAN startup band'),
@@ -239,9 +240,6 @@ F_22A =
 		  values = {{id = 0, dispName = _('OFF')}, {id = 1, dispName = _('REC')}, {id = 2, dispName = _('T/R')},
 		            {id = 3, dispName = _('A/A REC')}, {id = 4, dispName = _('A/A T/R')}}, playerOnly = true },
 			{id = "BAY_DOOR_OPTION", control = 'checkbox', label = _('Close WeaponBay on Cold Start'), defValue = false},
-			-- {id = "CENTER_BAY", 	 control = 'checkbox', label = _('Open Center Bay (ME ONLY)'), 	   defValue = true, arg = 600},
-			-- {id = "LEFT_BAY", 	 control = 'checkbox', label = _('Open Left Bay (ME ONLY)'), 	   defValue = true, arg = 601},
-			-- {id = "RIGHT_BAY", 	 control = 'checkbox', label = _('Open Right Bay (ME ONLY)'),      defValue = true, arg = 602},
 	},
 
 	Failures = {
@@ -280,23 +278,15 @@ F_22A =
 		{ id = 'f22_right_hyd_pump_2', label = _('F-22: Right hydraulic pump 2'), enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
 		{ id = 'f22_left_engine_fire', label = _('F-22: Left engine fire'), enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
 		{ id = 'f22_right_engine_fire', label = _('F-22: Right engine fire'), enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
-			{ id = 'asc', 		label = _('ASC'), 		enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
-			{ id = 'autopilot', label = _('AUTOPILOT'), enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
-			{ id = 'hydro',  	label = _('HYDRO'), 	enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
-			{ id = 'l_engine',  label = _('L-ENGINE'), 	enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
-			{ id = 'r_engine',  label = _('R-ENGINE'), 	enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
-			{ id = 'radar',  	label = _('RADAR'), 	enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
-			{ id = 'mlws',  	label = _('MLWS'), 		enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
-			{ id = 'rws',  		label = _('RWS'), 		enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
-			{ id = 'ecm',   	label = _('ECM'), 		enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
-			{ id = 'hud',  		label = _('HUD'), 		enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },
-			{ id = 'mfd',  		label = _('MFD'), 		enable = false, hh = 0, mm = 0, mmint = 1, prob = 100 },		
 	},
+	-- Mission Editor flight frequency only. The cockpit COM radios accept
+	-- 118-151.975 and 225-399.975 MHz (Cockpit/Scripts/Systems/CNI_Preload.lua);
+	-- UHF startup frequencies are set with the F22_COM*_KHZ properties above.
 	HumanRadio = {
 		frequency 		= 127.5,
 		editable 		= true,
-		minFrequency	= 100.000,
-		maxFrequency 	= 156.000,
+		minFrequency	= 118.000,
+		maxFrequency 	= 151.975,
 		modulation 		= MODULATION_AM
 	},
 
@@ -327,10 +317,8 @@ F_22A =
 					 623,--TVN Left
 					},
 
-	Guns = {gun_mount("M_61", { count = 480 },{muzzle_pos = {0.50000, 0.500000, -0.000000}})},   --M_61 is F-15C Mounted Gun
+	Guns = {gun_mount("M_61", { count = 480 },{muzzle_pos = {0.50000, 0.500000, -0.000000}})},   -- M_61: DCS core M61A2 gun mount
 
-	--pylons_enumeration = {1, 11, 10, 2, 3, 9, 4, 8, 5, 7, 6},
-	--pylons_enumeration = {2, 1, 3, 4, 5, 6, 7, 8, 9, 11, 10},  --test for new setup
 	pylons_enumeration = {1, 11, 10, 2, 3, 9, 4, 5, 7, 8, 6},
 	
 	Pylons = {
@@ -354,7 +342,6 @@ F_22A =
             },
             {
 				{ CLSID = "<CLEAN>" },				
-			    { CLSID = "{E1F29B21-F291-4589-9FD8-3272EEC69506}",arg_value = 0, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --F-15C Fuel Tank 600 Gallons
 				{ CLSID = "{LDTP_FUEL_Tank}",arg_value = 1,attach_point_position = {1.36,  -0.220, 0.00}, Cx_gain_empty = 0.0, Cx_gain_item = 1.5},					
 				{ CLSID = "{5CE2FF2A-645A-4197-B48D-8720AC69394F}",attach_point_position = {0.22, -0.11,  0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --AIM9X
                 { CLSID = "{6CEB49FC-DED8-4DED-B053-E1F033FF72D3}",attach_point_position = {0.22, -0.11,  0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --AIM9M		
@@ -374,11 +361,21 @@ F_22A =
 				use_full_connector_position = true,
             },
             {
-				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}", attach_point_position = {0.18, -0.10, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0}, --AIM_120C
-			    { CLSID = "{AIM-120C-7}", attach_point_position = {0.18, -0.10, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
-				{ CLSID = "{AIM-120C-8}", attach_point_position = {0.18, -0.10, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
-				{ CLSID = "{AIM-120D-3}", attach_point_position = {0.18, -0.10, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},				
-				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},				
+				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}", attach_point_position = {0.18, -0.10, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}}, --AIM_120C
+			    { CLSID = "{AIM-120C-7}", attach_point_position = {0.18, -0.10, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+			      forbidden = {
+			    { station = 4, loadout = {"{MAKO_A2G_C}"}}}},
+				{ CLSID = "{AIM-120C-8}", attach_point_position = {0.18, -0.10, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},
+				{ CLSID = "{AIM-120D-3}", attach_point_position = {0.18, -0.10, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},
+				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11, -0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},
             }
         ),
         pylon(4, 1, 2.649, -0.48, -0.37,--Weapons Bay Left 2
@@ -388,12 +385,41 @@ F_22A =
 				arg_increment = 1,
             },
             {	
-				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}", attach_point_position = {0.18, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0}, --AIM_120C
-			    { CLSID = "{AIM-120C-7}", attach_point_position = {0.18, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
-				{ CLSID = "{AIM-120C-8}", attach_point_position = {0.18, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
-				{ CLSID = "{AIM-120D-3}", attach_point_position = {0.18, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},	
-                { CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},		
-                { CLSID = "{MAKO_A2G_C}", attach_point_position = {-0.03,-0.08, -0.20}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
+				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}", attach_point_position = {0.18, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 5, loadout = {"{GBU_32_V_2B}"}},
+				{ station = 5, loadout = {"{F22_BRU61_4X_GBU39}"}},
+				{ station = 5, loadout = {"{GBU32_JDAM}"}}}}, --AIM_120C
+			    { CLSID = "{AIM-120C-7}", attach_point_position = {0.18, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+			      forbidden = {
+			    { station = 5, loadout = {"{GBU_32_V_2B}"}},
+			    { station = 5, loadout = {"{F22_BRU61_4X_GBU39}"}},
+			    { station = 5, loadout = {"{GBU32_JDAM}"}}}},
+				{ CLSID = "{AIM-120C-8}", attach_point_position = {0.18, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 5, loadout = {"{GBU_32_V_2B}"}},
+				{ station = 5, loadout = {"{F22_BRU61_4X_GBU39}"}},
+				{ station = 5, loadout = {"{GBU32_JDAM}"}}}},
+				{ CLSID = "{AIM-120D-3}", attach_point_position = {0.18, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 5, loadout = {"{GBU_32_V_2B}"}},
+				{ station = 5, loadout = {"{F22_BRU61_4X_GBU39}"}},
+				{ station = 5, loadout = {"{GBU32_JDAM}"}}}},
+                { CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11, -0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+                  forbidden = {
+                { station = 5, loadout = {"{GBU_32_V_2B}"}},
+                { station = 5, loadout = {"{F22_BRU61_4X_GBU39}"}},
+                { station = 5, loadout = {"{GBU32_JDAM}"}}}},
+                { CLSID = "{MAKO_A2G_C}", attach_point_position = {-0.03,-0.08, -0.20}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+                  forbidden = {
+				{ station = 5, loadout = {"{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"}},
+				{ station = 5, loadout = {"{AIM-120C-7}"}},
+				{ station = 5, loadout = {"{AIM-120C-8}"}},
+				{ station = 5, loadout = {"{AIM-120D-3}"}},
+				{ station = 5, loadout = {"{AIM-260A}"}},
+				{ station = 5, loadout = {"{GBU_32_V_2B}"}},
+				{ station = 5, loadout = {"{F22_BRU61_4X_GBU39}"}},
+				{ station = 5, loadout = {"{GBU32_JDAM}"}},
 				{ station = 3, loadout = {"{AIM-260A}"}},		
                 { station = 3, loadout = {"{AIM-120D-3}"}},	
 				{ station = 3, loadout = {"{AIM-120C-8}"}},
@@ -416,11 +442,12 @@ F_22A =
 				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},					
 				{ CLSID = "{AIM-120D-3}", Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {	
 				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},				
-				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11,  0.00}, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
+				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11,  0.00}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
 				{ station = 4, loadout = {"{MAKO_A2G_C}"}}}},
  				{ CLSID = "{MAKO_A2G_C}", attach_point_position = {0.03, -0.08, -0.05}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0},	
                 -- Experimental host-native DCS guided-bomb option, NOT verified
-                -- with inherited F-15C stores avionics. See JDAM compatibility study.
+                -- in DCS; released through the mod's own A/G delivery (NativeAGWeapons).
                 { CLSID = "{GBU_32_V_2B}", attach_point_position = {0.12, -0.10, -0.13},
                   Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,
                   forbidden = {
@@ -454,8 +481,11 @@ F_22A =
         ),
         pylon(6, 1, 1.6, -0.31, 0,
             {
-				use_full_connector_position = true,	
-                connector = "Pylon4"				
+				-- Station 6 has no connector of its own: it rides on the left-bay
+				-- "Pylon4" connector, so every attach_point_position below is an offset
+				-- from Pylon4. Moving or animating Pylon4 in the EDM moves these stores.
+				use_full_connector_position = true,
+                connector = "Pylon4"
             },
             {
 				{ CLSID = "<CLEAN>" },					
@@ -483,11 +513,12 @@ F_22A =
 				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},					
 				{ CLSID = "{AIM-120D-3}", Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {	
 				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},					
-				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11, 0.00}, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
+				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11, 0.00}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
 				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},				
                 { CLSID = "{MAKO_A2G_C}", attach_point_position = {0.03, -0.08, 0.05}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0},					
                 -- Experimental host-native DCS guided-bomb option, NOT verified
-                -- with inherited F-15C stores avionics. See JDAM compatibility study.
+                -- in DCS; released through the mod's own A/G delivery (NativeAGWeapons).
                 { CLSID = "{GBU_32_V_2B}", attach_point_position = {0.12, -0.10, 0.13},
                   Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,
                   forbidden = {
@@ -526,12 +557,41 @@ F_22A =
 				arg_increment = 1,
             },
             {
-				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}", attach_point_position = {0.18, -0.11, 0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0}, --AIM_120C
-			    { CLSID = "{AIM-120C-7}", attach_point_position = {0.18, -0.11,  0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
-				{ CLSID = "{AIM-120C-8}", attach_point_position = {0.18, -0.11,  0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
-				{ CLSID = "{AIM-120D-3}", attach_point_position = {0.18, -0.11,  0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
-				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11,  0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0},		
-				{ CLSID = "{MAKO_A2G_C}", attach_point_position = {-0.03,-0.08,  0.20}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,  forbidden = {
+				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}", attach_point_position = {0.18, -0.11, 0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 7, loadout = {"{GBU_32_V_2B}"}},
+				{ station = 7, loadout = {"{F22_BRU61_4X_GBU39}"}},
+				{ station = 7, loadout = {"{GBU32_JDAM}"}}}}, --AIM_120C
+			    { CLSID = "{AIM-120C-7}", attach_point_position = {0.18, -0.11,  0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+			      forbidden = {
+			    { station = 7, loadout = {"{GBU_32_V_2B}"}},
+			    { station = 7, loadout = {"{F22_BRU61_4X_GBU39}"}},
+			    { station = 7, loadout = {"{GBU32_JDAM}"}}}},
+				{ CLSID = "{AIM-120C-8}", attach_point_position = {0.18, -0.11,  0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 7, loadout = {"{GBU_32_V_2B}"}},
+				{ station = 7, loadout = {"{F22_BRU61_4X_GBU39}"}},
+				{ station = 7, loadout = {"{GBU32_JDAM}"}}}},
+				{ CLSID = "{AIM-120D-3}", attach_point_position = {0.18, -0.11,  0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 7, loadout = {"{GBU_32_V_2B}"}},
+				{ station = 7, loadout = {"{F22_BRU61_4X_GBU39}"}},
+				{ station = 7, loadout = {"{GBU32_JDAM}"}}}},
+				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11,  0.09}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 7, loadout = {"{GBU_32_V_2B}"}},
+				{ station = 7, loadout = {"{F22_BRU61_4X_GBU39}"}},
+				{ station = 7, loadout = {"{GBU32_JDAM}"}}}},
+				{ CLSID = "{MAKO_A2G_C}", attach_point_position = {-0.03,-0.08,  0.20}, Type = 1, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 7, loadout = {"{40EF17B7-F508-45de-8566-6FFECC0C1AB8}"}},
+				{ station = 7, loadout = {"{AIM-120C-7}"}},
+				{ station = 7, loadout = {"{AIM-120C-8}"}},
+				{ station = 7, loadout = {"{AIM-120D-3}"}},
+				{ station = 7, loadout = {"{AIM-260A}"}},
+				{ station = 7, loadout = {"{GBU_32_V_2B}"}},
+				{ station = 7, loadout = {"{F22_BRU61_4X_GBU39}"}},
+				{ station = 7, loadout = {"{GBU32_JDAM}"}},
 				{ station = 9, loadout = {"{AIM-260A}"}},		
                 { station = 9, loadout = {"{AIM-120D-3}"}},	
 				{ station = 9, loadout = {"{AIM-120C-8}"}},
@@ -545,11 +605,21 @@ F_22A =
             },
             {
 			
-				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}", attach_point_position = {0.18, -0.10, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0}, --AIM_120C
-			    { CLSID = "{AIM-120C-7}", attach_point_position = {0.18, -0.10, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},					
-				{ CLSID = "{AIM-120C-8}", attach_point_position = {0.18, -0.10, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},					
-				{ CLSID = "{AIM-120D-3}", attach_point_position = {0.18, -0.10, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},
-				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0},           				
+				{ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}", attach_point_position = {0.18, -0.10, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}}, --AIM_120C
+			    { CLSID = "{AIM-120C-7}", attach_point_position = {0.18, -0.10, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+			      forbidden = {
+			    { station = 8, loadout = {"{MAKO_A2G_C}"}}}},
+				{ CLSID = "{AIM-120C-8}", attach_point_position = {0.18, -0.10, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},
+				{ CLSID = "{AIM-120D-3}", attach_point_position = {0.18, -0.10, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},
+				{ CLSID = "{AIM-260A}"  , attach_point_position = {0.22, -0.11, 0.1}, Cx_gain_empty = 0.0, Cx_gain_item = 0,
+				  forbidden = {
+				{ station = 8, loadout = {"{MAKO_A2G_C}"}}}},
             }
         ),
 		pylon(10, 0, -0.210, -0.9, 1.487,--Right Wing Pylon
@@ -560,7 +630,6 @@ F_22A =
             },
             {
 				{ CLSID = "<CLEAN>" },				
-			    { CLSID = "{E1F29B21-F291-4589-9FD8-3272EEC69506}",arg_value = 0, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --F-15C Fuel Tank 600 Gallons
 				{ CLSID = "{LDTP_FUEL_Tank}",arg_value = 1,attach_point_position = {1.36,  -0.227, 0.00}, Cx_gain_empty = 0.0, Cx_gain_item = 1.5},				
 				{ CLSID = "{5CE2FF2A-645A-4197-B48D-8720AC69394F}",attach_point_position = {0.22, -0.11,  0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --AIM9X
                 { CLSID = "{6CEB49FC-DED8-4DED-B053-E1F033FF72D3}",attach_point_position = {0.22, -0.11,  0.0}, arg_increment = 0.7, Cx_gain_empty = 0.0, Cx_gain_item = 2.5}, --AIM9M			
@@ -610,10 +679,6 @@ F_22A =
 		[3]  = {critical_damage = 8, args = {65}},  								--[[damage_cells["COCKPIT"] = 3]]
 		[4]  = {critical_damage = 2, args = {298}}, 								--[[damage_cells["CABIN_LEFT_SIDE"] = 4]]
 		[5]  = {critical_damage = 2, args = {301}}, 								--[[damage_cells["CABIN_RIGHT_SIDE"] = 5]]
-		--[90] = {critical_damage =  5},					
-		--[86] = {critical_damage =  8, args = {300}},	
-		--[87] = {critical_damage =  8, args = {301}},	
-		--[88] = {critical_damage =  8, args = {302}},	
 -- extras
 
 		
@@ -631,23 +696,17 @@ F_22A =
 		[25] = {critical_damage = 2, args = {226}},	
 		[51] = {critical_damage = 2, args = {240}},	
 		[52] = {critical_damage = 2, args = {238}},	
-		[26] = {critical_damage = 2, args = {216}},	
-		[21] = {critical_damage =  5, args = {232}},	
-		[33] = {critical_damage =  5, args = {230}},	
-		[22] = {critical_damage =  5, args = {222}},	
-		[34] = {critical_damage =  5, args = {220}},	
-		[19] = {critical_damage =  5, args = {183}},	
-		[20] = {critical_damage =  5, args = {185}},	
+		[26] = {critical_damage = 2, args = {216}},
+		-- Cells 19-22, 33, 34, 41, 55 and 58 (AIR_BRAKE_L/R, WING_*_PART_OUT/IN,
+		-- FIN_L_CENTER, TAIL, TAIL_BOTTOM) are not in the F-22A.EDM collision shell;
+		-- defining them made DCS log "No cell for property records ... Corrupt
+		-- damage model" (dcs.log 2026-12-09), so they are not declared.
 
 		-- ENGINE & FUEL TANKS
 		[11] = {critical_damage = 1, args = {167}},	
-		--[61] = {critical_damage = 10, args = {224}},	
-		--[62] = {critical_damage = 10, args = {214}},	
-		--[65] = {critical_damage = 10, args = {155}},	
 
 		-- FUSELAGE & WINGS
-		[39] = {critical_damage = 2, args = {244}, deps_cells = {53}},								
-		[41] = {critical_damage = 10, args = {245}, deps_cells = {39,53}},			
+		[39] = {critical_damage = 2, args = {244}, deps_cells = {53}},
 		
 		[43] = {critical_damage = 2, args = {243}, deps_cells = {39, 53}},		--[43] = {critical_damage = 10, args = {246}, deps_cells = {41,88}},	
 		[44] = {critical_damage = 2, args = {242}, deps_cells = {40, 54}},		--note
@@ -660,11 +719,9 @@ F_22A =
 		[24] = {critical_damage = 5, args = {213}},				
 		[9]  = {critical_damage = 3, args = {154}}, 								
 		[82] = {critical_damage = 2, args = {152}},								
-		[10] = {critical_damage = 3, args = {153}},								
-		[55] = {critical_damage = 10, args = {159}},								
-		[56] = {critical_damage = 2, args = {158}},								
-		[57] = {critical_damage = 2, args = {157}},								
-		[58] = {critical_damage = 10, args = {156}},								
+		[10] = {critical_damage = 3, args = {153}},
+		[56] = {critical_damage = 2, args = {158}},
+		[57] = {critical_damage = 2, args = {157}},
 
 		-- LANDING GEAR
 		[8]  = {critical_damage = 3, args = {265}},	
@@ -675,11 +732,14 @@ F_22A =
 		[85] = {critical_damage = 2, args = {135}},						
 
 		-- WEAPONS
-		[7]  = {critical_damage = 2, args = {249}},					
-			
-        
-	 
+		[7]  = {critical_damage = 2, args = {249}},
 
+		-- The collision shell's "Line_MAIN" segment is the main fuselage line
+		-- (same alias as Scripts/Aircrafts/_Common/Damage.lua); without it DCS logs
+		-- "No property record for segment Line_MAIN".
+		cell_indices = {
+			["Line_MAIN"] = 10,
+		},
 	},
 
 
@@ -694,10 +754,14 @@ F_22A =
 
 	lights_data = {
 	typename = "collection",lights = {	
-					[1] = { typename = "collection", lights = {}},
-					[2] = { typename = "collection", lights = {}},
-					[3]	= {	typename = "collection", lights = {}},
-					[4] = { typename = "collection", lights = {}},
+					[1] = { typename = "collection", lights = {{typename="argumentlight", argument=608}}},
+					[2] = { typename = "collection", lights = {{typename="argumentlight", argument=605}}},
+					[3] = { typename = "collection", lights = {
+                        {typename="argumentlight", argument=607},
+                        {typename="argumentlight", argument=612},
+                        {typename="argumentlight", argument=613}}},
+					[4] = { typename = "collection", lights = {{typename="argumentlight", argument=606}}},
+                    [6] = { typename = "collection", lights = {{typename="argumentlight", argument=604}}},
 
 									}
 					},

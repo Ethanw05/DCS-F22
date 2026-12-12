@@ -130,7 +130,9 @@ void guards(EDPARAM& p) {
     setup(p); control(p); now += .6; query_and_publish(p);
     require(registered_code == 0 && output("F22_IFF_NATIVE_ACTIVE") == 0, "stale heartbeat fails closed");
     setup(p); control(p); bad_suffix = true; query_and_publish(p);
-    require(output("F22_IFF_NATIVE_ACTIVE") == 0, "invalid native result invalidates backend");
+    // 11-L1: a malformed reply is skipped by the core; it no longer resets the service.
+    require(output("F22_IFF_NATIVE_ACTIVE") == 1 && output("F22_IFF_NATIVE_COUNT") == 0
+        && output("F22_IFF_NATIVE_RESPONDER_APPLIED") == 0, "malformed native reply is skipped, not retained");
     bad_suffix = false; NativeIFF::retire();
     setup(p); control(p); basis[0] = 0; query_and_publish(p); basis[0] = 1;
     require(queries == 0, "invalid ownship pose cannot interrogate");

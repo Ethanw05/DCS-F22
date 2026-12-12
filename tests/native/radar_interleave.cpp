@@ -29,12 +29,69 @@ using namespace AesaRadar;
 void require(bool condition, const char* message) {
     if (!condition) { std::cerr << "FAIL: " << message << '\n'; std::exit(1); }
 }
+namespace candidate_fixture {
+struct Entry : NativeAesaRadar::Scene {
+    void** table{};
+    unsigned id{};
+    bool aircraft{}, valid_velocity{};
+    std::array<std::byte, 328> type_storage{};
+};
+struct Search {
+    void** table{};
+    std::span<Entry> entries;
+};
+void* convert(void* value) { return value; }
+unsigned id(void* value) { return static_cast<Entry*>(value)->id; }
+bool live(const void*, int) { return true; }
+bool dead(const void*) { return false; }
+const unsigned char* type(const void* value) {
+    static constexpr unsigned char air[]{1, 1}, other[]{2, 1};
+    return static_cast<const Entry*>(value)->aircraft ? air : other;
+}
+const NativeAesaRadar::FloatVector* velocity(const void* value) {
+    static constexpr NativeAesaRadar::FloatVector moving{100, 0, 0};
+    return static_cast<const Entry*>(value)->valid_velocity ? &moving : nullptr;
+}
+Vector* point(void*, Vector* out) { *out = {1000, 0, 0}; return out; }
+int search(void* object, const NativeAesaRadar::Box&, unsigned, NativeAesaRadar::Query each) {
+    for (auto& entry : static_cast<Search*>(object)->entries) if (each(entry)) break;
+    return 0;
+}
+void run() {
+    using namespace NativeAesaRadar;
+    std::array<void*, 8> entry_table{};
+    entry_table[1] = reinterpret_cast<void*>(&id);
+    entry_table[6] = entry_table[7] = reinterpret_cast<void*>(&convert);
+    std::array<void*, 21> scene_table{};
+    scene_table[20] = reinterpret_cast<void*>(&search);
+    auto entries = std::make_unique<std::array<Entry, 4 * maximum_candidates + 2>>();
+    for (auto& entry : *entries) entry.table = entry_table.data();
+    (*entries)[maximum_candidates] = { {}, entry_table.data(), 5, true, false, {} };
+    (*entries)[maximum_candidates + 1] = { {}, entry_table.data(), 7, true, true, {} };
+    Search scene{scene_table.data(), std::span{*entries}.first(maximum_candidates + 2)};
+    void* manager = &scene;
+    api.manager = &manager; api.flag = live; api.dead = dead; api.type = type;
+    api.point = point; api.velocity = velocity;
+    Provider provider;
+    std::array<Truth, 1> out{};
+    std::size_t count = 0;
+    QueryStats stats{};
+    require(provider.query(Pose{}, Beam{}, out, count, stats) && count == 1 && out[0].id == 7
+        && !stats.truncated, "ineligible entries or invalid velocity stopped candidate traversal");
+    scene.entries = *entries;
+    count = 0; stats = {};
+    require(provider.query(Pose{}, Beam{}, out, count, stats) && count == 1 && stats.truncated,
+        "raw scene traversal did not signal truncation");
+    api.manager = nullptr; api.flag = nullptr; api.dead = nullptr; api.type = nullptr;
+    api.point = nullptr; api.velocity = nullptr;
+}
+}
 struct Scene final : Environment {
     double now{}, late_entry = 2;
-    bool late = true, edge_initial{};
+    bool late = true, edge_initial{}, receiver_unavailable{};
     unsigned air_queries{}, looks{};
     bool interference(double stamp, const Pose&, const Beam&, Interference& value, QueryStats&) noexcept override {
-        now = stamp; value = {true, 0, stamp, 0}; ++looks; return true;
+        now = stamp; value = {!receiver_unavailable, 0, stamp, 0}; ++looks; return !receiver_unavailable;
     }
     bool query(const Pose&, const Beam&, std::span<Truth> out, std::size_t& count, QueryStats&) noexcept override {
         ++air_queries; count = 1;
@@ -49,6 +106,27 @@ struct Scene final : Environment {
     }
     bool visible(const Pose&, const Truth&, QueryStats&) noexcept override { return true; }
 };
+void unavailable_receiver_preserves_surface_service() {
+    auto radar = std::make_unique<Model>();
+    Scene scene;
+    scene.receiver_unavailable = true;
+    Controls controls;
+    controls.enabled = controls.surface = true;
+    Pose pose; pose.position.u = 5000;
+    unsigned unavailable = 0, surface = 0;
+    for (unsigned frame = 0; frame < 100; ++frame) {
+        if (!radar->update(frame * .01, controls, pose, scene)) ++unavailable;
+        const auto service = NativeAesaRadar::surface_service(radar->status(), controls);
+        require(service.active, "incomplete air receiver observation deactivated surface service");
+        if (service.granted) ++surface;
+    }
+    require(unavailable > 0 && surface > 0 && scene.air_queries == 0,
+        "unknown interference must withhold air detections while surface jobs complete");
+    controls.emit = false;
+    (void)radar->update(1, controls, pose, scene);
+    require(!NativeAesaRadar::surface_service(radar->status(), controls).active,
+        "RF inhibit kept the surface array active");
+}
 const Measurement* first(const Model& radar) {
     for (const auto& value : radar.measurements()) if (value.valid) return &value;
     return nullptr;
@@ -204,5 +282,10 @@ void bridge(bool acm) {
 }
 int main(int argc, char** argv) {
     if (argc > 1) bridge(std::string(argv[1]) == "--acm-bridge");
-    else { priority_before_surface(); finite_discovery_under_support(); }
+    else {
+        candidate_fixture::run();
+        unavailable_receiver_preserves_surface_service();
+        priority_before_surface();
+        finite_discovery_under_support();
+    }
 }

@@ -28,7 +28,8 @@ function M.refresh(records, runtime_id, object)
                     local other = result[k]
                     if other.group == r.group and other.radius == r.radius and other.a == r.a
                         and other.b == r.b and (other.n-n)^2+(other.e-e)^2 < 250^2
-                        and (r.b-r.a > 2*math.pi-1e-5 or math.abs(other.heading-heading) < .01) then
+                        and (r.b-r.a > 2*math.pi-1e-5
+                            or math.abs((other.heading-heading+math.pi)%(2*math.pi)-math.pi) < .01) then
                         duplicate = true
                     end
                 end

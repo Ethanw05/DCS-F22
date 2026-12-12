@@ -73,6 +73,10 @@ creators[devices.PLANNED_THREAT_SYSTEM] = {
     "avLuaDevice", LockOn_Options.script_path.."Systems/Planned_Threat_System.lua"
 }
 
+-- Stock goggles device (as the TF-51D uses it): owns the view effect and its gain.
+-- Driven by iCommandViewNightVisionGogglesOn / iCommandPlane_Helmet_Brightess_Up / _Down.
+creators[devices.NIGHT_VISION_GOGGLES] = {"avNightVisionGogglesV2"}
+
 --creators[devices.KNEEBOARD] = {"avKneeboard",LockOn_Options.common_script_path.."KNEEBOARD/device/init.lua"}
 
 indicators = {}

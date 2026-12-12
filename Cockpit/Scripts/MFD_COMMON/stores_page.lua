@@ -64,7 +64,7 @@ end
 -- Retained program readback stays visible while the UFC owns numeric entry.
 text('PROG:%.0f',0,-.36,'F22_CM_NORMAL_BANK','white',.0031,home)
 text('%.1f S',0,-.29,'F22_CM_PROGRAM_INTERVAL','white',.0030,home)
-for index,label in ipairs({'CHAFF','ECM','FLARE'})do
+for index,label in ipairs({'CHAFF','EA','FLARE'})do
  local x=(index-2)*.30
  D.box(x,-.53,.19,.18,'white',home)
  text(label,x,-.69,nil,'green',.0030,home)
@@ -85,21 +85,24 @@ for _,field in ipairs({{1,-.35,-.52,.52},{5,.35,-.52,.52},{2,0,-.64,.95},{3,0,-.
 end
 local noentry=D.choice('F22_SMS_ENTRY_FIELD',0,normal)
 text('STN %.0f',-.48,-.35,'F22_SMS_TARGET_STATION_DISPLAY','blue',.0032,coordinates)
-text('PP %.0f',.48,-.35,'F22_SMS_MISSION_SLOT','blue',.0028,coordinates)
+text('PP %.0f',.48,-.35,'F22_SMS_MISSION_SLOT','blue',.0028,
+ D.choice('F22_SMS_MISSION_MODE',2,coordinates))
+choice('TOO',.48,-.35,'F22_SMS_MISSION_MODE',1,'blue',.0028,coordinates)
 local target_geo = D.choice('F22_SMS_TARGET_GEO_VALID',1,coordinates)
 text('%s',0,-.45,'F22_SMS_TARGET_LAT_TEXT','white',.0032,target_geo)
 text('%s',0,-.53,'F22_SMS_TARGET_LON_TEXT','white',.0032,target_geo)
-text('ELEV %.0f FT',0,-.61,'F22_SMS_TARGET_ELEV_FT','white',.0032,
+text('ELEV %.0f FT MSL',0,-.61,'F22_SMS_TARGET_ELEV_FT','white',.0032,
  D.choice('F22_SMS_TARGET_VALID',1,coordinates))
 text('RACK LOAD %.0f / 4',0,-.70,'F22_SMS_STATION_LOAD','blue',.0030,
  D.choice('F22_SMS_RACK_CAPACITY',4,coordinates))
 choice('NO TARGET',0,-.79,'F22_SMS_TARGET_VALID',0,'yellow',.0030,coordinates)
 text('GEO UNAVAILABLE',0,-.45,nil,'yellow',.0030,
  D.choice('F22_SMS_TARGET_GEO_VALID',0,D.choice('F22_SMS_TARGET_VALID',1,coordinates)))
-for code,label in ipairs({'HUD POINT','RADAR POINT','WAYPOINT'})do
+for code,label in ipairs({'HUD POINT','RADAR POINT','WAYPOINT','STORED COORD'})do
  choice(label,0,-.79,'F22_SMS_TARGET_ORIGIN',code,'blue',.0030,
   D.choice('F22_SMS_TARGET_VALID',1,coordinates))
 end
+text('%s',0,-.89,'F22_SMS_CARTRIDGE_STATUS','blue',.0027,coordinates)
 
 -- Employment cues remain on Attack/HUD. Stores shows only actionable status.
 for code,label in pairs({[1]='RELEASING',[3]='CHECK PROGRAM',[4]='MODE UNAVAILABLE',

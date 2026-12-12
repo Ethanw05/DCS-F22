@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include "NumericChecks.h"
 
 namespace Tactical {
 constexpr unsigned capacity = 176;
@@ -16,8 +17,30 @@ enum Sensor : unsigned { Radar, RF, MWS, Datalink, IRST };
 constexpr std::array<unsigned, sensors> limits_count{64, 16, 16, 64, 16};
 constexpr std::array<double, sensors> lifetime{20, 12, 3, 26, 2.5};
 constexpr std::array<double, sensors> lease{6, 12, .5, 13, 1};
+// RF warning holds before a contact coasts; RWR_Computer.lua search_coast/warning_coast.
+constexpr double rf_search_hold = 6, rf_warning_hold = 3.5;
+// Stationary-emitter fix limits; EW_Geolocation.lua max_radius/max_relative_radius/max_range.
+constexpr double fix_max_radius = 10000, fix_max_relative_radius = .5, fix_min_range = 500, fix_max_range = 300000;
+// Owner of the RWR presentation math shared by the native DEF overview and the
+// Lua EW page. NativeTactical publishes it once per parameter context as
+// F22_RWR_PRESENTATION_*; RWR_Proximity.lua reads it for RWR_System and the
+// DEF scope radius in Planned_Threat_System/Missile_Flyout.
+namespace RwrPresentation {
+constexpr double scope_radius = .84, proximity_floor = .14;
+// Bearing-only fallback radius by native SIGNAL (1 search, 2 lock, 3 launch).
+constexpr std::array<double, 4> signal_radius{0, .78, .53, .28};
+// 1 Hz lock, 2 Hz launch/optical attention cue, lit for 60 % of each period.
+constexpr double lock_period = 1, launch_period = .5, pulse_duty = .6;
+inline double proximity_radius(double power) noexcept { return scope_radius * std::max(proximity_floor, 1 - power); }
+inline double pulse(double now, int signal) noexcept {
+    if (signal < 2)
+        return 1;
+    const double period = signal == 2 ? lock_period : launch_period;
+    return std::fmod(now, period) < period * pulse_duty ? 1 : 0;
+}
+} // namespace RwrPresentation
 inline bool finite(double x, double bound = 1e9) noexcept {
-    return std::isfinite(x) && std::abs(x) < bound;
+    return Numeric::finite(x, bound);
 }
 inline bool same(double a, double b) noexcept {
     return a == b || (std::isnan(a) && std::isnan(b));
@@ -61,6 +84,12 @@ struct Fix {
     Vec position{};
     double time{}, radius{}, samples{}, expiry{}, radius_time{}, growth{};
 };
+inline double fix_radius(const Fix &f, double now) noexcept {
+    return f.radius + f.growth * std::max(0.0, now - f.radius_time);
+}
+inline bool fix_current(const Fix &f, double now) noexcept {
+    return f.valid && now - f.time >= -.01 && now <= f.expiry && fix_radius(f, now) <= fix_max_radius;
+}
 struct Observation {
     Key key{};
     double time{}, az{}, el{}, received = absent;
@@ -96,17 +125,17 @@ struct Position {
 };
 inline Position donor_position(const Observation &o, double now) noexcept {
     Position p;
-    if (!finite(now) || !finite(o.time) || now - o.time < -.05 || now - o.time > 26 || !o.position.valid() ||
+    if (!finite(now) || !finite(o.time) || now - o.time < -.05 || now - o.time > lifetime[Datalink] || !o.position.valid() ||
         !o.velocity.valid())
         return p;
     const double stamp = o.observation_known ? o.time : o.received;
     if (!finite(stamp) || (!o.observation_known && now < stamp - .05))
         return p;
     const double elapsed = std::max(0.0, now - stamp);
-    p.motion_age = std::min(elapsed, 13.0);
+    p.motion_age = std::min(elapsed, lease[Datalink]);
     p.age = std::max(0.0, now - o.time);
     p.receive_age = finite(o.received) ? std::max(0.0, now - o.received) : absent;
-    p.coast = elapsed > 13;
+    p.coast = elapsed > lease[Datalink];
     p.estimated = !o.observation_known || p.motion_age > 0;
     p.state = p.coast ? 3 : (p.estimated ? 2 : 1);
     p.value = o.position + o.velocity * p.motion_age;
@@ -134,7 +163,10 @@ inline double age(const Observation *o, double now) noexcept {
     return o ? std::max(0.0, now - o->time) : 999;
 }
 inline bool coast(const Observation *o, Sensor sensor, int signal, double now) noexcept {
-    const double hold = sensor == MWS ? .5 : sensor == IRST ? 2.5 : signal > 1 ? 3.5 : 6;
+    const double hold = sensor == MWS     ? lease[MWS]
+                        : sensor == IRST ? lifetime[IRST]
+                        : signal > 1     ? rf_warning_hold
+                                         : rf_search_hold;
     return !o || age(o, now) > hold;
 }
 inline const Observation *observation(const Result &r, const Track &t, Sensor s) noexcept {

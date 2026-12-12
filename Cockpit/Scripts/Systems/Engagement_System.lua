@@ -5,7 +5,6 @@ local mathlib = dofile(LockOn_Options.script_path .. "Systems/Weapon_Engagement.
 local amraam = dofile(LockOn_Options.script_path .. "Systems/AMRAAM_Display.lua")
 local display = dofile(LockOn_Options.script_path .. "Systems/Radar_Display.lua")
 local launch_zone = dofile(LockOn_Options.script_path .. "Systems/Radar_Launch_Zone.lua")
-local equipment = dofile(LockOn_Options.script_path .. "Systems/Equipment_Profile.lua")
 local physical_supply = dofile(LockOn_Options.script_path .. "Systems/Weapon_Physical_State.lua").new()
 local sensors = get_base_data()
 local dt = 0.05
@@ -27,16 +26,50 @@ local function put(n, v)
 end
 local ir_feedback = dofile(LockOn_Options.script_path .. "Systems/IR_Feedback.lua").new(get)
 local flyout = dofile(LockOn_Options.script_path .. "Systems/Missile_Flyout.lua").new(get, put)
+local launch_events = dofile(LockOn_Options.script_path .. "Systems/Launch_Events.lua")
 for _, name in ipairs(launch_zone.segments) do
     for _, field in ipairs({ "X1", "Y1", "X2", "Y2", "VALID" }) do
         h("F22_RDR_LAR_" .. name .. "_" .. field)
     end
+end
+-- Radar shoot list (native ID by rank), for the HUD AMRAAM rows.
+local shoot_sources, shoot_ranks = {}, {}
+for i = 1, 24 do shoot_sources[i] = string.format("F22_SHOOT_%02d_SOURCE", i) end
+local function read_shoot_ranks()
+    for id in pairs(shoot_ranks) do shoot_ranks[id] = nil end
+    for i = 1, 24 do
+        local id = get(shoot_sources[i])
+        if mathlib.finite(id) and id > 0 and not shoot_ranks[id] then shoot_ranks[id] = i end
+    end
+    return shoot_ranks
 end
 local radar_observations = dofile(LockOn_Options.script_path .. "Systems/AESA_Control.lua").new(get, put)
 local clock = 0
 local next_log = 0
 local last_sequence = 0
 local missiles = {}
+local function registry_state(frame, missile)
+    local row = frame and frame.by_sequence[missile.sequence]
+    return row and row.ID == missile.id and row or nil
+end
+
+local function alive_at(missile, row, now)
+    local age = now - missile.born
+    return age >= 0 and age <= missile.life
+        and (row and row.ALIVE == 1 or not missile.seen and age < 3)
+end
+
+local function display_slot(frame, now)
+    local expired, oldest
+    for i = 1, 8 do
+        local missile = missiles[i]
+        if not missile then return i end
+        if not oldest or missile.sequence < missiles[oldest].sequence then oldest = i end
+        if not alive_at(missile, registry_state(frame, missile), now)
+            and (not expired or missile.sequence < missiles[expired].sequence) then expired = i end
+    end
+    return expired or oldest
+end
 local files = {}
 local file_count = 0
 local function vector(p, a, b, c)
@@ -71,7 +104,6 @@ local function remember(id, position, velocity, time)
     end
     if not files[id] then
         if file_count >= 256 then
-            put("F22_FC_TRACK_OVERFLOW", 1)
             return false
         end
         file_count = file_count + 1
@@ -90,10 +122,7 @@ local function observe(now)
         local o = observations[i]
         local id, time = o.native_id, o.observed
         if o.velocity_valid and (not files[id] or time > files[id].time + 0.01) then
-            local accepted = remember(id, { o.north, o.altitude, o.east }, { o.vn, o.vu, o.ve }, time)
-            if not accepted then
-                put("F22_FC_REJECTED_INPUT", 1)
-            end
+            remember(id, { o.north, o.altitude, o.east }, { o.vn, o.vu, o.ve }, time)
         end
     end
     for id, t in pairs(files) do
@@ -139,11 +168,9 @@ function post_initialize()
         local p = string.format("F22_MSL_%02d_", i)
         for _, field in ipairs({
             "VALID",
-            "PLOT_VALID",
             "SUPPORT_REQUIRED",
             "SUPPORT_STATE",
             "SUPPORT_COAST",
-            "SUPPORT_LOST",
             "TRACK_LOST",
         }) do
             put(p .. field, 0)
@@ -152,7 +179,6 @@ function post_initialize()
     for _, n in ipairs({
         "F22_FC_SUPPORT_DEGRADED",
         "F22_FC_SUPPORT_LOST",
-        "F22_FC_TARGET_INPUT_VALID",
         "F22_FC_TARGET_VALID",
         "F22_FC_DLZ_VALID",
         "F22_FC_SHOOT",
@@ -164,8 +190,6 @@ end
 
 function update()
     physical_supply:update()
-    local diagnostic_truth = equipment.supports("diagnostic_weapon_truth")
-    put("F22_FC_DIAGNOSTIC_TRUTH", diagnostic_truth and 1 or 0)
     local now = type(get_model_time) == "function" and get_model_time() or clock + dt
     if now < clock - 0.1 then
         missiles = {}
@@ -193,8 +217,8 @@ function update()
     if mode == 2 and get("F22_MRM_VISUAL") == 1 then valid = false end
     local missile_mode = mode == 2 or mode == 3
     ir_feedback:update(mode == 3 and physical_supply.mission, now)
+    -- One validity flag for the HUD, AMRAAM display and native DLZ/TOF inputs.
     put("F22_FC_TARGET_VALID", valid and 1 or 0)
-    put("F22_FC_TARGET_INPUT_VALID", valid and 1 or 0)
     put("F22_FC_TARGET_INPUT_ID", valid and id or 0)
     put("F22_FC_OWN_ALTITUDE", u)
     put("F22_FC_OWN_PITCH", pose.pitch)
@@ -235,7 +259,9 @@ function update()
     put("F22_FC_DLZ_RANGE_Y", range / scale * 0.46)
     local radar_mode = get("F22_RADAR_MODE_CODE")
     local lar_kind = get("F22N_RADAR_MODE") == 3 and "STT"
-        or (radar_mode == 2 or radar_mode == 3) and "TWS"
+        -- Search modes with a multi-target primary: RS 2, MTT 3, AUTO 10, CUED 12, RAID 13.
+        or (radar_mode == 2 or radar_mode == 3 or radar_mode == 10 or radar_mode == 12
+            or radar_mode == 13) and "TWS"
         or nil
     -- The radar's LAR uses a real target-specific solution, rather than the
     -- HUD's nominal weapon-range fallback. Selection survives changing SOI.
@@ -271,15 +297,16 @@ function update()
         or get("F22_WEAPON_SELECTED_VALID") > 0.5 and get("F22_WEAPON_SUPPORTED") < 0.5 and 4
         or not physical_supply.mission and 5
         or 0
-    put("F22_FC_RELEASE_BLOCKER", blocker)
-    put("F22_FC_SHOOT_ANTICIPATORY", 1) -- Doors may open after the pilot requests release.
+    -- Doors may open after the pilot requests release (anticipatory SHOOT).
     local ready = blocker == 0 and valid and get("MASTER_ARM") > 0.5 and get("F22_WEAPON_COUNT") > 0 and not friendly
     -- A real uncaged IR lock supplies its own per-seeker gimbal eligibility;
     -- the radar missile steering gate must not truncate AIM-9X to 30 degrees.
     local alignment = mode == 3 or math.abs(az) < math.rad(30) and math.abs(el) < math.rad(30)
     local shoot = ready and zone and zone.inside and alignment
     if mode == 3 then
-        shoot = shoot and ir_feedback.locked and get("F22_IR_CAGED") < 0.5
+        -- AIM-9X Block II in a closed side bay acquires after the launch command
+        -- (Weapon_System bay sequencer), so it needs no prior seeker lock.
+        shoot = shoot and (ir_feedback.locked and get("F22_IR_CAGED") < 0.5 or get("F22_IR_LOAL_READY") > 0.5)
     end
     put("F22_FC_SHOOT", missile_mode and shoot and 1 or 0)
     put("F22_FC_TURN_WINDOW", shoot and zone.turn and 1 or 0)
@@ -289,49 +316,35 @@ function update()
     amraam.update(get, put, now, valid and t or nil, pose, display)
     -- Read only real launch records. Pickle holds, empty stations and denied
     -- releases cannot create a flyout or retarget an existing missile slot.
-    local flyout_frame = get("F22_LAUNCH_FRAME_SEQUENCE")
-    local newest = get("F22_LAUNCH_SEQUENCE")
-    if newest < last_sequence then
+    local frame = launch_events.read(get, now)
+    if frame and frame.newest < last_sequence then
         missiles = {}
         last_sequence = 0
     end
-    local events = {}
-    for i = 1, 16 do
-        local p = string.format("F22_SHOT_%02d_", i)
-        local seq = get(p .. "SEQUENCE")
-        if seq > last_sequence then
-            events[#events + 1] = { p = p, seq = seq }
-        end
-    end
-    table.sort(events, function(a, b)
-        return a.seq < b.seq
-    end)
-    for _, event in ipairs(events) do
-        local p = event.p
-        if (get(p .. "MODE") == 2 or get(p .. "MODE") == 3) and get(p .. "ID") > 0 then
-            local slot = (event.seq - 1) % 8 + 1
-            local life = get(p .. "LIFETIME")
+    for _, event in ipairs(frame and frame.events or {}) do
+        if event.SEQUENCE > last_sequence and (event.MODE == 2 or event.MODE == 3) then
+            local slot = display_slot(frame, now)
+            local life = event.LIFETIME
             if life < 1 or life > 1000 then
                 life = 1000
             end
             missiles[slot] = {
-                id = get(p .. "ID"),
-                target = get(p .. "TARGET"),
-                mode = get(p .. "MODE"),
-                visual = get(p .. "VISUAL") == 1,
-                sequence = event.seq,
-                p = p,
-                born = get(p .. "TIME"),
+                id = event.ID,
+                target = event.TARGET,
+                mode = event.MODE,
+                visual = event.VISUAL == 1,
+                sequence = event.SEQUENCE,
+                born = event.TIME,
                 life = life,
                 seen = false,
-                estimate_time = get(p .. "ESTIMATE_TIME"),
-                launch_tof = get(p .. "TOF_VALID") > 0.5 and get(p .. "TOF") or nil,
-                estimate_source = get(p .. "TOF_SOURCE") == 2 and 3 or 1,
-                launch_act = get(p .. "ACT_VALID") > 0.5 and get(p .. "ACT") or nil,
+                estimate_time = event.ESTIMATE_TIME,
+                launch_tof = event.TOF_VALID == 1 and event.TOF or nil,
+                estimate_source = event.TOF_SOURCE == 2 and 3 or 1,
+                launch_act = event.ACT_VALID == 1 and event.ACT or nil,
             }
         end
-        last_sequence = math.max(last_sequence, event.seq)
     end
+    if frame then last_sequence = frame.newest end
     local timer = nil
     local count = 0
     local degraded_count, lost_count, required_count = 0, 0, 0
@@ -340,60 +353,22 @@ function update()
         local m = missiles[i]
         local alive = false
         local supported = false
+        local row = m and registry_state(frame, m)
         if m then
-            local real = get(m.p .. "SEQUENCE") == m.sequence and get(m.p .. "ID") == m.id and get(m.p .. "ALIVE") > 0.5
-            local tm = target(m.target, now)
-            if real then
-                m.seen = true
-            end
-            alive = real or not m.seen and now - m.born < 3
-            -- Registry disappearance ends the real missile. The frozen
-            -- adapter watchdog never inherits a newly selected IR store's life.
-            if now - m.born > m.life then
-                alive = false
-            end
+            local real = row and row.ALIVE == 1
+            m.seen = m.seen or real
+            alive = frame ~= nil and alive_at(m, row, now)
             m.alive = alive
-            local qualified_state = get(m.p .. "STATE_SOURCE") == 1 or diagnostic_truth
-            m.active = real and qualified_state and get(m.p .. "ACTIVE_VALID") > 0.5 and get(m.p .. "ACTIVE") > 0.5
+            m.flyout_source_valid = alive
+            local qualified_state = real and row.STATE_SOURCE == 1
+            m.active = qualified_state and row.ACTIVE_VALID == 1 and row.ACTIVE == 1
             -- Emitting alone does not prove the seeker acquired a target.
-            m.acquired_ever = m.acquired_ever or real and get(m.p .. "SEEKER_ACQUIRED_EVER") > 0.5
-            m.guiding = real
-                and qualified_state
-                and m.active
-                and get(m.p .. "CURRENT_LOCK_VALID") > 0.5
-                and get(m.p .. "SEEKER_VALID") > 0.5
-                and get(m.p .. "SEEKER_TRACK") > 0.5
+            m.acquired_ever = m.acquired_ever or real and row.SEEKER_ACQUIRED_EVER == 1
+            m.guiding = m.active and row.CURRENT_LOCK_VALID == 1 and row.SEEKER_VALID == 1 and row.SEEKER_TRACK == 1
             m.tta = not m.active and mathlib.countdown(m.launch_act, m.estimate_time, now) or nil
             m.ttg = mathlib.countdown(m.launch_tof, m.estimate_time, now)
             m.tta_source = m.tta and 1 or 0
             m.ttg_source = m.ttg and m.estimate_source or 0
-            if diagnostic_truth and real and tm then
-                local pos = vector(m.p, "N", "U", "E")
-                local vel = vector(m.p, "VN", "VU", "VE")
-                local relative = mathlib.sub(tm.position, pos)
-                local rv = mathlib.sub(tm.velocity, vel)
-                local ttg = mathlib.intercept(relative, tm.velocity, mathlib.norm(vel))
-                local tta = not m.active and mathlib.time_to_active(relative, rv, get(m.p .. "ACTIVE_RANGE")) or nil
-                -- Shared launch TOF includes acceleration/drag. Constant
-                -- current-speed geometry is the separately tagged fallback;
-                -- it must not replace a still-valid trajectory countdown.
-                if ttg and not m.ttg then
-                    m.ttg = ttg
-                    m.ttg_source = 2
-                end
-                if tta then
-                    m.tta = tta
-                    m.tta_source = 2
-                end
-                local temp = { north = pos[1], altitude = pos[2], east = pos[3] }
-                local rr, aa = display.body_observation(temp, pose, 0)
-                local x, y = display.point(rr, aa, get("F22_RADAR_RANGE_NM") * 1852)
-                put(p .. "X", x)
-                put(p .. "Y", y)
-                put(p .. "PLOT_VALID", alive and math.abs(x) < 0.95 and y > -0.93 and y < 0.90 and 1 or 0)
-            else
-                put(p .. "PLOT_VALID", 0)
-            end
             supported = alive and m.mode == 2 and not m.visual and m.target > 0 and not m.guiding
             if alive then
                 count = count + 1
@@ -405,8 +380,6 @@ function update()
                     timer = m
                 end
             end
-        else
-            put(p .. "PLOT_VALID", 0)
         end
         local support_state, support_source = 0, 0
         if supported then
@@ -422,7 +395,6 @@ function update()
         put(p .. "SUPPORT_STATE", support_state)
         put(p .. "SUPPORT_SOURCE", support_source)
         put(p .. "SUPPORT_COAST", support_state == 2 and 1 or 0)
-        put(p .. "SUPPORT_LOST", support_state == 3 and 1 or 0)
         put(p .. "VALID", alive and 1 or 0)
         put(p .. "TARGET", m and m.target or 0)
         put(p .. "ID", m and m.id or 0)
@@ -434,16 +406,16 @@ function update()
         put(p .. "TTA_VALID", m and m.tta and 1 or 0)
         put(p .. "TTA", m and m.tta or 0)
         put(p .. "SEEKER_ACQUIRED_EVER", m and m.acquired_ever and 1 or 0)
-        put(p .. "CURRENT_LOCK_VALID", m and get(m.p .. "CURRENT_LOCK_VALID") > 0.5 and 1 or 0)
-        put(p .. "STATE_SOURCE", m and get(m.p .. "STATE_SOURCE") or 0)
+        put(p .. "CURRENT_LOCK_VALID", row and row.CURRENT_LOCK_VALID == 1 and 1 or 0)
+        put(p .. "STATE_SOURCE", row and row.STATE_SOURCE or 0)
         put(p .. "TTG_VALID", m and m.ttg and 1 or 0)
         put(p .. "TTG", m and m.ttg or 0)
         put(p .. "TTA_SOURCE", m and m.tta_source or 0)
         put(p .. "TTG_SOURCE", m and m.ttg_source or 0)
         put(p .. "TRACK_LOST", support_state == 3 and 1 or 0)
     end
-    flyout:update(missiles, target, pose, now, physical_supply.mission, flyout_frame)
-    amraam.update_shots(put, missiles, now)
+    flyout:update(missiles, target, pose, now, physical_supply.mission, frame and frame.frame)
+    amraam.update_shots(put, missiles, now, read_shoot_ranks())
     put("F22_FC_SUPPORT_DEGRADED", (degraded_count > 0 or lost_count > 0) and 1 or 0)
     put("F22_FC_SUPPORT_LOST", lost_count > 0 and 1 or 0)
     put("F22_FC_SUPPORT_COAST_COUNT", degraded_count)
@@ -451,16 +423,16 @@ function update()
     put("F22_FC_MISSILES", count)
     put("F22_FC_TIMER_VALID", timer and 1 or 0)
     put("F22_FC_TIMER_ACTIVE", timer and timer.guiding and 1 or 0)
+    put("F22_FC_TIMER_TERMINAL", timer and (timer.active or not timer.tta or timer.tta <= 0) and 1 or 0)
     put("F22_FC_TIMER_EMITTING", timer and timer.active and 1 or 0)
     put("F22_FC_TIMER_SEQUENCE", timer and timer.sequence or 0)
     put("F22_FC_TIMER_MODE", timer and timer.mode or 0)
-    put("F22_FC_TIMER_VISUAL", timer and timer.visual and 1 or 0)
-    put("F22_FC_TIMER_TARGETMATCH", timer and not timer.visual and id > 0 and timer.target == id and 1 or 0)
     put("F22_FC_TTA_VALID", timer and timer.tta and 1 or 0)
     put("F22_FC_TTA", timer and timer.tta or 0)
     put("F22_FC_TTG_VALID", timer and timer.ttg and 1 or 0)
     put("F22_FC_TTG", timer and timer.ttg or 0)
-    if now >= next_log and log and log.write then
+    -- Periodic diagnostics only behind the shared weapon debug flag.
+    if get("F22_WEAPON_DEBUG_LOG") > 0.5 and now >= next_log and log and log.write then
         next_log = now + 1
         log.write(
             "F22_ENGAGEMENT",

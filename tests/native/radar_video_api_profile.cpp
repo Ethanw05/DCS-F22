@@ -24,6 +24,10 @@ constexpr std::array<Image, 5> video_current_images{{
     {0x6acb811a, 0x70000}, {0x6acb8107, 0xa9000},
     {0x6acb8063, 0x62000}
 }};
+constexpr std::array<Image, 5> video_2_9_32_images{{
+    {0x6afec04f, 0x68e000}, {0x6afec037, 0x340000},
+    {0x6ae72279, 0x70000}, {0x6ae7224b, 0xa9000}, {0x6ae720c2, 0x62000}
+}};
 constexpr std::array video_module_names{
     L"CockpitBase.dll", L"Visualizer.dll", L"SceneRenderer.dll",
     L"enlight.dll", L"GraphicsVista.dll", L"World.dll"
@@ -141,6 +145,17 @@ void exact_bundles() {
               "profile admission precedes every export lookup");
         check(fixture.unexpected_requests == 0, "Api binds only its declared capability subset");
     }
+    fixture.reset(31);
+    for (unsigned i = 0; i < video_2_9_32_images.size(); ++i) {
+        fixture.pe(i).FileHeader.TimeDateStamp = video_2_9_32_images[i].stamp;
+        fixture.pe(i).OptionalHeader.SizeOfImage = video_2_9_32_images[i].size;
+    }
+    fixture.pe(5).FileHeader.TimeDateStamp = 0x6ae72056;
+    Api api;
+    api.initialize();
+    check(api.ready && api.reason == 0 && !api.incompatible &&
+          fixture.export_requests == video_required_exports.size(),
+          "new complete renderer tuple binds the existing indicator and camera interfaces");
 }
 enum class Fault { Mz, Pe, Machine, Magic, NegativeOffset, HugeOffset, Stamp, Size };
 void corrupt(unsigned module, Fault fault) {

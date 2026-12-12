@@ -1,8 +1,6 @@
 -- GPL-3.0-or-later. Nine-slot Hornet analogue and manually referenced UTC timing.
 local M = { slots = 9, maximum_required_gs_mps = 600 }
-local function finite(value)
-    return type(value) == 'number' and value == value and math.abs(value) < 1e9
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e9)
 function M.seconds(value)
     if not finite(value) or value % 1 ~= 0 or value < 0 or value > 235959 then return end
     local hours=math.floor(value/10000)
@@ -27,7 +25,7 @@ function M.new()
         local mark=self.marks[slot]
         self.sequence=self.sequence+1
         mark.n,mark.e,mark.alt=point.n,point.e,point.alt
-        mark.source,mark.time,mark.sequence,mark.valid=source,now,self.sequence,true
+        mark.source,mark.sequence,mark.valid=source,self.sequence,true
         self.next_slot=slot%M.slots+1
         return true,slot
     end

@@ -1,7 +1,20 @@
--- GPL-3.0-or-later. Ground radar control/geometry contract; no scene enumeration.
--- Mode tables and EXP geometry follow the recorded Hornet reference. The
--- discrete-scale fit margin is a mod policy, not a recovered APG-77 LAR.
-local M = { nm = 1852 }
+-- GPL-3.0-or-later. Ground map page control contract; no scene enumeration.
+-- Pilot-selectable page modes (game model):
+--   1 MAP  live ground map plus four stored expanded pictures (AG_SAR_*.lua)
+--   2 GMT  moving-vehicle view (AG_GMT_Display.lua)
+-- The overview range maxima come from the native side; nothing here is a
+-- published sensor figure.
+-- Plot frame (display units): half extents and full-range scale per axis.
+-- The bottom edge (-plot_half_height) is ownship in the normal search plot.
+local M = { nm = 1852, plot_half_width = .825, plot_half_height = .76, plot_x_scale = 1.65, plot_y_scale = 1.52,
+    scan_azimuth_limit = math.rad(60) }
+-- The one mode list: bezel labels, key names and the cycle order come from here.
+M.list = {
+    { id = 1, command = "rws", label = "MAP", title = "MAP" },
+    { id = 2, command = "tws", label = "GMT", title = "GMT" },
+}
+-- Azimuth sector choices per mode family (degrees).
+M.map_widths, M.gmt_widths = { 120, 90, 45, 20 }, { 90, 45, 20 }
 local function clamp(v, a, b)
     return math.max(a, math.min(b, v))
 end
@@ -10,32 +23,62 @@ local function wrap(a)
     return (a + math.pi) % (2 * math.pi) - math.pi
 end
 M.wrap = wrap
+-- Overview range maxima are owned by the native side (EFM/source/
+-- GroundVideoView.h, namespace Geometry), published once per parameter context
+-- as F22_AG_GEOMETRY_*. Until the first native update has published (cockpit
+-- devices initialize before the flight model's first step) the scale stays
+-- within one conservative default instead of a second copy of that table.
+local default_min_nm, default_max_nm = 5, 40
+local native_geometry
+local function native_number(name)
+    local value = get_param_handle(name):get()
+    if type(value) == "number" and value == value and value > 0 and value < 1e6 then
+        return value
+    end
+end
+local function read_native_geometry()
+    if type(get_param_handle) ~= "function" or native_number("F22_AG_GEOMETRY_SCHEMA") ~= 1 then
+        return
+    end
+    local g = { range_min_nm = native_number("F22_AG_GEOMETRY_RANGE_MIN_NM"), range_max_nm = {} }
+    for mode = 1, 2 do
+        g.range_max_nm[mode] = native_number("F22_AG_GEOMETRY_RANGE_MAX_NM_" .. mode)
+    end
+    if g.range_min_nm and g.range_max_nm[1] and g.range_max_nm[2] then
+        return g
+    end
+end
+local function geometry()
+    if not native_geometry then
+        native_geometry = read_native_geometry()
+    end
+    return native_geometry
+end
+
+-- Contact-search family (GMT).
 function M.search(mode)
-    return mode == 2 or mode == 3 or mode == 4 or mode == 5
+    return mode == 2
 end
 
-function M.sea(mode)
-    return mode == 4 or mode == 5
+-- The other selectable mode (the cycle has two entries).
+function M.next_mode(mode)
+    return mode == 1 and 2 or 1
 end
 
-function M.ranging(mode)
-    return mode == 6 or mode == 7
+function M.widths(mode)
+    return mode == 1 and M.map_widths or M.gmt_widths
 end
 
 function M.ranges(mode)
-    if mode == 2 or mode == 3 then
-        return { 5, 10, 20, 40 }
+    -- 5, 10, 20, ... NM up to the mode's maximum.
+    local g = geometry()
+    local maximum = g and (g.range_max_nm[mode] or g.range_max_nm[1]) or default_max_nm
+    local ranges, r = {}, g and g.range_min_nm or default_min_nm
+    while r <= maximum do
+        ranges[#ranges + 1] = r
+        r = r * 2
     end
-    if M.sea(mode) then
-        return { 5, 10, 20, 40, 80 }
-    end
-    if mode == 6 then
-        return { 5, 10 }
-    end
-    if mode == 7 then
-        return { 5 }
-    end
-    return { 5, 10, 20, 40, 80, 160 }
+    return ranges
 end
 
 function M.range_step(mode, current, direction, cycle)
@@ -50,35 +93,14 @@ function M.range_step(mode, current, direction, cycle)
     return ranges[clamp(index + direction, 1, #ranges)]
 end
 
-function M.fit_range(mode, distance)
-    local ranges = M.ranges(mode)
-    -- Keep the target within the inner 80% of the selected search scale. This
-    -- is explicit mod policy until the full native MPD autorange is recovered.
-    for _, r in ipairs(ranges) do
-        if distance <= r * M.nm * 0.8 then
-            return r
-        end
-    end
-    return ranges[#ranges]
-end
-
 function M.new()
     return {
         silent = false,
         active = false,
         active_end = nil,
-        fast = false,
-        fan = true,
         gain = 5,
         antenna = 0,
-        data = false,
-        declutter = false,
-        expansion = 0,
-        pending = 0,
-        patch = nil,
-        sweep = 0,
         units = 0,
-        direction = 1,
     }
 end
 
@@ -96,55 +118,7 @@ function M.advance(c, enabled, credit)
         next_units = c.active_end
     end
     c.units = next_units
-    c.sweep = next_units % 1
-    c.direction = 1
     return complete
 end
 
-function M.exp_geometry(pose, point, level)
-    if not pose or not point or level < 1 or level > 3 then
-        return
-    end
-    local dn, de = point.north - pose.north, point.east - pose.east
-    local distance = math.sqrt(dn * dn + de * de)
-    if distance < 100 then
-        return
-    end
-    local fov = level == 1 and math.rad(45) or level == 2 and math.rad(12.6) or math.atan(2315 / distance)
-    local maximum = (level == 3 and 30 or 40) * M.nm
-    local center = math.min(distance, maximum / (1 + math.tan(fov / 2)))
-    local heading = math.atan2(de, dn)
-    local span = 2 * center * math.tan(fov / 2)
-    return {
-        north = pose.north,
-        altitude = pose.altitude,
-        east = pose.east,
-        heading = heading,
-        center = center,
-        span = span,
-        fov = math.deg(fov),
-        level = level,
-        az = wrap(heading - pose.heading),
-        elevation = math.atan2(point.altitude - pose.altitude, distance),
-        qualified = distance <= maximum and math.abs(wrap(heading - pose.heading)) <= math.rad(60),
-    }
-end
-
-function M.project(point, view)
-    local dn, de = point.north - view.north, point.east - view.east
-    local f = dn * math.cos(view.heading) + de * math.sin(view.heading)
-    local r = -dn * math.sin(view.heading) + de * math.cos(view.heading)
-    return r / view.span * 1.65, (f - view.center) / view.span * 1.52
-end
-
-function M.point(view, x, y, terrain)
-    local f = view.center + y / 1.52 * view.span
-    local r = x / 1.65 * view.span
-    local n = view.north + f * math.cos(view.heading) - r * math.sin(view.heading)
-    local e = view.east + f * math.sin(view.heading) + r * math.cos(view.heading)
-    local ok, u = pcall(terrain.GetHeight, n, e)
-    if ok and type(u) == "number" and u == u and math.abs(u) < 1e8 then
-        return { north = n, altitude = u, east = e }
-    end
-end
 return M

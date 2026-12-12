@@ -18,9 +18,7 @@ local donor_fields = {
     'SOURCE', 'EPOCH', 'OBS_TIME', 'RECEIVE_TIME', 'N', 'U', 'E', 'VN', 'VU', 'VE', 'REPORTER', 'LINK',
 }
 local donor_keys = {'source', 'epoch', 'time', 'received', 'n', 'u', 'e', 'vn', 'vu', 've', 'reporter', 'link'}
-local function finite(v)
-    return type(v) == 'number' and v == v and math.abs(v) < 1e12
-end
+local finite = dofile(LockOn_Options.script_path .. 'Systems/Numeric.lua').below(1e12)
 local function flag(value) return value and 1 or 0 end
 local function numeric(value) return finite(value) and value or 0 end
 local function dispatch(command, value)
@@ -83,7 +81,7 @@ local function rf_values(v, c, now)
     v.GEO_N, v.GEO_U, v.GEO_E = fix and fix.n or 0, fix and fix.u or 0, fix and fix.e or 0
     v.GEO_TIME, v.GEO_RADIUS = fix and fix.time or 0, fix and fix.radius or 0
     v.GEO_SAMPLES = fix and fix.samples or 0
-    v.GEO_EXPIRY, v.GEO_GROWTH = fix and fix.time + 6 or 0, 30
+    v.GEO_EXPIRY, v.GEO_GROWTH = fix and fix.time + Geo.lifetime or 0, Geo.ground_motion_allowance
     v.GEO_STATUS = numeric(c.geolocation_status)
 end
 function M.new(get, put, sensors)
@@ -106,7 +104,11 @@ function M.new(get, put, sensors)
         self:update(0, {}, false)
     end
     function state:command(c)
-        if c >= 11130 and c <= 11132 then self.responder:command(c); return end
+        if c >= 11130 and c <= 11132 then
+            -- Only the responder toggle has an owner; 11131/11132 are retired.
+            if c == 11130 then self.responder:command(c) end
+            return
+        end
         if c >= 10906 and c <= 10908 then dispatch(10853, c); return end
         if c == 10915 then self.nav = not self.nav
         elseif c == 10916 then self.passive = not self.passive

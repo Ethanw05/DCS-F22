@@ -1,12 +1,8 @@
 -- GPL-3.0-or-later. Directional terrain-recovery presentation from the active prediction.
 -- Hornet-inspired cue behavior; no claim of a recovered F-22 implementation.
 local M = {}
-local function finite(x)
-    return type(x) == "number" and x == x and math.abs(x) < 1e9
-end
-local function wrap(x)
-    return (x + math.pi) % (2 * math.pi) - math.pi
-end
+local Math = dofile(LockOn_Options.script_path .. "Systems/HUD_FlightMath.lua")
+local finite, wrap = Math.finite, Math.wrap
 function M.evaluate(state, recovery)
     local off = { valid = false, rotation = 0, mode = 0 }
     if not state.powered or not state.valid or state.ground or not finite(state.roll)

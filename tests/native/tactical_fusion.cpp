@@ -2,6 +2,7 @@
 #include "../../EFM/source/TacticalFusion.h"
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <new>
 #include <stdexcept>
@@ -106,6 +107,16 @@ void matching() {
     owner->reset();
     f.batches[Datalink].contacts[1].key.reporter = 801;
     require(owner->update(f).count == 1, "Independent agreeing donors failed to join");
+    for (double velocity : {0., 600., std::numeric_limits<double>::quiet_NaN()}) {
+        owner->reset();
+        f = *frame();
+        auto unqualified = radar(1, 20000, 0, 99.8);
+        unqualified.velocity_valid = false;
+        unqualified.velocity.n = velocity;
+        add(f, unqualified);
+        add(f, donor(2, 800, 20000, 0));
+        require(owner->update(f).count == 1, "Invalid radar motion changed fresh position association");
+    }
 }
 void identity() {
     auto owner = std::make_unique<Fusion>();
@@ -129,6 +140,13 @@ void identity() {
     auto rf = emitter(99, 0);
     rf.friendly = true;
     add(f, rf);
+    require(owner->update(f).count == 2, "Opposing identities merged on a shared bearing");
+    owner->reset();
+    f = *frame();
+    add(f, r);
+    auto friendly = donor(99, 800, 20000, 0);
+    friendly.friendly = true;
+    add(f, friendly);
     const auto &result = owner->update(f);
     require(result.count == 1 && result.tracks[0].affiliation == 1 && result.tracks[0].conflict,
             "Friendly protection was overwritten by hostile evidence");

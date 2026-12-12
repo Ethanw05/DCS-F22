@@ -1,5 +1,6 @@
 // GPL-3.0-or-later. Original numerical shooting solver; no aircraft-specific tables.
 #pragma once
+#include "AirData.h"
 #include <algorithm>
 #include <cmath>
 namespace GunIntercept {
@@ -38,7 +39,7 @@ Result solve(V position, V velocity, V acceleration, V own_velocity, double spee
         position.norm() > 2500 || velocity.norm() > 1800 || acceleration.norm() > 150)
         return out;
     double t = std::clamp(position.norm() / speed, .02, 4.0);
-    V d = predict(t) - own_velocity * t + V{0, 4.9 * t * t, 0};
+    V d = predict(t) - own_velocity * t + V{0, .5 * RaptorAirData::gravity_mps2 * t * t, 0};
     if (!std::isfinite(d.norm()))
         return out;
     double az = std::atan2(d.z, d.x), el = std::atan2(d.y, std::hypot(d.x, d.z));
